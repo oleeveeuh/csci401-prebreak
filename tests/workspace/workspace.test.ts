@@ -9,19 +9,15 @@ import {
   initializeWorkspace,
   inspectWorkspace,
 } from '../../src/orchestration/workspace-initializer.js';
-import { loadCatalog, type ProjectInput } from '../../src/schemas/index.js';
+import { loadCatalog, ResolvedSiteContext, type ProjectInput } from '../../src/schemas/index.js';
 
 const validInput: ProjectInput = {
   projectId: 'Test Project 1',
-  name: 'Test Project',
-  siteAddress: '123 Main Street',
-  city: 'Springfield',
-  stateOrProvince: 'CA',
-  postalCode: '90210',
-  countryCode: 'US',
-  intendedProgram: '12-unit multifamily',
-  customerConstraints: [],
-  suppliedOn: '2026-09-27',
+  county: 'San Bernardino',
+  parcelNumber: '0000-000-00-0000',
+  targetUnits: 12,
+  projectType: 'multifamily',
+  description: 'Synthetic test request for 12 homes.',
 };
 
 function makeRoot(): string {
@@ -29,6 +25,83 @@ function makeRoot(): string {
 }
 
 describe('initializeWorkspace', () => {
+  it('persists an address-free brief and explicit unresolved site facts', () => {
+    const root = makeRoot();
+    try {
+      const result = initializeWorkspace(validInput, root);
+      const writtenInput = JSON.parse(
+        readFileSync(join(result.workspacePath, 'inputs/project-input.json'), 'utf8'),
+      );
+      expect(writtenInput).toEqual(validInput);
+      expect(writtenInput).not.toHaveProperty('siteAddress');
+      const contextJson = JSON.parse(
+        readFileSync(join(result.workspacePath, 'inputs/resolved-site-context.json'), 'utf8'),
+      );
+      expect(contextJson).toEqual(ResolvedSiteContext.parse({ projectId: validInput.projectId }));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('persists normalized partial site context separately from applicant claims', () => {
+    const root = makeRoot();
+    try {
+      const input: ProjectInput = {
+        ...validInput,
+        siteAddress: '123 Applicant-Stated Street',
+        knownAcreage: 1.25,
+        tenure: 'rental',
+        affordability: { affordableUnitsPercent: 20, amiBand: '80% AMI' },
+        claimedApprovalPath: 'Applicant-claimed path, not verified',
+      };
+      const result = initializeWorkspace(input, root, {
+        resolvedSiteContext: {
+          projectId: ' Test Project 1 ',
+          measuredAcreage: 1.1,
+          permittingJurisdiction: { name: ' San Bernardino County ', level: 'county' },
+          matchCaveat: 'Applicant acreage differs from supplied measurement.',
+        },
+      });
+      const writtenInput = JSON.parse(
+        readFileSync(join(result.workspacePath, 'inputs/project-input.json'), 'utf8'),
+      );
+      expect(writtenInput).toEqual(input);
+      const context = JSON.parse(
+        readFileSync(join(result.workspacePath, 'inputs/resolved-site-context.json'), 'utf8'),
+      );
+      expect(context).toMatchObject({
+        projectId: 'Test Project 1',
+        situsAddress: null,
+        city: null,
+        coordinates: null,
+        measuredAcreage: 1.1,
+        permittingJurisdiction: { name: 'San Bernardino County', level: 'county' },
+        matchCaveat: 'Applicant acreage differs from supplied measurement.',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects mismatched or invalid site context before writing a workspace', () => {
+    const root = makeRoot();
+    try {
+      expect(() =>
+        initializeWorkspace(validInput, root, {
+          resolvedSiteContext: { projectId: 'other-project' },
+        }),
+      ).toThrow(/does not match/);
+      expect(() =>
+        initializeWorkspace(validInput, root, {
+          resolvedSiteContext: { projectId: validInput.projectId, measuredAcreage: -1 },
+        }),
+      ).toThrow(/measuredAcreage/);
+      expect(readdirSync(root)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('creates the complete workspace structure', () => {
     const root = makeRoot();
     try {
@@ -127,9 +200,7 @@ describe('initializeWorkspace', () => {
   it('rejects invalid project input before touching the filesystem', () => {
     const root = makeRoot();
     try {
-      expect(() => initializeWorkspace({ ...validInput, countryCode: 'USA' }, root)).toThrow(
-        /countryCode/,
-      );
+      expect(() => initializeWorkspace({ ...validInput, county: ' ' }, root)).toThrow(/county/);
       expect(readdirSync(root)).toHaveLength(0);
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -237,6 +308,19 @@ describe('inspectWorkspace', () => {
       const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as Record<string, unknown>;
       meta['formatVersion'] = '999';
       writeFileSync(metaPath, JSON.stringify(meta));
+      expect(inspectWorkspace(result.workspacePath).valid).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('refuses a version-1 workspace with the legacy input contract', () => {
+    const root = makeRoot();
+    try {
+      const result = initializeWorkspace(validInput, root);
+      const metaPath = join(result.workspacePath, 'workspace.json');
+      const metadata = JSON.parse(readFileSync(metaPath, 'utf8'));
+      writeFileSync(metaPath, JSON.stringify({ ...metadata, formatVersion: '1' }));
       expect(inspectWorkspace(result.workspacePath).valid).toBe(false);
     } finally {
       rmSync(root, { recursive: true, force: true });

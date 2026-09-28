@@ -25,67 +25,106 @@ export const Jurisdiction = z.string().trim().min(1).max(128);
 export type Jurisdiction = z.infer<typeof Jurisdiction>;
 
 /**
- * The customer's raw project request. This is the only schema in a run whose
- * values come directly from the customer without research behind them.
+ * Customer-supplied research inputs from the sponsor's capstone specification
+ * (Inputs / Project brief). County + APN form one conceptual parcel locator.
+ * Application metadata and resolved site facts are separate contracts below.
+ * These local field names are not yet the sponsor's @prebreak/schemas wire format.
  */
-export const ProjectInput = z.strictObject({
-  /** Stable project identifier chosen by the caller. */
+export const ProjectBrief = z.strictObject({
+  county: z.string().trim().min(1).max(128),
+  /** APNs are text: retain leading zeros, separators, and county-specific formats. */
+  parcelNumber: z.string().trim().min(1).max(128),
+  /** Proposed homes, not an inferred zoning capacity or plan-tested yield. */
+  targetUnits: z.number().int().positive(),
+  /** The sponsor's examples are not a closed list of permitted project types. */
+  projectType: z.string().trim().min(1).max(128),
+  description: z.string().trim().min(1).max(8192),
+  /** Customer-provided address, when known; not a resolved situs address. */
+  siteAddress: z.string().trim().min(1).max(512).optional(),
+  tenure: z.enum(['rental', 'for-sale']).optional(),
+  affordability: z
+    .strictObject({
+      affordableUnitsPercent: z.number().min(0).max(100),
+      /** Preserve the stated AMI band; do not infer a legal income category. */
+      amiBand: z.string().trim().min(1).max(128),
+    })
+    .optional(),
+  claimedApprovalPath: z.string().trim().min(1).max(2048).optional(),
+  /** Applicant-stated acres; never substituted for independently measured acreage. */
+  knownAcreage: z.number().positive().optional(),
+});
+export type ProjectBrief = z.infer<typeof ProjectBrief>;
+
+/**
+ * Workspace input: a validated customer brief plus application metadata.
+ * The caller supplies projectId for workspace identity; customers do not need
+ * to provide a project name, internal ID, timestamp, or run settings as research.
+ */
+export const ProjectInput = ProjectBrief.extend({
   projectId: Id,
-  /** Human-readable project name. */
-  name: z.string().trim().min(1).max(256),
-  /** Street address of the site, as supplied by the customer. */
-  siteAddress: z.string().trim().min(1).max(512),
-  /** Optional secondary address detail (unit, parcel, cross-street). */
-  siteAddressDetail: z.string().trim().max(512).optional(),
-  /** City name. */
-  city: z.string().trim().min(1).max(128),
-  /** State or province code (e.g. "CA"). */
-  stateOrProvince: z.string().trim().min(1).max(64),
-  /** Postal code as text (leading zeros preserved). */
-  postalCode: z.string().trim().min(1).max(32),
-  /** Country code (ISO 3166-1 alpha-2 preferred). */
-  countryCode: z.string().trim().length(2).toUpperCase(),
-  /** Assessor's parcel number or equivalent local identifier, when known. */
-  parcelNumber: z.string().trim().max(128).optional(),
-  /** The development program the customer intends (e.g. "12-unit multifamily"). */
-  intendedProgram: z.string().trim().min(1).max(1024),
-  /** Any customer-stated constraints that scope the research. */
-  customerConstraints: z.array(z.string().trim().min(1)).default([]),
-  /** Date the customer supplied this input. */
-  suppliedOn: IsoDate,
-  /** Free-form customer notes. */
-  notes: z.string().trim().max(8192).optional(),
+  name: z.string().trim().min(1).max(256).optional(),
+  suppliedOn: IsoDate.optional(),
 });
 export type ProjectInput = z.infer<typeof ProjectInput>;
 
 /**
- * The internal, normalized site context resolved from a ProjectInput before
- * research begins (geocoding, jurisdiction assignment, parcel resolution).
- * Populated by the (future) site-context service; a run must not proceed to
- * research until this is present and valid in the workspace.
+ * Site facts supplied by Prebreak or a future resolver. Omitted facts normalize
+ * to explicit nulls, meaning unresolved, rather than fabricated location data.
+ * Null does not prove that an address, boundary, or jurisdiction does not exist.
  */
 export const ResolvedSiteContext = z.strictObject({
   projectId: Id,
-  /** Normalized jurisdiction chain, most specific first (e.g. city, county, state, country). */
-  jurisdictionChain: z.array(Jurisdiction).min(1),
+  /** Most specific first; may start at county level for unincorporated land. */
+  jurisdictionChain: z.array(Jurisdiction).min(1).nullable().default(null),
   /** Resolved parcel identifiers by authority. */
-  parcels: z.array(
-    z.strictObject({
-      authority: z.string().trim().min(1).max(128),
-      parcelId: z.string().trim().min(1).max(128),
-    }),
-  ),
+  parcels: z
+    .array(
+      z.strictObject({
+        authority: z.string().trim().min(1).max(128),
+        parcelId: z.string().trim().min(1).max(128),
+      }),
+    )
+    .min(1)
+    .nullable()
+    .default(null),
+  situsAddress: z.string().trim().min(1).max(512).nullable().default(null),
+  city: z.string().trim().min(1).max(128).nullable().default(null),
+  stateOrProvince: z.string().trim().min(1).max(64).nullable().default(null),
+  postalCode: z.string().trim().min(1).max(32).nullable().default(null),
   /** Latitude/longitude in decimal degrees when resolved. */
   coordinates: z
     .strictObject({
       latitude: z.number().min(-90).max(90),
       longitude: z.number().min(-180).max(180),
     })
-    .optional(),
-  /** When this context was resolved. */
-  resolvedAt: IsoDate,
+    .nullable()
+    .default(null),
+  /** Supplied JSON geometry retained verbatim; this schema does not validate topology. */
+  parcelBoundary: z.record(z.string(), z.json()).nullable().default(null),
+  measuredAcreage: z.number().positive().nullable().default(null),
+  permittingJurisdiction: z
+    .strictObject({
+      name: Jurisdiction,
+      level: z.enum(['city', 'county', 'other']),
+    })
+    .nullable()
+    .default(null),
+  parcelDataSource: z
+    .strictObject({
+      name: z.string().trim().min(1).max(256),
+      url: z.string().url().optional(),
+    })
+    .nullable()
+    .default(null),
+  /** Preserve the provider's confidence vocabulary instead of inventing a score. */
+  matchConfidence: z.string().trim().min(1).max(256).nullable().default(null),
+  matchCaveat: z.string().trim().min(1).max(2048).nullable().default(null),
+  /** Null until a resolver has supplied a resolution timestamp. */
+  resolvedAt: IsoDate.nullable().default(null),
 });
 export type ResolvedSiteContext = z.infer<typeof ResolvedSiteContext>;
+/** Allows callers to omit unresolved fields; parsing expands them to null. */
+export type ResolvedSiteContextInput = z.input<typeof ResolvedSiteContext>;
 
 /** One customer-provided file registered for a run. */
 export const UploadManifestEntry = z.strictObject({

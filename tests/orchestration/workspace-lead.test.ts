@@ -14,15 +14,11 @@ import type { ProjectInput } from '../../src/schemas/index.js';
 
 const validInput: ProjectInput = {
   projectId: 'lead-test-project',
-  name: 'Lead Test Project',
-  siteAddress: '123 Main Street',
-  city: 'Springfield',
-  stateOrProvince: 'CA',
-  postalCode: '90210',
-  countryCode: 'US',
-  intendedProgram: '12-unit multifamily',
-  customerConstraints: [],
-  suppliedOn: '2026-09-27',
+  county: 'San Bernardino',
+  parcelNumber: '0000-000-00-0000',
+  targetUnits: 12,
+  projectType: 'multifamily',
+  description: 'Synthetic test request for 12 homes.',
 };
 
 function makeWorkspace(): { root: string; workspacePath: string } {

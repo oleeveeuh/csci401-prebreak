@@ -52,7 +52,7 @@ composed headless profile, all nine required capabilities, the
 pnpm test
 ```
 
-100 tests across 9 files, in a few seconds. **Tests never need an API key**
+Tests across 9 files, in a few seconds. **Tests never need an API key**
 — the orchestration tests use the credential-free mock runtime.
 
 ### 4. Run the system (example workspace end to end)
@@ -125,6 +125,16 @@ autofix most issues.
 - **No live model calls in tests.** The test suite and the example-workspace
   script use a credential-free mock runtime
   ([src/harness/mock-runtime.ts](src/harness/mock-runtime.ts)).
+
+## Project inputs
+
+The customer brief requires county + APN, target units, project type, and a
+description. A known address and the sponsor's other optional fields are
+accepted without requiring derived city/ZIP/location information. Application
+metadata is added separately; unresolved site facts remain explicit unknowns.
+See [the input contract](docs/input-contract.md) for the sponsor field mapping,
+examples, validation choices, version-1 workspace migration, and sandbox test
+commands. New workspaces use format version 2.
 
 ## Environment variables
 

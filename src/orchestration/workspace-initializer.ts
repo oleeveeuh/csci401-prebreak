@@ -24,13 +24,14 @@ import {
   type ProjectInput,
   ProjectInput as ProjectInputSchema,
   type ResolvedSiteContext,
+  type ResolvedSiteContextInput,
   ResolvedSiteContext as ResolvedSiteContextSchema,
   type UploadManifest,
   UploadManifest as UploadManifestSchema,
 } from '../schemas/index.js';
 
 /** Bump when the workspace layout changes; inspectWorkspace refuses mismatches. */
-export const WORKSPACE_FORMAT_VERSION = '1';
+export const WORKSPACE_FORMAT_VERSION = '2';
 
 /** Error thrown for workspace initialization or inspection failures. */
 export class WorkspaceError extends Error {
@@ -81,7 +82,7 @@ export function developmentCatalogFixture(): CatalogDocumentType {
 /** Options for initializeWorkspace. */
 export interface InitializeWorkspaceOptions {
   /** Site context resolved by the (future) site-context service. */
-  resolvedSiteContext?: ResolvedSiteContext;
+  resolvedSiteContext?: ResolvedSiteContextInput;
   /** Manifest of customer uploads, previously preserved by the caller. */
   uploadManifest?: UploadManifest;
   /** Path to a production catalog document to copy into the workspace. */
@@ -182,6 +183,7 @@ export function initializeWorkspace(
       'invalid-input',
     );
   }
+  let siteContext: ResolvedSiteContext;
   if (options.resolvedSiteContext !== undefined) {
     const ctxParse = ResolvedSiteContextSchema.safeParse(options.resolvedSiteContext);
     if (!ctxParse.success) {
@@ -198,6 +200,11 @@ export function initializeWorkspace(
         'invalid-input',
       );
     }
+    siteContext = ctxParse.data;
+  } else {
+    // An unresolved site is valid intake. Do not copy applicant claims into
+    // resolved facts or invent an address, city, or permitting jurisdiction.
+    siteContext = ResolvedSiteContextSchema.parse({ projectId: inputParse.data.projectId });
   }
   if (options.uploadManifest !== undefined) {
     const manifestParse = UploadManifestSchema.safeParse(options.uploadManifest);
@@ -312,10 +319,7 @@ export function initializeWorkspace(
     projectId: inputParse.data.projectId,
   });
   addJson('inputs/project-input.json', inputParse.data);
-  addJson(
-    'inputs/resolved-site-context.json',
-    options.resolvedSiteContext ?? pending('awaiting site-context resolution'),
-  );
+  addJson('inputs/resolved-site-context.json', siteContext);
   addJson(
     'inputs/uploads-manifest.json',
     options.uploadManifest ?? { projectId: inputParse.data.projectId, entries: [], createdAt },

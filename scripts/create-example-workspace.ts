@@ -40,13 +40,13 @@ const projectId =
 const exampleInput: ProjectInput = {
   projectId,
   name: 'Example Project (generated)',
-  siteAddress: '123 Example Street',
-  city: 'Springfield',
-  stateOrProvince: 'CA',
-  postalCode: '90210',
-  countryCode: 'US',
-  intendedProgram: '12-unit multifamily',
-  customerConstraints: ['example constraint: preserve the existing street trees'],
+  // Synthetic locator for a credential-free demo, not a verified parcel.
+  county: 'San Bernardino',
+  parcelNumber: '0000-000-00-0000',
+  targetUnits: 12,
+  projectType: 'multifamily',
+  description: 'Synthetic example: propose 12 rental homes while preserving street trees.',
+  tenure: 'rental',
   suppliedOn: new Date().toISOString().slice(0, 10),
 };
 
