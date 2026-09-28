@@ -1,14 +1,17 @@
 # Project input contract
 
+This describes the **legacy original-brief contract**. For Deliverable 3, use
+[the standalone research-request intake](research-request.md), which accepts
+Aaron's supplied example without a unit count or application project ID.
+The two workspace formats are deliberately separate; neither migrates the other.
+
 This contract follows the sponsor's **USC CSCI 401 capstone project spec**,
 sections **Inputs / Project brief** and **Resolved site context**, and the
 **Prebreak Student Entitlement Primer**, pages 1, 3, and 4. The team's submitted
 Deliverable 2, section 3.2, preserves those same input categories.
 
-The sponsor materials are in the course workspace at
-`Deliverables_&_Status_Reports/csci401-capstone-spec-1.md` and
-`Deliverables_&_Status_Reports/deliverable_2_&_status_reportt_3/Prebreak_Student_Entitlement_Primer.pdf`.
-They are not copied into this repository.
+The sources are the original capstone project spec and the given real estate
+entitlement primer. They are not copied into this repository.
 
 These are application-owned TypeScript/Zod contracts. The authoritative
 `@prebreak/schemas` package was not available in this checkout when this change

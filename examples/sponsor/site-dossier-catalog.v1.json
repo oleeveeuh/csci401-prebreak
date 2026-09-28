@@ -1,0 +1,870 @@
+{
+  "version": 1,
+  "id": "prebreak-site-dossier",
+  "fieldCount": 139,
+  "requiredOnCanonicalDossier": true,
+  "valueKinds": [
+    "text",
+    "number",
+    "boolean",
+    "date",
+    "list",
+    "range",
+    "location"
+  ],
+  "findingStatuses": [
+    "evidenced",
+    "derived",
+    "conflicting",
+    "not-found",
+    "unavailable",
+    "not-applicable",
+    "requires-document"
+  ],
+  "authorityLevels": [
+    "private-recorded",
+    "special-district",
+    "municipal",
+    "county",
+    "regional",
+    "tribal",
+    "state",
+    "federal"
+  ],
+  "fields": [
+    {
+      "id": "parcel.apn",
+      "domain": "parcel",
+      "label": "Assessor parcel number",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.assessor_id",
+      "domain": "parcel",
+      "label": "Assessor parcel identifier",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.situs_address",
+      "domain": "parcel",
+      "label": "Situs address",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.city",
+      "domain": "parcel",
+      "label": "City",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.zip_code",
+      "domain": "parcel",
+      "label": "ZIP code",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.county",
+      "domain": "parcel",
+      "label": "County",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.state",
+      "domain": "parcel",
+      "label": "State",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.location",
+      "domain": "parcel",
+      "label": "Parcel location",
+      "valueKind": "location"
+    },
+    {
+      "id": "parcel.boundary",
+      "domain": "parcel",
+      "label": "Parcel boundary description or geometry reference",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.legal_description",
+      "domain": "parcel",
+      "label": "Legal description",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.gross_acres",
+      "domain": "parcel",
+      "label": "Gross acreage",
+      "valueKind": "number"
+    },
+    {
+      "id": "parcel.net_acres",
+      "domain": "parcel",
+      "label": "Net developable acreage",
+      "valueKind": "number"
+    },
+    {
+      "id": "parcel.lot_dimensions",
+      "domain": "parcel",
+      "label": "Lot dimensions",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.frontage",
+      "domain": "parcel",
+      "label": "Street frontage",
+      "valueKind": "number"
+    },
+    {
+      "id": "parcel.current_use",
+      "domain": "parcel",
+      "label": "Current land use",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.vacancy_status",
+      "domain": "parcel",
+      "label": "Vacancy status",
+      "valueKind": "text"
+    },
+    {
+      "id": "parcel.improvements",
+      "domain": "parcel",
+      "label": "Existing improvements",
+      "valueKind": "list"
+    },
+    {
+      "id": "ownership.vesting_owner",
+      "domain": "ownership",
+      "label": "Vesting owner",
+      "valueKind": "text"
+    },
+    {
+      "id": "ownership.owner_type",
+      "domain": "ownership",
+      "label": "Owner or entity type",
+      "valueKind": "text"
+    },
+    {
+      "id": "ownership.mail_address",
+      "domain": "ownership",
+      "label": "Owner mailing address",
+      "valueKind": "text"
+    },
+    {
+      "id": "ownership.title_vesting",
+      "domain": "ownership",
+      "label": "Title vesting language",
+      "valueKind": "text"
+    },
+    {
+      "id": "assessment.land_value",
+      "domain": "assessment",
+      "label": "Assessed land value",
+      "valueKind": "number"
+    },
+    {
+      "id": "assessment.improvement_value",
+      "domain": "assessment",
+      "label": "Assessed improvement value",
+      "valueKind": "number"
+    },
+    {
+      "id": "assessment.total_value",
+      "domain": "assessment",
+      "label": "Total assessed value",
+      "valueKind": "number"
+    },
+    {
+      "id": "assessment.year",
+      "domain": "assessment",
+      "label": "Assessment year",
+      "valueKind": "number"
+    },
+    {
+      "id": "assessment.tax_amount",
+      "domain": "assessment",
+      "label": "Property tax amount",
+      "valueKind": "number"
+    },
+    {
+      "id": "assessment.tax_status",
+      "domain": "assessment",
+      "label": "Property tax status",
+      "valueKind": "text"
+    },
+    {
+      "id": "transfer.last_date",
+      "domain": "transfer",
+      "label": "Last transfer date",
+      "valueKind": "date"
+    },
+    {
+      "id": "transfer.last_price",
+      "domain": "transfer",
+      "label": "Last transfer price",
+      "valueKind": "number"
+    },
+    {
+      "id": "transfer.instrument_type",
+      "domain": "transfer",
+      "label": "Last transfer instrument",
+      "valueKind": "text"
+    },
+    {
+      "id": "transfer.document_number",
+      "domain": "transfer",
+      "label": "Last transfer document number",
+      "valueKind": "text"
+    },
+    {
+      "id": "transfer.prior_history",
+      "domain": "transfer",
+      "label": "Prior transfer history",
+      "valueKind": "list"
+    },
+    {
+      "id": "jurisdiction.controlling_entity",
+      "domain": "jurisdiction",
+      "label": "Controlling land-use entity",
+      "valueKind": "text"
+    },
+    {
+      "id": "jurisdiction.coverage",
+      "domain": "jurisdiction",
+      "label": "Jurisdiction coverage",
+      "valueKind": "list"
+    },
+    {
+      "id": "jurisdiction.planning_agency",
+      "domain": "jurisdiction",
+      "label": "Planning agency",
+      "valueKind": "text"
+    },
+    {
+      "id": "jurisdiction.sphere_or_annexation",
+      "domain": "jurisdiction",
+      "label": "Sphere of influence or annexation status",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.assessor_zoning",
+      "domain": "land_use",
+      "label": "Assessor zoning",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.base_zoning_code",
+      "domain": "land_use",
+      "label": "Base zoning code",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.base_zoning_name",
+      "domain": "land_use",
+      "label": "Base zoning district name",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.general_plan_designation",
+      "domain": "land_use",
+      "label": "General plan designation",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.gp_density_min",
+      "domain": "land_use",
+      "label": "General plan minimum residential density",
+      "valueKind": "number"
+    },
+    {
+      "id": "land_use.gp_density_max",
+      "domain": "land_use",
+      "label": "General plan maximum residential density",
+      "valueKind": "number"
+    },
+    {
+      "id": "land_use.specific_plan",
+      "domain": "land_use",
+      "label": "Specific or area plan",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.planning_area",
+      "domain": "land_use",
+      "label": "Planning area",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.overlay_zones",
+      "domain": "land_use",
+      "label": "Overlay zones",
+      "valueKind": "list"
+    },
+    {
+      "id": "land_use.housing_element_site",
+      "domain": "land_use",
+      "label": "Housing element site status",
+      "valueKind": "boolean"
+    },
+    {
+      "id": "land_use.housing_element_capacity",
+      "domain": "land_use",
+      "label": "Housing element site capacity",
+      "valueKind": "number"
+    },
+    {
+      "id": "land_use.growth_management_rule",
+      "domain": "land_use",
+      "label": "Growth management rule",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.development_agreement",
+      "domain": "land_use",
+      "label": "Development agreement",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.existing_entitlements",
+      "domain": "land_use",
+      "label": "Existing entitlements",
+      "valueKind": "list"
+    },
+    {
+      "id": "land_use.pending_applications",
+      "domain": "land_use",
+      "label": "Pending land-use applications",
+      "valueKind": "list"
+    },
+    {
+      "id": "land_use.coastal_status",
+      "domain": "land_use",
+      "label": "Coastal zone status",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.airport_influence",
+      "domain": "land_use",
+      "label": "Airport influence area",
+      "valueKind": "text"
+    },
+    {
+      "id": "land_use.tribal_jurisdiction",
+      "domain": "land_use",
+      "label": "Tribal jurisdiction or consultation",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.allowed_uses",
+      "domain": "standards",
+      "label": "Allowed uses",
+      "valueKind": "list"
+    },
+    {
+      "id": "standards.max_density",
+      "domain": "standards",
+      "label": "Maximum residential density",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.max_units",
+      "domain": "standards",
+      "label": "Maximum unit count",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.max_far",
+      "domain": "standards",
+      "label": "Maximum floor area ratio",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.max_height",
+      "domain": "standards",
+      "label": "Maximum building height",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.max_stories",
+      "domain": "standards",
+      "label": "Maximum stories",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.max_lot_coverage",
+      "domain": "standards",
+      "label": "Maximum lot coverage",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.min_lot_area",
+      "domain": "standards",
+      "label": "Minimum lot area",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.front_setback",
+      "domain": "standards",
+      "label": "Front setback",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.side_setback",
+      "domain": "standards",
+      "label": "Side setback",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.rear_setback",
+      "domain": "standards",
+      "label": "Rear setback",
+      "valueKind": "number"
+    },
+    {
+      "id": "standards.open_space",
+      "domain": "standards",
+      "label": "Open-space requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.landscaping",
+      "domain": "standards",
+      "label": "Landscaping requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.parking",
+      "domain": "standards",
+      "label": "Parking requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.loading",
+      "domain": "standards",
+      "label": "Loading requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.design_review",
+      "domain": "standards",
+      "label": "Design review requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.inclusionary",
+      "domain": "standards",
+      "label": "Inclusionary housing requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.affordability",
+      "domain": "standards",
+      "label": "Affordability requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.unit_mix",
+      "domain": "standards",
+      "label": "Unit mix requirement",
+      "valueKind": "text"
+    },
+    {
+      "id": "standards.impact_fees",
+      "domain": "standards",
+      "label": "Development impact fees",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.topography",
+      "domain": "physical",
+      "label": "Topography",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.slope",
+      "domain": "physical",
+      "label": "Slope",
+      "valueKind": "range"
+    },
+    {
+      "id": "physical.soil_series",
+      "domain": "physical",
+      "label": "Soil series and classification",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.geotechnical",
+      "domain": "physical",
+      "label": "Geotechnical conditions",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.liquefaction",
+      "domain": "physical",
+      "label": "Liquefaction exposure",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.fault_zone",
+      "domain": "physical",
+      "label": "Fault zone",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.landslide",
+      "domain": "physical",
+      "label": "Landslide exposure",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.flood_zone",
+      "domain": "physical",
+      "label": "Flood zone",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.drainage",
+      "domain": "physical",
+      "label": "Drainage conditions",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.wetlands",
+      "domain": "physical",
+      "label": "Wetlands",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.waters",
+      "domain": "physical",
+      "label": "Jurisdictional waters",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.habitat",
+      "domain": "physical",
+      "label": "Habitat or conservation area",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.protected_species",
+      "domain": "physical",
+      "label": "Protected species",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.wildfire",
+      "domain": "physical",
+      "label": "Wildfire exposure",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.contamination",
+      "domain": "physical",
+      "label": "Contamination or hazardous materials",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.historic",
+      "domain": "physical",
+      "label": "Historic resource status",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.cultural",
+      "domain": "physical",
+      "label": "Cultural or archaeological resources",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.noise",
+      "domain": "physical",
+      "label": "Noise exposure",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.air_quality",
+      "domain": "physical",
+      "label": "Air quality constraints",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.trees",
+      "domain": "physical",
+      "label": "On-site and frontage trees",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.utility_poles",
+      "domain": "physical",
+      "label": "Utility and telephone poles",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.overhead_lines",
+      "domain": "physical",
+      "label": "Overhead utility lines",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.underground_lines",
+      "domain": "physical",
+      "label": "Underground utility lines",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.pipelines",
+      "domain": "physical",
+      "label": "Pipelines",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.wells_or_septic",
+      "domain": "physical",
+      "label": "Wells or septic systems",
+      "valueKind": "list"
+    },
+    {
+      "id": "physical.site_access",
+      "domain": "physical",
+      "label": "Site access",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.road_conditions",
+      "domain": "physical",
+      "label": "Adjacent road conditions",
+      "valueKind": "text"
+    },
+    {
+      "id": "physical.encroachments",
+      "domain": "physical",
+      "label": "Physical encroachments",
+      "valueKind": "list"
+    },
+    {
+      "id": "services.water_provider",
+      "domain": "services",
+      "label": "Water provider",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.water_service",
+      "domain": "services",
+      "label": "Water service status",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.water_capacity",
+      "domain": "services",
+      "label": "Water capacity",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.sewer_provider",
+      "domain": "services",
+      "label": "Sewer provider",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.sewer_service",
+      "domain": "services",
+      "label": "Sewer service status",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.sewer_capacity",
+      "domain": "services",
+      "label": "Sewer capacity",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.stormwater",
+      "domain": "services",
+      "label": "Stormwater service",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.electric",
+      "domain": "services",
+      "label": "Electric provider and service",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.electric_capacity",
+      "domain": "services",
+      "label": "Electric capacity",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.gas",
+      "domain": "services",
+      "label": "Gas provider and service",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.telecom",
+      "domain": "services",
+      "label": "Telecommunications service",
+      "valueKind": "list"
+    },
+    {
+      "id": "services.fire",
+      "domain": "services",
+      "label": "Fire service",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.police",
+      "domain": "services",
+      "label": "Police service",
+      "valueKind": "text"
+    },
+    {
+      "id": "services.schools",
+      "domain": "services",
+      "label": "School districts and facilities",
+      "valueKind": "list"
+    },
+    {
+      "id": "services.transit",
+      "domain": "services",
+      "label": "Transit service",
+      "valueKind": "list"
+    },
+    {
+      "id": "services.refuse",
+      "domain": "services",
+      "label": "Solid waste service",
+      "valueKind": "text"
+    },
+    {
+      "id": "title.report_effective_date",
+      "domain": "title",
+      "label": "Title report effective date",
+      "valueKind": "date"
+    },
+    {
+      "id": "title.schedule_b_exceptions",
+      "domain": "title",
+      "label": "Schedule B exceptions",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.easements",
+      "domain": "title",
+      "label": "Recorded easements",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.rights_of_way",
+      "domain": "title",
+      "label": "Recorded rights of way",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.covenants",
+      "domain": "title",
+      "label": "Covenants, conditions, and restrictions",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.use_restrictions",
+      "domain": "title",
+      "label": "Private use restrictions",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.liens",
+      "domain": "title",
+      "label": "Liens",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.other_encumbrances",
+      "domain": "title",
+      "label": "Other title encumbrances",
+      "valueKind": "list"
+    },
+    {
+      "id": "title.mineral_rights",
+      "domain": "title",
+      "label": "Mineral rights and reservations",
+      "valueKind": "text"
+    },
+    {
+      "id": "title.access_rights",
+      "domain": "title",
+      "label": "Recorded access rights",
+      "valueKind": "text"
+    },
+    {
+      "id": "title.encroachments",
+      "domain": "title",
+      "label": "Recorded encroachments",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.prior_projects",
+      "domain": "history",
+      "label": "Prior development projects",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.entitlement_cases",
+      "domain": "history",
+      "label": "Entitlement case history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.approvals_denials",
+      "domain": "history",
+      "label": "Prior approvals and denials",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.permits",
+      "domain": "history",
+      "label": "Permit history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.code_enforcement",
+      "domain": "history",
+      "label": "Code enforcement history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.environmental_filings",
+      "domain": "history",
+      "label": "Environmental filing history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.preapplication",
+      "domain": "history",
+      "label": "Pre-application history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.public_hearings",
+      "domain": "history",
+      "label": "Public hearing history",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.litigation",
+      "domain": "history",
+      "label": "Parcel or project litigation",
+      "valueKind": "list"
+    },
+    {
+      "id": "history.recorded_maps",
+      "domain": "history",
+      "label": "Recorded map history",
+      "valueKind": "list"
+    }
+  ]
+}

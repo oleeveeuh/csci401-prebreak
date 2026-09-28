@@ -3,6 +3,7 @@
  * contracts from here; never import harness packages from application code.
  */
 export * from './project-input.js';
+export * from './research-request.js';
 export * from './evidence.js';
 export * from './research-packet.js';
 export * from './catalog.js';

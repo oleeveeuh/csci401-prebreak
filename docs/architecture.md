@@ -1,5 +1,10 @@
 # Architecture
 
+For Deliverable 3, [PB-003's request intake](research-request.md) is the new
+standalone engine boundary. Its task-scoped `research-engine-1` workspace is
+separate from the legacy project/workspace skeleton described below. Connecting
+research execution and resume to the new layout remains a follow-up task.
+
 ## Overview
 
 Prebreak is a workspace-based research pipeline. One **project run** gets
