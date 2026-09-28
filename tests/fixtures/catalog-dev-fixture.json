@@ -1,0 +1,25 @@
+{
+  "isDevelopmentFixture": true,
+  "expectedRowCount": 139,
+  "createdAt": "2026-09-27",
+  "rows": [
+    {
+      "rowId": "dev-fixture-1",
+      "ordinal": 1,
+      "label": "DEV FIXTURE — example zoning question",
+      "question": "Development fixture row: replace with the production 139-row catalog (separate ticket).",
+      "jurisdictions": ["*"],
+      "suggestedRole": "zoning-scout",
+      "kind": "zoning"
+    },
+    {
+      "rowId": "dev-fixture-2",
+      "ordinal": 2,
+      "label": "DEV FIXTURE — example fee question",
+      "question": "Development fixture row: replace with the production 139-row catalog (separate ticket).",
+      "jurisdictions": ["*"],
+      "suggestedRole": "analyst",
+      "kind": "fee"
+    }
+  ]
+}

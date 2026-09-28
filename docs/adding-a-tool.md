@@ -1,0 +1,78 @@
+# Adding a typed tool
+
+Tools are the deterministic building blocks agents call: calculators,
+validators, extractors. This guide walks through adding one.
+
+## 1. Decide which kind of tool you are adding
+
+| Kind                  | Runs where                          | Model-visible? (0.1.5-rc.2)                           |
+| --------------------- | ----------------------------------- | ----------------------------------------------------- |
+| In-process typed tool | In this process via `execute`       | Not directly; called by pipeline code                 |
+| Shell-backed script   | Harness sandbox via the `bash` tool | Yes — the supported path for new agent-callable tools |
+
+Making a brand-new tool **directly model-callable** requires a harness
+plugin row (a Cordis plugin package mounted into the profile). That is a
+deliberate composition change — prefer the shell-backed path unless you have
+a harness plugin reviewed and pinned.
+
+## 2. Define the tool
+
+Create `src/tools/<name>.ts`:
+
+```ts
+import { z } from 'zod';
+import type { TypedTool } from '../harness/types.js';
+
+const Input = z.strictObject({
+  frontYardFt: z.number().positive(),
+  requiredSetbackFt: z.number().positive(),
+});
+
+const Output = z.strictObject({
+  fits: z.boolean(),
+  slackFt: z.number(),
+});
+
+export const setbackCheck: TypedTool = {
+  name: 'setback_check',
+  description: 'Check whether a front yard satisfies the required setback.',
+  inputSchema: Input,
+  outputSchema: Output,
+  async execute(raw) {
+    const input = Input.parse(raw);
+    const slackFt = Math.round((input.frontYardFt - input.requiredSetbackFt) * 100) / 100;
+    return Output.parse({ fits: slackFt >= 0, slackFt });
+  },
+};
+```
+
+Rules:
+
+- `name` is lowercase `snake_case` — it must match
+  `HarnessToolName` in `src/harness/tool-permissions.ts`.
+- Deterministic only: no clock, no network, no model.
+- Always `Output.parse` the return value so the pinned shape is enforced.
+
+## 3. Register it
+
+```ts
+runtime.registerTool(setbackCheck);
+```
+
+Registration rejects duplicate names and checks the schemas are parseable;
+a bad tool fails at registration, never mid-run.
+
+## 4. Test it
+
+Add `tests/tools/<name>.test.ts` pinning at least: one accepted input, one
+rejected input, and one exact output value. Run `pnpm test`.
+
+## 5. If agents should call it through the shell
+
+1. Write the deterministic script under `src/tools/scripts/` (or expose the
+   calculation through a small CLI).
+2. Document its exact stdin/stdout contract in the tool's description.
+3. Add the tool name to the roles that need it in
+   `src/harness/tool-permissions.ts`.
+4. Note in the packet-facing docs that the agent's evidence must cite the
+   script's deterministic output (derivation `computed-by-tool`).
