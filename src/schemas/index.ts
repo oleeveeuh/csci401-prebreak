@@ -7,4 +7,6 @@ export * from './evidence.js';
 export * from './research-packet.js';
 export * from './catalog.js';
 export * from './field-catalog.js';
+export * from './finding.js';
+export * from './output.js';
 export * from './run-record.js';
