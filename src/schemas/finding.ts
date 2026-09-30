@@ -53,7 +53,8 @@ const findingBase = {
   documentTypes: z.array(z.string().trim().min(1)),
 };
 
-const Note = z.string().trim().min(1).optional();
+const Prose = z.string().trim().min(1);
+const Note = Prose.optional();
 
 export const EvidencedFinding = z.strictObject({
   ...findingBase,
@@ -62,18 +63,17 @@ export const EvidencedFinding = z.strictObject({
   sourceIds: z.array(Id).min(1),
 });
 
-// PROVISIONAL(Q1): not in the output example; guessed as a value backed by
-// input facts and/or sources.
-export const DerivedFinding = z
-  .strictObject({
-    ...findingBase,
-    status: z.literal('derived'),
-    value: FindingValue,
-  })
-  .refine((finding) => finding.inputFactIds.length > 0 || finding.sourceIds.length > 0, {
-    message: 'a derived finding needs at least one input fact or source',
-    path: ['inputFactIds'],
-  });
+/**
+ * Team definition: a value computed from other findings in the same output.
+ * `inputFactIds` are those findings' field IDs; `method` states the computation.
+ */
+export const DerivedFinding = z.strictObject({
+  ...findingBase,
+  status: z.literal('derived'),
+  value: FindingValue,
+  inputFactIds: z.array(Id).min(1),
+  method: Prose,
+});
 
 /** Top-level `sourceIds` is the union of the candidates' sources. */
 export const ConflictingFinding = z.strictObject({
@@ -90,19 +90,33 @@ export const NotFoundFinding = z.strictObject({
   searchNotes: Note,
 });
 
-// PROVISIONAL(Q1): not in the output example; guessed to mirror not-found.
+/**
+ * Team definition: the engine found a source that holds the answer but could
+ * not read it (paywall, login, outage). Unlike not-found, which means the
+ * sources searched came up empty, the answer exists and `sourceIds` names
+ * where it is.
+ */
 export const UnavailableFinding = z.strictObject({
   ...findingBase,
   status: z.literal('unavailable'),
-  searchNotes: Note,
+  sourceIds: z.array(Id).min(1),
+  reason: Prose,
 });
 
-// PROVISIONAL(Q1): not in the output example; guessed to carry a reason.
-export const NotApplicableFinding = z.strictObject({
-  ...findingBase,
-  status: z.literal('not-applicable'),
-  reason: Note,
-});
+/**
+ * Team definition: the field does not apply to this property. The reason must
+ * rest on sources or on other findings in the same output (`inputFactIds`).
+ */
+export const NotApplicableFinding = z
+  .strictObject({
+    ...findingBase,
+    status: z.literal('not-applicable'),
+    reason: Prose,
+  })
+  .refine((finding) => finding.sourceIds.length > 0 || finding.inputFactIds.length > 0, {
+    message: 'a not-applicable finding needs at least one source or input fact',
+    path: ['sourceIds'],
+  });
 
 export const RequiresDocumentFinding = z.strictObject({
   ...findingBase,

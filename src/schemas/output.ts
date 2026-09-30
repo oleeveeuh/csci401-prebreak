@@ -74,6 +74,10 @@ export function validateOutput(candidate: ResearchOutput): ResearchOutput {
     }
   }
 
+  // Findings may reference each other across patches, so collect them first.
+  const outputFieldIds = new Set(
+    candidate.dossierPatches.flatMap((patch) => patch.facts.map((fact) => fact.fieldId)),
+  );
   const findingFieldIds = new Set<string>();
   for (const patch of candidate.dossierPatches) {
     const sourceIds = new Set<string>();
@@ -105,6 +109,14 @@ export function validateOutput(candidate: ResearchOutput): ResearchOutput {
       for (const sourceId of new Set(cited)) {
         if (!sourceIds.has(sourceId)) {
           issues.push(`${where} cites unknown source ${sourceId}`);
+        }
+      }
+
+      if (fact.status === 'derived' || fact.status === 'not-applicable') {
+        for (const inputFactId of fact.inputFactIds) {
+          if (inputFactId === fact.fieldId || !outputFieldIds.has(inputFactId)) {
+            issues.push(`${where} uses input fact ${inputFactId}, which is not another finding`);
+          }
         }
       }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { ZodError } from 'zod';
 import {
   OutputValidationError,
@@ -11,6 +12,7 @@ import {
 interface RawFact {
   fieldId: string;
   status: string;
+  inputFactIds: string[];
   value?: unknown;
   sourceIds: string[];
   candidates: { value: unknown; sourceIds: string[] }[];
@@ -22,8 +24,16 @@ interface RawOutput {
   remainingFieldIds: string[];
 }
 
+const EXTENDED_EXAMPLE_PATH = fileURLToPath(
+  new URL('../../examples/team/output.extended.example.json', import.meta.url),
+);
+
 function exampleOutput(): RawOutput {
   return JSON.parse(readFileSync(sponsorContractPath('output.example.json'), 'utf8')) as RawOutput;
+}
+
+function extendedOutput(): RawOutput {
+  return JSON.parse(readFileSync(EXTENDED_EXAMPLE_PATH, 'utf8')) as RawOutput;
 }
 
 function facts(output: RawOutput): RawFact[] {
@@ -47,6 +57,38 @@ function issuesOf(output: RawOutput): string[] {
 describe('research output', () => {
   it('parses the sponsor output example', () => {
     expect(() => parseOutput(exampleOutput())).not.toThrow();
+  });
+
+  it('parses the team extended output example', () => {
+    const statuses = new Set(
+      parseOutput(extendedOutput()).dossierPatches[0]!.facts.map((f) => f.status),
+    );
+    expect([...statuses].sort()).toEqual(['derived', 'evidenced', 'not-applicable', 'unavailable']);
+  });
+
+  it('rejects a derived finding whose input fact is not in the output', () => {
+    const output = extendedOutput();
+    fact(output, 'derived').inputFactIds = ['assessment.land_value', 'parcel.apn'];
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('input fact parcel.apn, which is not another finding'),
+    );
+  });
+
+  it('rejects a derived finding that uses itself as an input fact', () => {
+    const output = extendedOutput();
+    const derived = fact(output, 'derived');
+    derived.inputFactIds = [derived.fieldId];
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('which is not another finding'),
+    );
+  });
+
+  it('rejects a not-applicable finding whose input fact is not in the output', () => {
+    const output = extendedOutput();
+    fact(output, 'not-applicable').inputFactIds = ['parcel.apn'];
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('input fact parcel.apn, which is not another finding'),
+    );
   });
 
   it('rejects a fact that cites a source not in its patch', () => {

@@ -28,15 +28,29 @@ describe('Finding', () => {
   it('accepts one minimal finding per status', () => {
     const findings = [
       { ...base(), status: 'evidenced', value: text('0123') },
-      { ...base(), status: 'derived', value: text('0123') },
+      {
+        ...base(),
+        sourceIds: [],
+        inputFactIds: ['parcel.other'],
+        status: 'derived',
+        value: text('0123'),
+        method: 'copied',
+      },
       {
         ...base(),
         status: 'conflicting',
         candidates: [candidate('R-4', 's1'), candidate('MU-2', 's2')],
       },
       { ...base(), status: 'not-found' },
-      { ...base(), status: 'unavailable' },
-      { ...base(), sourceIds: [], status: 'not-applicable' },
+      { ...base(), status: 'unavailable', reason: 'paywalled' },
+      { ...base(), status: 'not-applicable', reason: 'no such thing here' },
+      {
+        ...base(),
+        sourceIds: [],
+        inputFactIds: ['parcel.other'],
+        status: 'not-applicable',
+        reason: 'no such thing here',
+      },
       {
         ...base(),
         sourceIds: [],
@@ -88,15 +102,64 @@ describe('Finding', () => {
   });
 
   it('rejects a value on statuses that carry none', () => {
-    for (const status of ['not-found', 'unavailable', 'not-applicable']) {
-      const finding = { ...base(), status, value: text('0123') };
-      expect(Finding.safeParse(finding).success, status).toBe(false);
+    const findings = [
+      { ...base(), status: 'not-found' },
+      { ...base(), status: 'unavailable', reason: 'paywalled' },
+      { ...base(), status: 'not-applicable', reason: 'no such thing here' },
+    ];
+    for (const finding of findings) {
+      expect(Finding.safeParse(finding).success, finding.status).toBe(true);
+      expect(Finding.safeParse({ ...finding, value: text('0123') }).success, finding.status).toBe(
+        false,
+      );
     }
   });
 
-  it('rejects a derived finding with neither input facts nor sources', () => {
-    const finding = { ...base(), sourceIds: [], status: 'derived', value: text('0123') };
-    expect(Finding.safeParse(finding).success).toBe(false);
+  describe('derived', () => {
+    const derived = () => ({
+      ...base(),
+      sourceIds: [],
+      inputFactIds: ['parcel.other'],
+      status: 'derived',
+      value: text('0123'),
+      method: 'copied',
+    });
+
+    it('rejects a derived finding with no method', () => {
+      const { method: _omitted, ...finding } = derived();
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
+
+    it('rejects a derived finding with no input facts', () => {
+      expect(Finding.safeParse({ ...derived(), inputFactIds: [] }).success).toBe(false);
+    });
+
+    it('rejects a derived finding with no value', () => {
+      const { value: _omitted, ...finding } = derived();
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
+  });
+
+  describe('unavailable', () => {
+    it('rejects an unavailable finding with no sources', () => {
+      const finding = { ...base(), sourceIds: [], status: 'unavailable', reason: 'paywalled' };
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
+
+    it('rejects an unavailable finding with no reason', () => {
+      expect(Finding.safeParse({ ...base(), status: 'unavailable' }).success).toBe(false);
+    });
+  });
+
+  describe('not-applicable', () => {
+    it('rejects a not-applicable finding with neither sources nor input facts', () => {
+      const finding = { ...base(), sourceIds: [], status: 'not-applicable', reason: 'n/a' };
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
+
+    it('rejects a not-applicable finding with no reason', () => {
+      expect(Finding.safeParse({ ...base(), status: 'not-applicable' }).success).toBe(false);
+    });
   });
 
   it('requires the always-present arrays', () => {
