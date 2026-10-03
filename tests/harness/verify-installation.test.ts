@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -10,6 +10,8 @@ import {
   checkSandboxRestriction,
   checkSdkProfileStarts,
   compareDottedVersions,
+  describeLaunchFailure,
+  type DshLaunch,
   dumpHeadlessConfig,
   parseDumpedRowIds,
   resolveDshBin,
@@ -145,6 +147,7 @@ describe('process-backed checks', () => {
     expect(checkSandboxMode(dumpResult.dump, 'workspace-write').ok).toBe(true);
     const restriction = checkSandboxRestriction(options, 'workspace-write');
     expect(restriction.ok, restriction.detail).toBe(true);
+    expect(restriction.detail).toMatch(/DSH_PERMISSION_MODE="workspace-write"/);
     const sdk = checkSdkProfileStarts(options);
     expect(sdk.ok, sdk.detail).toBe(true);
   }, 240_000);
@@ -159,4 +162,115 @@ describe('process-backed checks', () => {
     expect(failed, failed.map((f) => `${f.name}: ${f.detail}`).join('; ')).toEqual([]);
     expect(report.passed).toBe(true);
   }, 240_000);
+});
+
+describe('describeLaunchFailure', () => {
+  function launch(overrides: Partial<DshLaunch>): DshLaunch {
+    return {
+      status: null,
+      signal: null,
+      errorCode: undefined,
+      stdout: '',
+      stderr: '',
+      timeoutMs: 120_000,
+      ...overrides,
+    };
+  }
+
+  it('reports a launch the environment refused as an environment problem', () => {
+    for (const errorCode of ['EPERM', 'EACCES']) {
+      const detail = describeLaunchFailure(launch({ errorCode }));
+      expect(detail, errorCode).toMatch(
+        new RegExp(`launch blocked by the environment \\(${errorCode}\\)`),
+      );
+      expect(detail).toMatch(/not a harness or code failure/);
+    }
+  });
+
+  it('reports a timeout with its limit and signal', () => {
+    const detail = describeLaunchFailure(
+      launch({ errorCode: 'ETIMEDOUT', signal: 'SIGTERM', timeoutMs: 5000 }),
+    );
+    expect(detail).toBe('timed out after 5000 ms (SIGTERM)');
+  });
+
+  it('reports other launch errors by code', () => {
+    expect(describeLaunchFailure(launch({ errorCode: 'ENOENT' }))).toBe(
+      'could not launch (ENOENT)',
+    );
+  });
+
+  it('reports a killed process by signal', () => {
+    expect(describeLaunchFailure(launch({ signal: 'SIGKILL' }))).toBe('killed by SIGKILL');
+  });
+
+  it('reports a non-zero exit with its stderr', () => {
+    expect(describeLaunchFailure(launch({ status: 2, stderr: 'boom' }))).toBe('exited 2: boom');
+  });
+});
+
+describe('launch diagnostics with stand-in harness CLIs', () => {
+  /** Write a stand-in for the harness CLI entry and return its path. */
+  function fakeDshBin(source: string): string {
+    const bin = join(makeDshHome(), 'fake-dsh.mjs');
+    writeFileSync(bin, source);
+    return bin;
+  }
+
+  const dumpReadingMode = [
+    '- id: sandbox-policy',
+    "  name: '@deepseek-ai/dsh-sandbox-policy'",
+    '  config:',
+    "    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'",
+  ].join('\n');
+
+  it('gives the child only DSH_HOME, not the parent environment', () => {
+    const dshBin = fakeDshBin(
+      'process.stderr.write(Object.keys(process.env).sort().join(","));\nprocess.exit(4);\n',
+    );
+    const result = dumpHeadlessConfig({ dshBin, dshHome: makeDshHome() });
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/^headless profile failed to boot: exited 4: /);
+    const childKeys = result.detail.replace(/^.*exited 4: /, '').split(',');
+    expect(childKeys).toContain('DSH_HOME');
+    expect(childKeys).not.toContain('PATH');
+    expect(childKeys).not.toContain('DEEPSEEK_API_KEY');
+  });
+
+  it('sets DSH_PERMISSION_MODE only for the restriction check', () => {
+    const dshBin = fakeDshBin(
+      [
+        'if (process.env.DSH_PERMISSION_MODE !== "workspace-write") {',
+        '  process.stderr.write("mode not set");',
+        '  process.exit(3);',
+        '}',
+        `console.log(${JSON.stringify(dumpReadingMode)});`,
+      ].join('\n'),
+    );
+    const options = { dshBin, dshHome: makeDshHome() };
+    const restriction = checkSandboxRestriction(options, 'workspace-write');
+    expect(restriction.ok, restriction.detail).toBe(true);
+    const plainBoot = dumpHeadlessConfig(options);
+    expect(plainBoot.ok).toBe(false);
+    expect(plainBoot.detail).toBe('headless profile failed to boot: exited 3: mode not set');
+  });
+
+  it('fails the restriction check when the policy does not read DSH_PERMISSION_MODE', () => {
+    const dshBin = fakeDshBin(
+      `console.log(${JSON.stringify("- id: sandbox-policy\n  mode: 'workspace-write'")});\n`,
+    );
+    const restriction = checkSandboxRestriction(
+      { dshBin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    expect(restriction.ok).toBe(false);
+    expect(restriction.detail).toBe('sandbox policy does not read DSH_PERMISSION_MODE');
+  });
+
+  it('reports a real timeout instead of a bare exit code', () => {
+    const dshBin = fakeDshBin('setTimeout(() => {}, 10_000);\n');
+    const sdk = checkSdkProfileStarts({ dshBin, dshHome: makeDshHome(), timeoutMs: 200 });
+    expect(sdk.ok).toBe(false);
+    expect(sdk.detail).toBe('SDK profile did not start cleanly: timed out after 200 ms (SIGTERM)');
+  });
 });

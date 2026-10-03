@@ -169,7 +169,11 @@ export interface HarnessProcessOptions {
   dshBin: string;
   /** DSH_HOME for the spawned process; a disposable home keeps checks hermetic. */
   dshHome: string;
-  /** Child environment; defaults to process.env. */
+  /**
+   * Base child environment. When omitted the child does not inherit
+   * process.env: it receives only DSH_HOME, plus DSH_PERMISSION_MODE for the
+   * restriction check.
+   */
   env?: NodeJS.ProcessEnv;
   /** Timeout for each spawned check in ms (default 120000). */
   timeoutMs?: number;
@@ -200,74 +204,138 @@ export function resolveDshBin(
   }
 }
 
+const DEFAULT_LAUNCH_TIMEOUT_MS = 120_000;
+
+/** Outcome of one harness CLI launch. */
+export interface DshLaunch {
+  /** Exit status, or null when the process never started or was killed. */
+  status: number | null;
+  /** Signal that ended the process (SIGTERM on timeout), if any. */
+  signal: NodeJS.Signals | null;
+  /** Launch error code, e.g. EPERM when the environment refuses to start a child process. */
+  errorCode: string | undefined;
+  stdout: string;
+  stderr: string;
+  /** Timeout applied to this launch, in ms. */
+  timeoutMs: number;
+}
+
+/** Launch error codes meaning the environment refused to start a child process. */
+const ENVIRONMENT_BLOCKED_CODES: ReadonlySet<string> = new Set(['EPERM', 'EACCES']);
+
+/**
+ * Explain why a launch did not exit 0. Environment problems (a blocked
+ * launch, a timeout, a kill) are reported separately from the harness
+ * itself exiting non-zero, so a sandbox restriction is not mistaken for a
+ * code regression.
+ */
+export function describeLaunchFailure(launch: DshLaunch): string {
+  if (launch.errorCode !== undefined && ENVIRONMENT_BLOCKED_CODES.has(launch.errorCode)) {
+    return (
+      `launch blocked by the environment (${launch.errorCode}): this sandbox does not ` +
+      'allow child processes; not a harness or code failure'
+    );
+  }
+  if (launch.errorCode === 'ETIMEDOUT') {
+    return `timed out after ${launch.timeoutMs} ms (${launch.signal ?? 'no signal'})`;
+  }
+  if (launch.errorCode !== undefined) {
+    return `could not launch (${launch.errorCode})`;
+  }
+  if (launch.status === null) {
+    return `killed by ${launch.signal ?? 'an unknown signal'}`;
+  }
+  return `exited ${launch.status}: ${launch.stderr.slice(0, 500)}`;
+}
+
 function runDsh(
   args: string[],
   options: HarnessProcessOptions,
   stdin?: string,
-): { code: number; stdout: string; stderr: string } {
+  extraEnv?: NodeJS.ProcessEnv,
+): DshLaunch {
+  const timeoutMs = options.timeoutMs ?? DEFAULT_LAUNCH_TIMEOUT_MS;
   const result = spawnSync(process.execPath, [options.dshBin, ...args], {
     encoding: 'utf8',
-    timeout: options.timeoutMs ?? 120_000,
-    env: { ...options.env, DSH_HOME: options.dshHome },
+    timeout: timeoutMs,
+    env: { ...options.env, ...extraEnv, DSH_HOME: options.dshHome },
     input: stdin,
   });
   return {
-    code: result.status ?? -1,
+    status: result.status,
+    signal: result.signal,
+    errorCode: (result.error as NodeJS.ErrnoException | undefined)?.code,
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
+    timeoutMs,
   };
 }
 
 /** Boot the headless profile's composition and capture its config dump. */
 export function dumpHeadlessConfig(options: HarnessProcessOptions): CheckResult & { dump: string } {
-  const result = runDsh(['--profile', 'headless', '--dump-config'], options);
-  const ok = result.code === 0 && result.stdout.length > 0;
-  return {
-    name: 'headless-profile-boots',
-    ok,
-    detail: ok
-      ? `headless profile composed ${parseDumpedRowIds(result.stdout).size} plugin rows`
-      : `headless profile failed to boot (exit ${result.code}): ${result.stderr.slice(0, 500)}`,
-    dump: result.stdout,
-  };
+  const launch = runDsh(['--profile', 'headless', '--dump-config'], options);
+  const ok = launch.status === 0 && launch.stdout.length > 0;
+  let detail: string;
+  if (ok) {
+    detail = `headless profile composed ${parseDumpedRowIds(launch.stdout).size} plugin rows`;
+  } else if (launch.status === 0) {
+    detail = 'headless profile exited 0 but printed no configuration';
+  } else {
+    detail = `headless profile failed to boot: ${describeLaunchFailure(launch)}`;
+  }
+  return { name: 'headless-profile-boots', ok, detail, dump: launch.stdout };
 }
 
 /**
- * Verify the sandbox can be restricted to a mode by launching the headless
- * profile composition with DSH_PERMISSION_MODE set.
+ * Launch the headless profile with DSH_PERMISSION_MODE set to `mode` and
+ * confirm its sandbox policy reads that variable. `--dump-config` prints the
+ * policy's unevaluated expression, so this shows the variable reaches the
+ * policy at boot, not that a running session is restricted.
  */
 export function checkSandboxRestriction(
   options: HarnessProcessOptions,
   mode: PermissionMode,
 ): CheckResult {
-  const result = runDsh(['--profile', 'headless', '--dump-config'], options);
-  if (result.code !== 0) {
+  const launch = runDsh(['--profile', 'headless', '--dump-config'], options, undefined, {
+    DSH_PERMISSION_MODE: mode,
+  });
+  if (launch.status !== 0) {
     return {
       name: 'sandbox-restriction',
       ok: false,
-      detail: `headless profile failed to boot under the restriction check: ${result.stderr.slice(0, 300)}`,
+      detail:
+        `headless profile failed to boot with DSH_PERMISSION_MODE="${mode}": ` +
+        describeLaunchFailure(launch),
     };
   }
-  const rowCheck = checkSandboxMode(result.stdout, mode);
+  if (!launch.stdout.includes('process.env.DSH_PERMISSION_MODE')) {
+    return {
+      name: 'sandbox-restriction',
+      ok: false,
+      detail: 'sandbox policy does not read DSH_PERMISSION_MODE',
+    };
+  }
+  const rowCheck = checkSandboxMode(launch.stdout, mode);
   return {
     name: 'sandbox-restriction',
     ok: rowCheck.ok,
     detail: rowCheck.ok
-      ? `profile accepts DSH_PERMISSION_MODE and supports "${mode}"`
+      ? `profile boots with DSH_PERMISSION_MODE="${mode}" and its sandbox policy reads ` +
+        'that variable (enforcement inside a session is not verified here)'
       : rowCheck.detail,
   };
 }
 
 /** Verify the SDK profile starts and exits cleanly on stdin EOF (no credentials needed). */
 export function checkSdkProfileStarts(options: HarnessProcessOptions): CheckResult {
-  const result = runDsh(['--profile', 'sdk'], options, '');
+  const launch = runDsh(['--profile', 'sdk'], options, '');
   return {
     name: 'sdk-profile-starts',
-    ok: result.code === 0,
+    ok: launch.status === 0,
     detail:
-      result.code === 0
+      launch.status === 0
         ? 'SDK profile started and shut down cleanly on stdin EOF'
-        : `SDK profile exited ${result.code}: ${result.stderr.slice(0, 500)}`,
+        : `SDK profile did not start cleanly: ${describeLaunchFailure(launch)}`,
   };
 }
 
