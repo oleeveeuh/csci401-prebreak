@@ -55,6 +55,10 @@ A branch with an open pull request runs twice, once for `push` and once for
 `pull_request`. That is accepted while triggers cover all branches; once PB-001
 is on `main`, `push` can be narrowed to `main`.
 
+GitHub only lets a branch restore caches saved on that branch or on the
+default branch. Until CI has passed on `main`, the first run on each new
+branch installs without a cache (about 12 s for `pnpm install`).
+
 ## Sandbox isolation
 
 Tests run inside a GitHub-hosted runner, which is the CI sandbox:
@@ -144,10 +148,12 @@ applied. Fixing that belongs to the harness-adapter owner, not PB-007.
 
 ### Results
 
-| Date       | Where                                                       | Node    | Result                                     |
-| ---------- | ----------------------------------------------------------- | ------- | ------------------------------------------ |
-| 2026-10-02 | Local baseline, macOS, `feat/foundation-setup` at `125b7da` | 24.15.0 | 15/15 PASS; full test suite 100/100 passed |
-| _pending_  | GitHub Actions, first run of this workflow                  | 22.19.0 | _to be recorded_                           |
+Dates are Los Angeles time.
+
+| Date       | Where                                                                                                                                                     | Node    | Result                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------------------------------------------------------------------------- |
+| 2026-10-02 | Local baseline, macOS, `feat/foundation-setup` at `125b7da`                                                                                               | 24.15.0 | 15/15 PASS; full test suite 100/100 passed                                      |
+| 2026-10-02 | GitHub Actions, `ubuntu-24.04`, `feat/pb-007-ci` at `ecc2673` ([run 37081222482](https://github.com/oleeveeuh/csci401-prebreak/actions/runs/37081222482)) | 22.19.0 | 15/15 PASS; full test suite 100/100 passed, including both process-backed tests |
 
 The full log of every run is in that run's job summary under "Harness
 integration".
@@ -158,11 +164,15 @@ The gate was checked on a temporary `ci/gate-probe` branch with deliberate
 failures. The probes were reverted and the branch deleted; no probe code is
 on any integrated branch.
 
-| Probe | Change                          | Expected                    | Run       |
-| ----- | ------------------------------- | --------------------------- | --------- |
-| A     | a test with a failing assertion | Test step and job fail      | _pending_ |
-| B     | a type error                    | Typecheck step and job fail | _pending_ |
-| C     | probes reverted                 | job passes                  | _pending_ |
+| Probe | Commit    | Change                                                   | Expected                    | Actual                                                                                                                                                         |
+| ----- | --------- | -------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A     | `b23545f` | `expect(1).toBe(2)` in a new test file                   | Test step and job fail      | Only Test failed, `Tests 1 failed \| 100 passed (101)`; job failed ([run 37082290315](https://github.com/oleeveeuh/csci401-prebreak/actions/runs/37082290315)) |
+| B     | `d2eb427` | A reverted; `const probe: number = 'not a number'` added | Typecheck step and job fail | Only Typecheck failed, `error TS2322`; job failed ([run 37082469255](https://github.com/oleeveeuh/csci401-prebreak/actions/runs/37082469255))                  |
+| C     | `891405b` | B reverted; tree identical to `feat/pb-007-ci`           | job passes                  | All steps passed, `Tests 100 passed (100)` ([run 37082551583](https://github.com/oleeveeuh/csci401-prebreak/actions/runs/37082551583))                         |
+
+In probes A and B every other check still ran and passed, so a single run
+reports exactly which gate failed. The pnpm store cache was not saved after
+either failing run.
 
 ## Running the checks locally
 
