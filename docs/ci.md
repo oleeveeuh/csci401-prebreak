@@ -1,0 +1,191 @@
+# Continuous integration (PB-007)
+
+CI enforces the shared formatting, lint, type, test, and build requirements with
+the repository's existing `package.json` scripts and pinned toolchain. The
+workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+
+## What runs
+
+One job, `checks` (shown in GitHub as **`CI / checks`**), runs on every push to
+any branch and on every pull request. Triggers cover all branches for now
+because `main` does not carry the PB-001 code yet.
+
+| Step                    | Command                                        | Fails the job?      |
+| ----------------------- | ---------------------------------------------- | ------------------- |
+| Install                 | `pnpm install --frozen-lockfile`               | Yes                 |
+| Format                  | `pnpm format`                                  | Yes                 |
+| Lint                    | `pnpm lint`                                    | Yes                 |
+| Typecheck               | `pnpm typecheck`                               | Yes                 |
+| Test                    | `pnpm test`                                    | Yes                 |
+| Build                   | `pnpm build`                                   | Yes                 |
+| Harness verification    | `pnpm verify:harness`                          | Yes                 |
+| Harness results summary | writes the verification log to the job summary | No (reporting only) |
+
+Every check runs once install succeeds, so a single run reports every failing
+check instead of stopping at the first. Any failing step still fails the job.
+The workflow contains no `continue-on-error`, no `|| true`, and no skipped
+tests. The harness step runs under `set -o pipefail` so its `tee` cannot hide
+the exit code.
+
+### Pinned toolchain
+
+| Tool             | Pin                                                                      | Source                                             |
+| ---------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
+| Node.js          | exactly `22.19.0`, the minimum allowed by `engines`                      | `actions/setup-node` in the workflow               |
+| pnpm             | `11.7.0`                                                                 | `packageManager` in `package.json`, via Corepack   |
+| Dependencies     | frozen lockfile                                                          | `pnpm-lock.yaml`                                   |
+| DeepSeek Harness | exactly `0.1.5-rc.2` for the whole `@deepseek-ai/dsh*` family            | `package.json` and `pnpm-workspace.yaml` overrides |
+| Runner OS        | `ubuntu-24.04`                                                           | the workflow, not `ubuntu-latest`                  |
+| Actions          | pinned to commit SHAs (checkout v7.0.1, setup-node v7.0.0, cache v6.1.0) | the workflow                                       |
+
+The "Show toolchain" step prints the Node and pnpm versions actually used in
+every run.
+
+### Cost controls
+
+The private repository has limited Actions minutes, so the workflow:
+
+- uses one job instead of one per check, so dependencies install once,
+- caches the pnpm store, keyed on OS, Node version, and the lockfile hash
+  (the cache is saved only after a successful run),
+- cancels a superseded run on the same branch and event,
+- stops any run after 15 minutes.
+
+A branch with an open pull request runs twice, once for `push` and once for
+`pull_request`. That is accepted while triggers cover all branches; once PB-001
+is on `main`, `push` can be narrowed to `main`.
+
+## Sandbox isolation
+
+Tests run inside a GitHub-hosted runner, which is the CI sandbox:
+
+| Boundary         | What it provides                                                                                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Machine          | A fresh virtual machine per job, discarded afterwards. Nothing persists between runs except the pnpm store cache.                                                                          |
+| Credentials      | No repository secrets are referenced. `DEEPSEEK_API_KEY` is set to an empty string for the whole job, and Vitest also forces it empty (`vitest.config.ts`).                                |
+| Repository token | `permissions: contents: read`. Checkout uses `persist-credentials: false`, so the token is not left in `.git/config` for later steps or child processes.                                   |
+| Model calls      | None. Tests use the credential-free `MockHarnessRuntime` or a fake SDK client. Nothing runs `--live`.                                                                                      |
+| Filesystem       | Tests write only to temporary directories under `os.tmpdir()` (`prebreak-*`) and remove them afterwards.                                                                                   |
+| Network          | Needed for checkout, Node download, and `pnpm install`. The checks themselves are not network-isolated; the README states `verify:harness` needs no network, but CI does not enforce that. |
+
+The harness's own `workspace-write` sandbox is not exercised by CI: no model
+session runs, so no agent shell or file tool executes.
+
+## Child processes
+
+### Which checks start child processes
+
+Only the real-harness checks start child processes. Each one runs the
+installed harness CLI as `node <dsh>/lib/bin.js` through `spawnSync` in
+[`src/harness/verify-installation.ts`](../src/harness/verify-installation.ts),
+with a 120 s timeout per launch.
+
+| Where                                                                                                           | Launches                                                                         |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `tests/harness/verify-installation.test.ts`, "boots the headless profile and verifies capabilities and sandbox" | `--profile headless --dump-config` twice, then `--profile sdk` with stdin closed |
+| `tests/harness/verify-installation.test.ts`, "runs the full verification against the real installation"         | the same three launches through `runVerification`                                |
+| `pnpm verify:harness` (`scripts/verify-harness.ts`)                                                             | the same three launches through `runVerification`                                |
+
+These two tests have a 240 s Vitest timeout each. Every other test runs in
+process. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
+use a fake SDK client and start no harness process. Installing dependencies
+also runs native build scripts approved in `pnpm-workspace.yaml`
+(`node-pty`, `koffi`, `esbuild`, `@deepseek-ai/dsh-subprocess-local`).
+
+### Requirements and restrictions
+
+- **The sandbox must allow child processes.** In a sandbox that blocks process
+  launches, the two tests above fail. That happened during PB-003 validation
+  (`docs/pb-003-validation.md` on that branch): both launches exited `-1`
+  after an `EPERM`. The same commit passes all 177 tests where process launches
+  are allowed. GitHub-hosted runners allow them.
+- **The harness child gets an almost empty environment.** `runDsh` spawns with
+  `env: { ...options.env, DSH_HOME }`, and no caller sets `options.env`, so the
+  child receives only `DSH_HOME`: no `PATH`, `HOME`, `DEEPSEEK_API_KEY`, or
+  other job variables. (The `env` doc comment in that file says it defaults to
+  `process.env`; the code does not.)
+- **Each launch gets a disposable harness home.** `DSH_HOME` is a fresh
+  `mkdtemp` directory under the OS temp directory, deleted after the run.
+- **The real adapter filters its child environment differently.** When the
+  pipeline runs for real, `buildChildEnv` in
+  [`src/harness/profile-config.ts`](../src/harness/profile-config.ts) passes
+  an allowlist (`PATH`, `HOME`, `LANG`, `LC_ALL`, `TERM`, `TMPDIR`, `SHELL`,
+  `USER`, `DEEPSEEK_API_KEY`, `DEEPSEEK_BASE_URL`) plus `DSH_PERMISSION_MODE`
+  and `DSH_HOME`. CI does not exercise that path with a real process.
+
+## Harness integration
+
+Prerequisites and results are kept separate. Prerequisites are what
+`verify:harness` assumes; results are what it actually reported.
+
+### Prerequisites
+
+| Prerequisite                            | How CI meets it                                                                             |
+| --------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Node.js >= 22.19.0                      | Node 22.19.0                                                                                |
+| `@deepseek-ai/dsh` exactly `0.1.5-rc.2` | frozen lockfile plus pnpm overrides                                                         |
+| Native addons built                     | `pnpm install` runs the approved build scripts                                              |
+| Child processes may be launched         | GitHub-hosted runner                                                                        |
+| Writable temporary directory            | runner temp directory                                                                       |
+| No API key, no network for the checks   | `DEEPSEEK_API_KEY` empty; network not blocked (see [Sandbox isolation](#sandbox-isolation)) |
+
+### What `verify:harness` does and does not prove
+
+It checks the Node version, the exact harness pin, that the `headless`
+profile composes, that nine required capabilities are present, that the
+`workspace-write` sandbox row exists, and that the `sdk` profile starts and
+exits cleanly.
+
+The `sandbox-restriction` check does not set `DSH_PERMISSION_MODE` on its
+launch, although its doc comment and PASS message say it does. It re-reads
+the same headless configuration as `headless-profile-boots`, so a PASS shows
+that the `workspace-write` mode is supported, not that a restriction was
+applied. Fixing that belongs to the harness-adapter owner, not PB-007.
+
+### Results
+
+| Date       | Where                                                       | Node    | Result                                     |
+| ---------- | ----------------------------------------------------------- | ------- | ------------------------------------------ |
+| 2026-10-02 | Local baseline, macOS, `feat/foundation-setup` at `125b7da` | 24.15.0 | 15/15 PASS; full test suite 100/100 passed |
+| _pending_  | GitHub Actions, first run of this workflow                  | 22.19.0 | _to be recorded_                           |
+
+The full log of every run is in that run's job summary under "Harness
+integration".
+
+## Gate verification
+
+The gate was checked on a temporary `ci/gate-probe` branch with deliberate
+failures. The probes were reverted and the branch deleted; no probe code is
+on any integrated branch.
+
+| Probe | Change                          | Expected                    | Run       |
+| ----- | ------------------------------- | --------------------------- | --------- |
+| A     | a test with a failing assertion | Test step and job fail      | _pending_ |
+| B     | a type error                    | Typecheck step and job fail | _pending_ |
+| C     | probes reverted                 | job passes                  | _pending_ |
+
+## Running the checks locally
+
+Requires Node.js 22.19.0 or later and Corepack (bundled with Node 22).
+
+```sh
+corepack enable                  # uses pnpm 11.7.0 from package.json
+pnpm install --frozen-lockfile
+pnpm format
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+pnpm verify:harness
+```
+
+None of these needs an API key or a `.env` file. Run them outside any tool
+sandbox that blocks child processes, or the two process-backed tests fail as
+described above. `pnpm format:fix` and `pnpm lint:fix` fix most format and lint
+failures.
+
+## What CI cannot set up
+
+Branch protection and required status checks on `main` need repository admin
+access. The owner can make **`CI / checks`** a required check under
+Settings → Branches once PB-001 and this workflow are on `main`.
