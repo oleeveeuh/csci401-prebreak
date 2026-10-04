@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
@@ -7,6 +8,7 @@ import {
   FINDING_STATUSES,
   FieldCatalog,
   VALUE_KINDS,
+  catalogMetadata,
   fieldCatalog,
   getField,
   isKnownFieldId,
@@ -18,14 +20,35 @@ function readSponsorJson(fileName: string): unknown {
   return JSON.parse(readFileSync(sponsorContractPath(fileName), 'utf8'));
 }
 
-function rawCatalog(): FieldCatalog {
-  return JSON.parse(readFileSync(FIELD_CATALOG_PATH, 'utf8')) as FieldCatalog;
+// A mutable copy of the file, for building malformed catalogs.
+type RawCatalog = {
+  -readonly [K in keyof FieldCatalog]: FieldCatalog[K] extends readonly (infer T)[]
+    ? { -readonly [P in keyof T]: T[P] }[]
+    : FieldCatalog[K];
+};
+
+function rawCatalog(): RawCatalog {
+  return JSON.parse(readFileSync(FIELD_CATALOG_PATH, 'utf8')) as RawCatalog;
 }
+
+// SHA-256 of each file exactly as the sponsor delivered it.
+const SPONSOR_FILE_SHA256 = {
+  'site-dossier-catalog.v1.json':
+    'f0d7fca6cc422c6b384851a0c6ba07bad6fdfab6604ff8b850675b310d963ded',
+  'input.example.json': 'e6a87eb3bb437f7ca202a35c12d744f6a8fea03e6dd9323f5da26d04d261fdf8',
+  'output.example.json': 'a65710ec9cb13556a251b85771dce2a2e932f8c3fb1ca49a897dc8dc0e5ee524',
+};
 
 describe('sponsor field catalog', () => {
   it('has fieldCount fields, all 139 of them', () => {
     expect(fieldCatalog.fieldCount).toBe(139);
     expect(fieldCatalog.fields).toHaveLength(fieldCatalog.fieldCount);
+  });
+
+  it('gives every field exactly id, domain, label, and valueKind', () => {
+    for (const field of rawCatalog().fields) {
+      expect(Object.keys(field).sort(), field.id).toEqual(['domain', 'id', 'label', 'valueKind']);
+    }
   });
 
   it('has unique field IDs', () => {
@@ -53,12 +76,66 @@ describe('sponsor field catalog', () => {
   });
 });
 
+describe('sponsor contract files', () => {
+  it.each(Object.entries(SPONSOR_FILE_SHA256))('%s is unmodified', (fileName, expected) => {
+    // Hash with LF endings so a CRLF checkout made before .gitattributes still passes.
+    const contents = readFileSync(sponsorContractPath(fileName), 'utf8').replace(/\r\n/g, '\n');
+    const actual = createHash('sha256').update(contents).digest('hex');
+    expect(
+      actual,
+      `examples/sponsor/${fileName} is stakeholder-controlled and must not be edited; ` +
+        'a new contract version belongs in a new file',
+    ).toBe(expected);
+  });
+});
+
+describe('catalog immutability', () => {
+  it('freezes the catalog, its arrays, and every field', () => {
+    expect(Object.isFrozen(fieldCatalog)).toBe(true);
+    expect(Object.isFrozen(fieldCatalog.fields)).toBe(true);
+    expect(Object.isFrozen(fieldCatalog.valueKinds)).toBe(true);
+    expect(fieldCatalog.fields.every((field) => Object.isFrozen(field))).toBe(true);
+  });
+
+  it('rejects writes at runtime', () => {
+    const catalog = fieldCatalog as unknown as RawCatalog;
+    expect(() => {
+      catalog.fieldCount = 1;
+    }).toThrow(TypeError);
+    expect(() => catalog.fields.push(catalog.fields[0]!)).toThrow(TypeError);
+    expect(() => {
+      catalog.fields[0]!.label = 'changed';
+    }).toThrow(TypeError);
+    expect(() => {
+      (getField('parcel.apn') as { label: string }).label = 'changed';
+    }).toThrow(TypeError);
+    expect(() => (requestedFieldLookup.fieldIds as Set<string>).add('x.y')).toThrow(TypeError);
+    expect(() => (requestedFieldLookup.fieldIds as Set<string>).delete('parcel.apn')).toThrow(
+      TypeError,
+    );
+    expect(() => {
+      (catalogMetadata as { version: number }).version = 2;
+    }).toThrow(TypeError);
+    expect(fieldCatalog.fields).toHaveLength(139);
+    expect(getField('parcel.apn')?.label).toBe('Assessor parcel number');
+    expect(requestedFieldLookup.fieldIds.size).toBe(139);
+  });
+});
+
 describe('field lookups', () => {
   it('finds a known field and rejects an unknown one', () => {
     expect(getField('parcel.apn')).toMatchObject({ domain: 'parcel', valueKind: 'text' });
     expect(getField('parcel.nope')).toBeUndefined();
     expect(isKnownFieldId('parcel.apn')).toBe(true);
     expect(isKnownFieldId('parcel.nope')).toBe(false);
+  });
+
+  it('exposes catalog version metadata', () => {
+    expect(catalogMetadata).toEqual({
+      id: 'prebreak-site-dossier',
+      version: 1,
+      fieldCount: 139,
+    });
   });
 
   it('exposes a requested-field lookup for intake validation', () => {
