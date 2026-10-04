@@ -66,6 +66,13 @@ describe('research output', () => {
     expect([...statuses].sort()).toEqual(['derived', 'evidenced', 'not-applicable', 'unavailable']);
   });
 
+  it('never returns not-researched as a finding status', () => {
+    const output = exampleOutput();
+    const notFound = fact(output, 'not-found');
+    notFound.status = 'not-researched';
+    expect(() => parseOutput(output)).toThrow(ZodError);
+  });
+
   it('rejects a derived finding whose input fact is not in the output', () => {
     const output = extendedOutput();
     fact(output, 'derived').inputFactIds = ['assessment.land_value', 'parcel.apn'];
