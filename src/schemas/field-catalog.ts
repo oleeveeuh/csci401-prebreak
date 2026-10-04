@@ -62,12 +62,16 @@ export const AUTHORITY_LEVELS = [
 export const AuthorityLevel = z.enum(AUTHORITY_LEVELS);
 export type AuthorityLevel = z.infer<typeof AuthorityLevel>;
 
-export const CatalogField = z.strictObject({
-  id: Id,
-  domain: Id,
-  label: z.string().trim().min(1),
-  valueKind: ValueKind,
-});
+// Every level is .readonly(), which freezes the parsed value, so the loaded
+// catalog can't be changed by accident at compile time or at runtime.
+export const CatalogField = z
+  .strictObject({
+    id: Id,
+    domain: Id,
+    label: z.string().trim().min(1),
+    valueKind: ValueKind,
+  })
+  .readonly();
 export type CatalogField = z.infer<typeof CatalogField>;
 
 function sameMembers(actual: readonly string[], expected: readonly string[]): boolean {
@@ -84,10 +88,10 @@ export const FieldCatalog = z
     id: Id,
     fieldCount: z.number().int().positive(),
     requiredOnCanonicalDossier: z.boolean(),
-    valueKinds: z.array(z.string()),
-    findingStatuses: z.array(z.string()),
-    authorityLevels: z.array(z.string()),
-    fields: z.array(CatalogField).min(1),
+    valueKinds: z.array(z.string()).readonly(),
+    findingStatuses: z.array(z.string()).readonly(),
+    authorityLevels: z.array(z.string()).readonly(),
+    fields: z.array(CatalogField).min(1).readonly(),
   })
   .superRefine((catalog, ctx) => {
     const declared = [
@@ -136,7 +140,8 @@ export const FieldCatalog = z
         });
       }
     });
-  });
+  })
+  .readonly();
 export type FieldCatalog = z.infer<typeof FieldCatalog>;
 
 /** Read and validate a catalog file. */
@@ -158,6 +163,32 @@ export function isKnownFieldId(fieldId: string): boolean {
   return fieldsById.has(fieldId);
 }
 
+/** Identifies which catalog a run was validated against. */
+export const catalogMetadata: Readonly<{ id: string; version: number; fieldCount: number }> =
+  Object.freeze({
+    id: fieldCatalog.id,
+    version: fieldCatalog.version,
+    fieldCount: fieldCatalog.fieldCount,
+  });
+
+// Object.freeze doesn't stop Set.add, so the exported set rejects writes itself.
+class FrozenSet<T> extends Set<T> {
+  constructor(items: Iterable<T>) {
+    super();
+    for (const item of items) super.add(item);
+    Object.freeze(this);
+  }
+  override add(): this {
+    throw new TypeError('catalog field IDs are read-only');
+  }
+  override delete(): boolean {
+    throw new TypeError('catalog field IDs are read-only');
+  }
+  override clear(): void {
+    throw new TypeError('catalog field IDs are read-only');
+  }
+}
+
 /**
  * Structurally matches PB-003's RequestedFieldLookup. The interface itself
  * isn't redeclared here so both modules can be re-exported from index.ts.
@@ -166,8 +197,8 @@ export const requestedFieldLookup: {
   readonly catalogId: string;
   readonly catalogVersion: number;
   readonly fieldIds: ReadonlySet<string>;
-} = {
+} = Object.freeze({
   catalogId: fieldCatalog.id,
   catalogVersion: fieldCatalog.version,
-  fieldIds: new Set(fieldsById.keys()),
-};
+  fieldIds: new FrozenSet(fieldsById.keys()),
+});
