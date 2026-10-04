@@ -23,9 +23,11 @@ export const DossierPatch = z.strictObject({
   id: Id,
   facts: z.array(Finding),
   sources: z.array(OutputSource),
-  // PROVISIONAL(Q3): always empty in the example; shape unknown.
+  // Q3 is our open question to the sponsor: what shape do controls and
+  // authority searches take, and where do the catalog's authority levels attach?
+  // PROVISIONAL(Q3, controls shape): always empty in the sponsor example.
   controls: z.array(z.unknown()),
-  // PROVISIONAL(Q3): always empty in the example; shape unknown.
+  // PROVISIONAL(Q3, authority search shape): always empty in the sponsor example.
   authoritySearches: z.array(z.unknown()),
 });
 export type DossierPatch = z.infer<typeof DossierPatch>;

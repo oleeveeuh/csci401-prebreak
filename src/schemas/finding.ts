@@ -8,25 +8,26 @@
 import { z } from 'zod';
 import { Id, IsoDate } from './project-input.js';
 
-// Only `text` appears in the sponsor's output example.
+// Only `text` appears in the sponsor's output example. Q2 is our open
+// question to the sponsor: what shape does a value of each other kind take?
 export const FindingValue = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('text'), value: z.string().min(1) }),
-  // PROVISIONAL(Q2): unknown whether numbers carry units.
+  // PROVISIONAL(Q2, non-text value shape): unknown whether numbers carry units.
   z.strictObject({ kind: z.literal('number'), value: z.number() }),
-  // PROVISIONAL(Q2): guessed shape.
+  // PROVISIONAL(Q2, non-text value shape): guessed.
   z.strictObject({ kind: z.literal('boolean'), value: z.boolean() }),
-  // PROVISIONAL(Q2): guessed as an ISO date string.
+  // PROVISIONAL(Q2, non-text value shape): guessed as an ISO date string.
   z.strictObject({ kind: z.literal('date'), value: IsoDate }),
-  // PROVISIONAL(Q2): item type unknown; strings until the sponsor says otherwise.
+  // PROVISIONAL(Q2, non-text value shape): item type unknown; strings for now.
   z.strictObject({ kind: z.literal('list'), value: z.array(z.string().min(1)) }),
-  // PROVISIONAL(Q2): guessed shape.
+  // PROVISIONAL(Q2, non-text value shape): guessed.
   z.strictObject({
     kind: z.literal('range'),
     value: z
       .strictObject({ min: z.number(), max: z.number() })
       .refine((range) => range.min <= range.max, { message: 'range min exceeds max' }),
   }),
-  // PROVISIONAL(Q2): mirrors the input's property coordinates.
+  // PROVISIONAL(Q2, non-text value shape): mirrors the input's coordinates.
   z.strictObject({
     kind: z.literal('location'),
     value: z.strictObject({
