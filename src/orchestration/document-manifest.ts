@@ -37,6 +37,7 @@ import {
   RequestId,
   ResearchDocumentReference,
   ResearchRequest,
+  zodIssuesToErrors,
 } from '../schemas/research-request.js';
 
 /**
@@ -77,18 +78,8 @@ const DocumentInputs = z
     });
   });
 
-type ManifestErrors = Extract<DocumentManifestResult, { ok: false }>;
-
 const describe = (cause: unknown): string =>
   cause instanceof Error ? cause.message : String(cause);
-
-const issuesToErrors = (error: z.ZodError): ManifestErrors => ({
-  ok: false,
-  errors: error.issues.map((issue) => ({
-    path: issue.path.map((segment) => (typeof segment === 'symbol' ? String(segment) : segment)),
-    message: issue.message,
-  })),
-});
 
 /** The same root rule as workspace intake: absolute, no textual .. segments. */
 function resolveInputBundleRoot(root: string): { realRoot: string } | { error: string } {
@@ -105,8 +96,15 @@ function resolveInputBundleRoot(root: string): { realRoot: string } | { error: s
     return { error: `input-bundle root ${root} is not a directory` };
   }
   // Compare realpath-to-realpath so container and /tmp-style symlinks in the
-  // root itself do not look like escapes.
-  return { realRoot: realpathSync(root) };
+  // root itself do not look like escapes. Guarded like every other
+  // filesystem call here: the API never throws for filesystem conditions.
+  let realRoot: string;
+  try {
+    realRoot = realpathSync(root);
+  } catch (cause) {
+    return { error: `cannot resolve input-bundle root ${root}: ${describe(cause)}` };
+  }
+  return { realRoot };
 }
 
 /** True when a resolved path is not inside the real root (symlink-escape guard). */
@@ -312,7 +310,7 @@ export function buildDocumentManifestFromDocuments(
   options: DocumentManifestOptions = {},
 ): DocumentManifestResult {
   const parsedInputs = DocumentInputs.safeParse(inputs);
-  if (!parsedInputs.success) return issuesToErrors(parsedInputs.error);
+  if (!parsedInputs.success) return { ok: false, errors: zodIssuesToErrors(parsedInputs.error) };
   const root = resolveInputBundleRoot(inputBundleRoot);
   if ('error' in root) {
     return { ok: false, errors: [{ path: ['inputBundleRoot'], message: root.error }] };
@@ -331,7 +329,7 @@ export function buildDocumentManifestFromDocuments(
   const validated = DocumentManifest.safeParse(manifest);
   return validated.success
     ? { ok: true, manifest: validated.data }
-    : issuesToErrors(validated.error);
+    : { ok: false, errors: zodIssuesToErrors(validated.error) };
 }
 
 /**
@@ -345,7 +343,7 @@ export function buildDocumentManifestFromRequest(
   options: DocumentManifestOptions = {},
 ): DocumentManifestResult {
   const parsed = ResearchRequest.safeParse(request);
-  if (!parsed.success) return issuesToErrors(parsed.error);
+  if (!parsed.success) return { ok: false, errors: zodIssuesToErrors(parsed.error) };
   return buildDocumentManifestFromDocuments(
     { taskId: parsed.data.taskId, documents: parsed.data.documents },
     inputBundleRoot,
