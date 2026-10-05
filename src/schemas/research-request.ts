@@ -114,15 +114,29 @@ const requestWithCatalog = (catalog: RequestedFieldLookup) =>
   });
 
 /**
+ * The structured error shape shared by intake-style results (request
+ * validation, the PB-009 manifest, the PB-010 workspace initializer): every
+ * issue keeps its field path so callers can pinpoint the rejection.
+ */
+export type StructuredIssue = {
+  path: ReadonlyArray<string | number>;
+  message: string;
+};
+
+/** Map Zod issues to structured errors without throwing. */
+export function zodIssuesToErrors(error: z.ZodError): ReadonlyArray<StructuredIssue> {
+  return error.issues.map((issue) => ({
+    path: issue.path.map((segment) => (typeof segment === 'symbol' ? String(segment) : segment)),
+    message: issue.message,
+  }));
+}
+
+/**
  * Structured intake result for callers that do not want exceptions: either
  * the validated request, or every validation issue with its field path.
  */
 export type ResearchRequestValidation =
-  | { ok: true; request: ResearchRequest }
-  | {
-      ok: false;
-      errors: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>;
-    };
+  { ok: true; request: ResearchRequest } | { ok: false; errors: ReadonlyArray<StructuredIssue> };
 
 /** Validate a request and RETURN structured errors instead of throwing. */
 export function validateResearchRequest(
@@ -131,15 +145,7 @@ export function validateResearchRequest(
 ): ResearchRequestValidation {
   const result = requestWithCatalog(catalog).safeParse(input);
   if (!result.success) {
-    return {
-      ok: false,
-      errors: result.error.issues.map((issue) => ({
-        path: issue.path.map((segment) =>
-          typeof segment === 'symbol' ? String(segment) : segment,
-        ),
-        message: issue.message,
-      })),
-    };
+    return { ok: false, errors: zodIssuesToErrors(result.error) };
   }
   return { ok: true, request: result.data };
 }

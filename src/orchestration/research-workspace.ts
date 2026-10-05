@@ -25,7 +25,7 @@ export const REQUIRED_RESEARCH_WORKSPACE_FILES = [
 ] as const;
 
 /** A persisted ID snapshot is bookkeeping, not a second catalog loader. */
-const FieldLookupSnapshot = z
+export const FieldLookupSnapshot = z
   .strictObject({
     version: z.number().int().positive(),
     id: z.string().min(1),
