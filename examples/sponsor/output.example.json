@@ -1,0 +1,123 @@
+{
+  "summary": "Confirmed the parcel number, preserved a zoning conflict, found no active planning application, and identified title evidence that requires another document.",
+  "dossierPatches": [
+    {
+      "id": "research-001",
+      "facts": [
+        {
+          "fieldId": "parcel.apn",
+          "status": "evidenced",
+          "value": {
+            "kind": "text",
+            "value": "0123-456-789"
+          },
+          "sourceIds": [
+            "county-assessor"
+          ],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "land_use.base_zoning_code",
+          "status": "conflicting",
+          "sourceIds": [
+            "city-zoning-map",
+            "city-parcel-lookup"
+          ],
+          "inputFactIds": [],
+          "candidates": [
+            {
+              "value": {
+                "kind": "text",
+                "value": "R-4"
+              },
+              "sourceIds": [
+                "city-zoning-map"
+              ]
+            },
+            {
+              "value": {
+                "kind": "text",
+                "value": "MU-2"
+              },
+              "sourceIds": [
+                "city-parcel-lookup"
+              ]
+            }
+          ],
+          "documentTypes": [],
+          "note": "The two official city sources disagree."
+        },
+        {
+          "fieldId": "land_use.pending_applications",
+          "status": "not-found",
+          "sourceIds": [
+            "city-planning-portal"
+          ],
+          "inputFactIds": [],
+          "candidates": [],
+          "searchNotes": "Searched by APN and address; no active application was returned.",
+          "documentTypes": []
+        },
+        {
+          "fieldId": "title.easements",
+          "status": "requires-document",
+          "sourceIds": [],
+          "inputFactIds": [],
+          "candidates": [],
+          "reason": "Recorded easements cannot be confirmed without a current title report.",
+          "documentTypes": [
+            "preliminary title report"
+          ]
+        }
+      ],
+      "sources": [
+        {
+          "id": "county-assessor",
+          "sourceType": "assessor",
+          "publisher": "Example County Assessor",
+          "title": "Parcel detail",
+          "locator": "https://assessor.example.test/parcels/0123-456-789",
+          "primary": true
+        },
+        {
+          "id": "city-zoning-map",
+          "sourceType": "gis",
+          "publisher": "City of Example",
+          "title": "Official zoning map",
+          "locator": "https://gis.example.test/zoning",
+          "primary": true
+        },
+        {
+          "id": "city-parcel-lookup",
+          "sourceType": "gis",
+          "publisher": "City of Example",
+          "title": "Municipal parcel lookup",
+          "locator": "https://planning.example.test/parcels",
+          "primary": true
+        },
+        {
+          "id": "city-planning-portal",
+          "sourceType": "permit-record",
+          "publisher": "City of Example Planning Department",
+          "title": "Planning case search",
+          "locator": "https://planning.example.test/cases",
+          "primary": true
+        }
+      ],
+      "controls": [],
+      "authoritySearches": []
+    }
+  ],
+  "attemptedFieldIds": [
+    "parcel.apn",
+    "land_use.base_zoning_code",
+    "land_use.pending_applications",
+    "title.easements"
+  ],
+  "remainingFieldIds": [
+    "services.water_capacity"
+  ],
+  "supportingPaths": []
+}

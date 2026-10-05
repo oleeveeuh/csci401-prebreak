@@ -6,4 +6,5 @@ export * from './project-input.js';
 export * from './evidence.js';
 export * from './research-packet.js';
 export * from './catalog.js';
+export * from './field-catalog.js';
 export * from './run-record.js';
