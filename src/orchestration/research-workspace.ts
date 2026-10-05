@@ -42,7 +42,8 @@ export const FieldLookupSnapshot = z
     }
   });
 
-function checkSnapshot(input: unknown, catalog: RequestedFieldLookup) {
+/** Validates a saved snapshot against the loaded catalog. Throws on drift. */
+export function checkSnapshot(input: unknown, catalog: RequestedFieldLookup) {
   const snapshot = FieldLookupSnapshot.parse(input);
   if (
     snapshot.id !== catalog.catalogId ||

@@ -3,10 +3,9 @@
  * stakeholder research task, from a PB-008-validated research request and the
  * PB-009 internal document manifest.
  *
- * Initialization only: this writes initial state and reserves the directory.
- * It does not inspect workspaces, implement resume, execute research, gather
- * sources, or delegate to agents. A saved workspace is not a resumable
- * research engine.
+ * Initialization and integrity inspection only: nothing here implements
+ * resume, executes research, gathers sources, or delegates to agents. A saved
+ * workspace is not a resumable research engine.
  *
  * Safety reuses the existing workspace rules: task identity is hashed into a
  * portable directory segment (researchWorkspaceDirectory), every file name is
@@ -14,9 +13,10 @@
  * is ever used as a filesystem path — and the directory is reserved with a
  * non-recursive mkdir that refuses existing directories, files, and symlinks.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import {
+  parseResearchRequest,
   ResearchResolvedSiteContext,
   validateResearchRequest,
   zodIssuesToErrors,
@@ -26,6 +26,7 @@ import {
 import { DocumentManifest } from '../schemas/document-manifest.js';
 import { requestedFieldLookup, type RequestedFieldLookup } from '../schemas/field-catalog.js';
 import {
+  checkSnapshot,
   EXISTING_FINDINGS_HANDLING,
   FieldLookupSnapshot,
   researchWorkspaceDirectory,
@@ -209,7 +210,22 @@ export function initializeStakeholderWorkspace(
     },
   };
 
-  mkdirSync(resolve(workspaceRoot), { recursive: true });
+  try {
+    mkdirSync(resolve(workspaceRoot), { recursive: true });
+  } catch (cause) {
+    // A root that cannot be created (a file in the path, permissions) is a
+    // structured failure like every other filesystem condition.
+    return {
+      ok: false,
+      errors: [
+        {
+          path: ['workspaceRoot'],
+          message: `cannot create the workspace root: ${describe(cause)}`,
+          code: 'write-failed',
+        },
+      ],
+    };
+  }
   try {
     // Non-recursive reservation refuses existing directories, files, and
     // symlinks, including simultaneous initialization of the same task.
@@ -259,4 +275,48 @@ export function initializeStakeholderWorkspace(
     createdAt,
     files: Object.keys(files).sort(),
   };
+}
+
+/**
+ * Intake integrity inspection for this format, mirroring research-engine-1's
+ * inspector: required files present, saved request re-validated against the
+ * loaded catalog, catalog snapshot checked for drift, and task identity
+ * consistent across the workspace marker, manifest, site context, and
+ * research state. It does not verify research outcomes or implement resume.
+ */
+export function inspectStakeholderWorkspace(
+  workspacePath: string,
+  catalog: RequestedFieldLookup = requestedFieldLookup,
+) {
+  const errors: string[] = [];
+  const missing = REQUIRED_STAKEHOLDER_WORKSPACE_FILES.filter((file) => {
+    const path = join(workspacePath, file);
+    return !existsSync(path) || !statSync(path).isFile();
+  });
+  let taskId: string | undefined;
+  try {
+    const read = (file: string): unknown =>
+      JSON.parse(readFileSync(join(workspacePath, file), 'utf8'));
+    checkSnapshot(read('coverage/field-lookup.json'), catalog);
+    const request = parseResearchRequest(read('inputs/research-request.json'), catalog);
+    taskId = request.taskId;
+    const meta = read('workspace.json') as Record<string, unknown>;
+    if (meta['formatVersion'] !== STAKEHOLDER_WORKSPACE_FORMAT || meta['taskId'] !== taskId) {
+      errors.push('workspace format or task identity mismatch');
+    }
+    const manifest = DocumentManifest.parse(read('inputs/document-manifest.json'));
+    if (manifest.taskId !== taskId) errors.push('document manifest task identity mismatch');
+    const context = ResearchResolvedSiteContext.parse(read('inputs/resolved-site-context.json'));
+    if (context.taskId !== taskId) errors.push('resolved context task identity mismatch');
+    const state = read('plan/research-state.json') as Record<string, unknown>;
+    if (state['taskId'] !== taskId) errors.push('research state task identity mismatch');
+    // The planning scaffolds must stay readable JSON, including state that
+    // later phases maintain.
+    read('plan/notes.json');
+    read('plan/open-questions.json');
+    read('plan/candidate-sources.json');
+  } catch (cause) {
+    errors.push(cause instanceof Error ? cause.message : String(cause));
+  }
+  return { valid: missing.length === 0 && errors.length === 0, missing, errors, taskId };
 }

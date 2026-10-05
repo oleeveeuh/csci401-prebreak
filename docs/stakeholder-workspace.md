@@ -86,10 +86,23 @@ research-engine-1 intake.
   initialization of the same task. A collision returns a structured error with
   `code: 'exists'`; nothing is overwritten and no resume path exists yet.
 - Write failures leave the incomplete directory for inspection and return
-  `code: 'write-failed'` — they are never cleaned up automatically.
+  `code: 'write-failed'` — they are never cleaned up automatically. This
+  includes a root that cannot be created at all (a file occupies the path, or
+  it is not writable): every filesystem condition is a structured result, and
+  none throws.
 - Filenames, JSON formatting (2-space, trailing newline), file order, and the
   directory layout are stable, and `now` is injectable, so tests can produce
   byte-identical workspaces.
+
+## Inspection
+
+`inspectStakeholderWorkspace(workspacePath, catalog?)` mirrors the
+research-engine-1 inspector: required files present, the saved request
+re-validated against the loaded catalog, the catalog snapshot checked for
+drift, and task identity consistent across `workspace.json`, the manifest, the
+site context, and the research state. It returns
+`{ valid, missing, errors, taskId }` and never verifies research outcomes or
+resumes anything.
 
 ## Path safety
 
@@ -102,13 +115,14 @@ as data, never resolved for writes.
 
 ## What PB-010 deliberately does not do
 
-- **No inspection or resume.** `research-engine-1` has an inspector; this
-  format's inspector is future work (the initializer exports
-  `REQUIRED_STAKEHOLDER_WORKSPACE_FILES` as its checklist).
+- **No resume.** Inspection detects a damaged workspace; it does not rebuild
+  or continue one. Overwriting is refused, and recovery is human work.
 - **No research execution.** Planning, source gathering, verification, and
   output remain separate tasks.
-- **No migration.** Existing `research-engine-1` workspaces keep working
-  unchanged; neither format reads the other.
+- **No migration, in either direction.** Existing `research-engine-1`
+  workspaces keep working unchanged, and the formats never read each other —
+  enforced, not just documented: a `stakeholder-research-1` workspace fails
+  the research-engine-1 inspector and vice versa.
 
 ## Verification
 

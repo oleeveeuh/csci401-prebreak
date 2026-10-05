@@ -1,4 +1,5 @@
 import {
+  chmodSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -11,9 +12,13 @@ import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
-import { researchWorkspaceDirectory } from '../../src/orchestration/research-workspace.js';
+import {
+  inspectResearchWorkspace,
+  researchWorkspaceDirectory,
+} from '../../src/orchestration/research-workspace.js';
 import {
   initializeStakeholderWorkspace,
+  inspectStakeholderWorkspace,
   REQUIRED_STAKEHOLDER_WORKSPACE_FILES,
   STAKEHOLDER_WORKSPACE_DIRECTORIES,
   STAKEHOLDER_WORKSPACE_FORMAT,
@@ -351,5 +356,159 @@ describe('stakeholder workspace initialization', () => {
       expect(relative(root, path).startsWith('..'), path).toBe(false);
     }
     expect(walk(root)).toHaveLength(REQUIRED_STAKEHOLDER_WORKSPACE_FILES.length);
+  });
+
+  it('reports a root that cannot be created as a structured write failure', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    // A file where the root should be: creating the root must fail without
+    // throwing and without touching the file.
+    const fileRoot = join(root, 'occupied');
+    writeFileSync(fileRoot, 'not a directory');
+    const result = initializeStakeholderWorkspace(
+      request,
+      buildManifest(request.taskId, []),
+      fileRoot,
+    );
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toMatchObject({ path: ['workspaceRoot'], code: 'write-failed' });
+    expect(readFileSync(fileRoot, 'utf8')).toBe('not a directory');
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'reports an unwritable root as a structured write failure',
+    () => {
+      const request = sponsorExample();
+      const root = newRoot();
+      chmodSync(root, 0o500);
+      try {
+        const result = initializeStakeholderWorkspace(
+          request,
+          buildManifest(request.taskId, []),
+          root,
+        );
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.errors[0]).toMatchObject({
+          path: ['workspaceRoot'],
+          code: 'write-failed',
+        });
+        expect(readdirSync(root)).toEqual([]);
+      } finally {
+        // Restore so the guarded afterEach cleanup can remove the root.
+        chmodSync(root, 0o700);
+      }
+    },
+  );
+
+  it('persists a manifest with a corrupt-status entry verbatim', () => {
+    const request = sponsorExample();
+    const manifest = buildManifest(request.taskId, [
+      { id: 'doc-1', name: 'a', path: 'documents/project-description.pdf' },
+    ]);
+    const corruptEntry = {
+      documentId: 'doc-9',
+      displayName: 'mislabeled.pdf',
+      originalPath: 'documents/mislabeled.pdf',
+      normalizedPath: 'documents/mislabeled.pdf',
+      status: 'corrupt',
+      reason: 'declares format pdf but the bytes carry no %PDF- header',
+      sizeBytes: 12,
+      sha256: 'a'.repeat(64),
+      format: null,
+    };
+    const withCorrupt = { ...manifest, entries: [...manifest.entries, corruptEntry] };
+    const result = initializeStakeholderWorkspace(request, withCorrupt, newRoot());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // The workspace never re-judges PB-009's verdicts: corrupt entries stay
+    // corrupt, with their reasons intact for the stages that report them.
+    expect(read(result.workspacePath, 'inputs/document-manifest.json')).toEqual(withCorrupt);
+  });
+});
+
+describe('stakeholder workspace inspection', () => {
+  it('validates a freshly initialized workspace', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(inspectStakeholderWorkspace(result.workspacePath)).toEqual({
+      valid: true,
+      missing: [],
+      errors: [],
+      taskId: request.taskId,
+    });
+  });
+
+  it('detects missing files', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    rmSync(join(result.workspacePath, 'plan/notes.json'));
+    const inspection = inspectStakeholderWorkspace(result.workspacePath);
+    expect(inspection.valid).toBe(false);
+    expect(inspection.missing).toEqual(['plan/notes.json']);
+  });
+
+  it('detects format tampering and task identity drift', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const workspace = result.workspacePath;
+    const meta = read(workspace, 'workspace.json');
+    writeFileSync(
+      join(workspace, 'workspace.json'),
+      JSON.stringify({ ...meta, formatVersion: 'research-engine-1' }),
+    );
+    expect(inspectStakeholderWorkspace(workspace).errors).toContain(
+      'workspace format or task identity mismatch',
+    );
+    const manifest = read(workspace, 'inputs/document-manifest.json');
+    writeFileSync(
+      join(workspace, 'inputs/document-manifest.json'),
+      JSON.stringify({ ...manifest, taskId: 'another-task' }),
+    );
+    expect(inspectStakeholderWorkspace(workspace).errors).toContain(
+      'document manifest task identity mismatch',
+    );
+  });
+
+  it('rejects catalog drift and invalid saved requests', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const workspace = result.workspacePath;
+    const snapshot = read(workspace, 'coverage/field-lookup.json');
+    writeFileSync(
+      join(workspace, 'coverage/field-lookup.json'),
+      JSON.stringify({ ...snapshot, version: snapshot.version + 1 }),
+    );
+    const drift = inspectStakeholderWorkspace(workspace);
+    expect(drift.valid).toBe(false);
+    expect(drift.errors[0]).toMatch(/loaded PB-005 catalog/);
+    writeFileSync(
+      join(workspace, 'inputs/research-request.json'),
+      JSON.stringify({ ...request, requestedFieldIds: ['parcel.typo'] }),
+    );
+    expect(inspectStakeholderWorkspace(workspace).valid).toBe(false);
+  });
+
+  it('never accepts this layout in the research-engine-1 inspector', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // No migration and no cross-format reads, in either direction.
+    expect(inspectResearchWorkspace(result.workspacePath).valid).toBe(false);
   });
 });
