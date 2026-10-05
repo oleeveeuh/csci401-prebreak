@@ -104,7 +104,7 @@ export function initializeResearchWorkspace(
       requestedFieldIds: request.requestedFieldIds,
       attemptedFieldIds: [],
       remainingFieldIds: request.requestedFieldIds,
-      existingFindingsHandling: 'preserved-unvalidated-in-request',
+      existingFindingsHandling: 'preserved-schema-validated-in-request',
     },
     // Written last: incomplete writes never receive a ready workspace marker.
     'workspace.json': {

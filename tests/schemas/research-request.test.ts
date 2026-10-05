@@ -5,6 +5,7 @@ import {
   parseResearchRequest,
   ResearchRequest,
   requestedFieldLookup,
+  validateResearchRequest,
   fieldCatalog,
 } from '../../src/schemas/index.js';
 
@@ -26,7 +27,18 @@ describe('standalone research request', () => {
     expect(parsed.requestedFieldIds).toHaveLength(5);
   });
 
-  it('retains APN formatting, explicit unknowns, context extensions and opaque findings', () => {
+  it('retains APN formatting, explicit unknowns, context extensions and validated findings', () => {
+    const existingFindings = [
+      {
+        fieldId: 'parcel.apn',
+        status: 'evidenced',
+        value: { kind: 'text', value: '0000-001-00' },
+        sourceIds: ['county-assessor'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
+    ];
     const request = {
       ...input(),
       subject: { apn: '0000-001-00', address: null, county: 'Example County' },
@@ -35,11 +47,7 @@ describe('standalone research request', () => {
         proposedUnits: 12,
         applicantClaims: { acreage: 1.25 },
       },
-      existingFindings: [
-        { fieldId: 'parcel.apn', extra: { candidates: [null, { value: '0000-001-00' }] } },
-        ['unconfirmed shape'],
-        null,
-      ],
+      existingFindings,
       extension: { retained: true },
     };
     expect(parseResearchRequest(request, lookup)).toEqual(request);
@@ -97,11 +105,115 @@ describe('standalone research request', () => {
     expect(() => parseResearchRequest(request, lookup)).toThrow(/duplicate document ID/);
   });
 
-  it('does not drop non-JSON properties from findings or extensions', () => {
+  it('retains non-JSON extensions on the request but rejects them inside findings', () => {
+    // Extension objects on the request survive; the schema does not prune them.
+    expect(
+      parseResearchRequest({ ...input(), extension: { retained: true } }, lookup).extension,
+    ).toEqual({ retained: true });
+    // A finding is a schema-validated record: values that are not findings
+    // are rejected, not silently preserved as opaque JSON.
     expect(() =>
       parseResearchRequest({ ...input(), existingFindings: [{ callback: () => 1 }] }, lookup),
     ).toThrow();
     expect(() => parseResearchRequest({ ...input(), extension: undefined }, lookup)).toThrow();
+  });
+
+  it.each([
+    [
+      'an unknown status',
+      {
+        fieldId: 'parcel.apn',
+        status: 'confirmed-by-rumor',
+        value: { kind: 'text', value: '0000-001-00' },
+        sourceIds: ['county-assessor'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
+    ],
+    [
+      'a conflicting finding with fewer than two candidates',
+      {
+        fieldId: 'parcel.apn',
+        status: 'conflicting',
+        sourceIds: [],
+        inputFactIds: [],
+        candidates: [{ value: { kind: 'text', value: 'a' }, sourceIds: ['county-assessor'] }],
+        documentTypes: [],
+      },
+    ],
+    [
+      'an unknown property on a finding',
+      {
+        fieldId: 'parcel.apn',
+        status: 'evidenced',
+        value: { kind: 'text', value: '0000-001-00' },
+        extra: { invented: true },
+        sourceIds: ['county-assessor'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
+    ],
+    [
+      'an evidenced finding without sources',
+      {
+        fieldId: 'parcel.apn',
+        status: 'evidenced',
+        value: { kind: 'text', value: '0000-001-00' },
+        sourceIds: [],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
+    ],
+  ])('rejects a prior finding that violates the sponsor schema: %s', (_label, finding) => {
+    expect(() =>
+      parseResearchRequest({ ...input(), existingFindings: [finding] }, lookup),
+    ).toThrow();
+  });
+});
+
+describe('structured intake validation', () => {
+  it('returns the parsed request unchanged when validation succeeds', () => {
+    expect(validateResearchRequest(structuredClone(example), lookup)).toEqual({
+      ok: true,
+      request: example,
+    });
+  });
+
+  it('returns every shape-validation issue with its field path instead of throwing', () => {
+    const result = validateResearchRequest(
+      {
+        ...input(),
+        version: 2,
+        existingFindings: [{ fieldId: 'parcel.apn', status: 'invented' }],
+      },
+      lookup,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      const paths = result.errors.map((error) => error.path.join('.'));
+      expect(paths).toContain('version');
+      expect(paths.some((path) => path.startsWith('existingFindings.0'))).toBe(true);
+    }
+  });
+
+  it('reports catalog membership on top of a shape-valid request', () => {
+    const result = validateResearchRequest(
+      { ...input(), requestedFieldIds: ['parcel.typo'] },
+      lookup,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors.map((error) => error.path.join('.'))).toContain('requestedFieldIds.0');
+    }
+  });
+
+  it('rejects exactly like the throwing API for an unknown field', () => {
+    const request = { ...input(), requestedFieldIds: ['parcel.typo'] };
+    expect(() => parseResearchRequest(request, lookup)).toThrow(/unknown field ID/);
+    expect(validateResearchRequest(request, lookup).ok).toBe(false);
   });
 });
 
