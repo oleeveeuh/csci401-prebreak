@@ -1,0 +1,2 @@
+# Stakeholder-controlled contract files: keep them byte-for-byte as delivered.
+examples/sponsor/** -text

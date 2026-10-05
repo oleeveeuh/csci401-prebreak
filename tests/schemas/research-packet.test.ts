@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FINDING_STATUSES,
   ResolutionStatus,
   parseResearchPacket,
   type ResearchPacket,
 } from '../../src/schemas/index.js';
 
-/** A minimal valid "supported" packet. */
-export function validSupportedPacket(): ResearchPacket {
+/** A minimal valid "evidenced" packet. */
+export function validEvidencedPacket(): ResearchPacket {
   return {
     packetVersion: 1,
     packetId: 'packet-1',
@@ -20,7 +21,7 @@ export function validSupportedPacket(): ResearchPacket {
     },
     catalogRowId: 'row-1',
     value: '20 feet',
-    resolutionStatus: 'supported',
+    resolutionStatus: 'evidenced',
     proposedFacts: [
       {
         factId: 'fact-1',
@@ -76,35 +77,33 @@ export function validSupportedPacket(): ResearchPacket {
 }
 
 describe('ResolutionStatus', () => {
-  it('contains every required status', () => {
-    expect([...ResolutionStatus.options].sort()).toEqual(
-      [
-        'not-researched',
-        'supported',
-        'conflicting',
-        'not-found',
-        'unavailable',
-        'not-applicable',
-        'requires-customer-document',
-      ].sort(),
-    );
+  it('is the catalog finding statuses plus internal not-researched', () => {
+    expect([...ResolutionStatus.options]).toEqual([...FINDING_STATUSES, 'not-researched']);
+  });
+
+  it('rejects the pre-catalog status names', () => {
+    for (const status of ['supported', 'requires-customer-document']) {
+      expect(() =>
+        parseResearchPacket({ ...validEvidencedPacket(), resolutionStatus: status }),
+      ).toThrow();
+    }
   });
 
   it('rejects an unknown status', () => {
     expect(() =>
-      parseResearchPacket({ ...validSupportedPacket(), resolutionStatus: 'probably-fine' }),
+      parseResearchPacket({ ...validEvidencedPacket(), resolutionStatus: 'probably-fine' }),
     ).toThrow();
   });
 });
 
 describe('ResearchPacket validation', () => {
-  it('accepts a valid supported packet', () => {
-    expect(parseResearchPacket(validSupportedPacket()).packetId).toBe('packet-1');
+  it('accepts a valid evidenced packet', () => {
+    expect(parseResearchPacket(validEvidencedPacket()).packetId).toBe('packet-1');
   });
 
   it('accepts a not-researched placeholder packet', () => {
     const packet = {
-      ...validSupportedPacket(),
+      ...validEvidencedPacket(),
       value: undefined,
       resolutionStatus: 'not-researched' as const,
       proposedFacts: [],
@@ -116,29 +115,29 @@ describe('ResearchPacket validation', () => {
     expect(parseResearchPacket(packet).resolutionStatus).toBe('not-researched');
   });
 
-  it('rejects supported without a value', () => {
-    const packet = { ...validSupportedPacket(), value: undefined };
+  it('rejects evidenced without a value', () => {
+    const packet = { ...validEvidencedPacket(), value: undefined };
     expect(() => parseResearchPacket(packet)).toThrow(/requires a value/);
   });
 
-  it('rejects supported without sources', () => {
-    const packet = { ...validSupportedPacket(), sources: [] };
+  it('rejects evidenced without sources', () => {
+    const packet = { ...validEvidencedPacket(), sources: [] };
     expect(() => parseResearchPacket(packet)).toThrow(/requires at least one source/);
   });
 
-  it('rejects supported without proposed facts', () => {
-    const packet = { ...validSupportedPacket(), proposedFacts: [], supportingPassages: [] };
+  it('rejects evidenced without proposed facts', () => {
+    const packet = { ...validEvidencedPacket(), proposedFacts: [], supportingPassages: [] };
     expect(() => parseResearchPacket(packet)).toThrow(/at least one proposed fact/);
   });
 
   it('rejects conflicting without conflict records', () => {
-    const packet = { ...validSupportedPacket(), resolutionStatus: 'conflicting' as const };
+    const packet = { ...validEvidencedPacket(), resolutionStatus: 'conflicting' as const };
     expect(() => parseResearchPacket(packet)).toThrow(/at least one conflict record/);
   });
 
   it('rejects not-found carrying a value', () => {
     const packet = {
-      ...validSupportedPacket(),
+      ...validEvidencedPacket(),
       resolutionStatus: 'not-found' as const,
       proposedFacts: [],
       sources: [],
@@ -149,7 +148,7 @@ describe('ResearchPacket validation', () => {
 
   it('rejects not-applicable carrying a value', () => {
     const packet = {
-      ...validSupportedPacket(),
+      ...validEvidencedPacket(),
       resolutionStatus: 'not-applicable' as const,
       proposedFacts: [],
       sources: [],
@@ -158,10 +157,19 @@ describe('ResearchPacket validation', () => {
     expect(() => parseResearchPacket(packet)).toThrow(/must not carry a value/);
   });
 
-  it('rejects requires-customer-document without open questions', () => {
+  it('rejects derived without a value', () => {
     const packet = {
-      ...validSupportedPacket(),
-      resolutionStatus: 'requires-customer-document' as const,
+      ...validEvidencedPacket(),
+      resolutionStatus: 'derived' as const,
+      value: undefined,
+    };
+    expect(() => parseResearchPacket(packet)).toThrow(/"derived" requires a value/);
+  });
+
+  it('rejects requires-document without open questions', () => {
+    const packet = {
+      ...validEvidencedPacket(),
+      resolutionStatus: 'requires-document' as const,
       proposedFacts: [],
       sources: [],
       supportingPassages: [],
@@ -171,24 +179,24 @@ describe('ResearchPacket validation', () => {
   });
 
   it('rejects not-researched carrying proposed facts', () => {
-    const packet = { ...validSupportedPacket(), resolutionStatus: 'not-researched' as const };
+    const packet = { ...validEvidencedPacket(), resolutionStatus: 'not-researched' as const };
     expect(() => parseResearchPacket(packet)).toThrow(/must not carry proposed facts/);
   });
 
   it('rejects a passage referencing an unknown fact', () => {
-    const packet = validSupportedPacket();
+    const packet = validEvidencedPacket();
     packet.supportingPassages[0] = { ...packet.supportingPassages[0]!, factId: 'ghost-fact' };
     expect(() => parseResearchPacket(packet)).toThrow(/unknown fact ghost-fact/);
   });
 
   it('rejects a fact citing an unknown source', () => {
-    const packet = validSupportedPacket();
+    const packet = validEvidencedPacket();
     packet.proposedFacts[0] = { ...packet.proposedFacts[0]!, sourceId: 'ghost-source' };
     expect(() => parseResearchPacket(packet)).toThrow(/unknown source ghost-source/);
   });
 
   it('rejects a conflict that repeats an evidence id', () => {
-    const packet = validSupportedPacket();
+    const packet = validEvidencedPacket();
     packet.resolutionStatus = 'conflicting';
     packet.conflicts = [
       {
