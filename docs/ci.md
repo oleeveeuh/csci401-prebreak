@@ -7,8 +7,8 @@ workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 ## What runs
 
 One job, `checks` (shown in GitHub as **`CI / checks`**), runs on every push to
-any branch and on every pull request. Triggers cover all branches for now
-because `main` does not carry the PB-001 code yet.
+any branch and on every pull request. The foundation and CI workflow are now
+on `main`; the workflow still checks pushes to all feature branches.
 
 | Step                    | Command                                        | Fails the job?      |
 | ----------------------- | ---------------------------------------------- | ------------------- |
@@ -52,8 +52,8 @@ The private repository has limited Actions minutes, so the workflow:
 - stops any run after 15 minutes.
 
 A branch with an open pull request runs twice, once for `push` and once for
-`pull_request`. That is accepted while triggers cover all branches; once PB-001
-is on `main`, `push` can be narrowed to `main`.
+`pull_request`. That is accepted while triggers cover all branches; the team
+can narrow `push` to `main` if it wants to avoid those duplicate runs.
 
 GitHub only lets a branch restore caches saved on that branch or on the
 default branch. Until CI has passed on `main`, the first run on each new
@@ -79,7 +79,7 @@ session runs, so no agent shell or file tool executes.
 
 ### Which checks start child processes
 
-Only the real-harness checks start child processes. Each one runs the
+The real-harness checks and stand-in CLI checks start child processes. Each runs the
 installed harness CLI as `node <dsh>/lib/bin.js` through `spawnSync` in
 [`src/harness/verify-installation.ts`](../src/harness/verify-installation.ts),
 with a 120 s timeout per launch.
@@ -90,9 +90,10 @@ with a 120 s timeout per launch.
 | `tests/harness/verify-installation.test.ts`, "runs the full verification against the real installation"         | the same three launches through `runVerification`                                |
 | `pnpm verify:harness` (`scripts/verify-harness.ts`)                                                             | the same three launches through `runVerification`                                |
 
-These two tests have a 240 s Vitest timeout each. The integrated harness
-diagnostics branch adds four tests using small stand-in CLI scripts; those also
-launch child Node processes. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
+These two tests have a 240 s Vitest timeout each. Eight further tests use small
+stand-in CLI scripts: two check the child environment, three check restriction
+configuration, and three check launch diagnostics. Those also launch child
+Node processes. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
 use a fake SDK client and start no harness process. Installing dependencies
 also runs native build scripts approved in `pnpm-workspace.yaml`
 (`node-pty`, `koffi`, `esbuild`, `@deepseek-ai/dsh-subprocess-local`).
@@ -100,14 +101,17 @@ also runs native build scripts approved in `pnpm-workspace.yaml`
 ### Requirements and restrictions
 
 - **The sandbox must allow restricted child processes for the complete suite.**
-  The two real-harness tests and four stand-in CLI tests fail with `EPERM` in
+  The two real-harness tests and eight stand-in CLI tests fail with `EPERM` in
   the current Windows workspace sandbox. GitHub-hosted runner VMs provide a
-  separate sandbox for the full checks after push. See the integrated branch's
-  current results in [PB-003 validation](pb-003-validation.md).
-- **The harness child gets an almost empty environment.** `runDsh` spawns with
-  a deliberately restricted environment. Without an explicit `options.env`,
-  the child receives only `DSH_HOME`, plus `DSH_PERMISSION_MODE` for the
-  restriction check. It does not inherit parent credentials or job variables.
+  separate sandbox for the full checks after push. Earlier results in
+  [PB-003 validation](pb-003-validation.md) describe the pre-integration suite,
+  which also tested the earlier empty-child-environment behavior.
+- **The harness child inherits the job environment plus `DSH_HOME`.** `runDsh`
+  spawns with `env: { ...(options.env ?? process.env), DSH_HOME, ...extraEnv }`,
+  so the child receives the job environment (`PATH`, `HOME`, an empty
+  `DEEPSEEK_API_KEY`) with `DSH_HOME` and any per-check overrides (e.g. the
+  restriction check's `DSH_PERMISSION_MODE`) applied on top. No credential
+  reaches the child: `DEEPSEEK_API_KEY` is set to an empty string for the job.
 - **Each launch gets a disposable harness home.** `DSH_HOME` is a fresh
   `mkdtemp` directory under the OS temp directory, deleted after the run.
 - **The real adapter filters its child environment differently.** When the
@@ -140,11 +144,19 @@ profile composes, that nine required capabilities are present, that the
 `workspace-write` sandbox row exists, and that the `sdk` profile starts and
 exits cleanly.
 
-The integrated diagnostics fix sets `DSH_PERMISSION_MODE` on the restriction
-check's child and checks that the printed policy reads it. This establishes
-configuration at boot, not enforcement inside a live model session. Failure
-messages now distinguish a blocked launch (`EPERM`/`EACCES`), timeout, and a
-nonzero harness exit.
+The `sandbox-restriction` check launches the headless profile with
+`DSH_PERMISSION_MODE="workspace-write"` actually set in the child environment.
+Because `--dump-config` prints the profile's config template rather than its
+resolved values, the check verifies the wiring structurally: the launch must
+succeed under the env pin, the composed sandbox policy must still reference
+`DSH_PERMISSION_MODE` (a harness that dropped env-driven restriction fails
+here instead of silently falling back to its default), and the policy must
+still resolve to `workspace-write`. It cannot prove the harness honors the
+mode at run time — only a real agent session could show that.
+
+Failure messages distinguish a blocked launch (`EPERM`/`EACCES`), timeout,
+termination by signal, and a nonzero harness exit. Timeout and signal failures
+retain any captured standard-error output.
 
 ### Results
 

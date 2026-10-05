@@ -169,11 +169,7 @@ export interface HarnessProcessOptions {
   dshBin: string;
   /** DSH_HOME for the spawned process; a disposable home keeps checks hermetic. */
   dshHome: string;
-  /**
-   * Base child environment. When omitted the child does not inherit
-   * process.env: it receives only DSH_HOME, plus DSH_PERMISSION_MODE for the
-   * restriction check.
-   */
+  /** Child environment; defaults to process.env. */
   env?: NodeJS.ProcessEnv;
   /** Timeout for each spawned check in ms (default 120000). */
   timeoutMs?: number;
@@ -237,13 +233,22 @@ export function describeLaunchFailure(launch: DshLaunch): string {
     );
   }
   if (launch.errorCode === 'ETIMEDOUT') {
-    return `timed out after ${launch.timeoutMs} ms (${launch.signal ?? 'no signal'})`;
+    // The child may have logged the reason it hung before being killed;
+    // dropping that evidence would make a code regression look like a slow
+    // environment.
+    return (
+      `timed out after ${launch.timeoutMs} ms (${launch.signal ?? 'no signal'})` +
+      (launch.stderr.length > 0 ? `: ${launch.stderr.slice(0, 500)}` : '')
+    );
   }
   if (launch.errorCode !== undefined) {
     return `could not launch (${launch.errorCode})`;
   }
   if (launch.status === null) {
-    return `killed by ${launch.signal ?? 'an unknown signal'}`;
+    return (
+      `killed by ${launch.signal ?? 'an unknown signal'}` +
+      (launch.stderr.length > 0 ? `: ${launch.stderr.slice(0, 500)}` : '')
+    );
   }
   return `exited ${launch.status}: ${launch.stderr.slice(0, 500)}`;
 }
@@ -258,7 +263,7 @@ function runDsh(
   const result = spawnSync(process.execPath, [options.dshBin, ...args], {
     encoding: 'utf8',
     timeout: timeoutMs,
-    env: { ...options.env, ...extraEnv, DSH_HOME: options.dshHome },
+    env: { ...(options.env ?? process.env), DSH_HOME: options.dshHome, ...extraEnv },
     input: stdin,
   });
   return {
@@ -287,10 +292,15 @@ export function dumpHeadlessConfig(options: HarnessProcessOptions): CheckResult 
 }
 
 /**
- * Launch the headless profile with DSH_PERMISSION_MODE set to `mode` and
- * confirm its sandbox policy reads that variable. `--dump-config` prints the
- * policy's unevaluated expression, so this shows the variable reaches the
- * policy at boot, not that a running session is restricted.
+ * Launch the headless profile with DSH_PERMISSION_MODE actually set in the
+ * child environment and confirm its sandbox policy reads that variable.
+ * `--dump-config` prints the policy's unevaluated expression, so the mode's
+ * effect is verified structurally: the launch must succeed under the env
+ * pin, the composed sandbox policy must still reference
+ * DSH_PERMISSION_MODE (a harness that dropped env-driven restriction fails
+ * here instead of silently falling back to its default), and the policy
+ * must still resolve to the expected mode. Enforcement inside a running
+ * session is not verified here.
  */
 export function checkSandboxRestriction(
   options: HarnessProcessOptions,
@@ -306,6 +316,24 @@ export function checkSandboxRestriction(
       detail:
         `headless profile failed to boot with DSH_PERMISSION_MODE="${mode}": ` +
         describeLaunchFailure(launch),
+    };
+  }
+  if (launch.stdout.length === 0) {
+    return {
+      name: 'sandbox-restriction',
+      ok: false,
+      detail:
+        `headless profile exited 0 with DSH_PERMISSION_MODE="${mode}" but printed no ` +
+        'configuration; cannot verify sandbox restriction',
+    };
+  }
+  if (!launch.stdout.includes('process.env.DSH_PERMISSION_MODE')) {
+    return {
+      name: 'sandbox-restriction',
+      ok: false,
+      detail:
+        'the composed sandbox policy no longer references process.env.DSH_PERMISSION_MODE; ' +
+        `the harness may no longer support env-driven restriction to "${mode}"`,
     };
   }
   if (!launch.stdout.includes('process.env.DSH_PERMISSION_MODE')) {
