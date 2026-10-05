@@ -9,8 +9,21 @@ export { createRequestedFieldLookup } from './field-catalog.js';
 export type { RequestedFieldLookup } from './field-catalog.js';
 
 // Validate without trimming or coercion: supplied identifiers and text survive intact.
-const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
-const RequestId = Nonblank.max(128);
+export const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
+export const RequestId = Nonblank.max(128);
+
+/**
+ * One path-safety rule, shared by the request's document references and the
+ * PB-009 manifest: relative to the caller's input bundle, / separators, no
+ * drive letters, no traversal segments, no control characters.
+ */
+export const InputBundleRelativePath = Nonblank.refine(
+  (value) =>
+    !/[\\:]/.test(value) &&
+    Array.from(value).every((character) => character.charCodeAt(0) >= 32) &&
+    value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'),
+  'must be a relative input-bundle path using /, without drive letters or traversal segments',
+);
 
 export const ResearchSubject = z
   .object({
@@ -34,13 +47,7 @@ export const ResearchDocumentReference = z
   .object({
     id: RequestId,
     name: Nonblank,
-    path: Nonblank.refine(
-      (value) =>
-        !/[\\:]/.test(value) &&
-        Array.from(value).every((character) => character.charCodeAt(0) >= 32) &&
-        value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'),
-      'must be a relative input-bundle path using /, without drive letters or traversal segments',
-    ),
+    path: InputBundleRelativePath,
   })
   .catchall(z.json());
 
