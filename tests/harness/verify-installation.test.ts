@@ -194,6 +194,19 @@ describe('describeLaunchFailure', () => {
     expect(detail).toBe('timed out after 5000 ms (SIGTERM)');
   });
 
+  it('keeps captured stderr on the timeout path', () => {
+    // A boot hang that logged before the kill must not lose its evidence.
+    const detail = describeLaunchFailure(
+      launch({ errorCode: 'ETIMEDOUT', signal: 'SIGTERM', stderr: 'plugin x failed to load' }),
+    );
+    expect(detail).toBe('timed out after 120000 ms (SIGTERM): plugin x failed to load');
+  });
+
+  it('keeps captured stderr on the killed-by-signal path', () => {
+    const detail = describeLaunchFailure(launch({ signal: 'SIGKILL', stderr: 'oom' }));
+    expect(detail).toBe('killed by SIGKILL: oom');
+  });
+
   it('reports other launch errors by code', () => {
     expect(describeLaunchFailure(launch({ errorCode: 'ENOENT' }))).toBe(
       'could not launch (ENOENT)',

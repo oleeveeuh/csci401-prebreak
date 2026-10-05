@@ -237,13 +237,22 @@ export function describeLaunchFailure(launch: DshLaunch): string {
     );
   }
   if (launch.errorCode === 'ETIMEDOUT') {
-    return `timed out after ${launch.timeoutMs} ms (${launch.signal ?? 'no signal'})`;
+    // The child may have logged the reason it hung before being killed;
+    // dropping that evidence would make a code regression look like a slow
+    // environment.
+    return (
+      `timed out after ${launch.timeoutMs} ms (${launch.signal ?? 'no signal'})` +
+      (launch.stderr.length > 0 ? `: ${launch.stderr.slice(0, 500)}` : '')
+    );
   }
   if (launch.errorCode !== undefined) {
     return `could not launch (${launch.errorCode})`;
   }
   if (launch.status === null) {
-    return `killed by ${launch.signal ?? 'an unknown signal'}`;
+    return (
+      `killed by ${launch.signal ?? 'an unknown signal'}` +
+      (launch.stderr.length > 0 ? `: ${launch.stderr.slice(0, 500)}` : '')
+    );
   }
   return `exited ${launch.status}: ${launch.stderr.slice(0, 500)}`;
 }
