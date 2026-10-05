@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.tsbuildinfo
+
+# Test and coverage artifacts
+coverage/
+.vitest-cache/
+
+# Local environment files — never commit real credentials
+.env
+.env.*
+!.env.example
+
+# DeepSeek Harness homes and generated project workspaces
+.dsh-home/
+.dsh/
+workspaces/
+tmp/
+
+# Editor and OS noise
+.DS_Store
+*.log

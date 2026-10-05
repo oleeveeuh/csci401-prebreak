@@ -1,0 +1,257 @@
+# Prebreak
+
+An entitlement-research pipeline for real-estate development, built on
+[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness).
+
+This repository is a **tested foundation**: shared schemas, deterministic
+workspace initialization, bounded-orchestration configuration, and a
+harness-independent adapter. Research tools, the complete 139-row catalog,
+calculators, audit agents, verification, and publication are **separate
+tickets** — see [Current limitations](#current-limitations).
+
+## Quickstart: run and test on your machine
+
+Everything below runs on macOS and Linux (Windows works through the
+harness's PowerShell stack, but this repo is developed on macOS/Linux).
+
+### 0. Prerequisites
+
+- **Node.js >= 22.19.0** — check with `node --version`. Older versions fail
+  verification with a clear message.
+- **pnpm 11.7.0** — check with `pnpm --version`. Install with:
+
+  ```sh
+  npm install -g pnpm@11.7.0
+  ```
+
+### 1. Install dependencies
+
+```sh
+git clone <repo-url> && cd prebreak   # or your checkout location
+pnpm install
+```
+
+The first install takes a minute and builds a few native addons the harness
+needs (approved via `allowBuilds` in `pnpm-workspace.yaml`).
+
+### 2. Verify the harness installation
+
+```sh
+pnpm verify:harness
+```
+
+Every line should start with `PASS` and the command should end with
+`DeepSeek Harness verification passed`. This needs **no API key and no
+network**. It checks Node's version, the exact `0.1.5-rc.2` pin, the
+composed headless profile, all nine required capabilities, the
+`workspace-write` sandbox, and a clean SDK-profile boot.
+
+### 3. Run the tests
+
+```sh
+pnpm test
+```
+
+100 tests across 9 files, in a few seconds. **Tests never need an API key**
+— the orchestration tests use the credential-free mock runtime.
+
+### 4. Run the system (example workspace end to end)
+
+```sh
+pnpm workspace:example
+```
+
+This creates `tmp/example-workspaces/example-project/` (gitignored), seeds
+it with the labeled development catalog fixture, and runs the Workspace Lead
+skeleton end to end: it inspects the workspace, writes a research plan,
+launches one depth-1 demonstration subagent, and writes the run record.
+Expected tail of the output:
+
+```
+inspection valid:  true
+skeleton run:      completed (run-…)
+packet status:     not-researched
+run record:        …/tmp/example-workspaces/example-project/audit/audit-draft.json
+```
+
+Inspect the generated workspace:
+
+```sh
+cat tmp/example-workspaces/example-project/workspace.json
+cat tmp/example-workspaces/example-project/plan/research-plan.json
+cat tmp/example-workspaces/example-project/audit/audit-draft.json
+```
+
+### 5. Run against the real model (optional)
+
+```sh
+cp .env.example .env      # then put your real DEEPSEEK_API_KEY in .env
+pnpm workspace:example -- --live
+```
+
+`--live` boots the actual DeepSeek Harness runtime (sandboxed to the
+example workspace, `workspace-write`) and makes **one small model call** for
+the demonstration subagent. Without a key it exits with a clear error;
+without `--live` nothing calls the model. The example workspace is
+disposable scaffolding — delete `tmp/` whenever you like.
+
+### 6. Daily development loop
+
+```sh
+pnpm typecheck   # strict TypeScript — must pass before you push
+pnpm lint        # eslint
+pnpm format      # prettier check (pnpm format:fix to autofix)
+pnpm test        # vitest, watch mode: pnpm test:watch
+pnpm build       # production build to dist/
+```
+
+All five must pass before merging. `pnpm lint:fix` and `pnpm format:fix`
+autofix most issues.
+
+## What this repository is (and is not)
+
+- **DeepSeek Harness is developer-preview software** and iterates with
+  compatibility-breaking changes. This repository pins it to exactly
+  `0.1.5-rc.2` — the pin covers the whole `@deepseek-ai/dsh` package family
+  (see `pnpm-workspace.yaml` `overrides`) so no part of the harness floats.
+- **The adapter exists so the harness can be replaced.** All harness-specific
+  imports live in `src/harness/`. Every other module programs against the
+  application-owned `HarnessRuntime` interface in
+  [src/harness/types.ts](src/harness/types.ts).
+- **Agents propose facts; deterministic services own the canonical evidence
+  ledger.** A `ResearchPacket` is a proposal with sources and exact support.
+  Adoption into `evidence/*.jsonl` is a later, deterministic step that no
+  agent can bypass.
+- **No live model calls in tests.** The test suite and the example-workspace
+  script use a credential-free mock runtime
+  ([src/harness/mock-runtime.ts](src/harness/mock-runtime.ts)).
+
+## Environment variables
+
+Copy the example file and fill in real values. **Never commit `.env`.**
+
+```sh
+cp .env.example .env
+```
+
+| Variable (example names) | Used for                                                                   | Required for tests? |
+| ------------------------ | -------------------------------------------------------------------------- | ------------------- |
+| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                  | No                  |
+| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                  | No                  |
+| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself            | No                  |
+| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one | No                  |
+
+`.env` is loaded automatically by the example-workspace script. Only an
+allowlisted subset of the parent environment reaches the harness child
+process (`src/harness/profile-config.ts`).
+
+## Where to add your code
+
+### Directory map
+
+| Directory            | What belongs here                                                                                                                 | Add tests in                               |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `src/schemas/`       | Shared contracts: one Zod schema + exported type per document                                                                     | `tests/schemas/`                           |
+| `src/orchestration/` | Workspace initialization, budget enforcement, the Workspace Lead                                                                  | `tests/workspace/`, `tests/orchestration/` |
+| `src/harness/`       | **The only directory that may import `@deepseek-ai/*`** — adapter, profile config, tool policy, installation checks, mock runtime | `tests/harness/`                           |
+| `src/agents/`        | Specialist agent roles: system prompts, per-role notes                                                                            | `tests/schemas/` (packets)                 |
+| `src/tools/`         | Application-owned typed tools (deterministic)                                                                                     | `tests/tools/`                             |
+| `src/calculations/`  | Pure deterministic calculators (setbacks, fees) — future ticket                                                                   | `tests/calculations/`                      |
+| `src/evidence/`      | Deterministic evidence-ledger services — future ticket                                                                            | `tests/evidence/`                          |
+| `src/output/`        | Candidate/final output compilation — future ticket                                                                                | `tests/output/`                            |
+| `scripts/`           | CLI helpers (verification, example workspace)                                                                                     | exercised by `pnpm` scripts                |
+| `tests/fixtures/`    | Shared test data (explicitly labeled; no production data)                                                                         | —                                          |
+| `docs/`              | Contributor documentation                                                                                                         | —                                          |
+
+Create a test directory if it does not exist yet; keep one `*.test.ts` file
+per module under test.
+
+### The one rule that matters
+
+**`src/harness/` is the only code allowed to import DeepSeek Harness
+packages.** Everything else programs against `HarnessRuntime`
+([src/harness/types.ts](src/harness/types.ts)). If you find yourself
+writing `from '@deepseek-ai/...'` outside `src/harness/`, stop and put the
+logic behind the interface instead — that boundary is what keeps a future
+harness upgrade to a single-module change.
+
+### "I want to…" recipes
+
+| Task                                 | Do this                                                                                                                             |
+| ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Add a shared document schema         | New file in `src/schemas/`, export from `src/schemas/index.ts`, test in `tests/schemas/`                                            |
+| Add a deterministic calculator       | `src/calculations/<name>.ts` (pure function, explicit units), wrap as `TypedTool` if agents need it, test it                        |
+| Add a typed tool                     | [docs/adding-a-tool.md](docs/adding-a-tool.md) — define in `src/tools/`, register via `runtime.registerTool`                        |
+| Add a specialist agent role          | [docs/adding-an-agent.md](docs/adding-an-agent.md) — role + allowlist in `src/harness/tool-permissions.ts`, prompt in `src/agents/` |
+| Add research-tooling or catalog rows | Extend `src/schemas/catalog.ts` consumers; production 139-row catalog lands in `coverage/catalog-139.json` (separate ticket)        |
+| Add evidence-ledger behavior         | `src/evidence/` — deterministic services only; agents never write the ledger directly                                               |
+| Add output compilation               | `src/output/` — deterministic, schema-validated reads of verified evidence only                                                     |
+| Add a CLI helper                     | `scripts/<name>.ts` + a `package.json` script; no logic that tests depend on                                                        |
+
+### Review expectations for new code
+
+- strict `typecheck` clean, `lint` and `format` clean,
+- tests for every new schema invariant, tool, and orchestration branch —
+  runnable without credentials (use `MockHarnessRuntime`),
+- no secrets, no generated workspaces (`tmp/`, `workspaces/`, `.dsh-home/`
+  are gitignored), no new dependencies without discussion.
+
+## Verifying DeepSeek Harness (details)
+
+`pnpm verify:harness` checks, with **no credentials and no network**:
+
+1. Node.js satisfies `>= 22.19.0` (clear failure otherwise),
+2. `@deepseek-ai/dsh` is exactly `0.1.5-rc.2` (clear failure otherwise),
+3. the headless profile composes (87 plugin rows at the pinned version),
+4. every capability the pipeline needs is present: agent/session support,
+   system prompt construction, workspace file access, filesystem search, web
+   retrieval, shell-backed deterministic tools, task and goal tracking,
+   subagent delegation, and sandbox/permission controls,
+5. the headless profile boots with `DSH_PERMISSION_MODE=workspace-write` and
+   its sandbox policy reads that variable (`--dump-config` shows the
+   unevaluated policy, so enforcement inside a session is not verified here),
+6. the SDK profile starts and shuts down cleanly.
+
+When a harness launch fails, the FAIL line says why: blocked by the
+environment (`EPERM`/`EACCES`, for example a sandbox that forbids child
+processes), timed out, killed by a signal, or exited non-zero with its stderr.
+Only the last one points at the harness or this repository's code.
+
+## Current limitations
+
+- **Research tools, the complete 139-row catalog, calculators, audit agents,
+  verification, and publication are not implemented** — this is the
+  foundation ticket. `coverage/catalog-139.json` is seeded with an
+  explicitly labeled development fixture (`isDevelopmentFixture: true`),
+  never with fabricated production rows; the loader refuses fixture data
+  unless explicitly allowed.
+- The Workspace Lead is a **skeleton**: it initializes/inspects the
+  workspace, writes a placeholder plan, launches exactly one demonstration
+  subagent at depth 1, and records the run. Round-based research is future
+  work.
+- Typed tools are registered application-side; making a brand-new tool
+  model-callable requires a harness plugin row (the supported path today is
+  shell-backed scripts via the `bash` tool). See `docs/adding-a-tool.md`.
+- Token/cost reporting is best-effort: the harness SDK does not guarantee
+  per-run usage on the wire at `0.1.5-rc.2`, so measurements stay optional
+  and elapsed time/tool-call counts are always present.
+- Hard enforcement of "no deeper delegation" inside the model's own tool use
+  is a harness runtime capability; this repository enforces the rule at the
+  orchestration layer (budget controller + adapter + role policy) and
+  records observed child sessions in run records.
+- Live model execution requires `DEEPSEEK_API_KEY` and is not exercised by
+  automated tests by design; everything except the final model round trip is
+  verified, including a real harness process boot. Use
+  `pnpm workspace:example -- --live` to exercise it manually.
+
+## Assumptions made during setup
+
+- The harness is consumed via its shipped `sdk` profile (JSON-RPC over
+  stdio, `dsh-base` tool set) — the supported embedding surface of
+  `@deepseek-ai/dsh-sdk-client` — rather than by forking harness internals.
+- The harness CLI's transitive internal packages use caret ranges; the pin
+  is enforced for the whole `@deepseek-ai/dsh*` family through pnpm
+  overrides so the runtime matches the released `dsh-v0.1.5-rc.2` snapshot.
+- `workspace-write` is the default sandbox mode for all runs; stricter
+  (`read-only`) or looser (`danger-full-access`) modes are explicit caller
+  choices recorded in configuration.

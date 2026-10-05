@@ -1,0 +1,12 @@
+/**
+ * Public schema surface for the Prebreak pipeline. Import application
+ * contracts from here; never import harness packages from application code.
+ */
+export * from './project-input.js';
+export * from './evidence.js';
+export * from './research-packet.js';
+export * from './catalog.js';
+export * from './field-catalog.js';
+export * from './finding.js';
+export * from './output.js';
+export * from './run-record.js';
