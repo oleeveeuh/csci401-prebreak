@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'n
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import {
+  EXISTING_FINDINGS_HANDLING,
   initializeResearchWorkspace,
   inspectResearchWorkspace,
   researchWorkspaceDirectory,
@@ -85,9 +86,17 @@ describe('research workspace intake', () => {
     }
   });
 
-  it('preserves opaque prior findings without marking their fields completed', () => {
+  it('preserves schema-validated prior findings without marking their fields completed', () => {
     const existingFindings = [
-      { fieldId: 'parcel.apn', values: [{ unexpected: { data: [1, null, 'claim'] } }] },
+      {
+        fieldId: 'parcel.apn',
+        status: 'evidenced',
+        value: { kind: 'text', value: '0123-456-789' },
+        sourceIds: ['county-assessor'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
     ];
     const { workspacePath } = initializeResearchWorkspace(
       { ...example, existingFindings },
@@ -97,9 +106,45 @@ describe('research workspace intake', () => {
     expect(read(workspacePath, 'inputs/research-request.json').existingFindings).toEqual(
       existingFindings,
     );
-    expect(read(workspacePath, 'plan/research-state.json').remainingFieldIds).toEqual(
-      example.requestedFieldIds,
+    expect(read(workspacePath, 'plan/research-state.json')).toMatchObject({
+      remainingFieldIds: example.requestedFieldIds,
+      existingFindingsHandling: EXISTING_FINDINGS_HANDLING,
+    });
+  });
+
+  it('persists supplied finding text byte-for-byte, without schema trimming', () => {
+    // PB-004's Finding schema trims text; the workspace must not. Supplied
+    // whitespace survives into inputs/research-request.json even though the
+    // same findings pass validation only after that schema's trimming.
+    const existingFindings = [
+      {
+        fieldId: ' parcel.apn ',
+        status: 'evidenced',
+        value: { kind: 'text', value: ' 0123-456-789 ' },
+        sourceIds: [' county-assessor '],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [' assessor-pdf '],
+      },
+    ];
+    const { workspacePath } = initializeResearchWorkspace(
+      { ...example, existingFindings },
+      root(),
+      catalog,
     );
+    expect(read(workspacePath, 'inputs/research-request.json').existingFindings).toEqual(
+      existingFindings,
+    );
+  });
+
+  it('rejects malformed prior findings before creating a workspace', () => {
+    const path = root();
+    const request = {
+      ...example,
+      existingFindings: [{ fieldId: 'parcel.apn', status: 'made-up' }],
+    };
+    expect(() => initializeResearchWorkspace(request, path, catalog)).toThrow();
+    expect(readdirSync(path)).toEqual([]);
   });
 
   it('registers references without requiring or claiming the missing sponsor PDF', () => {

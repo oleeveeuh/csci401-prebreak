@@ -1,0 +1,60 @@
+{
+  "summary": "Confirmed parcel number and base zoning from authoritative city sources, and determined that easements require a title report.",
+  "dossierPatches": [
+    {
+      "id": "research-synthetic-complete-001",
+      "facts": [
+        {
+          "fieldId": "parcel.apn",
+          "status": "evidenced",
+          "value": { "kind": "text", "value": "0456-221-017" },
+          "sourceIds": ["county-assessor"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "land_use.base_zoning_code",
+          "status": "evidenced",
+          "value": { "kind": "text", "value": "R-3" },
+          "sourceIds": ["city-zoning-map"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "title.easements",
+          "status": "requires-document",
+          "sourceIds": [],
+          "inputFactIds": [],
+          "candidates": [],
+          "reason": "Recorded easements cannot be confirmed without a current title report.",
+          "documentTypes": ["preliminary title report"]
+        }
+      ],
+      "sources": [
+        {
+          "id": "county-assessor",
+          "sourceType": "assessor",
+          "publisher": "Example County Assessor",
+          "title": "Parcel detail",
+          "locator": "https://assessor.example.test/parcels/0456-221-017",
+          "primary": true
+        },
+        {
+          "id": "city-zoning-map",
+          "sourceType": "gis",
+          "publisher": "City of Example",
+          "title": "Official zoning map",
+          "locator": "https://gis.example.test/zoning",
+          "primary": true
+        }
+      ],
+      "controls": [],
+      "authoritySearches": []
+    }
+  ],
+  "attemptedFieldIds": ["parcel.apn", "land_use.base_zoning_code", "title.easements"],
+  "remainingFieldIds": [],
+  "supportingPaths": []
+}

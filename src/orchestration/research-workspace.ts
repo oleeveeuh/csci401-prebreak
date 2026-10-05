@@ -13,6 +13,8 @@ import { WorkspaceError } from './workspace-initializer.js';
 
 // Deliberately incompatible with the legacy format-2 mock Workspace Lead.
 export const RESEARCH_WORKSPACE_FORMAT = 'research-engine-1';
+/** How plan/research-state.json describes the prior findings carried in the request. */
+export const EXISTING_FINDINGS_HANDLING = 'preserved-schema-validated-in-request';
 export const REQUIRED_RESEARCH_WORKSPACE_FILES = [
   'workspace.json',
   'inputs/research-request.json',
@@ -78,6 +80,13 @@ export function initializeResearchWorkspace(
     catalog,
   );
   const request = parseResearchRequest(input, catalog);
+  // PB-004's Finding schema trims text per its own output conventions, but
+  // the workspace is the sponsor's audit trail: persist the findings exactly
+  // as they were supplied, after validation has accepted them.
+  const persistedRequest = {
+    ...request,
+    existingFindings: (input as { existingFindings: unknown[] }).existingFindings,
+  };
   if (!isAbsolute(workspaceRoot) || workspaceRoot.split(/[\\/]/).includes('..')) {
     throw new WorkspaceError(
       'workspace root must be absolute and contain no .. segments',
@@ -87,7 +96,7 @@ export function initializeResearchWorkspace(
   const workspacePath = join(resolve(workspaceRoot), researchWorkspaceDirectory(request.taskId));
   const createdAt = (options.now ?? (() => new Date()))().toISOString();
   const files: Record<string, unknown> = {
-    'inputs/research-request.json': request,
+    'inputs/research-request.json': persistedRequest,
     'inputs/resolved-site-context.json': ResearchResolvedSiteContext.parse({
       taskId: request.taskId,
     }),
@@ -104,7 +113,7 @@ export function initializeResearchWorkspace(
       requestedFieldIds: request.requestedFieldIds,
       attemptedFieldIds: [],
       remainingFieldIds: request.requestedFieldIds,
-      existingFindingsHandling: 'preserved-unvalidated-in-request',
+      existingFindingsHandling: EXISTING_FINDINGS_HANDLING,
     },
     // Written last: incomplete writes never receive a ready workspace marker.
     'workspace.json': {

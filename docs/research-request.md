@@ -56,8 +56,26 @@ PB-004's finding/result schemas are integrated through the same public schema
 exports. An integration test parses the sponsor's request and result, checks
 their field scope against the same catalog, and preserves the initial workspace
 as unattempted. Parsing a fictional result fixture is not a research run.
-`existingFindings` remains opaque JSON: the sponsor still has not supplied a
-nonempty input example, so the output schema is not imposed on prior inputs.
+`existingFindings` entries are validated as PB-004 findings — the sponsor's
+own output format and official status vocabulary — and never promoted to
+evidence, never marked completed. Two honest caveats: rejection is
+all-or-nothing (one malformed finding fails the whole request, by design —
+intake must not guess which records to keep), and some PB-004 value shapes
+are explicitly provisional pending sponsor answers, so a real sponsor payload
+may require relaxing those shapes once a nonempty prior-findings example
+arrives. The workspace persists the findings byte-for-byte as supplied:
+PB-004's schemas trim text per their own output conventions, but validation
+gates only — the stored request is the sponsor's audit trail, not the
+normalized one. Only shape and vocabulary are checked; semantic claims inside
+a finding (that a source exists, that candidates agree) are still not
+verified at intake.
+
+Two validation APIs share one implementation: `parseResearchRequest` throws a
+Zod error whose issues carry field paths, and `validateResearchRequest`
+returns `{ ok: false, errors: [{ path, message }] }` for callers that do not
+want exceptions. `RequestedFieldLookup` is declared by PB-005's
+field-catalog module (the single owner of that contract) and re-exported here
+so the documented public import path is unchanged.
 
 ## Input behavior and provisional choices
 
@@ -69,7 +87,7 @@ nonempty input example, so the output schema is not imposed on prior inputs.
 | `subject`           | APN, address, jurisdiction, county, state, and lat/lon retained. APNs stay strings. Known properties may be absent/null; supplied coordinates must be in range. |
 | `projectContext`    | Required object, optional development intent and notes, arbitrary JSON extensions. No target units or separate project type required.                           |
 | `requestedFieldIds` | Required nonempty list of known IDs. Duplicate IDs fail with their index; order is preserved.                                                                   |
-| `existingFindings`  | Required array of opaque JSON, retained without asserting semantic validity or completing any field.                                                            |
+| `existingFindings`  | Required array, each entry validated against PB-004's `Finding` schema (official status vocabulary); retained as supplied, never promoted or marked complete.   |
 | `documents`         | Required array of references with unique IDs, names, and relative input-bundle paths. Empty is valid.                                                           |
 
 Additional JSON properties on requests, subjects, project context, and document
@@ -84,8 +102,10 @@ these provisional choices before treating them as a finalized sponsor contract:
   County is not mandatory at intake; confirm minimum locator requirements.
 - All eight top-level properties are required, including empty arrays. Confirm
   whether omitted findings/documents should instead be defaulted.
-- The only supplied prior-findings example is `[]`. Request a nonempty example
-  before implementing semantic validation, merging, or resume decisions.
+- The only supplied prior-findings example is `[]`. Schema validation of
+  findings is implemented; semantic validation (source existence,
+  cross-finding consistency), merging, and resume decisions still await a
+  nonempty sponsor example.
 - Document paths use `/` relative to the caller's input bundle. Absolute paths,
   drive letters, backslashes, empty/`.`/`..` segments, and control characters
   fail. Confirm whether future delivery includes URLs or other storage locators.

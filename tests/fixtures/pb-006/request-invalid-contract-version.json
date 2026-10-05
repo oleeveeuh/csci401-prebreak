@@ -1,0 +1,20 @@
+{
+  "version": 999,
+  "taskId": "22222222-2222-4222-8222-222222222222",
+  "objective": "Deliberately malformed fixture: contract version 999 is not supported.",
+  "subject": {
+    "apn": "0123-456-789",
+    "address": "100 Main Street, Example, CA 90000",
+    "jurisdiction": "City of Example",
+    "county": "Example County",
+    "state": "CA",
+    "coordinates": { "lat": 34.0556, "lon": -117.1825 }
+  },
+  "projectContext": {
+    "developmentIntent": "Evaluate a multifamily residential concept.",
+    "notes": []
+  },
+  "requestedFieldIds": ["parcel.apn"],
+  "existingFindings": [],
+  "documents": []
+}
