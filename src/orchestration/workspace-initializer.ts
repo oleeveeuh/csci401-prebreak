@@ -131,8 +131,12 @@ export function sanitizeProjectDirName(projectId: string): string {
   return cleaned;
 }
 
-/** Validate that an absolute path lies strictly inside a root directory. */
-function assertInsideRoot(root: string, target: string): void {
+/**
+ * Validate that a path lies strictly inside a root directory. Exported so
+ * writers of workspace files (the lead, scripts) share the initializer's
+ * traversal guarantee.
+ */
+export function assertInsideRoot(root: string, target: string): void {
   const rel = relative(root, target);
   const escapes = rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel);
   if (escapes) {

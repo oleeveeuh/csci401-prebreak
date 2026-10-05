@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -24,10 +24,22 @@ function makeDshHome(): string {
   return home;
 }
 
+/**
+ * A fake dsh CLI: a plain Node script the process-backed checks spawn with
+ * `node <fixture>`, so their branches are testable without the real harness.
+ */
+const fixtureDir = mkdtempSync(join(tmpdir(), 'prebreak-verify-fixture-'));
+function writeDshFixture(name: string, body: string): string {
+  const path = join(fixtureDir, name);
+  writeFileSync(path, body);
+  return path;
+}
+
 afterAll(() => {
   for (const home of tempHomes) {
     rmSync(home, { recursive: true, force: true });
   }
+  rmSync(fixtureDir, { recursive: true, force: true });
 });
 
 describe('checkNodeVersion', () => {
@@ -124,6 +136,99 @@ describe('dump parsing', () => {
   it('detects the workspace-write sandbox default', () => {
     expect(checkSandboxMode(dump, 'workspace-write').ok).toBe(true);
     expect(checkSandboxMode(dump, 'read-only').ok).toBe(false);
+  });
+});
+
+describe('runDsh child environment', () => {
+  it('defaults to process.env when options.env is omitted', () => {
+    process.env['PREBREAK_ENV_PROBE'] = 'inherited-123';
+    const bin = writeDshFixture(
+      'echo-env.js',
+      "console.log('probe:' + (process.env.PREBREAK_ENV_PROBE ?? 'unset'));\n",
+    );
+    try {
+      const result = dumpHeadlessConfig({ dshBin: bin, dshHome: makeDshHome() });
+      expect(result.dump).toContain('probe:inherited-123');
+    } finally {
+      delete process.env['PREBREAK_ENV_PROBE'];
+    }
+  });
+
+  it('passes an explicit child environment through and still injects DSH_HOME', () => {
+    const bin = writeDshFixture(
+      'echo-explicit-env.js',
+      "console.log('probe:' + (process.env.PREBREAK_ENV_PROBE ?? 'unset'));\n" +
+        "console.log('home:' + (process.env.DSH_HOME ?? 'unset'));\n",
+    );
+    const result = dumpHeadlessConfig({
+      dshBin: bin,
+      dshHome: makeDshHome(),
+      env: { PREBREAK_ENV_PROBE: 'explicit-456' },
+    });
+    expect(result.dump).toContain('probe:explicit-456');
+    expect(result.dump).toMatch(/home:.+\//);
+  });
+});
+
+describe('checkSandboxRestriction', () => {
+  /** Dump that echoes the mode it actually received plus the env template line. */
+  const echoModeFixture = `console.log('- id: sandbox-policy');
+console.log('  config:');
+console.log("    mode: '" + (process.env.DSH_PERMISSION_MODE ?? 'unset') + "'");
+console.log('  template: !!js process.env.DSH_PERMISSION_MODE');
+`;
+
+  it('passes when the env-restricted profile boots and its policy references the mode', () => {
+    const bin = writeDshFixture('restricted-ok.js', echoModeFixture);
+    const result = checkSandboxRestriction(
+      { dshBin: bin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    // The echoed mode proves DSH_PERMISSION_MODE actually reached the child.
+    expect(result.ok, result.detail).toBe(true);
+  });
+
+  it('fails when the composed policy resolves to a different mode', () => {
+    // The policy still references the env var but resolves to a fixed mode
+    // regardless of it — e.g. a harness that stopped honoring the override.
+    const bin = writeDshFixture(
+      'restricted-wrong-mode.js',
+      `console.log('- id: sandbox-policy');
+console.log('  config:');
+console.log("    mode: 'workspace-write'");
+console.log('  template: !!js process.env.DSH_PERMISSION_MODE');
+`,
+    );
+    const result = checkSandboxRestriction({ dshBin: bin, dshHome: makeDshHome() }, 'read-only');
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/does not reference "read-only"/);
+  });
+
+  it('reports a clear failure when the restricted profile prints no configuration', () => {
+    const bin = writeDshFixture('empty-dump.js', 'process.exit(0);\n');
+    const result = checkSandboxRestriction(
+      { dshBin: bin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/printed no configuration/);
+  });
+
+  it('fails when the composed policy no longer references DSH_PERMISSION_MODE', () => {
+    // A harness upgrade that hardcodes the mode would dump exactly this.
+    const bin = writeDshFixture(
+      'no-env-ref.js',
+      `console.log('- id: sandbox-policy');
+console.log("  config:");
+console.log("    mode: 'workspace-write'");
+`,
+    );
+    const result = checkSandboxRestriction(
+      { dshBin: bin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/no longer references DSH_PERMISSION_MODE/);
   });
 });
 

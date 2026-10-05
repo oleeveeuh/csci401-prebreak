@@ -16,8 +16,8 @@
  * credential-free mock.
  */
 import { randomUUID } from 'node:crypto';
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { renameSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import {
   ProjectInput,
   type ProjectInput as ProjectInputType,
@@ -27,12 +27,14 @@ import {
   type RunRecord,
   RunRecord as RunRecordSchema,
   type CatalogDocument,
+  loadCatalog,
 } from '../schemas/index.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { assertRoleMayDelegate, LEAD_ROLE } from '../harness/tool-permissions.js';
 import type { defaultBudgetLimits } from './budget-controller.js';
 import { BudgetController } from './budget-controller.js';
 import {
+  assertInsideRoot,
   inspectWorkspace,
   WORKSPACE_FORMAT_VERSION,
   WorkspaceError,
@@ -148,19 +150,29 @@ export async function runWorkspaceLeadSkeleton(
     throw cause;
   });
 
-  // 2. Placeholder research plan from the catalog.
-  const catalog = JSON.parse(
-    readFileSync(join(workspacePath, 'coverage', 'catalog-139.json'), 'utf8'),
-  ) as CatalogDocument;
+  // 2. Placeholder research plan from the catalog. Re-validate with the
+  // schema loader: a workspace's catalog is data, not trusted input. The
+  // fixture-vs-production decision was made at initialization, so the
+  // fixture is accepted here intentionally.
+  const catalog = loadCatalog(join(workspacePath, 'coverage', 'catalog-139.json'), {
+    allowDevelopmentFixture: true,
+  });
   const plan = buildPlaceholderPlan(catalog, input.projectId, now);
   writeJsonAtomic(join(workspacePath, 'plan', 'research-plan.json'), plan);
   const firstTask = plan.tasks[0];
 
   if (firstTask !== undefined) {
-    // 3. Exactly one demonstration delegation, one level deep, policy-checked.
-    assertRoleMayDelegate(LEAD_ROLE);
-    budget.assertDelegationDepth(1);
     try {
+      // The packet file name embeds a catalog rowId, which the schema
+      // validates for shape but not for path safety. Pin the path inside the
+      // scouts directory before anything else happens, so a hostile or
+      // malformed catalog cannot write outside the workspace.
+      const scoutsDir = join(resolve(workspacePath), 'research', 'scouts');
+      const packetPath = join(scoutsDir, `${firstTask.taskId}.json`);
+      assertInsideRoot(scoutsDir, packetPath);
+      // 3. Exactly one demonstration delegation, one level deep, policy-checked.
+      assertRoleMayDelegate(LEAD_ROLE);
+      budget.assertDelegationDepth(1);
       const subagent = await runtime.launchSubagent({
         role: firstTask.assignedRole,
         systemPrompt:
@@ -225,10 +237,7 @@ export async function runWorkspaceLeadSkeleton(
               },
               producedAt: now().toISOString(),
             };
-      writeJsonAtomic(
-        join(workspacePath, 'research', 'scouts', `${firstTask.taskId}.json`),
-        packet,
-      );
+      writeJsonAtomic(packetPath, packet);
       taskOutcomes.push({
         taskId: firstTask.taskId,
         ...(firstTask.catalogRowId !== undefined ? { catalogRowId: firstTask.catalogRowId } : {}),

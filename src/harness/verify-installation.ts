@@ -204,11 +204,12 @@ function runDsh(
   args: string[],
   options: HarnessProcessOptions,
   stdin?: string,
+  extraEnv?: NodeJS.ProcessEnv,
 ): { code: number; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, [options.dshBin, ...args], {
     encoding: 'utf8',
     timeout: options.timeoutMs ?? 120_000,
-    env: { ...options.env, DSH_HOME: options.dshHome },
+    env: { ...(options.env ?? process.env), DSH_HOME: options.dshHome, ...extraEnv },
     input: stdin,
   });
   return {
@@ -234,18 +235,48 @@ export function dumpHeadlessConfig(options: HarnessProcessOptions): CheckResult 
 
 /**
  * Verify the sandbox can be restricted to a mode by launching the headless
- * profile composition with DSH_PERMISSION_MODE set.
+ * profile composition with DSH_PERMISSION_MODE actually set in the child
+ * environment.
+ *
+ * `--dump-config` prints the profile's config template rather than its
+ * resolved values, so the mode's effect is verified structurally: the launch
+ * must succeed under the env pin, the composed sandbox policy must still
+ * reference DSH_PERMISSION_MODE (a harness that dropped env-driven
+ * restriction fails here instead of silently falling back to its default),
+ * and the policy must still resolve to the expected mode.
  */
 export function checkSandboxRestriction(
   options: HarnessProcessOptions,
   mode: PermissionMode,
 ): CheckResult {
-  const result = runDsh(['--profile', 'headless', '--dump-config'], options);
+  const result = runDsh(['--profile', 'headless', '--dump-config'], options, undefined, {
+    DSH_PERMISSION_MODE: mode,
+  });
   if (result.code !== 0) {
     return {
       name: 'sandbox-restriction',
       ok: false,
-      detail: `headless profile failed to boot under the restriction check: ${result.stderr.slice(0, 300)}`,
+      detail:
+        `headless profile failed to boot with DSH_PERMISSION_MODE="${mode}": ` +
+        result.stderr.slice(0, 300),
+    };
+  }
+  if (result.stdout.length === 0) {
+    return {
+      name: 'sandbox-restriction',
+      ok: false,
+      detail:
+        `headless profile exited 0 with DSH_PERMISSION_MODE="${mode}" but printed no ` +
+        'configuration; cannot verify sandbox restriction',
+    };
+  }
+  if (!result.stdout.includes('DSH_PERMISSION_MODE')) {
+    return {
+      name: 'sandbox-restriction',
+      ok: false,
+      detail:
+        'the composed sandbox policy no longer references DSH_PERMISSION_MODE; the harness ' +
+        `may no longer support env-driven restriction to "${mode}"`,
     };
   }
   const rowCheck = checkSandboxMode(result.stdout, mode);
@@ -253,7 +284,7 @@ export function checkSandboxRestriction(
     name: 'sandbox-restriction',
     ok: rowCheck.ok,
     detail: rowCheck.ok
-      ? `profile accepts DSH_PERMISSION_MODE and supports "${mode}"`
+      ? `profile boots with DSH_PERMISSION_MODE="${mode}" and its sandbox policy supports "${mode}"`
       : rowCheck.detail,
   };
 }

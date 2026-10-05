@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initializeWorkspace } from '../../src/orchestration/workspace-initializer.js';
@@ -152,6 +152,55 @@ describe('runWorkspaceLeadSkeleton', () => {
       expect(result.status).toBe('failed');
       expect(result.runRecord.failures[0]?.kind).toBe('subagent-failed');
       expect(result.runRecord.failures[0]?.message).toMatch(/simulated subagent crash/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('fails safely when the catalog contains a traversal rowId', async () => {
+    const { root, workspacePath } = makeWorkspace();
+    const escapeTarget = '/tmp/prebreak-escape-probe.json';
+    try {
+      // A hostile catalog (catalogs are accepted from caller-supplied
+      // productionCatalogPath, so they are data, not trusted input).
+      const hostile = {
+        isDevelopmentFixture: true,
+        expectedRowCount: 1,
+        createdAt: '2026-09-27',
+        rows: [
+          {
+            rowId: '../../../../../tmp/prebreak-escape-probe',
+            label: 'Hostile row',
+            question: 'Traversal probe?',
+            jurisdictions: ['*'],
+            suggestedRole: 'zoning-scout',
+            kind: 'other',
+          },
+        ],
+      };
+      writeFileSync(join(workspacePath, 'coverage', 'catalog-139.json'), JSON.stringify(hostile));
+      const runtime = new MockHarnessRuntime(workspacePath);
+      const result = await runWorkspaceLeadSkeleton(validInput, workspacePath, runtime);
+
+      expect(result.status).toBe('failed');
+      expect(result.runRecord.failures[0]?.message).toMatch(/escapes the workspace root/);
+      // Nothing was written outside the workspace, and no subagent ran.
+      expect(existsSync(escapeTarget)).toBe(false);
+      expect(runtime.launchedRuns).toHaveLength(0);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(escapeTarget, { force: true });
+    }
+  });
+
+  it('fails with a clear error when the catalog is unreadable', async () => {
+    const { root, workspacePath } = makeWorkspace();
+    try {
+      writeFileSync(join(workspacePath, 'coverage', 'catalog-139.json'), 'not json at all\n');
+      const runtime = new MockHarnessRuntime(workspacePath);
+      await expect(runWorkspaceLeadSkeleton(validInput, workspacePath, runtime)).rejects.toThrow(
+        /is unavailable/,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
