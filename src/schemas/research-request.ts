@@ -1,10 +1,12 @@
 /** Standalone engine intake from Aaron's September 23 Deliverable 3 package. */
 import { z } from 'zod';
 import { ResolvedSiteContext } from './project-input.js';
-import { requestedFieldLookup } from './field-catalog.js';
+import { requestedFieldLookup, type RequestedFieldLookup } from './field-catalog.js';
+import { Finding } from './finding.js';
 
 // Retain the public import path; PB-005 now owns full catalog validation.
 export { createRequestedFieldLookup } from './field-catalog.js';
+export type { RequestedFieldLookup } from './field-catalog.js';
 
 // Validate without trimming or coercion: supplied identifiers and text survive intact.
 const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
@@ -52,9 +54,10 @@ export const ResearchRequest = z
       .object({ developmentIntent: Nonblank.optional(), notes: z.array(z.string()).optional() })
       .catchall(z.json()),
     requestedFieldIds: z.array(Nonblank).min(1),
-    // The sponsor supplied only []. Preserve all JSON; do not pretend to validate
-    // findings, promote them to evidence, or mark their fields completed.
-    existingFindings: z.array(z.json()),
+    // Validated against PB-004's Finding schema — the sponsor's own output
+    // format and official status vocabulary. Findings are preserved exactly
+    // as supplied: never promoted to evidence, never marked completed.
+    existingFindings: z.array(Finding),
     documents: z.array(ResearchDocumentReference),
   })
   .catchall(z.json())
@@ -89,19 +92,9 @@ export const ResearchResolvedSiteContext = ResolvedSiteContext.omit({ projectId:
   taskId: RequestId,
 });
 
-/** PB-005's immutable requestedFieldLookup satisfies this intake boundary. */
-export interface RequestedFieldLookup {
-  readonly catalogId: string;
-  readonly catalogVersion: number;
-  readonly fieldIds: ReadonlySet<string>;
-}
-
-/** Validate shape AND catalog membership. ResearchRequest.parse alone checks shape. */
-export function parseResearchRequest(
-  input: unknown,
-  catalog: RequestedFieldLookup = requestedFieldLookup,
-): ResearchRequest {
-  return ResearchRequest.superRefine((request, ctx) => {
+/** The request schema plus the catalog-membership rule; shared by both APIs below. */
+const requestWithCatalog = (catalog: RequestedFieldLookup) =>
+  ResearchRequest.superRefine((request, ctx) => {
     request.requestedFieldIds.forEach((id, index) => {
       if (!catalog.fieldIds.has(id)) {
         ctx.addIssue({
@@ -111,5 +104,43 @@ export function parseResearchRequest(
         });
       }
     });
-  }).parse(input);
+  });
+
+/**
+ * Structured intake result for callers that do not want exceptions: either
+ * the validated request, or every validation issue with its field path.
+ */
+export type ResearchRequestValidation =
+  | { ok: true; request: ResearchRequest }
+  | {
+      ok: false;
+      errors: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>;
+    };
+
+/** Validate a request and RETURN structured errors instead of throwing. */
+export function validateResearchRequest(
+  input: unknown,
+  catalog: RequestedFieldLookup = requestedFieldLookup,
+): ResearchRequestValidation {
+  const result = requestWithCatalog(catalog).safeParse(input);
+  if (!result.success) {
+    return {
+      ok: false,
+      errors: result.error.issues.map((issue) => ({
+        path: issue.path.map((segment) =>
+          typeof segment === 'symbol' ? String(segment) : segment,
+        ),
+        message: issue.message,
+      })),
+    };
+  }
+  return { ok: true, request: result.data };
+}
+
+/** Validate shape AND catalog membership. ResearchRequest.parse alone checks shape. */
+export function parseResearchRequest(
+  input: unknown,
+  catalog: RequestedFieldLookup = requestedFieldLookup,
+): ResearchRequest {
+  return requestWithCatalog(catalog).parse(input);
 }
