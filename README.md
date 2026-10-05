@@ -207,9 +207,15 @@ harness upgrade to a single-module change.
    system prompt construction, workspace file access, filesystem search, web
    retrieval, shell-backed deterministic tools, task and goal tracking,
    subagent delegation, and sandbox/permission controls,
-5. the sandbox can be restricted to `workspace-write`
-   (`DSH_PERMISSION_MODE`, or the harness default),
+5. the headless profile boots with `DSH_PERMISSION_MODE=workspace-write` and
+   its sandbox policy reads that variable (`--dump-config` shows the
+   unevaluated policy, so enforcement inside a session is not verified here),
 6. the SDK profile starts and shuts down cleanly.
+
+When a harness launch fails, the FAIL line says why: blocked by the
+environment (`EPERM`/`EACCES`, for example a sandbox that forbids child
+processes), timed out, killed by a signal, or exited non-zero with its stderr.
+Only the last one points at the harness or this repository's code.
 
 ## Current limitations
 
