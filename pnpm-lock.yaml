@@ -247,6 +247,9 @@ importers:
       '@deepseek-ai/dsh-sdk-client':
         specifier: 0.1.5-rc.2
         version: 0.1.5-rc.2(c5c75d1006c08d504908dd944909fb04)
+      zod:
+        specifier: ^4.6.5
+        version: 4.6.5
     devDependencies:
       '@eslint/js':
         specifier: ^10.0.1
@@ -275,9 +278,6 @@ importers:
       vitest:
         specifier: ^5.0.2
         version: 5.0.2(@opentelemetry/api@1.9.1)(@types/node@26.6.3)(vite@8.3.1(@types/node@26.6.3)(esbuild@0.28.2)(tsx@4.23.15)(yaml@2.9.1))
-      zod:
-        specifier: ^4.6.5
-        version: 4.6.5
 
 packages:
 
