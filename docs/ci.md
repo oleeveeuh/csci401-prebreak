@@ -103,11 +103,12 @@ also runs native build scripts approved in `pnpm-workspace.yaml`
   (`docs/pb-003-validation.md` on that branch): both launches exited `-1`
   after an `EPERM`. The same commit passes all 177 tests where process launches
   are allowed. GitHub-hosted runners allow them.
-- **The harness child gets an almost empty environment.** `runDsh` spawns with
-  `env: { ...options.env, DSH_HOME }`, and no caller sets `options.env`, so the
-  child receives only `DSH_HOME`: no `PATH`, `HOME`, `DEEPSEEK_API_KEY`, or
-  other job variables. (The `env` doc comment in that file says it defaults to
-  `process.env`; the code does not.)
+- **The harness child inherits the job environment plus `DSH_HOME`.** `runDsh`
+  spawns with `env: { ...(options.env ?? process.env), DSH_HOME, ...extraEnv }`,
+  so the child receives the job environment (`PATH`, `HOME`, an empty
+  `DEEPSEEK_API_KEY`) with `DSH_HOME` and any per-check overrides (e.g. the
+  restriction check's `DSH_PERMISSION_MODE`) applied on top. No credential
+  reaches the child: `DEEPSEEK_API_KEY` is set to an empty string for the job.
 - **Each launch gets a disposable harness home.** `DSH_HOME` is a fresh
   `mkdtemp` directory under the OS temp directory, deleted after the run.
 - **The real adapter filters its child environment differently.** When the
@@ -140,11 +141,15 @@ profile composes, that nine required capabilities are present, that the
 `workspace-write` sandbox row exists, and that the `sdk` profile starts and
 exits cleanly.
 
-The `sandbox-restriction` check does not set `DSH_PERMISSION_MODE` on its
-launch, although its doc comment and PASS message say it does. It re-reads
-the same headless configuration as `headless-profile-boots`, so a PASS shows
-that the `workspace-write` mode is supported, not that a restriction was
-applied. Fixing that belongs to the harness-adapter owner, not PB-007.
+The `sandbox-restriction` check launches the headless profile with
+`DSH_PERMISSION_MODE="workspace-write"` actually set in the child environment.
+Because `--dump-config` prints the profile's config template rather than its
+resolved values, the check verifies the wiring structurally: the launch must
+succeed under the env pin, the composed sandbox policy must still reference
+`DSH_PERMISSION_MODE` (a harness that dropped env-driven restriction fails
+here instead of silently falling back to its default), and the policy must
+still resolve to `workspace-write`. It cannot prove the harness honors the
+mode at run time — only a real agent session could show that.
 
 ### Results
 
