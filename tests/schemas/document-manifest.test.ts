@@ -81,16 +81,45 @@ describe('document manifest entry schema', () => {
     );
   });
 
-  it('accepts a reserved corrupt status only with a reason and without claimed bytes', () => {
+  it('accepts a corrupt status that read its bytes and explains the contradiction', () => {
     const entry = DocumentManifestEntry.parse({
       ...availableEntry,
       status: 'corrupt',
-      reason: 'the byte stream does not match the declared PDF structure',
-      sizeBytes: null,
-      sha256: null,
+      reason: 'declares format pdf but the bytes carry no %PDF- header',
       format: null,
     });
     expect(entry.status).toBe('corrupt');
+    expect(entry.sizeBytes).toBe(availableEntry.sizeBytes);
+    expect(entry.sha256).toBe(availableEntry.sha256);
+  });
+
+  it('refuses a corrupt entry without a reason or without its captured hash', () => {
+    const contradictory = {
+      ...availableEntry,
+      status: 'corrupt',
+      reason: 'declares format json but the text does not parse',
+      format: null,
+    };
+    expect(() =>
+      DocumentManifestEntry.parse({ ...contradictory, sha256: null, sizeBytes: null }),
+    ).toThrow(/must record its byte size and sha256/);
+    const { reason: _reason, ...silent } = contradictory;
+    expect(() => DocumentManifestEntry.parse(silent)).toThrow(
+      /must say how its bytes contradict its declared format/,
+    );
+  });
+
+  it('holds the reserved encrypted status to the same read-bytes discipline', () => {
+    const entry = DocumentManifestEntry.parse({
+      ...availableEntry,
+      status: 'encrypted',
+      reason: 'the PDF trailer declares /Encrypt',
+      format: null,
+    });
+    expect(entry.status).toBe('encrypted');
+    expect(() =>
+      DocumentManifestEntry.parse({ ...entry, reason: null, sizeBytes: null, sha256: null }),
+    ).toThrow(/must say how its bytes contradict/);
   });
 
   it('rejects unknown statuses, malformed hashes, and invented properties', () => {

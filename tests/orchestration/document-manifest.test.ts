@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   chmodSync,
   mkdirSync,
@@ -23,9 +24,15 @@ const sponsorExample = () =>
   };
 
 // Known bytes and their precomputed SHA-256, so a hash of the wrong input
-// (for example of the path instead of the bytes) cannot pass.
+// (for example of the path instead of the bytes) cannot pass. Each declared
+// format gets bytes that genuinely satisfy its verification rule.
 const SAMPLE_BYTES = 'PREBREAK-PB-009 sample document bytes\n';
 const SAMPLE_SHA256 = '6ddd6f27795df9f6e11f418a21916afbbe2daecdfcde31b0fa46f49bde5edd1b';
+const PDF_BYTES = '%PDF-1.7\n% prebreak fixture\n';
+const PDF_SHA256 = 'd44114a70d8b5b8e55781b9d7e929e0b64b9373298998c14e72ce1923028fb02';
+const JSON_BYTES = '{"prebreak":true}\n';
+const JSON_SHA256 = '0ada763ef5d30827dd677f3a048d5b9f7dce10a01e0df3fa84a782f5717038f1';
+const BINARY_BYTES = 'PK\u0003\u0004\u0000\u0000\u0000\u0000 binary payload\n';
 
 const roots: string[] = [];
 const newRoot = () => {
@@ -54,7 +61,7 @@ describe('document manifest builder', () => {
     const example = sponsorExample();
     const documentPath = 'documents/project-description.pdf';
     const bundleRoot = newRoot();
-    write(bundleRoot, documentPath);
+    write(bundleRoot, documentPath, PDF_BYTES);
     const result = buildDocumentManifestFromRequest(example, bundleRoot, {
       now: () => new Date(0),
     });
@@ -72,8 +79,8 @@ describe('document manifest builder', () => {
           normalizedPath: documentPath,
           status: 'available',
           reason: null,
-          sizeBytes: SAMPLE_BYTES.length,
-          sha256: SAMPLE_SHA256,
+          sizeBytes: PDF_BYTES.length,
+          sha256: PDF_SHA256,
           format: 'pdf',
         },
       ],
@@ -186,15 +193,16 @@ describe('document manifest builder', () => {
     },
   );
 
-  it('captures size, format, and a precomputed hash for readable documents', () => {
+  it('captures size, format, and a precomputed hash for verified documents', () => {
     const bundleRoot = newRoot();
     const cases = [
-      { path: 'documents/description.pdf', format: 'pdf' },
-      { path: 'documents/notes.txt', format: 'text' },
-      { path: 'documents/data.json', format: 'json' },
+      { path: 'documents/description.pdf', bytes: PDF_BYTES, sha256: PDF_SHA256, format: 'pdf' },
+      { path: 'documents/notes.txt', bytes: SAMPLE_BYTES, sha256: SAMPLE_SHA256, format: 'text' },
+      { path: 'documents/data.json', bytes: JSON_BYTES, sha256: JSON_SHA256, format: 'json' },
+      { path: 'documents/table.csv', bytes: SAMPLE_BYTES, sha256: SAMPLE_SHA256, format: 'csv' },
     ] as const;
-    for (const { path, format } of cases) {
-      write(bundleRoot, path);
+    for (const { path, bytes, sha256, format } of cases) {
+      write(bundleRoot, path, bytes);
       const result = buildDocumentManifestFromDocuments(
         { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path }] },
         bundleRoot,
@@ -203,15 +211,15 @@ describe('document manifest builder', () => {
       if (!result.ok) return;
       expect(result.manifest.entries[0]).toMatchObject({
         status: 'available',
-        sizeBytes: SAMPLE_BYTES.length,
-        sha256: SAMPLE_SHA256,
+        sizeBytes: Buffer.byteLength(bytes),
+        sha256,
         format,
       });
     }
     // An empty readable file: size zero, real empty-input hash, no invention.
-    write(bundleRoot, 'documents/empty.pdf', '');
+    write(bundleRoot, 'documents/empty.txt', '');
     const empty = buildDocumentManifestFromDocuments(
-      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'documents/empty.pdf' }] },
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'documents/empty.txt' }] },
       bundleRoot,
     );
     expect(empty.ok).toBe(true);
@@ -240,20 +248,76 @@ describe('document manifest builder', () => {
     });
   });
 
-  it('refuses to read through a symlink that escapes the input-bundle root', (ctx) => {
+  it('marks a .pdf whose bytes carry no %PDF- header as corrupt, not available', () => {
     const bundleRoot = newRoot();
-    const outsideFile = join(newRoot(), 'secret.pdf');
-    writeFileSync(outsideFile, SAMPLE_BYTES);
-    try {
-      mkdirSync(join(bundleRoot, 'documents'), { recursive: true });
-      symlinkSync(outsideFile, join(bundleRoot, 'documents/link.pdf'));
-    } catch {
-      // Symlink creation can be denied (Windows without developer mode);
-      // CI on Linux covers this containment rule.
-      ctx.skip();
-    }
+    // Plain text wearing a .pdf name: the claim is contradicted, the bytes
+    // are still hashed, and the format is not recorded as pdf.
+    write(bundleRoot, 'documents/mislabeled.pdf', SAMPLE_BYTES);
     const result = buildDocumentManifestFromDocuments(
-      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'documents/link.pdf' }] },
+      {
+        taskId: 'task-1',
+        documents: [{ id: 'doc-1', name: 'x', path: 'documents/mislabeled.pdf' }],
+      },
+      bundleRoot,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.manifest.entries[0]).toMatchObject({
+      status: 'corrupt',
+      format: null,
+      sizeBytes: SAMPLE_BYTES.length,
+      sha256: SAMPLE_SHA256,
+    });
+    expect(result.manifest.entries[0]!.reason).toMatch(/no %PDF- header/);
+  });
+
+  it.each([
+    ['unparseable json', 'documents/broken.json', SAMPLE_BYTES, /does not parse/],
+    ['binary content in a text format', 'documents/payload.txt', BINARY_BYTES, /NUL/],
+    ['an empty file with a format claim', 'documents/empty.json', '', /does not parse/],
+    ['an empty file claiming pdf', 'documents/empty.pdf', '', /no %PDF- header/],
+  ])('marks %s as corrupt', (_label, path, bytes, reason) => {
+    const bundleRoot = newRoot();
+    write(bundleRoot, path, bytes);
+    const result = buildDocumentManifestFromDocuments(
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path }] },
+      bundleRoot,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.manifest.entries[0]).toMatchObject({
+      status: 'corrupt',
+      format: null,
+      sizeBytes: Buffer.byteLength(bytes),
+      sha256: createHash('sha256').update(Buffer.from(bytes, 'utf8')).digest('hex'),
+    });
+    expect(result.manifest.entries[0]!.reason).toMatch(reason);
+  });
+
+  it('records an uppercase extension as the same format claim', () => {
+    const bundleRoot = newRoot();
+    write(bundleRoot, 'documents/description.PDF', PDF_BYTES);
+    const result = buildDocumentManifestFromDocuments(
+      {
+        taskId: 'task-1',
+        documents: [{ id: 'doc-1', name: 'x', path: 'documents/description.PDF' }],
+      },
+      bundleRoot,
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.manifest.entries[0]).toMatchObject({ status: 'available', format: 'pdf' });
+  });
+
+  it('refuses to read through a directory link that escapes the input-bundle root', () => {
+    // A 'junction' needs no privileges on Windows and is an ordinary symlink
+    // on POSIX, so this containment rule is exercised on every platform.
+    const bundleRoot = newRoot();
+    const outsideDir = newRoot();
+    write(outsideDir, 'secret.pdf', SAMPLE_BYTES);
+    symlinkSync(outsideDir, join(bundleRoot, 'linked'), 'junction');
+    const result = buildDocumentManifestFromDocuments(
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'linked/secret.pdf' }] },
       bundleRoot,
     );
     expect(result.ok).toBe(true);
@@ -268,39 +332,61 @@ describe('document manifest builder', () => {
     expect(JSON.stringify(result.manifest)).not.toContain(SAMPLE_SHA256);
   });
 
-  it('follows symlinks that stay inside the root and reads a dangling one as missing', (ctx) => {
+  it('follows a directory link that stays inside the root', () => {
     const bundleRoot = newRoot();
-    write(bundleRoot, 'documents/real.pdf');
-    try {
-      symlinkSync(
-        join(bundleRoot, 'documents/real.pdf'),
-        join(bundleRoot, 'documents/inside-link.pdf'),
-      );
-      symlinkSync(
-        join(bundleRoot, 'documents/gone.pdf'),
-        join(bundleRoot, 'documents/dangling.pdf'),
-      );
-    } catch {
-      ctx.skip();
-    }
+    write(bundleRoot, 'documents/real.pdf', PDF_BYTES);
+    symlinkSync(join(bundleRoot, 'documents'), join(bundleRoot, 'linked'), 'junction');
     const result = buildDocumentManifestFromDocuments(
-      {
-        taskId: 'task-1',
-        documents: [
-          { id: 'doc-1', name: 'x', path: 'documents/inside-link.pdf' },
-          { id: 'doc-2', name: 'y', path: 'documents/dangling.pdf' },
-        ],
-      },
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'linked/real.pdf' }] },
       bundleRoot,
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.manifest.entries[0]).toMatchObject({
       status: 'available',
-      sha256: SAMPLE_SHA256,
+      format: 'pdf',
+      sha256: PDF_SHA256,
     });
-    expect(result.manifest.entries[1]).toMatchObject({ status: 'missing' });
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'reads a file symlink inside the root and a dangling one as missing',
+    (ctx) => {
+      const bundleRoot = newRoot();
+      write(bundleRoot, 'documents/real.pdf', PDF_BYTES);
+      try {
+        symlinkSync(
+          join(bundleRoot, 'documents/real.pdf'),
+          join(bundleRoot, 'documents/inside-link.pdf'),
+        );
+        symlinkSync(
+          join(bundleRoot, 'documents/gone.pdf'),
+          join(bundleRoot, 'documents/dangling.pdf'),
+        );
+      } catch {
+        // File symlinks can be denied even where junctions work; the
+        // junction tests above carry the containment coverage.
+        ctx.skip();
+      }
+      const result = buildDocumentManifestFromDocuments(
+        {
+          taskId: 'task-1',
+          documents: [
+            { id: 'doc-1', name: 'x', path: 'documents/inside-link.pdf' },
+            { id: 'doc-2', name: 'y', path: 'documents/dangling.pdf' },
+          ],
+        },
+        bundleRoot,
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.manifest.entries[0]).toMatchObject({
+        status: 'available',
+        sha256: PDF_SHA256,
+      });
+      expect(result.manifest.entries[1]).toMatchObject({ status: 'missing' });
+    },
+  );
 
   it('only lists referenced documents, never other files in the root', () => {
     const bundleRoot = newRoot();
