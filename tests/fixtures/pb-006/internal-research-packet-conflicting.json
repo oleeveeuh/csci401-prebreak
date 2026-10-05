@@ -1,0 +1,60 @@
+{
+  "packetType": "land-use-legal",
+  "taskId": "11111111-1111-4111-8111-111111111111",
+  "assignedRows": ["land_use.base_zoning_code"],
+  "proposedFacts": [
+    {
+      "fieldId": "land_use.base_zoning_code",
+      "internalStatus": "conflicting",
+      "candidates": [
+        {
+          "value": { "kind": "text", "value": "R-4" },
+          "sourceIds": ["city-zoning-map"],
+          "supportingPassage": "Parcel 0123-456-789 is designated R-4 under the current zoning map, adopted 2019-04-12.",
+          "asOfDate": "2026-09-15"
+        },
+        {
+          "value": { "kind": "text", "value": "MU-2" },
+          "sourceIds": ["city-parcel-lookup"],
+          "supportingPassage": "Zoning: MU-2 (Mixed Use)",
+          "asOfDate": "2026-09-15"
+        }
+      ],
+      "claimType": "observed",
+      "authorityCorpus": "City of Example",
+      "authorityLevel": "municipal",
+      "note": "The two official city sources disagree."
+    }
+  ],
+  "conflicts": [
+    {
+      "fieldId": "land_use.base_zoning_code",
+      "description": "Zoning map and parcel lookup disagree on base zoning for this APN."
+    }
+  ],
+  "openQuestions": [
+    "Recommend a Case Scout to contact planning staff and resolve the zoning conflict."
+  ],
+  "toolErrors": [],
+  "authorityCorporaSearched": [
+    "City of Example Zoning Code",
+    "City of Example Municipal Parcel Lookup"
+  ],
+  "limitations": [],
+  "measurements": {
+    "tokensUsed": 2850,
+    "toolCalls": 4,
+    "elapsedMs": 7900,
+    "estimatedCostUsd": 0.05
+  },
+  "expectedPublicMapping": {
+    "fieldId": "land_use.base_zoning_code",
+    "status": "conflicting",
+    "sourceIds": ["city-zoning-map", "city-parcel-lookup"],
+    "candidates": [
+      { "value": { "kind": "text", "value": "R-4" }, "sourceIds": ["city-zoning-map"] },
+      { "value": { "kind": "text", "value": "MU-2" }, "sourceIds": ["city-parcel-lookup"] }
+    ],
+    "note": "The two official city sources disagree."
+  }
+}

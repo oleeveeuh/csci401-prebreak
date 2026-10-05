@@ -5,9 +5,12 @@ An entitlement-research pipeline for real-estate development, built on
 
 This repository is a **tested foundation**: shared schemas, deterministic
 workspace initialization, bounded-orchestration configuration, and a
-harness-independent adapter. Research tools, the complete 139-row catalog,
-calculators, audit agents, verification, and publication are **separate
-tickets** — see [Current limitations](#current-limitations).
+harness-independent adapter. PB-003 adds standalone research-request intake
+using PB-005's fully validated catalog, with PB-004's finding/result schemas
+available through the shared schema exports. Research execution, document
+extraction, resume, and producing/exporting results remain separate tasks.
+Prebreak owns final dossier assembly and publication.
+See [the request contract](docs/research-request.md) for the current engine boundary.
 
 ## Quickstart: run and test on your machine
 
@@ -52,7 +55,7 @@ composed headless profile, all nine required capabilities, the
 pnpm test
 ```
 
-100 tests across 9 files, in a few seconds. **Tests never need an API key**
+Tests across 9 files, in a few seconds. **Tests never need an API key**
 — the orchestration tests use the credential-free mock runtime.
 
 ### 4. Run the system (example workspace end to end)
@@ -125,6 +128,25 @@ autofix most issues.
 - **No live model calls in tests.** The test suite and the example-workspace
   script use a credential-free mock runtime
   ([src/harness/mock-runtime.ts](src/harness/mock-runtime.ts)).
+
+## Project inputs
+
+**Deliverable 3 entry point:** use the standalone research request, with task ID,
+property/project context, requested field IDs, existing findings, and document
+references. Run `corepack pnpm build` then `corepack pnpm workspace:research-example`
+inside a sandbox for a credential-free intake demonstration using the supplied
+example. This uses format `research-engine-1` and does not execute research.
+See [the request contract](docs/research-request.md) for validation and handoffs.
+
+**Legacy original-brief demo:**
+
+The customer brief requires county + APN, target units, project type, and a
+description. A known address and the sponsor's other optional fields are
+accepted without requiring derived city/ZIP/location information. Application
+metadata is added separately; unresolved site facts remain explicit unknowns.
+See [the input contract](docs/input-contract.md) for the sponsor field mapping,
+examples, validation choices, version-1 workspace migration, and sandbox test
+commands. New workspaces use format version 2.
 
 ## Environment variables
 
@@ -219,12 +241,12 @@ Only the last one points at the harness or this repository's code.
 
 ## Current limitations
 
-- **Research tools, the complete 139-row catalog, calculators, audit agents,
-  verification, and publication are not implemented** — this is the
-  foundation ticket. `coverage/catalog-139.json` is seeded with an
-  explicitly labeled development fixture (`isDevelopmentFixture: true`),
-  never with fabricated production rows; the loader refuses fixture data
-  unless explicitly allowed.
+- **Research execution, extraction, resume, producing/exporting results,
+  calculators, and source verification remain unimplemented.** PB-005's full
+  catalog loader is connected to intake; PB-004's result schemas are included.
+  Research planning/routing remains future work. The legacy mock workspace uses an
+  explicitly labeled two-row development fixture. Prebreak owns final dossier
+  assembly and publication.
 - The Workspace Lead is a **skeleton**: it initializes/inspects the
   workspace, writes a placeholder plan, launches exactly one demonstration
   subagent at depth 1, and records the run. Round-based research is future
@@ -240,9 +262,9 @@ Only the last one points at the harness or this repository's code.
   orchestration layer (budget controller + adapter + role policy) and
   records observed child sessions in run records.
 - Live model execution requires `DEEPSEEK_API_KEY` and is not exercised by
-  automated tests by design; everything except the final model round trip is
-  verified, including a real harness process boot. Use
-  `pnpm workspace:example -- --live` to exercise it manually.
+  automated tests by design. Harness process-boot checks also require a sandbox
+  that permits restricted child processes; six checks remain blocked in
+  the current Windows sandbox. See [PB-003 validation](docs/pb-003-validation.md).
 
 ## Assumptions made during setup
 

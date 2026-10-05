@@ -1,0 +1,51 @@
+{
+  "summary": "Preserved a zoning conflict between two authoritative city sources without choosing a winner.",
+  "dossierPatches": [
+    {
+      "id": "research-conflicting-001",
+      "facts": [
+        {
+          "fieldId": "land_use.base_zoning_code",
+          "status": "conflicting",
+          "sourceIds": ["city-zoning-map", "city-parcel-lookup"],
+          "inputFactIds": [],
+          "candidates": [
+            {
+              "value": { "kind": "text", "value": "R-4" },
+              "sourceIds": ["city-zoning-map"]
+            },
+            {
+              "value": { "kind": "text", "value": "MU-2" },
+              "sourceIds": ["city-parcel-lookup"]
+            }
+          ],
+          "documentTypes": [],
+          "note": "The two official city sources disagree."
+        }
+      ],
+      "sources": [
+        {
+          "id": "city-zoning-map",
+          "sourceType": "gis",
+          "publisher": "City of Example",
+          "title": "Official zoning map",
+          "locator": "https://gis.example.test/zoning",
+          "primary": true
+        },
+        {
+          "id": "city-parcel-lookup",
+          "sourceType": "gis",
+          "publisher": "City of Example",
+          "title": "Municipal parcel lookup",
+          "locator": "https://planning.example.test/parcels",
+          "primary": true
+        }
+      ],
+      "controls": [],
+      "authoritySearches": []
+    }
+  ],
+  "attemptedFieldIds": ["land_use.base_zoning_code"],
+  "remainingFieldIds": [],
+  "supportingPaths": []
+}

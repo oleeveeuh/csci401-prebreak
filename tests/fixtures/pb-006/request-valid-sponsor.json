@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "taskId": "11111111-1111-4111-8111-111111111111",
+  "objective": "Research the requested fields for this property using authoritative sources and the supplied documents.",
+  "subject": {
+    "apn": "0123-456-789",
+    "address": "100 Main Street, Example, CA 90000",
+    "jurisdiction": "City of Example",
+    "county": "Example County",
+    "state": "CA",
+    "coordinates": { "lat": 34.0556, "lon": -117.1825 }
+  },
+  "projectContext": {
+    "developmentIntent": "Evaluate a multifamily residential concept.",
+    "notes": ["Treat parcel identity and zoning conflicts as high priority."]
+  },
+  "requestedFieldIds": [
+    "parcel.apn",
+    "land_use.base_zoning_code",
+    "land_use.pending_applications",
+    "title.easements",
+    "services.water_capacity"
+  ],
+  "existingFindings": [],
+  "documents": [
+    {
+      "id": "33333333-3333-4333-8333-333333333333",
+      "name": "Project description.pdf",
+      "path": "documents/project-description.pdf"
+    }
+  ]
+}

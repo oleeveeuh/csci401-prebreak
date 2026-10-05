@@ -1,5 +1,10 @@
 # Architecture
 
+For Deliverable 3, [PB-003's request intake](research-request.md) is the new
+standalone engine boundary. Its task-scoped `research-engine-1` workspace is
+separate from the legacy project/workspace skeleton described below. Connecting
+research execution and resume to the new layout remains a follow-up task.
+
 ## Overview
 
 Prebreak is a workspace-based research pipeline. One **project run** gets
@@ -50,9 +55,11 @@ upgraded or replaced, only `src/harness/` changes.
 
 ## How a run executes today
 
-1. `initializeWorkspace` validates the caller's `ProjectInput`, refuses to
-   overwrite, and creates the workspace atomically
-   (`src/orchestration/workspace-initializer.ts`).
+1. `initializeWorkspace` validates the caller's `ProjectInput` (a county/APN
+   project brief plus application identity), refuses to overwrite, and writes
+   workspace files atomically (`src/orchestration/workspace-initializer.ts`).
+   Resolved site context is separate; omitted facts are saved as explicit nulls.
+   See [the input contract](input-contract.md) for the format-2 migration.
 2. A `HarnessRuntime` implementation is started against the workspace.
 3. `runWorkspaceLeadSkeleton` validates the workspace, writes a placeholder
    plan from the catalog, launches exactly one depth-1 subagent, collects a

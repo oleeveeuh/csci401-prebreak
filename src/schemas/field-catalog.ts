@@ -190,15 +190,26 @@ class FrozenSet<T> extends Set<T> {
 }
 
 /**
- * Structurally matches PB-003's RequestedFieldLookup. The interface itself
- * isn't redeclared here so both modules can be re-exported from index.ts.
+ * The intake boundary the research request is validated against: which
+ * catalog a request was checked against and which field IDs it may request.
+ * Declared here so this module owns the contract; research-request re-exports
+ * the type so the documented public import path keeps working.
  */
-export const requestedFieldLookup: {
+export interface RequestedFieldLookup {
   readonly catalogId: string;
   readonly catalogVersion: number;
   readonly fieldIds: ReadonlySet<string>;
-} = Object.freeze({
-  catalogId: fieldCatalog.id,
-  catalogVersion: fieldCatalog.version,
-  fieldIds: new FrozenSet(fieldsById.keys()),
-});
+}
+
+export function createRequestedFieldLookup(input: unknown): RequestedFieldLookup {
+  // Custom files must pass the same full validation as the bundled catalog.
+  // Never construct an authoritative lookup from only an unchecked ID list.
+  const catalog = FieldCatalog.parse(input);
+  return Object.freeze({
+    catalogId: catalog.id,
+    catalogVersion: catalog.version,
+    fieldIds: new FrozenSet(catalog.fields.map((field) => field.id)),
+  });
+}
+
+export const requestedFieldLookup = createRequestedFieldLookup(fieldCatalog);

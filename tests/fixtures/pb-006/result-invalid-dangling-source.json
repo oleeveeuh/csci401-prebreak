@@ -1,0 +1,34 @@
+{
+  "summary": "Deliberately malformed fixture: the parcel.apn finding cites a sourceId that is not in its patch's sources array.",
+  "dossierPatches": [
+    {
+      "id": "research-invalid-dangling-source",
+      "facts": [
+        {
+          "fieldId": "parcel.apn",
+          "status": "evidenced",
+          "value": { "kind": "text", "value": "0123-456-789" },
+          "sourceIds": ["nonexistent-source"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        }
+      ],
+      "sources": [
+        {
+          "id": "county-assessor",
+          "sourceType": "assessor",
+          "publisher": "Example County Assessor",
+          "title": "Parcel detail",
+          "locator": "https://assessor.example.test/parcels/0123-456-789",
+          "primary": true
+        }
+      ],
+      "controls": [],
+      "authoritySearches": []
+    }
+  ],
+  "attemptedFieldIds": ["parcel.apn"],
+  "remainingFieldIds": [],
+  "supportingPaths": []
+}

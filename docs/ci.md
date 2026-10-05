@@ -7,8 +7,8 @@ workflow is [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
 ## What runs
 
 One job, `checks` (shown in GitHub as **`CI / checks`**), runs on every push to
-any branch and on every pull request. Triggers cover all branches for now
-because `main` does not carry the PB-001 code yet.
+any branch and on every pull request. The foundation and CI workflow are now
+on `main`; the workflow still checks pushes to all feature branches.
 
 | Step                    | Command                                        | Fails the job?      |
 | ----------------------- | ---------------------------------------------- | ------------------- |
@@ -52,8 +52,8 @@ The private repository has limited Actions minutes, so the workflow:
 - stops any run after 15 minutes.
 
 A branch with an open pull request runs twice, once for `push` and once for
-`pull_request`. That is accepted while triggers cover all branches; once PB-001
-is on `main`, `push` can be narrowed to `main`.
+`pull_request`. That is accepted while triggers cover all branches; the team
+can narrow `push` to `main` if it wants to avoid those duplicate runs.
 
 GitHub only lets a branch restore caches saved on that branch or on the
 default branch. Until CI has passed on `main`, the first run on each new
@@ -79,7 +79,7 @@ session runs, so no agent shell or file tool executes.
 
 ### Which checks start child processes
 
-Only the real-harness checks start child processes. Each one runs the
+The real-harness checks and stand-in CLI checks start child processes. Each runs the
 installed harness CLI as `node <dsh>/lib/bin.js` through `spawnSync` in
 [`src/harness/verify-installation.ts`](../src/harness/verify-installation.ts),
 with a 120 s timeout per launch.
@@ -90,19 +90,22 @@ with a 120 s timeout per launch.
 | `tests/harness/verify-installation.test.ts`, "runs the full verification against the real installation"         | the same three launches through `runVerification`                                |
 | `pnpm verify:harness` (`scripts/verify-harness.ts`)                                                             | the same three launches through `runVerification`                                |
 
-These two tests have a 240 s Vitest timeout each. Every other test runs in
-process. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
+These two tests have a 240 s Vitest timeout each. Eight further tests use small
+stand-in CLI scripts: two check the child environment, three check restriction
+configuration, and three check launch diagnostics. Those also launch child
+Node processes. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
 use a fake SDK client and start no harness process. Installing dependencies
 also runs native build scripts approved in `pnpm-workspace.yaml`
 (`node-pty`, `koffi`, `esbuild`, `@deepseek-ai/dsh-subprocess-local`).
 
 ### Requirements and restrictions
 
-- **The sandbox must allow child processes.** In a sandbox that blocks process
-  launches, the two tests above fail. That happened during PB-003 validation
-  (`docs/pb-003-validation.md` on that branch): both launches exited `-1`
-  after an `EPERM`. The same commit passes all 177 tests where process launches
-  are allowed. GitHub-hosted runners allow them.
+- **The sandbox must allow restricted child processes for the complete suite.**
+  The two real-harness tests and eight stand-in CLI tests fail with `EPERM` in
+  the current Windows workspace sandbox. GitHub-hosted runner VMs provide a
+  separate sandbox for the full checks after push. Earlier results in
+  [PB-003 validation](pb-003-validation.md) describe the pre-integration suite,
+  which also tested the earlier empty-child-environment behavior.
 - **The harness child inherits the job environment plus `DSH_HOME`.** `runDsh`
   spawns with `env: { ...(options.env ?? process.env), DSH_HOME, ...extraEnv }`,
   so the child receives the job environment (`PATH`, `HOME`, an empty
@@ -151,6 +154,10 @@ here instead of silently falling back to its default), and the policy must
 still resolve to `workspace-write`. It cannot prove the harness honors the
 mode at run time — only a real agent session could show that.
 
+Failure messages distinguish a blocked launch (`EPERM`/`EACCES`), timeout,
+termination by signal, and a nonzero harness exit. Timeout and signal failures
+retain any captured standard-error output.
+
 ### Results
 
 Dates are Los Angeles time.
@@ -194,10 +201,11 @@ pnpm build
 pnpm verify:harness
 ```
 
-None of these needs an API key or a `.env` file. Run them outside any tool
-sandbox that blocks child processes, or the two process-backed tests fail as
-described above. `pnpm format:fix` and `pnpm lint:fix` fix most format and lint
-failures.
+None of these needs an API key or a `.env` file. Run tests only inside a
+sandbox. If its process policy blocks the harness launches, record those
+failures and use a sandbox permitting restricted child processes (such as the
+GitHub-hosted runner VM) for complete verification. Do not bypass the sandbox.
+`pnpm format:fix` and `pnpm lint:fix` fix most format and lint failures.
 
 ## What CI cannot set up
 
