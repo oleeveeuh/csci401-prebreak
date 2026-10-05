@@ -57,11 +57,18 @@ exports. An integration test parses the sponsor's request and result, checks
 their field scope against the same catalog, and preserves the initial workspace
 as unattempted. Parsing a fictional result fixture is not a research run.
 `existingFindings` entries are validated as PB-004 findings — the sponsor's
-own output format and official status vocabulary — and preserved exactly as
-supplied: never promoted to evidence, never marked completed. Only shape and
-vocabulary are checked; semantic claims inside a finding (that a source
-exists, that candidates agree) are still not verified at intake, because the
-sponsor has not yet supplied a nonempty prior-findings example.
+own output format and official status vocabulary — and never promoted to
+evidence, never marked completed. Two honest caveats: rejection is
+all-or-nothing (one malformed finding fails the whole request, by design —
+intake must not guess which records to keep), and some PB-004 value shapes
+are explicitly provisional pending sponsor answers, so a real sponsor payload
+may require relaxing those shapes once a nonempty prior-findings example
+arrives. The workspace persists the findings byte-for-byte as supplied:
+PB-004's schemas trim text per their own output conventions, but validation
+gates only — the stored request is the sponsor's audit trail, not the
+normalized one. Only shape and vocabulary are checked; semantic claims inside
+a finding (that a source exists, that candidates agree) are still not
+verified at intake.
 
 Two validation APIs share one implementation: `parseResearchRequest` throws a
 Zod error whose issues carry field paths, and `validateResearchRequest`

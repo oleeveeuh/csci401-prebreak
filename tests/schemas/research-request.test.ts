@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   createRequestedFieldLookup,
@@ -214,6 +215,28 @@ describe('structured intake validation', () => {
     const request = { ...input(), requestedFieldIds: ['parcel.typo'] };
     expect(() => parseResearchRequest(request, lookup)).toThrow(/unknown field ID/);
     expect(validateResearchRequest(request, lookup).ok).toBe(false);
+  });
+
+  it('accepts every shared request-valid fixture (PB-006 contract)', () => {
+    const fixtureDir = join('tests', 'fixtures', 'pb-006');
+    const names = readdirSync(fixtureDir).filter((name) => name.startsWith('request-valid-'));
+    expect(names.length).toBeGreaterThan(0);
+    for (const name of names) {
+      const fixture: unknown = JSON.parse(readFileSync(join(fixtureDir, name), 'utf8'));
+      expect(validateResearchRequest(fixture, lookup), name).toMatchObject({ ok: true });
+    }
+  });
+
+  it('rejects every shared request-invalid fixture for its documented reason', () => {
+    const fixtureDir = join('tests', 'fixtures', 'pb-006');
+    const invalidRequests: Array<[string, RegExp]> = [
+      ['request-invalid-contract-version.json', /version/],
+      ['request-invalid-unknown-field-id.json', /unknown field ID/],
+    ];
+    for (const [name, reason] of invalidRequests) {
+      const fixture: unknown = JSON.parse(readFileSync(join(fixtureDir, name), 'utf8'));
+      expect(() => parseResearchRequest(fixture, lookup), name).toThrow(reason);
+    }
   });
 });
 
