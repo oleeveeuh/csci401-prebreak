@@ -5,9 +5,9 @@ document references into an internal [document manifest](document-manifest.md).
 PB-010 initializes a **durable task-scoped workspace** from those two inputs:
 the initial state later research phases read, extend, and are audited against.
 
-Initialization only. It does not inspect workspaces, implement resume, execute
-research, gather sources, or delegate to agents — a saved workspace is not a
-resumable research engine.
+Initialization and integrity inspection only. Nothing here implements resume,
+executes research, gathers sources, or delegates to agents — a saved workspace
+is not a resumable research engine.
 
 ## API
 
@@ -23,8 +23,15 @@ const result = initializeStakeholderWorkspace(request, manifest, absoluteWorkspa
 Both inputs are re-validated on entry — the request through PB-008's stronger
 `validateResearchRequest` (shape **and** catalog membership), the manifest
 through the `DocumentManifest` schema — and the two must describe the same
-`taskId`. Like PB-009, the initializer returns a structured result and never
-throws for validation or filesystem conditions:
+`taskId`. The manifest must also **correspond exactly to the request's document
+references** — same IDs, display names, and paths, in the same order. A
+manifest from an earlier revision of the same task is rejected before anything
+is written, because it would otherwise become the workspace's permanent
+document baseline without matching the request beside it. A caller-supplied
+catalog that cannot produce a valid field-lookup snapshot is likewise a
+structured failure, never a thrown parser error. Like PB-009, the initializer
+returns a structured result and never throws for validation or filesystem
+conditions:
 
 ```ts
 type StakeholderWorkspaceResult =

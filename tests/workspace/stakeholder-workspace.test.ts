@@ -35,6 +35,9 @@ const sponsorExample = () =>
 // Known bytes and their precomputed SHA-256 (see the PB-009 tests for the set).
 const PDF_BYTES = '%PDF-1.7\n% prebreak fixture\n';
 const PDF_SHA256 = 'd44114a70d8b5b8e55781b9d7e929e0b64b9373298998c14e72ce1923028fb02';
+// Plain text that satisfies no format claim: PB-009 marks it corrupt.
+const SAMPLE_BYTES = 'PREBREAK-PB-009 sample document bytes\n';
+const SAMPLE_SHA256 = '6ddd6f27795df9f6e11f418a21916afbbe2daecdfcde31b0fa46f49bde5edd1b';
 
 const roots: string[] = [];
 const newRoot = () => {
@@ -60,20 +63,32 @@ afterEach(() => {
 const read = (workspace: string, file: string) =>
   JSON.parse(readFileSync(join(workspace, file), 'utf8'));
 
-/** Build a manifest through the real PB-009 builder, failing the test if it cannot. */
-const buildManifest = (
-  taskId: string,
-  documents: Array<{ id: string; name: string; path: string }>,
+/**
+ * Build a manifest through the real PB-009 builder from exactly the request's
+ * own document references — the initializer requires that correspondence —
+ * failing the test if the build cannot. Referenced PDFs at the sponsor's
+ * path are backed by real bytes; any other referenced path is deliberately
+ * left absent, so its entry records unavailability through PB-009.
+ */
+const manifestFor = (
+  request: { taskId: string; documents: ReadonlyArray<{ id: string; name: string; path: string }> },
+  prepare: (bundleRoot: string) => void = (bundleRoot) => {
+    for (const document of request.documents) {
+      if (document.path === 'documents/project-description.pdf') {
+        write(bundleRoot, document.path, PDF_BYTES);
+      }
+    }
+  },
 ) => {
   const bundleRoot = newRoot();
-  for (const document of documents) {
-    if (document.path === 'documents/project-description.pdf') {
-      write(bundleRoot, document.path, PDF_BYTES);
-    }
-    // Any other referenced path is deliberately left absent, so its manifest
-    // entry records unavailability through the real PB-009 pipeline.
-  }
-  const result = buildDocumentManifestFromDocuments({ taskId, documents }, bundleRoot);
+  prepare(bundleRoot);
+  const result = buildDocumentManifestFromDocuments(
+    {
+      taskId: request.taskId,
+      documents: request.documents.map(({ id, name, path }) => ({ id, name, path })),
+    },
+    bundleRoot,
+  );
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error('manifest build failed');
   return result.manifest;
@@ -82,9 +97,7 @@ const buildManifest = (
 describe('stakeholder workspace initialization', () => {
   it('initializes a durable workspace from a valid request and a PB-009 manifest', () => {
     const request = sponsorExample();
-    const manifest = buildManifest(request.taskId, [
-      { id: 'doc-1', name: 'Project description.pdf', path: 'documents/project-description.pdf' },
-    ]);
+    const manifest = manifestFor(request);
     const root = newRoot();
     const result = initializeStakeholderWorkspace(request, manifest, root, {
       now: () => new Date(0),
@@ -106,11 +119,7 @@ describe('stakeholder workspace initialization', () => {
   it('creates the expected directory structure for later research phases', () => {
     const request = sponsorExample();
     const { workspacePath } = (() => {
-      const result = initializeStakeholderWorkspace(
-        request,
-        buildManifest(request.taskId, []),
-        newRoot(),
-      );
+      const result = initializeStakeholderWorkspace(request, manifestFor(request), newRoot());
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error('initialization failed');
       return { workspacePath: result.workspacePath };
@@ -151,11 +160,7 @@ describe('stakeholder workspace initialization', () => {
       },
     ];
     const supplied = { ...request, existingFindings };
-    const result = initializeStakeholderWorkspace(
-      supplied,
-      buildManifest(request.taskId, []),
-      newRoot(),
-    );
+    const result = initializeStakeholderWorkspace(supplied, manifestFor(request), newRoot());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // The saved request is the audit trail: whitespace supplied by the
@@ -165,17 +170,25 @@ describe('stakeholder workspace initialization', () => {
 
   it('persists the PB-009 document manifest verbatim, including unavailable entries', () => {
     const request = sponsorExample();
-    const manifest = buildManifest(request.taskId, [
-      { id: 'doc-1', name: 'Project description.pdf', path: 'documents/project-description.pdf' },
-      { id: 'doc-2', name: 'Never supplied.pdf', path: 'documents/never-supplied.pdf' },
-    ]);
-    const result = initializeStakeholderWorkspace(request, manifest, newRoot());
+    const withSecondDocument = {
+      ...request,
+      documents: [
+        ...request.documents,
+        { id: 'doc-2', name: 'Never supplied.pdf', path: 'documents/never-supplied.pdf' },
+      ],
+    };
+    const manifest = manifestFor(withSecondDocument);
+    const result = initializeStakeholderWorkspace(withSecondDocument, manifest, newRoot());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(read(result.workspacePath, 'inputs/document-manifest.json')).toEqual(manifest);
     expect(read(result.workspacePath, 'inputs/document-manifest.json').entries).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ documentId: 'doc-1', status: 'available', sha256: PDF_SHA256 }),
+        expect.objectContaining({
+          documentId: request.documents[0]!.id,
+          status: 'available',
+          sha256: PDF_SHA256,
+        }),
         expect.objectContaining({ documentId: 'doc-2', status: 'missing', sha256: null }),
       ]),
     );
@@ -183,11 +196,7 @@ describe('stakeholder workspace initialization', () => {
 
   it('records catalog identity and version information for reproducibility', () => {
     const request = sponsorExample();
-    const result = initializeStakeholderWorkspace(
-      request,
-      buildManifest(request.taskId, []),
-      newRoot(),
-    );
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), newRoot());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const snapshot = read(result.workspacePath, 'coverage/field-lookup.json');
@@ -208,7 +217,7 @@ describe('stakeholder workspace initialization', () => {
     const root = newRoot();
     const result = initializeStakeholderWorkspace(
       { ...request, taskId },
-      buildManifest(taskId, []),
+      manifestFor({ ...request, taskId }),
       root,
     );
     expect(result.ok).toBe(true);
@@ -222,12 +231,12 @@ describe('stakeholder workspace initialization', () => {
   it('refuses to silently overwrite an existing task workspace', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const first = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const first = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(first.ok).toBe(true);
     if (!first.ok) return;
     const stateFile = join(first.workspacePath, 'plan/research-state.json');
     writeFileSync(stateFile, 'preserve this progress');
-    const second = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const second = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(second.ok).toBe(false);
     if (second.ok) return;
     expect(second.errors[0]).toMatchObject({ code: 'exists' });
@@ -240,7 +249,7 @@ describe('stakeholder workspace initialization', () => {
     const root = newRoot();
     const taskPath = join(root, researchWorkspaceDirectory(request.taskId));
     writeFileSync(taskPath, 'not a workspace');
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors[0]).toMatchObject({ code: 'exists' });
@@ -249,24 +258,21 @@ describe('stakeholder workspace initialization', () => {
 
   it('initializes normally when the manifest contains problematic documents', () => {
     const request = sponsorExample();
-    const bundleRoot = newRoot();
-    write(bundleRoot, 'documents/available.pdf', PDF_BYTES);
-    // A directory where a document was expected: unreadable, through PB-009.
-    mkdirSync(join(bundleRoot, 'documents/fax.pdf'), { recursive: true });
-    const manifestResult = buildDocumentManifestFromDocuments(
-      {
-        taskId: request.taskId,
-        documents: [
-          { id: 'doc-1', name: 'a', path: 'documents/available.pdf' },
-          { id: 'doc-2', name: 'b', path: 'documents/fax.pdf' },
-          { id: 'doc-3', name: 'c', path: 'documents/gone.pdf' },
-        ],
-      },
-      bundleRoot,
-    );
-    expect(manifestResult.ok).toBe(true);
-    if (!manifestResult.ok) return;
-    const result = initializeStakeholderWorkspace(request, manifestResult.manifest, newRoot());
+    const withProblematicDocuments = {
+      ...request,
+      documents: [
+        ...request.documents,
+        { id: 'doc-2', name: 'b', path: 'documents/fax.pdf' },
+        { id: 'doc-3', name: 'c', path: 'documents/gone.pdf' },
+      ],
+    };
+    const manifest = manifestFor(withProblematicDocuments, (bundleRoot) => {
+      // The sponsor document is readable; a directory sits where fax.pdf was
+      // expected (unreadable through PB-009); gone.pdf is simply absent.
+      write(bundleRoot, 'documents/project-description.pdf', PDF_BYTES);
+      mkdirSync(join(bundleRoot, 'documents/fax.pdf'), { recursive: true });
+    });
+    const result = initializeStakeholderWorkspace(withProblematicDocuments, manifest, newRoot());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const persisted = read(result.workspacePath, 'inputs/document-manifest.json');
@@ -289,11 +295,7 @@ describe('stakeholder workspace initialization', () => {
         readFileSync(join('tests/fixtures/pb-006', name), 'utf8'),
       );
       const request = parseResearchRequest(fixture);
-      const manifest = buildManifest(
-        request.taskId,
-        request.documents.map(({ id, name, path }) => ({ id, name, path })),
-      );
-      const result = initializeStakeholderWorkspace(request, manifest, newRoot());
+      const result = initializeStakeholderWorkspace(request, manifestFor(request), newRoot());
       expect(result.ok, name).toBe(true);
       if (!result.ok) return;
       expect(result.taskId).toBe(request.taskId);
@@ -306,7 +308,7 @@ describe('stakeholder workspace initialization', () => {
     const root = newRoot();
     const result = initializeStakeholderWorkspace(
       { ...request, requestedFieldIds: ['parcel.typo'] },
-      buildManifest(request.taskId, []),
+      manifestFor(request),
       root,
     );
     expect(result.ok).toBe(false);
@@ -319,7 +321,11 @@ describe('stakeholder workspace initialization', () => {
   it('rejects a manifest that describes a different task', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest('another-task', []), root);
+    const result = initializeStakeholderWorkspace(
+      request,
+      manifestFor({ ...request, taskId: 'another-task' }),
+      root,
+    );
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors[0]).toMatchObject({
@@ -331,11 +337,7 @@ describe('stakeholder workspace initialization', () => {
 
   it('rejects an unusable workspace root', () => {
     const request = sponsorExample();
-    const result = initializeStakeholderWorkspace(
-      request,
-      buildManifest(request.taskId, []),
-      'relative-root',
-    );
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), 'relative-root');
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors[0]).toMatchObject({ path: ['workspaceRoot'], code: 'invalid-path' });
@@ -344,7 +346,7 @@ describe('stakeholder workspace initialization', () => {
   it('writes every file inside the workspace root only', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const walk = (dir: string): string[] =>
@@ -365,11 +367,7 @@ describe('stakeholder workspace initialization', () => {
     // throwing and without touching the file.
     const fileRoot = join(root, 'occupied');
     writeFileSync(fileRoot, 'not a directory');
-    const result = initializeStakeholderWorkspace(
-      request,
-      buildManifest(request.taskId, []),
-      fileRoot,
-    );
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), fileRoot);
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.errors[0]).toMatchObject({ path: ['workspaceRoot'], code: 'write-failed' });
@@ -383,11 +381,7 @@ describe('stakeholder workspace initialization', () => {
       const root = newRoot();
       chmodSync(root, 0o500);
       try {
-        const result = initializeStakeholderWorkspace(
-          request,
-          buildManifest(request.taskId, []),
-          root,
-        );
+        const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
         expect(result.ok).toBe(false);
         if (result.ok) return;
         expect(result.errors[0]).toMatchObject({
@@ -404,27 +398,85 @@ describe('stakeholder workspace initialization', () => {
 
   it('persists a manifest with a corrupt-status entry verbatim', () => {
     const request = sponsorExample();
-    const manifest = buildManifest(request.taskId, [
-      { id: 'doc-1', name: 'a', path: 'documents/project-description.pdf' },
-    ]);
-    const corruptEntry = {
-      documentId: 'doc-9',
-      displayName: 'mislabeled.pdf',
-      originalPath: 'documents/mislabeled.pdf',
-      normalizedPath: 'documents/mislabeled.pdf',
-      status: 'corrupt',
-      reason: 'declares format pdf but the bytes carry no %PDF- header',
-      sizeBytes: 12,
-      sha256: 'a'.repeat(64),
-      format: null,
-    };
-    const withCorrupt = { ...manifest, entries: [...manifest.entries, corruptEntry] };
-    const result = initializeStakeholderWorkspace(request, withCorrupt, newRoot());
+    // Plain text wearing the .pdf name: PB-009 itself marks the entry corrupt.
+    const manifest = manifestFor(request, (bundleRoot) => {
+      for (const document of request.documents) {
+        write(bundleRoot, document.path, SAMPLE_BYTES);
+      }
+    });
+    const result = initializeStakeholderWorkspace(request, manifest, newRoot());
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // The workspace never re-judges PB-009's verdicts: corrupt entries stay
     // corrupt, with their reasons intact for the stages that report them.
-    expect(read(result.workspacePath, 'inputs/document-manifest.json')).toEqual(withCorrupt);
+    expect(read(result.workspacePath, 'inputs/document-manifest.json')).toEqual(manifest);
+    expect(read(result.workspacePath, 'inputs/document-manifest.json').entries[0]).toMatchObject({
+      status: 'corrupt',
+      sha256: SAMPLE_SHA256,
+    });
+  });
+
+  it('rejects a manifest that does not correspond to the request documents', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    // A manifest from a later revision of the same task: one document was
+    // added after the request was made. Pairing by taskId alone would accept
+    // it as the workspace's permanent document baseline.
+    const laterRevision = {
+      ...request,
+      documents: [
+        ...request.documents,
+        { id: 'doc-2', name: 'Added later.pdf', path: 'documents/added-later.pdf' },
+      ],
+    };
+    const result = initializeStakeholderWorkspace(request, manifestFor(laterRevision), root);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toMatchObject({
+      path: ['manifest', 'entries'],
+      code: 'invalid-input',
+    });
+    expect(result.errors[0]!.message).toMatch(/2 entries but the request references 1/);
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it('rejects a manifest whose entries are not in request order', () => {
+    const request = sponsorExample();
+    const withSecondDocument = {
+      ...request,
+      documents: [
+        ...request.documents,
+        { id: 'doc-2', name: 'b', path: 'documents/never-supplied.pdf' },
+      ],
+    };
+    const manifest = manifestFor(withSecondDocument);
+    const reordered = { ...manifest, entries: [...manifest.entries].reverse() };
+    const result = initializeStakeholderWorkspace(withSecondDocument, reordered, newRoot());
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toMatchObject({
+      path: ['manifest', 'entries', 0],
+      code: 'invalid-input',
+    });
+  });
+
+  it('rejects a malformed caller-supplied catalog as a structured failure', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    // Type-valid RequestedFieldLookup, unusable snapshot data: the request
+    // validates against it (membership matches), then the snapshot check must
+    // fail structured instead of throwing a parser error.
+    const catalog = {
+      catalogId: 'example-catalog',
+      catalogVersion: 0,
+      fieldIds: new Set<string>(request.requestedFieldIds),
+    };
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root, { catalog });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toMatchObject({ path: ['catalog'], code: 'invalid-input' });
+    expect(result.errors[0]!.message).toMatch(/catalog cannot produce a valid field lookup/);
+    expect(readdirSync(root)).toEqual([]);
   });
 });
 
@@ -432,7 +484,7 @@ describe('stakeholder workspace inspection', () => {
   it('validates a freshly initialized workspace', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(inspectStakeholderWorkspace(result.workspacePath)).toEqual({
@@ -446,7 +498,7 @@ describe('stakeholder workspace inspection', () => {
   it('detects missing files', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     rmSync(join(result.workspacePath, 'plan/notes.json'));
@@ -458,7 +510,7 @@ describe('stakeholder workspace inspection', () => {
   it('detects format tampering and task identity drift', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const workspace = result.workspacePath;
@@ -483,7 +535,7 @@ describe('stakeholder workspace inspection', () => {
   it('rejects catalog drift and invalid saved requests', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const workspace = result.workspacePath;
@@ -505,7 +557,7 @@ describe('stakeholder workspace inspection', () => {
   it('never accepts this layout in the research-engine-1 inspector', () => {
     const request = sponsorExample();
     const root = newRoot();
-    const result = initializeStakeholderWorkspace(request, buildManifest(request.taskId, []), root);
+    const result = initializeStakeholderWorkspace(request, manifestFor(request), root);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     // No migration and no cross-format reads, in either direction.

@@ -10,11 +10,13 @@
  * Safety reuses the existing workspace rules: task identity is hashed into a
  * portable directory segment (researchWorkspaceDirectory), every file name is
  * a literal from the layout below — no input value, task ID, or manifest path
- * is ever used as a filesystem path — and the directory is reserved with a
- * non-recursive mkdir that refuses existing directories, files, and symlinks.
+ * is ever used as a filesystem path — and reservation and writes go through
+ * the shared writeTaskWorkspace mechanism (non-recursive mkdir that refuses
+ * existing directories, files, and symlinks), which this initializer shares
+ * with research-engine-1 so the two cannot drift apart.
  */
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
-import { isAbsolute, join, resolve } from 'node:path';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   parseResearchRequest,
   ResearchResolvedSiteContext,
@@ -30,6 +32,7 @@ import {
   EXISTING_FINDINGS_HANDLING,
   FieldLookupSnapshot,
   researchWorkspaceDirectory,
+  writeTaskWorkspace,
 } from './research-workspace.js';
 
 /**
@@ -91,12 +94,10 @@ export interface StakeholderWorkspaceOptions {
   catalog?: RequestedFieldLookup;
 }
 
-const describe = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
-
 /**
  * Initialize the workspace. All validation happens before any filesystem
- * write: an invalid request, manifest, task pairing, or root leaves the root
+ * write: an invalid request, a manifest that does not correspond to the
+ * request's documents, a task mismatch, or an unusable root leaves the root
  * directory untouched, exactly like research-request intake.
  */
 export function initializeStakeholderWorkspace(
@@ -148,33 +149,67 @@ export function initializeStakeholderWorkspace(
     };
   }
 
-  // 4. The same root rule as every workspace initializer: absolute, no .. segments.
-  if (!isAbsolute(workspaceRoot) || workspaceRoot.split(/[\\/]/).includes('..')) {
+  // 3b. The manifest must describe exactly this request's documents — same
+  // IDs, display names, and paths, in the same order. A manifest from an
+  // earlier revision of the same task would otherwise become the workspace's
+  // permanent document baseline without matching the request beside it.
+  if (validManifest.entries.length !== validRequest.documents.length) {
     return {
       ok: false,
       errors: [
         {
-          path: ['workspaceRoot'],
-          message: 'workspace root must be absolute and contain no .. segments',
-          code: 'invalid-path',
+          path: ['manifest', 'entries'],
+          message: `manifest has ${validManifest.entries.length} entries but the request references ${validRequest.documents.length} documents`,
+          code: 'invalid-input',
+        },
+      ],
+    };
+  }
+  const mismatched = validManifest.entries.findIndex(
+    (entry, index) =>
+      entry.documentId !== validRequest.documents[index]!.id ||
+      entry.displayName !== validRequest.documents[index]!.name ||
+      entry.originalPath !== validRequest.documents[index]!.path,
+  );
+  if (mismatched !== -1) {
+    return {
+      ok: false,
+      errors: [
+        {
+          path: ['manifest', 'entries', mismatched],
+          message: `manifest entry ${mismatched} (${validManifest.entries[mismatched]!.documentId}) does not correspond to the request's document ${validRequest.documents[mismatched]!.id}`,
+          code: 'invalid-input',
         },
       ],
     };
   }
 
-  // 5. Snapshot the lookup and self-check it: a malformed catalog cannot
-  // produce a half-written workspace.
-  const lookupSnapshot = FieldLookupSnapshot.parse({
+  // 4. Snapshot the lookup and self-check it. A malformed caller-supplied
+  // catalog is a structured failure like every other input problem, never a
+  // thrown parser error.
+  const snapshot = FieldLookupSnapshot.safeParse({
     version: catalog.catalogVersion,
     id: catalog.catalogId,
     fieldCount: catalog.fieldIds.size,
     fields: Array.from(catalog.fieldIds, (id) => ({ id })),
   });
+  if (!snapshot.success) {
+    const reasons = zodIssuesToErrors(snapshot.error)
+      .map((issue) => issue.message)
+      .join('; ');
+    return {
+      ok: false,
+      errors: [
+        {
+          path: ['catalog'],
+          message: `the supplied catalog cannot produce a valid field lookup snapshot: ${reasons}`,
+          code: 'invalid-input',
+        },
+      ],
+    };
+  }
+  const lookupSnapshot = snapshot.data;
 
-  const workspacePath = join(
-    resolve(workspaceRoot),
-    researchWorkspaceDirectory(validRequest.taskId),
-  );
   const createdAt = (options.now ?? (() => new Date()))().toISOString();
 
   // The request is persisted exactly as supplied: PB-004's finding schema
@@ -210,66 +245,36 @@ export function initializeStakeholderWorkspace(
     },
   };
 
-  try {
-    mkdirSync(resolve(workspaceRoot), { recursive: true });
-  } catch (cause) {
-    // A root that cannot be created (a file in the path, permissions) is a
-    // structured failure like every other filesystem condition.
+  // 5. Reserve and write through the shared workspace mechanism, so the two
+  // initializers cannot drift apart: non-recursive reservation refuses
+  // existing directories, files, and symlinks — no silent overwrite, no
+  // automatic resume — and every filesystem condition comes back structured.
+  const written = writeTaskWorkspace({
+    workspaceRoot,
+    taskDirectory: researchWorkspaceDirectory(validRequest.taskId),
+    directories: STAKEHOLDER_WORKSPACE_DIRECTORIES,
+    files,
+  });
+  if (!written.ok) {
     return {
       ok: false,
       errors: [
         {
           path: ['workspaceRoot'],
-          message: `cannot create the workspace root: ${describe(cause)}`,
-          code: 'write-failed',
-        },
-      ],
-    };
-  }
-  try {
-    // Non-recursive reservation refuses existing directories, files, and
-    // symlinks, including simultaneous initialization of the same task.
-    // There is no silent overwrite and no automatic resume.
-    mkdirSync(workspacePath);
-  } catch (cause) {
-    const exists = (cause as NodeJS.ErrnoException).code === 'EEXIST';
-    return {
-      ok: false,
-      errors: [
-        {
-          path: ['workspaceRoot'],
-          message: exists
-            ? `workspace ${workspacePath} already exists; refusing to overwrite (resume is not implemented)`
-            : `cannot create stakeholder research workspace: ${describe(cause)}`,
-          code: exists ? 'exists' : 'write-failed',
-        },
-      ],
-    };
-  }
-  try {
-    for (const dir of STAKEHOLDER_WORKSPACE_DIRECTORIES) {
-      mkdirSync(join(workspacePath, dir));
-    }
-    for (const [file, value] of Object.entries(files)) {
-      writeFileSync(join(workspacePath, file), `${JSON.stringify(value, null, 2)}\n`, {
-        flag: 'wx',
-      });
-    }
-  } catch (cause) {
-    return {
-      ok: false,
-      errors: [
-        {
-          path: ['workspaceRoot'],
-          message: `incomplete workspace ${workspacePath}; inspect it before recreating: ${describe(cause)}`,
-          code: 'write-failed',
+          message: written.message,
+          code:
+            written.reason === 'invalid-path'
+              ? 'invalid-path'
+              : written.reason === 'exists'
+                ? 'exists'
+                : 'write-failed',
         },
       ],
     };
   }
   return {
     ok: true,
-    workspacePath,
+    workspacePath: written.workspacePath,
     taskId: validRequest.taskId,
     formatVersion: STAKEHOLDER_WORKSPACE_FORMAT,
     createdAt,
