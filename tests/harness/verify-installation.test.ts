@@ -26,10 +26,22 @@ function makeDshHome(): string {
   return home;
 }
 
+/**
+ * A fake dsh CLI: a plain Node script the process-backed checks spawn with
+ * `node <fixture>`, so their branches are testable without the real harness.
+ */
+const fixtureDir = mkdtempSync(join(tmpdir(), 'prebreak-verify-fixture-'));
+function writeDshFixture(name: string, body: string): string {
+  const path = join(fixtureDir, name);
+  writeFileSync(path, body);
+  return path;
+}
+
 afterAll(() => {
   for (const home of tempHomes) {
     rmSync(home, { recursive: true, force: true });
   }
+  rmSync(fixtureDir, { recursive: true, force: true });
 });
 
 describe('checkNodeVersion', () => {
@@ -129,6 +141,82 @@ describe('dump parsing', () => {
   });
 });
 
+describe('runDsh child environment', () => {
+  it('defaults to process.env when options.env is omitted', () => {
+    process.env['PREBREAK_ENV_PROBE'] = 'inherited-123';
+    const bin = writeDshFixture(
+      'echo-env.js',
+      "console.log('probe:' + (process.env.PREBREAK_ENV_PROBE ?? 'unset'));\n",
+    );
+    try {
+      const result = dumpHeadlessConfig({ dshBin: bin, dshHome: makeDshHome() });
+      expect(result.dump).toContain('probe:inherited-123');
+    } finally {
+      delete process.env['PREBREAK_ENV_PROBE'];
+    }
+  });
+
+  it('passes an explicit child environment through and still injects DSH_HOME', () => {
+    const bin = writeDshFixture(
+      'echo-explicit-env.js',
+      "console.log('probe:' + (process.env.PREBREAK_ENV_PROBE ?? 'unset'));\n" +
+        "console.log('home:' + (process.env.DSH_HOME ?? 'unset'));\n",
+    );
+    const result = dumpHeadlessConfig({
+      dshBin: bin,
+      dshHome: makeDshHome(),
+      env: { PREBREAK_ENV_PROBE: 'explicit-456' },
+    });
+    expect(result.dump).toContain('probe:explicit-456');
+    expect(result.dump).toMatch(/home:.+\//);
+  });
+});
+
+describe('checkSandboxRestriction', () => {
+  /** Dump that echoes the mode it actually received plus the env template line. */
+  const echoModeFixture = `console.log('- id: sandbox-policy');
+console.log('  config:');
+console.log("    mode: '" + (process.env.DSH_PERMISSION_MODE ?? 'unset') + "'");
+console.log('  template: !!js process.env.DSH_PERMISSION_MODE');
+`;
+
+  it('passes when the env-restricted profile boots and its policy references the mode', () => {
+    const bin = writeDshFixture('restricted-ok.js', echoModeFixture);
+    const result = checkSandboxRestriction(
+      { dshBin: bin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    // The echoed mode proves DSH_PERMISSION_MODE actually reached the child.
+    expect(result.ok, result.detail).toBe(true);
+  });
+
+  it('fails when the composed policy resolves to a different mode', () => {
+    // The policy still references the env var but resolves to a fixed mode
+    // regardless of it — e.g. a harness that stopped honoring the override.
+    const bin = writeDshFixture(
+      'restricted-wrong-mode.js',
+      `console.log('- id: sandbox-policy');
+console.log('  config:');
+console.log("    mode: 'workspace-write'");
+console.log('  template: !!js process.env.DSH_PERMISSION_MODE');
+`,
+    );
+    const result = checkSandboxRestriction({ dshBin: bin, dshHome: makeDshHome() }, 'read-only');
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/does not reference "read-only"/);
+  });
+
+  it('reports a clear failure when the restricted profile prints no configuration', () => {
+    const bin = writeDshFixture('empty-dump.js', 'process.exit(0);\n');
+    const result = checkSandboxRestriction(
+      { dshBin: bin, dshHome: makeDshHome() },
+      'workspace-write',
+    );
+    expect(result.ok).toBe(false);
+    expect(result.detail).toMatch(/printed no configuration/);
+  });
+});
+
 describe('process-backed checks', () => {
   it('resolves the installed dsh CLI', () => {
     const resolved = resolveDshBin();
@@ -194,6 +282,19 @@ describe('describeLaunchFailure', () => {
     expect(detail).toBe('timed out after 5000 ms (SIGTERM)');
   });
 
+  it('keeps captured stderr on the timeout path', () => {
+    // A boot hang that logged before the kill must not lose its evidence.
+    const detail = describeLaunchFailure(
+      launch({ errorCode: 'ETIMEDOUT', signal: 'SIGTERM', stderr: 'plugin x failed to load' }),
+    );
+    expect(detail).toBe('timed out after 120000 ms (SIGTERM): plugin x failed to load');
+  });
+
+  it('keeps captured stderr on the killed-by-signal path', () => {
+    const detail = describeLaunchFailure(launch({ signal: 'SIGKILL', stderr: 'oom' }));
+    expect(detail).toBe('killed by SIGKILL: oom');
+  });
+
   it('reports other launch errors by code', () => {
     expect(describeLaunchFailure(launch({ errorCode: 'ENOENT' }))).toBe(
       'could not launch (ENOENT)',
@@ -224,19 +325,6 @@ describe('launch diagnostics with stand-in harness CLIs', () => {
     "    mode: !!js process.env.DSH_PERMISSION_MODE ?? 'workspace-write'",
   ].join('\n');
 
-  it('gives the child only DSH_HOME, not the parent environment', () => {
-    const dshBin = fakeDshBin(
-      'process.stderr.write(Object.keys(process.env).sort().join(","));\nprocess.exit(4);\n',
-    );
-    const result = dumpHeadlessConfig({ dshBin, dshHome: makeDshHome() });
-    expect(result.ok).toBe(false);
-    expect(result.detail).toMatch(/^headless profile failed to boot: exited 4: /);
-    const childKeys = result.detail.replace(/^.*exited 4: /, '').split(',');
-    expect(childKeys).toContain('DSH_HOME');
-    expect(childKeys).not.toContain('PATH');
-    expect(childKeys).not.toContain('DEEPSEEK_API_KEY');
-  });
-
   it('sets DSH_PERMISSION_MODE only for the restriction check', () => {
     const dshBin = fakeDshBin(
       [
@@ -264,7 +352,7 @@ describe('launch diagnostics with stand-in harness CLIs', () => {
       'workspace-write',
     );
     expect(restriction.ok).toBe(false);
-    expect(restriction.detail).toBe('sandbox policy does not read DSH_PERMISSION_MODE');
+    expect(restriction.detail).toMatch(/no longer references process\.env\.DSH_PERMISSION_MODE/);
   });
 
   it('reports a real timeout instead of a bare exit code', () => {

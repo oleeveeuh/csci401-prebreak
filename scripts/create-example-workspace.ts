@@ -16,8 +16,10 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  assertInsideRoot,
   initializeWorkspace,
   inspectWorkspace,
+  sanitizeProjectDirName,
 } from '../src/orchestration/workspace-initializer.js';
 import { MockHarnessRuntime } from '../src/harness/mock-runtime.js';
 import { DeepSeekHarnessRuntime } from '../src/harness/deepseek-adapter.js';
@@ -52,7 +54,12 @@ const exampleInput: ProjectInput = {
 
 const examplesRoot = resolve('tmp/example-workspaces');
 mkdirSync(examplesRoot, { recursive: true });
-const target = join(examplesRoot, projectId);
+// The raw --project-id value is caller input: derive the same sanitized
+// directory name initializeWorkspace will create before deleting anything,
+// so the removal can never reach outside the examples root (and matches
+// when the id needs sanitizing, e.g. "My Project" -> "my-project").
+const target = join(examplesRoot, sanitizeProjectDirName(projectId));
+assertInsideRoot(examplesRoot, target);
 rmSync(target, { recursive: true, force: true });
 
 const result = initializeWorkspace(exampleInput, examplesRoot, {
