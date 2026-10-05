@@ -93,8 +93,9 @@ material, not a validator.
 ## Provenance and limitations
 
 The sponsor fixtures (`request-valid-sponsor.json`,
-`result-valid-sponsor-partial.json`) are copied unchanged from Aaron's September 23
-Deliverable 3 contract package. They use a fictional property ("100 Main Street,
+`result-valid-sponsor-partial.json`) preserve the JSON data from Aaron's September 23
+Deliverable 3 contract package; fixture formatting may differ. The original files
+in `examples/sponsor/` remain byte-for-byte protected. These fixtures use a fictional property ("100 Main Street,
 Example, CA 90000") and fictional URLs under `.example.test`.
 
 The synthetic fixtures (`result-valid-synthetic-complete.json`,
@@ -108,9 +109,14 @@ contents were not supplied. That document ID is preserved in the fixture as a
 reference only; nothing in these fixtures depends on the document's contents, and
 no fixture treats the document as available for reading.
 
-## Pending
+## Executable verification
 
-Executable validation of these fixtures via the agreed result validator and
-request intake lands in a follow-up change. The verification checklist on PB-006
-is not marked complete until that validator is wired up and the fixtures run in a
-sandbox.
+`tests/schemas/research-request.test.ts` checks the valid and invalid request
+fixtures through the public intake APIs. `tests/schemas/pb-006-fixtures.test.ts`
+checks all six result fixtures through `parseOutput`, verifies the specific
+reason each malformed result fails, and checks that the two sponsor fixture
+copies retain exactly the same parsed JSON data as the supplied examples.
+
+These checks run in the normal test suite. Run tests only inside a sandbox.
+The two internal Research Packet fixtures remain reference material; these
+checks do not implement or verify the internal-to-public status adapter.

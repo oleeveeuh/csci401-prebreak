@@ -1,5 +1,10 @@
 ﻿# PB-003 validation and integration handoff
 
+This is the historical handoff for commit `00e859e`, before PB-006/PB-008 and
+the newer `main` changes were integrated. Its branch positions, test counts,
+opaque-prior-findings behavior, and pending-push notes describe that snapshot.
+See [Deliverable 3 integration](deliverable-3-integration.md) for the newer state.
+
 PB-003 now uses Jin's full PB-005 catalog implementation and is integrated with
 PB-004's finding/result schemas, PB-007's CI workflow, and the harness diagnostics
 fix. The work is on `feat/pb-003-research-request`; the user will fetch and push
