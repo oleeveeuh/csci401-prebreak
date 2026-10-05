@@ -64,6 +64,84 @@ export function researchWorkspaceDirectory(taskId: string): string {
   return `task-${createHash('sha256').update(taskId).digest('hex')}`;
 }
 
+/** Why a task workspace could not be written; callers map these to their own error styles. */
+export type WorkspaceWriteFailureReason =
+  'invalid-path' | 'exists' | 'creation-failed' | 'write-failed';
+
+export type WorkspaceWriteResult =
+  | { ok: true; workspacePath: string }
+  | { ok: false; reason: WorkspaceWriteFailureReason; message: string };
+
+const describeCause = (cause: unknown): string =>
+  cause instanceof Error ? cause.message : String(cause);
+
+/**
+ * The one reserve-and-write mechanism behind every workspace initializer:
+ * validate the root textually, create it, reserve the task directory with a
+ * non-recursive mkdir — refusing existing directories, files, and symlinks,
+ * so nothing is ever silently overwritten, including simultaneous
+ * initialization of the same task — then create the phase directories and
+ * write each file exactly once ('wx') in iteration order, ready marker last.
+ * Callers supply already-validated contents and map the structured failures
+ * to their own error style, so the two initializers cannot drift apart.
+ */
+export function writeTaskWorkspace(input: {
+  workspaceRoot: string;
+  /** Directory segment under the root, e.g. researchWorkspaceDirectory(taskId). */
+  taskDirectory: string;
+  directories: readonly string[];
+  /** Written in iteration order; the ready marker must be the last entry. */
+  files: Record<string, unknown>;
+}): WorkspaceWriteResult {
+  const { workspaceRoot, taskDirectory, directories, files } = input;
+  if (!isAbsolute(workspaceRoot) || workspaceRoot.split(/[\\/]/).includes('..')) {
+    return {
+      ok: false,
+      reason: 'invalid-path',
+      message: 'workspace root must be absolute and contain no .. segments',
+    };
+  }
+  const workspacePath = join(resolve(workspaceRoot), taskDirectory);
+  try {
+    mkdirSync(resolve(workspaceRoot), { recursive: true });
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: 'creation-failed',
+      message: `cannot create the workspace root: ${describeCause(cause)}`,
+    };
+  }
+  try {
+    mkdirSync(workspacePath);
+  } catch (cause) {
+    const exists = (cause as NodeJS.ErrnoException).code === 'EEXIST';
+    return {
+      ok: false,
+      reason: exists ? 'exists' : 'creation-failed',
+      message: exists
+        ? `workspace ${workspacePath} already exists; refusing to overwrite`
+        : `cannot create the task workspace: ${describeCause(cause)}`,
+    };
+  }
+  try {
+    for (const dir of directories) {
+      mkdirSync(join(workspacePath, dir));
+    }
+    for (const [file, value] of Object.entries(files)) {
+      writeFileSync(join(workspacePath, file), `${JSON.stringify(value, null, 2)}\n`, {
+        flag: 'wx',
+      });
+    }
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: 'write-failed',
+      message: `incomplete workspace ${workspacePath}; inspect it before recreating: ${describeCause(cause)}`,
+    };
+  }
+  return { ok: true, workspacePath };
+}
+
 export function initializeResearchWorkspace(
   input: unknown,
   workspaceRoot: string,
@@ -88,13 +166,8 @@ export function initializeResearchWorkspace(
     ...request,
     existingFindings: (input as { existingFindings: unknown[] }).existingFindings,
   };
-  if (!isAbsolute(workspaceRoot) || workspaceRoot.split(/[\\/]/).includes('..')) {
-    throw new WorkspaceError(
-      'workspace root must be absolute and contain no .. segments',
-      'invalid-path',
-    );
-  }
-  const workspacePath = join(resolve(workspaceRoot), researchWorkspaceDirectory(request.taskId));
+  // Root validation and reservation live in writeTaskWorkspace below; an
+  // unusable root throws after input validation, before anything is written.
   const createdAt = (options.now ?? (() => new Date()))().toISOString();
   const files: Record<string, unknown> = {
     'inputs/research-request.json': persistedRequest,
@@ -124,36 +197,20 @@ export function initializeResearchWorkspace(
     },
   };
 
-  mkdirSync(resolve(workspaceRoot), { recursive: true });
-  try {
-    // Non-recursive reservation refuses existing directories, files and symlinks,
-    // including simultaneous initialization of the same task.
-    mkdirSync(workspacePath);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === 'EEXIST') {
-      throw new WorkspaceError(
-        `workspace ${workspacePath} already exists; refusing to overwrite`,
-        'exists',
-      );
-    }
-    throw new WorkspaceError(`cannot create research workspace: ${String(cause)}`);
-  }
-  try {
-    for (const dir of ['inputs', 'coverage', 'plan', 'evidence', 'research', 'output']) {
-      mkdirSync(join(workspacePath, dir));
-    }
-    for (const [file, value] of Object.entries(files)) {
-      writeFileSync(join(workspacePath, file), `${JSON.stringify(value, null, 2)}\n`, {
-        flag: 'wx',
-      });
-    }
-  } catch (cause) {
+  const written = writeTaskWorkspace({
+    workspaceRoot,
+    taskDirectory: researchWorkspaceDirectory(request.taskId),
+    directories: ['inputs', 'coverage', 'plan', 'evidence', 'research', 'output'],
+    files,
+  });
+  if (!written.ok) {
     throw new WorkspaceError(
-      `incomplete workspace ${workspacePath}; inspect it before recreating: ${String(cause)}`,
+      written.message,
+      written.reason === 'invalid-path' || written.reason === 'exists' ? written.reason : 'io',
     );
   }
   return {
-    workspacePath,
+    workspacePath: written.workspacePath,
     taskId: request.taskId,
     formatVersion: RESEARCH_WORKSPACE_FORMAT,
     createdAt,
