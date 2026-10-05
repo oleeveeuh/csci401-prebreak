@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "taskId": "44444444-4444-4444-8444-444444444444",
+  "objective": "Deliberately malformed fixture: requestedFieldIds includes a field that is not in the catalog.",
+  "subject": {
+    "apn": "0123-456-789",
+    "address": "100 Main Street, Example, CA 90000",
+    "jurisdiction": "City of Example",
+    "county": "Example County",
+    "state": "CA",
+    "coordinates": { "lat": 34.0556, "lon": -117.1825 }
+  },
+  "projectContext": {
+    "developmentIntent": "Evaluate a multifamily residential concept.",
+    "notes": []
+  },
+  "requestedFieldIds": ["parcel.apn", "fake.not_a_real_field"],
+  "existingFindings": [],
+  "documents": []
+}
