@@ -1,0 +1,115 @@
+{
+  "summary": "Confirmed assessed land and improvement values and derived the total, could not read the recorder's transfer index without a paid account, and found the parcel is not a housing element site, so site capacity does not apply.",
+  "dossierPatches": [
+    {
+      "id": "research-002",
+      "facts": [
+        {
+          "fieldId": "assessment.land_value",
+          "status": "evidenced",
+          "value": {
+            "kind": "number",
+            "value": 412000
+          },
+          "sourceIds": ["county-assessor"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "assessment.improvement_value",
+          "status": "evidenced",
+          "value": {
+            "kind": "number",
+            "value": 268500
+          },
+          "sourceIds": ["county-assessor"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "assessment.total_value",
+          "status": "derived",
+          "value": {
+            "kind": "number",
+            "value": 680500
+          },
+          "sourceIds": [],
+          "inputFactIds": ["assessment.land_value", "assessment.improvement_value"],
+          "candidates": [],
+          "documentTypes": [],
+          "method": "land_value + improvement_value"
+        },
+        {
+          "fieldId": "transfer.prior_history",
+          "status": "unavailable",
+          "sourceIds": ["county-recorder-index"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": [],
+          "reason": "The county recorder's full grantor-grantee index requires a paid account."
+        },
+        {
+          "fieldId": "land_use.housing_element_site",
+          "status": "evidenced",
+          "value": {
+            "kind": "boolean",
+            "value": false
+          },
+          "sourceIds": ["city-housing-element-inventory"],
+          "inputFactIds": [],
+          "candidates": [],
+          "documentTypes": []
+        },
+        {
+          "fieldId": "land_use.housing_element_capacity",
+          "status": "not-applicable",
+          "sourceIds": [],
+          "inputFactIds": ["land_use.housing_element_site"],
+          "candidates": [],
+          "documentTypes": [],
+          "reason": "The parcel is not listed in the housing element sites inventory, so it has no assigned site capacity."
+        }
+      ],
+      "sources": [
+        {
+          "id": "county-assessor",
+          "sourceType": "assessor",
+          "publisher": "Example County Assessor",
+          "title": "Parcel detail",
+          "locator": "https://assessor.example.test/parcels/0456-221-017",
+          "primary": true
+        },
+        {
+          "id": "county-recorder-index",
+          "sourceType": "recorder",
+          "publisher": "Example County Recorder",
+          "title": "Grantor-grantee index",
+          "locator": "https://recorder.example.test/index",
+          "primary": true
+        },
+        {
+          "id": "city-housing-element-inventory",
+          "sourceType": "housing-element",
+          "publisher": "City of Example Planning Department",
+          "title": "Housing element sites inventory",
+          "locator": "https://planning.example.test/housing-element/sites",
+          "primary": true
+        }
+      ],
+      "controls": [],
+      "authoritySearches": []
+    }
+  ],
+  "attemptedFieldIds": [
+    "assessment.land_value",
+    "assessment.improvement_value",
+    "assessment.total_value",
+    "transfer.prior_history",
+    "land_use.housing_element_site",
+    "land_use.housing_element_capacity"
+  ],
+  "remainingFieldIds": ["services.water_capacity"],
+  "supportingPaths": []
+}

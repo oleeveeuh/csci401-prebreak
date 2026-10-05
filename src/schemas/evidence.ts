@@ -7,20 +7,14 @@
  */
 import { z } from 'zod';
 import { Id, IsoDate, Jurisdiction } from './project-input.js';
+import { FINDING_STATUSES } from './field-catalog.js';
 
 /**
- * How a researched value was resolved. Every researchable row ends in exactly
- * one of these statuses; "supported" requires at least one EvidenceItem.
+ * How a researched value was resolved: the catalog's finding statuses, plus
+ * `not-researched` for internal workspace state. `not-researched` is never
+ * returned as a finding status; the output reports it via `remainingFieldIds`.
  */
-export const ResolutionStatus = z.enum([
-  'not-researched',
-  'supported',
-  'conflicting',
-  'not-found',
-  'unavailable',
-  'not-applicable',
-  'requires-customer-document',
-]);
+export const ResolutionStatus = z.enum([...FINDING_STATUSES, 'not-researched']);
 export type ResolutionStatus = z.infer<typeof ResolutionStatus>;
 
 /** What kind of claim a proposed fact makes. */

@@ -154,16 +154,19 @@ export function validateResearchPacket(candidate: ResearchPacket): ResearchPacke
   const issues: string[] = [];
   const status = candidate.resolutionStatus;
 
-  if (status === 'supported') {
+  if (status === 'evidenced') {
     if (candidate.value === undefined) {
-      issues.push('status "supported" requires a value');
+      issues.push('status "evidenced" requires a value');
     }
     if (candidate.proposedFacts.length === 0) {
-      issues.push('status "supported" requires at least one proposed fact');
+      issues.push('status "evidenced" requires at least one proposed fact');
     }
     if (candidate.sources.length === 0) {
-      issues.push('status "supported" requires at least one source');
+      issues.push('status "evidenced" requires at least one source');
     }
+  }
+  if (status === 'derived' && candidate.value === undefined) {
+    issues.push('status "derived" requires a value');
   }
   if (status === 'conflicting' && candidate.conflicts.length === 0) {
     issues.push('status "conflicting" requires at least one conflict record');
@@ -174,8 +177,8 @@ export function validateResearchPacket(candidate: ResearchPacket): ResearchPacke
   if (status === 'not-applicable' && candidate.value !== undefined) {
     issues.push('status "not-applicable" must not carry a value');
   }
-  if (status === 'requires-customer-document' && candidate.openQuestions.length === 0) {
-    issues.push('status "requires-customer-document" requires at least one open question');
+  if (status === 'requires-document' && candidate.openQuestions.length === 0) {
+    issues.push('status "requires-document" requires at least one open question');
   }
   if (status === 'not-researched' && candidate.proposedFacts.length > 0) {
     issues.push('status "not-researched" must not carry proposed facts');

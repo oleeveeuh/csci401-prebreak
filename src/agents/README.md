@@ -12,7 +12,7 @@ schema of the structured result it must return (`ResearchPacket`).
 - Agents run at delegation depth 1, launched only by the Workspace Lead.
   Deeper delegation is refused by the budget controller and the adapter.
 - Agent output must parse as a schema-valid packet. A packet whose
-  `resolutionStatus` is `supported` without sources fails validation.
+  `resolutionStatus` is `evidenced` without sources fails validation.
 
 ## How to add a specialist agent
 

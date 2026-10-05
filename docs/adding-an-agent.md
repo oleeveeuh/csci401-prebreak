@@ -37,15 +37,19 @@ prompt must state:
 Every specialist returns one `ResearchPacket`
 (`src/schemas/research-packet.ts`). Invariants the schema layer enforces:
 
-| `resolutionStatus`           | Requires                             | Must not carry |
-| ---------------------------- | ------------------------------------ | -------------- |
-| `supported`                  | value + ≥1 proposed fact + ≥1 source | —              |
-| `conflicting`                | ≥1 conflict record                   | —              |
-| `not-found`                  | —                                    | a value        |
-| `not-applicable`             | —                                    | a value        |
-| `requires-customer-document` | ≥1 open question                     | —              |
-| `not-researched`             | —                                    | proposed facts |
-| `unavailable`                | —                                    | —              |
+| `resolutionStatus`  | Requires                             | Must not carry |
+| ------------------- | ------------------------------------ | -------------- |
+| `evidenced`         | value + ≥1 proposed fact + ≥1 source | —              |
+| `derived`           | value                                | —              |
+| `conflicting`       | ≥1 conflict record                   | —              |
+| `not-found`         | —                                    | a value        |
+| `not-applicable`    | —                                    | a value        |
+| `requires-document` | ≥1 open question                     | —              |
+| `not-researched`    | —                                    | proposed facts |
+| `unavailable`       | —                                    | —              |
+
+`not-researched` is internal workspace state only. It is never returned as a
+finding status; fields not yet researched are listed in `remainingFieldIds`.
 
 Every supporting passage must reference a fact and a source **in the same
 packet**, and every fact must cite a known source. Use
