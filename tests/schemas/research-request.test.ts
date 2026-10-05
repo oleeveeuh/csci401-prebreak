@@ -4,6 +4,8 @@ import {
   createRequestedFieldLookup,
   parseResearchRequest,
   ResearchRequest,
+  requestedFieldLookup,
+  fieldCatalog,
 } from '../../src/schemas/index.js';
 
 const example: unknown = JSON.parse(readFileSync('examples/sponsor/input.example.json', 'utf8'));
@@ -103,26 +105,40 @@ describe('standalone research request', () => {
   });
 });
 
-describe('temporary catalog membership bridge for PB-005', () => {
+describe('PB-005 catalog integration', () => {
+  it('uses the full PB-005 lookup by default, including fields outside the sponsor example', () => {
+    const requestedFieldIds = fieldCatalog.fields.map((field) => field.id);
+    expect(parseResearchRequest({ ...input(), requestedFieldIds }).requestedFieldIds).toEqual(
+      requestedFieldIds,
+    );
+    expect(parseResearchRequest(example)).toEqual(
+      parseResearchRequest(example, requestedFieldLookup),
+    );
+    expect(() => parseResearchRequest({ ...input(), requestedFieldIds: ['parcel.typo'] })).toThrow(
+      /unknown field ID/,
+    );
+  });
+
   it('rejects old fixture rows instead of using a development fallback', () => {
     expect(() => createRequestedFieldLookup({ rows: [{ rowId: 'dev-fixture-1' }] })).toThrow();
   });
-  it('rejects inconsistent counts and duplicate catalog IDs', () => {
+  it('requires full PB-005 validation when creating a lookup from custom JSON', () => {
+    const fields = fieldCatalog.fields.map((field) => ({ ...field }));
+    expect(() => createRequestedFieldLookup({ ...fieldCatalog, fieldCount: 1 })).toThrow(
+      /declares/,
+    );
+    expect(() =>
+      createRequestedFieldLookup({ ...fieldCatalog, fields: [fields[0], ...fields.slice(0, -1)] }),
+    ).toThrow(/duplicate field ID/);
     expect(() =>
       createRequestedFieldLookup({
-        version: 1,
-        id: 'example',
-        fieldCount: 2,
-        fields: [{ id: 'a' }],
+        ...fieldCatalog,
+        fields: [{ ...fields[0], valueKind: 'invented' }, ...fields.slice(1)],
       }),
-    ).toThrow(/declared count/);
+    ).toThrow(/valueKind/);
     expect(() =>
-      createRequestedFieldLookup({
-        version: 1,
-        id: 'example',
-        fieldCount: 2,
-        fields: [{ id: 'a' }, { id: 'a' }],
-      }),
-    ).toThrow(/duplicate catalog ID/);
+      createRequestedFieldLookup({ ...fieldCatalog, findingStatuses: ['supported'] }),
+    ).toThrow(/findingStatuses/);
+    expect(() => (lookup.fieldIds as Set<string>).add('invented.field')).toThrow(/read-only/);
   });
 });

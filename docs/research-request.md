@@ -10,15 +10,15 @@ The actual sponsor example initializes a workspace without `targetUnits`,
 139-field catalog. The canonical dossier's completeness requirement does not
 mean researching all 139 fields on every request.
 
-## API and PB-005 handoff
+## API and PB-005 integration
 
 Import `ResearchRequest`, `parseResearchRequest`, `RequestedFieldLookup`, and
 `createRequestedFieldLookup` from `src/schemas/index.ts`. The new initializer
 and inspector are in `src/orchestration/research-workspace.ts`:
 
 ```ts
-const lookup = createRequestedFieldLookup(suppliedCatalogJson);
-const result = initializeResearchWorkspace(suppliedRequestJson, absoluteRoot, lookup);
+// PB-005's fully validated, immutable requestedFieldLookup is the default.
+const result = initializeResearchWorkspace(suppliedRequestJson, absoluteRoot);
 const inspection = inspectResearchWorkspace(result.workspacePath);
 ```
 
@@ -26,8 +26,10 @@ const inspection = inspectResearchWorkspace(result.workspacePath);
 catalog membership; the initializer always uses that stronger validation before
 creating a workspace. Errors include field/index paths and useful reasons.
 
-PB-005 owns the complete catalog loader, indexes, value kinds, and routing.
-Its integration seam is:
+PB-005 now supplies the full catalog schema/loader, field lookup, value-kind and
+status/authority vocabularies, and an immutable requested-ID lookup. PB-003 uses
+that lookup by default in both `parseResearchRequest` and workspace intake.
+Planning/routing is still future engine work. The shared intake interface is:
 
 ```ts
 interface RequestedFieldLookup {
@@ -37,13 +39,25 @@ interface RequestedFieldLookup {
 }
 ```
 
-The temporary `createRequestedFieldLookup` bridge validates version 1, a
-nonempty catalog ID, unique nonempty field IDs, and the declared count. It uses
-the supplied catalog, with no invented IDs or development fallback. It does
-not validate domains, labels, value kinds, statuses, authority levels, or the
-canonical-dossier policy. PB-005 should return this interface from its fully
-validated catalog and replace the bridge at the call site. Teammate agreement
-and integration are pending; PB-003 does not complete PB-005.
+The former temporary catalog validator has been removed. The compatible
+`createRequestedFieldLookup` export now delegates to PB-005's `FieldCatalog`
+schema and returns an immutable lookup. It validates the complete catalog,
+including metadata, counts, unique IDs, domain prefixes, value kinds, and the
+declared vocabularies. An ID-only document cannot become an authoritative lookup.
+
+The bundled catalog is loaded by PB-005 relative to its module, independent of
+the current directory. A caller using a different complete catalog can pass a
+lookup explicitly to parsing, initialization, and inspection. Use
+`createRequestedFieldLookup(loadFieldCatalog(path))` to retain full validation.
+PB-004's current output validator uses the bundled catalog; changing the engine's
+catalog requires coordinating that result boundary too.
+
+PB-004's finding/result schemas are integrated through the same public schema
+exports. An integration test parses the sponsor's request and result, checks
+their field scope against the same catalog, and preserves the initial workspace
+as unattempted. Parsing a fictional result fixture is not a research run.
+`existingFindings` remains opaque JSON: the sponsor still has not supplied a
+nonempty input example, so the output schema is not imposed on prior inputs.
 
 ## Input behavior and provisional choices
 
@@ -90,7 +104,7 @@ a filesystem path or silently converted into an application project ID.
 | `inputs/research-request.json`      | Complete validated request, including context, requested IDs, prior findings, and document references.                                                                |
 | `inputs/resolved-site-context.json` | Separate task-scoped facts, all initially null; supplied claims never become verified facts automatically.                                                            |
 | `inputs/document-references.json`   | References marked `reference-only`, with `caller-input-bundle` path base. No existence check, extraction, copied original, MIME type, or hash is claimed.             |
-| `coverage/field-lookup.json`        | Snapshot of catalog identity/version and all valid IDs; not a full catalog or research plan.                                                                          |
+| `coverage/field-lookup.json`        | Snapshot of the PB-005 catalog identity/version and valid IDs; checked against the loaded catalog during inspection, never trusted as a catalog replacement.          |
 | `plan/research-state.json`          | Status `initialized`, requested IDs in order, no attempted IDs, all requested IDs remaining, and a note that prior findings are preserved unvalidated in the request. |
 
 The evidence, research, and output directories start empty. No fabricated
@@ -103,8 +117,8 @@ Initialization reserves a new directory exclusively and refuses existing
 workspaces, including concurrent initialization of the same task. It never resets
 progress. Invalid requests fail before creating a workspace. Write failures leave
 an incomplete directory for inspection; metadata is written last. The inspector
-rejects missing/unreadable files, validates the saved request against the saved
-lookup, and checks metadata/site-context identity. It does not validate research
+rejects missing/unreadable files, validates the saved request against PB-005's
+loaded lookup, checks snapshot/catalog consistency, and checks metadata/site-context identity. It does not validate research
 outcomes or implement resume.
 
 ## Compatibility and remaining work
@@ -114,13 +128,17 @@ Workspace Lead remain available for the original brief demo. They cannot consume
 this new layout. The legacy inspector rejects it, preventing accidental use by
 the old mock lead, which rewrites its placeholder research plan.
 
-There is no automatic migration. Keep previous prototype workspaces intact and
-initialize a fresh workspace from a research request. Never invent unit counts
-or edit a version marker to make old state appear compatible.
+The PB-005 integration preserves the `research-engine-1` file layout. Earlier
+PB-003 workspaces using the same 139-field catalog remain compatible. A catalog
+ID/version/membership mismatch fails inspection explicitly; never edit the saved
+snapshot or format marker to conceal drift. Legacy original-brief workspaces
+still require a fresh research workspace rather than automatic migration.
 
-PB-004 owns finding/status/authority vocabulary, and PB-005 owns full catalog
-loading. Document ingestion, research execution, progress updates/resume, typed
-result export, evidence validation, and the stakeholder demo are separate tasks.
+PB-004's finding/output schemas and PB-005's catalog loader are present and
+compatible with intake. Document ingestion, research execution, progress
+updates/resume, producing and exporting results, source verification, and the
+stakeholder demo are separate tasks. Some PB-004 value encodings and metadata
+remain explicitly provisional pending sponsor clarification.
 Saving initial state is not a resumable research engine.
 
 ## Sandbox verification and example
@@ -143,6 +161,7 @@ the same task under an explicit root. Build first to avoid a child-process
 TypeScript loader.
 
 The native Vitest loader and thread pool avoid sandboxed loader-spawn restrictions.
-Two existing harness process-launch tests previously failed with `EPERM`. Do not
-bypass the sandbox or suppress those tests to claim a passing full suite. Record
-fresh outcomes in the implementation handoff and status report.
+The integrated harness diagnostics now report `EPERM` explicitly. Six process
+tests require a sandbox permitting child Node processes; the remaining tests pass
+in the current Windows sandbox. Do not bypass the sandbox or suppress failures.
+See [the current validation and branch handoff](pb-003-validation.md).

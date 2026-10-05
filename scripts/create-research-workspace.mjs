@@ -4,7 +4,12 @@ import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import console from 'node:console';
 import process from 'node:process';
-import { createRequestedFieldLookup } from '../dist/schemas/research-request.js';
+import {
+  createRequestedFieldLookup,
+  loadFieldCatalog,
+  requestedFieldLookup,
+  sponsorContractPath,
+} from '../dist/schemas/field-catalog.js';
 import {
   initializeResearchWorkspace,
   inspectResearchWorkspace,
@@ -14,16 +19,14 @@ const { values } = parseArgs({
   options: { request: { type: 'string' }, catalog: { type: 'string' }, root: { type: 'string' } },
 });
 const request = JSON.parse(
-  readFileSync(resolve(values.request ?? 'examples/sponsor/input.example.json'), 'utf8'),
-);
-const catalog = createRequestedFieldLookup(
-  JSON.parse(
-    readFileSync(
-      resolve(values.catalog ?? 'examples/sponsor/site-dossier-catalog.v1.json'),
-      'utf8',
-    ),
+  readFileSync(
+    values.request ? resolve(values.request) : sponsorContractPath('input.example.json'),
+    'utf8',
   ),
 );
+const catalog = values.catalog
+  ? createRequestedFieldLookup(loadFieldCatalog(resolve(values.catalog)))
+  : requestedFieldLookup;
 let root;
 if (values.root) {
   root = resolve(values.root);
@@ -32,7 +35,7 @@ if (values.root) {
   root = mkdtempSync(join(resolve('tmp'), 'research-intake-'));
 }
 const result = initializeResearchWorkspace(request, root, catalog);
-const inspection = inspectResearchWorkspace(result.workspacePath);
+const inspection = inspectResearchWorkspace(result.workspacePath, catalog);
 console.log(JSON.stringify({ ...result, inspection }, null, 2));
 console.log(
   'Intake only: all requested fields remain unattempted. Document references have not been opened.',

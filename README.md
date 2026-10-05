@@ -6,9 +6,10 @@ An entitlement-research pipeline for real-estate development, built on
 This repository is a **tested foundation**: shared schemas, deterministic
 workspace initialization, bounded-orchestration configuration, and a
 harness-independent adapter. PB-003 adds standalone research-request intake
-using the sponsor's supplied request and catalog IDs. Research execution,
-document extraction, resume, complete catalog integration, and typed result
-export remain separate tasks. Prebreak owns final dossier assembly and publication.
+using PB-005's fully validated catalog, with PB-004's finding/result schemas
+available through the shared schema exports. Research execution, document
+extraction, resume, and producing/exporting results remain separate tasks.
+Prebreak owns final dossier assembly and publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
 
 ## Quickstart: run and test on your machine
@@ -240,10 +241,10 @@ Only the last one points at the harness or this repository's code.
 
 ## Current limitations
 
-- **Research execution, extraction, resume, typed result export, calculators,
-  and evidence verification remain unimplemented.** The supplied 139-field
-  catalog is included for research-request ID validation; complete catalog
-  loading/routing remains PB-005. The legacy mock workspace still uses an
+- **Research execution, extraction, resume, producing/exporting results,
+  calculators, and source verification remain unimplemented.** PB-005's full
+  catalog loader is connected to intake; PB-004's result schemas are included.
+  Research planning/routing remains future work. The legacy mock workspace uses an
   explicitly labeled two-row development fixture. Prebreak owns final dossier
   assembly and publication.
 - The Workspace Lead is a **skeleton**: it initializes/inspects the
@@ -262,7 +263,7 @@ Only the last one points at the harness or this repository's code.
   records observed child sessions in run records.
 - Live model execution requires `DEEPSEEK_API_KEY` and is not exercised by
   automated tests by design. Harness process-boot checks also require a sandbox
-  that permits restricted child processes; those two checks remain blocked in
+  that permits restricted child processes; six checks remain blocked in
   the current Windows sandbox. See [PB-003 validation](docs/pb-003-validation.md).
 
 ## Assumptions made during setup

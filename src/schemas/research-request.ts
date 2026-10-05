@@ -1,6 +1,10 @@
 /** Standalone engine intake from Aaron's September 23 Deliverable 3 package. */
 import { z } from 'zod';
 import { ResolvedSiteContext } from './project-input.js';
+import { requestedFieldLookup } from './field-catalog.js';
+
+// Retain the public import path; PB-005 now owns full catalog validation.
+export { createRequestedFieldLookup } from './field-catalog.js';
 
 // Validate without trimming or coercion: supplied identifiers and text survive intact.
 const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
@@ -85,7 +89,7 @@ export const ResearchResolvedSiteContext = ResolvedSiteContext.omit({ projectId:
   taskId: RequestId,
 });
 
-/** PB-005 handoff: implement this membership lookup in the complete catalog loader. */
+/** PB-005's immutable requestedFieldLookup satisfies this intake boundary. */
 export interface RequestedFieldLookup {
   readonly catalogId: string;
   readonly catalogVersion: number;
@@ -95,7 +99,7 @@ export interface RequestedFieldLookup {
 /** Validate shape AND catalog membership. ResearchRequest.parse alone checks shape. */
 export function parseResearchRequest(
   input: unknown,
-  catalog: RequestedFieldLookup,
+  catalog: RequestedFieldLookup = requestedFieldLookup,
 ): ResearchRequest {
   return ResearchRequest.superRefine((request, ctx) => {
     request.requestedFieldIds.forEach((id, index) => {
@@ -108,45 +112,4 @@ export function parseResearchRequest(
       }
     });
   }).parse(input);
-}
-
-/**
- * Temporary membership bridge for the supplied catalog. Checks IDs/count only;
- * PB-005 owns the complete catalog schema, value kinds, indexes and routing.
- * Accept parsed JSON so intake never needs to locate a sponsor's local files.
- */
-export function createRequestedFieldLookup(input: unknown): RequestedFieldLookup {
-  const catalog = z
-    .object({
-      version: z.literal(1),
-      id: Nonblank,
-      fieldCount: z.number().int().positive(),
-      fields: z.array(z.object({ id: Nonblank })).min(1),
-    })
-    .superRefine((value, ctx) => {
-      if (value.fieldCount !== value.fields.length) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['fieldCount'],
-          message: 'declared count must match fields.length',
-        });
-      }
-      const ids = new Set<string>();
-      value.fields.forEach((field, index) => {
-        if (ids.has(field.id)) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['fields', index, 'id'],
-            message: `duplicate catalog ID: ${field.id}`,
-          });
-        }
-        ids.add(field.id);
-      });
-    })
-    .parse(input);
-  return {
-    catalogId: catalog.id,
-    catalogVersion: catalog.version,
-    fieldIds: new Set(catalog.fields.map((field) => field.id)),
-  };
 }

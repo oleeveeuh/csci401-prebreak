@@ -90,24 +90,24 @@ with a 120 s timeout per launch.
 | `tests/harness/verify-installation.test.ts`, "runs the full verification against the real installation"         | the same three launches through `runVerification`                                |
 | `pnpm verify:harness` (`scripts/verify-harness.ts`)                                                             | the same three launches through `runVerification`                                |
 
-These two tests have a 240 s Vitest timeout each. Every other test runs in
-process. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
+These two tests have a 240 s Vitest timeout each. The integrated harness
+diagnostics branch adds four tests using small stand-in CLI scripts; those also
+launch child Node processes. The `DeepSeekHarnessRuntime` tests in `tests/harness/adapter.test.ts`
 use a fake SDK client and start no harness process. Installing dependencies
 also runs native build scripts approved in `pnpm-workspace.yaml`
 (`node-pty`, `koffi`, `esbuild`, `@deepseek-ai/dsh-subprocess-local`).
 
 ### Requirements and restrictions
 
-- **The sandbox must allow child processes.** In a sandbox that blocks process
-  launches, the two tests above fail. That happened during PB-003 validation
-  (`docs/pb-003-validation.md` on that branch): both launches exited `-1`
-  after an `EPERM`. The same commit passes all 177 tests where process launches
-  are allowed. GitHub-hosted runners allow them.
+- **The sandbox must allow restricted child processes for the complete suite.**
+  The two real-harness tests and four stand-in CLI tests fail with `EPERM` in
+  the current Windows workspace sandbox. GitHub-hosted runner VMs provide a
+  separate sandbox for the full checks after push. See the integrated branch's
+  current results in [PB-003 validation](pb-003-validation.md).
 - **The harness child gets an almost empty environment.** `runDsh` spawns with
-  `env: { ...options.env, DSH_HOME }`, and no caller sets `options.env`, so the
-  child receives only `DSH_HOME`: no `PATH`, `HOME`, `DEEPSEEK_API_KEY`, or
-  other job variables. (The `env` doc comment in that file says it defaults to
-  `process.env`; the code does not.)
+  a deliberately restricted environment. Without an explicit `options.env`,
+  the child receives only `DSH_HOME`, plus `DSH_PERMISSION_MODE` for the
+  restriction check. It does not inherit parent credentials or job variables.
 - **Each launch gets a disposable harness home.** `DSH_HOME` is a fresh
   `mkdtemp` directory under the OS temp directory, deleted after the run.
 - **The real adapter filters its child environment differently.** When the
@@ -140,11 +140,11 @@ profile composes, that nine required capabilities are present, that the
 `workspace-write` sandbox row exists, and that the `sdk` profile starts and
 exits cleanly.
 
-The `sandbox-restriction` check does not set `DSH_PERMISSION_MODE` on its
-launch, although its doc comment and PASS message say it does. It re-reads
-the same headless configuration as `headless-profile-boots`, so a PASS shows
-that the `workspace-write` mode is supported, not that a restriction was
-applied. Fixing that belongs to the harness-adapter owner, not PB-007.
+The integrated diagnostics fix sets `DSH_PERMISSION_MODE` on the restriction
+check's child and checks that the printed policy reads it. This establishes
+configuration at boot, not enforcement inside a live model session. Failure
+messages now distinguish a blocked launch (`EPERM`/`EACCES`), timeout, and a
+nonzero harness exit.
 
 ### Results
 
@@ -189,10 +189,11 @@ pnpm build
 pnpm verify:harness
 ```
 
-None of these needs an API key or a `.env` file. Run them outside any tool
-sandbox that blocks child processes, or the two process-backed tests fail as
-described above. `pnpm format:fix` and `pnpm lint:fix` fix most format and lint
-failures.
+None of these needs an API key or a `.env` file. Run tests only inside a
+sandbox. If its process policy blocks the harness launches, record those
+failures and use a sandbox permitting restricted child processes (such as the
+GitHub-hosted runner VM) for complete verification. Do not bypass the sandbox.
+`pnpm format:fix` and `pnpm lint:fix` fix most format and lint failures.
 
 ## What CI cannot set up
 

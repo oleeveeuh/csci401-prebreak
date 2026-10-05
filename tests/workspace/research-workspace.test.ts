@@ -8,14 +8,18 @@ import {
   researchWorkspaceDirectory,
 } from '../../src/orchestration/research-workspace.js';
 import { inspectWorkspace } from '../../src/orchestration/workspace-initializer.js';
-import { createRequestedFieldLookup, ResearchRequest } from '../../src/schemas/index.js';
+import {
+  requestedFieldLookup,
+  ResearchRequest,
+  parseOutput,
+  getField,
+  sponsorContractPath,
+} from '../../src/schemas/index.js';
 
 const example = ResearchRequest.parse(
   JSON.parse(readFileSync('examples/sponsor/input.example.json', 'utf8')),
 );
-const catalog = createRequestedFieldLookup(
-  JSON.parse(readFileSync('examples/sponsor/site-dossier-catalog.v1.json', 'utf8')),
-);
+const catalog = requestedFieldLookup;
 const roots: string[] = [];
 const root = () => {
   const path = mkdtempSync(join(tmpdir(), 'prebreak-research-test-'));
@@ -35,6 +39,16 @@ const read = (workspace: string, file: string) =>
   JSON.parse(readFileSync(join(workspace, file), 'utf8'));
 
 describe('research workspace intake', () => {
+  it('initializes without an injected catalog using PB-005 by default', () => {
+    const { workspacePath } = initializeResearchWorkspace(example, root());
+    expect(inspectResearchWorkspace(workspacePath).valid).toBe(true);
+    expect(read(workspacePath, 'coverage/field-lookup.json')).toMatchObject({
+      id: catalog.catalogId,
+      version: catalog.catalogVersion,
+      fieldCount: 139,
+    });
+  });
+
   it('persists the sponsor request, scopes five fields and leaves all research unattempted', () => {
     const result = initializeResearchWorkspace(example, root(), catalog, {
       now: () => new Date(0),
@@ -148,5 +162,50 @@ describe('research workspace intake', () => {
     );
     writeFileSync(join(workspacePath, 'inputs/research-request.json'), '{');
     expect(inspectResearchWorkspace(workspacePath).valid).toBe(false);
+  });
+
+  it('does not trust a saved request and snapshot that both introduce an unknown field', () => {
+    const { workspacePath } = initializeResearchWorkspace(example, root());
+    const file = 'coverage/field-lookup.json';
+    const snapshot = read(workspacePath, file);
+    snapshot.fields[0].id = 'invented.field';
+    writeFileSync(join(workspacePath, file), JSON.stringify(snapshot));
+    writeFileSync(
+      join(workspacePath, 'inputs/research-request.json'),
+      JSON.stringify({ ...example, requestedFieldIds: ['invented.field'] }),
+    );
+    expect(inspectResearchWorkspace(workspacePath)).toMatchObject({
+      valid: false,
+      errors: [expect.stringContaining('loaded PB-005 catalog')],
+    });
+  });
+
+  it('rejects a snapshot from a different catalog version instead of silently accepting drift', () => {
+    const { workspacePath } = initializeResearchWorkspace(example, root());
+    const snapshot = read(workspacePath, 'coverage/field-lookup.json');
+    snapshot.version += 1;
+    writeFileSync(join(workspacePath, 'coverage/field-lookup.json'), JSON.stringify(snapshot));
+    expect(inspectResearchWorkspace(workspacePath).valid).toBe(false);
+  });
+
+  it('connects the sponsor request to PB-004 result validation through the same catalog', () => {
+    const { workspacePath } = initializeResearchWorkspace(example, root());
+    const saved = read(workspacePath, 'inputs/research-request.json');
+    const output = parseOutput(
+      JSON.parse(readFileSync(sponsorContractPath('output.example.json'), 'utf8')),
+    );
+    expect(new Set([...output.attemptedFieldIds, ...output.remainingFieldIds])).toEqual(
+      new Set(saved.requestedFieldIds),
+    );
+    for (const patch of output.dossierPatches) {
+      for (const fact of patch.facts) {
+        expect(saved.requestedFieldIds).toContain(fact.fieldId);
+        expect(getField(fact.fieldId)).toBeDefined();
+      }
+    }
+    expect(output.dossierPatches[0]!.facts.map((fact) => fact.status)).toContain('conflicting');
+    // Parsing the supplied fictional output does not manufacture a research run.
+    expect(read(workspacePath, 'plan/research-state.json').attemptedFieldIds).toEqual([]);
+    expect(readdirSync(join(workspacePath, 'output'))).toEqual([]);
   });
 });
