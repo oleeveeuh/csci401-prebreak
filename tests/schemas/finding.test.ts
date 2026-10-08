@@ -56,6 +56,7 @@ describe('Finding', () => {
         sourceIds: [],
         status: 'requires-document',
         documentTypes: ['preliminary title report'],
+        reason: 'needs a title report',
       },
     ];
     for (const finding of findings) {
@@ -97,7 +98,12 @@ describe('Finding', () => {
   });
 
   it('rejects a requires-document finding with no document types', () => {
-    const finding = { ...base(), sourceIds: [], status: 'requires-document' };
+    const finding = {
+      ...base(),
+      sourceIds: [],
+      status: 'requires-document',
+      reason: 'needs a title report',
+    };
     expect(Finding.safeParse(finding).success).toBe(false);
   });
 
@@ -113,6 +119,35 @@ describe('Finding', () => {
         false,
       );
     }
+  });
+
+  describe('not-found', () => {
+    it('accepts search notes in place of a source searched', () => {
+      const finding = {
+        ...base(),
+        sourceIds: [],
+        status: 'not-found',
+        searchNotes: 'Searched by APN',
+      };
+      expect(Finding.safeParse(finding).success).toBe(true);
+    });
+
+    it('rejects a not-found finding with neither a source searched nor search notes', () => {
+      const finding = { ...base(), sourceIds: [], status: 'not-found' };
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
+  });
+
+  describe('requires-document', () => {
+    it('rejects a requires-document finding with no reason', () => {
+      const finding = {
+        ...base(),
+        sourceIds: [],
+        status: 'requires-document',
+        documentTypes: ['preliminary title report'],
+      };
+      expect(Finding.safeParse(finding).success).toBe(false);
+    });
   });
 
   describe('derived', () => {

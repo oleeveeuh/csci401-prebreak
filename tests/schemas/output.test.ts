@@ -66,6 +66,14 @@ describe('research output', () => {
     expect([...statuses].sort()).toEqual(['derived', 'evidenced', 'not-applicable', 'unavailable']);
   });
 
+  it('rejects a status outside the catalog, including the old internal names', () => {
+    for (const status of ['supported', 'requires-customer-document', 'pending']) {
+      const output = exampleOutput();
+      fact(output, 'evidenced').status = status;
+      expect(() => parseOutput(output), status).toThrow(ZodError);
+    }
+  });
+
   it('never returns not-researched as a finding status', () => {
     const output = exampleOutput();
     const notFound = fact(output, 'not-found');

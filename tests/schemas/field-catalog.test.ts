@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import {
   AUTHORITY_LEVELS,
+  AuthorityClassification,
+  AuthorityLevel,
   FIELD_CATALOG_PATH,
   FINDING_STATUSES,
   FieldCatalog,
@@ -73,6 +75,20 @@ describe('sponsor field catalog', () => {
     expect(raw.valueKinds).toEqual([...VALUE_KINDS]);
     expect(raw.findingStatuses).toEqual([...FINDING_STATUSES]);
     expect(raw.authorityLevels).toEqual([...AUTHORITY_LEVELS]);
+  });
+});
+
+describe('authority levels', () => {
+  it('accepts every level the catalog declares', () => {
+    for (const level of AUTHORITY_LEVELS) {
+      expect(AuthorityLevel.safeParse(level).success, level).toBe(true);
+    }
+  });
+
+  it('stays separate from source classifications', () => {
+    for (const classification of AuthorityClassification.options) {
+      expect(AuthorityLevel.safeParse(classification).success, classification).toBe(false);
+    }
   });
 });
 
@@ -192,6 +208,26 @@ describe('FieldCatalog schema rejects a bad catalog', () => {
     const raw = rawCatalog();
     raw.fields[0] = { ...raw.fields[0]!, id: 'title.apn' };
     expect(FieldCatalog.safeParse(raw).success).toBe(false);
+  });
+
+  it('rejects a field with no label, pointing at it', () => {
+    const raw = rawCatalog();
+    delete (raw.fields[0] as { label?: string }).label;
+    const result = FieldCatalog.safeParse(raw);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual(['fields', 0, 'label']);
+  });
+
+  it('rejects a field with an unknown value kind, pointing at it', () => {
+    const raw = rawCatalog();
+    (raw.fields[0] as { valueKind: string }).valueKind = 'currency';
+    const result = FieldCatalog.safeParse(raw);
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path)).toContainEqual([
+      'fields',
+      0,
+      'valueKind',
+    ]);
   });
 
   it('rejects a finding status list that drifted from the TS declaration', () => {
