@@ -233,7 +233,14 @@ function readDocumentBytes(
   } catch (cause) {
     return { status: 'unreadable', reason: `cannot read the referenced file: ${describe(cause)}` };
   } finally {
-    closeSync(fd);
+    try {
+      closeSync(fd);
+    } catch {
+      // The builder promises never to throw for filesystem conditions, and a
+      // close failure says nothing about the bytes already read (or about the
+      // read failure already being returned): swallow it. The descriptor is
+      // never reused either way.
+    }
   }
 }
 
