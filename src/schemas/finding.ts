@@ -84,12 +84,20 @@ export const ConflictingFinding = z.strictObject({
   note: Note,
 });
 
-/** `sourceIds` lists where the engine searched. */
-export const NotFoundFinding = z.strictObject({
-  ...findingBase,
-  status: z.literal('not-found'),
-  searchNotes: Note,
-});
+/**
+ * `sourceIds` lists where the engine searched. A not-found claim needs that
+ * search context: at least one source searched or notes on the search.
+ */
+export const NotFoundFinding = z
+  .strictObject({
+    ...findingBase,
+    status: z.literal('not-found'),
+    searchNotes: Note,
+  })
+  .refine((finding) => finding.sourceIds.length > 0 || finding.searchNotes !== undefined, {
+    message: 'a not-found finding needs a source searched or search notes',
+    path: ['sourceIds'],
+  });
 
 /**
  * Team definition: the engine found a source that holds the answer but could
@@ -123,7 +131,7 @@ export const RequiresDocumentFinding = z.strictObject({
   ...findingBase,
   status: z.literal('requires-document'),
   documentTypes: z.array(z.string().trim().min(1)).min(1),
-  reason: Note,
+  reason: Prose,
 });
 
 export const Finding = z.discriminatedUnion('status', [

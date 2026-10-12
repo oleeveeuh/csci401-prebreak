@@ -136,7 +136,9 @@ property/project context, requested field IDs, existing findings, and document
 references. Run `corepack pnpm build` then `corepack pnpm workspace:research-example`
 inside a sandbox for a credential-free intake demonstration using the supplied
 example. This uses format `research-engine-1` and does not execute research.
-See [the request contract](docs/research-request.md) for validation and handoffs.
+See [the request contract](docs/research-request.md) for validation and handoffs,
+and [the field catalog and findings](docs/findings-and-catalog.md) for the
+catalog lookups and the result format.
 
 **Legacy original-brief demo:**
 
