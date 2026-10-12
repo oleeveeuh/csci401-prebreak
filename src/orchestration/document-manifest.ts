@@ -20,7 +20,7 @@ import {
   closeSync,
   fstatSync,
   openSync,
-  readFileSync,
+  readSync,
   realpathSync,
   statSync,
   type Stats,
@@ -56,7 +56,16 @@ export type DocumentManifestResult =
 export interface DocumentManifestOptions {
   /** Injectable clock for deterministic tests; defaults to the current time. */
   now?: () => Date;
+  /**
+   * Most bytes the builder will read for one document. A larger file is
+   * recorded as `unreadable` with no size or hash, rather than buffering it
+   * whole; defaults to 64 MiB. Lower it in tests to exercise the bound.
+   */
+  maxBytes?: number;
 }
+
+/** Default per-document read bound (64 MiB); see DocumentManifestOptions. */
+export const DEFAULT_MAX_DOCUMENT_BYTES = 64 * 1024 * 1024;
 
 /** Document inputs without a full request, under PB-008's identity rules. */
 const DocumentInputs = z
@@ -209,12 +218,36 @@ const unavailable = (
 });
 
 /**
+ * Read the open descriptor in chunks, refusing to buffer more than the
+ * per-document bound. Oversize is a refusal, not a truncated read: nothing
+ * is returned, so the entry cannot claim a size or hash for bytes the
+ * builder chose not to read.
+ */
+function readBounded(fd: number, maxBytes: number): { bytes: Buffer } | { reason: string } {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  const chunk = Buffer.alloc(1024 * 1024);
+  for (;;) {
+    const read = readSync(fd, chunk, 0, chunk.length, null);
+    if (read === 0) return { bytes: Buffer.concat(chunks) };
+    total += read;
+    if (total > maxBytes) {
+      return {
+        reason: `the document exceeds the ${maxBytes}-byte read limit; its bytes were not recorded`,
+      };
+    }
+    chunks.push(Buffer.from(chunk.subarray(0, read)));
+  }
+}
+
+/**
  * Read the referenced file through a single descriptor. The regular-file
  * check, byte size, and hash all describe the same opened file, so a path
  * swapped after opening cannot change what the hash describes.
  */
 function readDocumentBytes(
   realPath: string,
+  maxBytes: number,
 ): { bytes: Buffer } | { status: DocumentStatus; reason: string } {
   let fd: number;
   try {
@@ -229,7 +262,8 @@ function readDocumentBytes(
     if (!fstatSync(fd).isFile()) {
       return { status: 'unreadable', reason: 'referenced path is not a regular file' };
     }
-    return { bytes: readFileSync(fd) };
+    const read = readBounded(fd, maxBytes);
+    return 'reason' in read ? { status: 'unreadable', reason: read.reason } : { bytes: read.bytes };
   } catch (cause) {
     return { status: 'unreadable', reason: `cannot read the referenced file: ${describe(cause)}` };
   } finally {
@@ -244,7 +278,11 @@ function readDocumentBytes(
   }
 }
 
-function inspectDocument(reference: DocumentReference, realRoot: string): DocumentManifestEntry {
+function inspectDocument(
+  reference: DocumentReference,
+  realRoot: string,
+  maxBytes: number,
+): DocumentManifestEntry {
   const candidate = resolve(realRoot, reference.path);
   let realPath: string;
   try {
@@ -283,7 +321,7 @@ function inspectDocument(reference: DocumentReference, realRoot: string): Docume
   if (!stat.isFile()) {
     return unavailable(reference, 'unreadable', 'referenced path is not a regular file');
   }
-  const read = readDocumentBytes(realPath);
+  const read = readDocumentBytes(realPath, maxBytes);
   if ('status' in read) {
     return unavailable(reference, read.status, read.reason);
   }
@@ -326,7 +364,7 @@ export function buildDocumentManifestFromDocuments(
     taskId: parsedInputs.data.taskId,
     pathBase: 'caller-input-bundle',
     entries: parsedInputs.data.documents.map((reference) =>
-      inspectDocument(reference, root.realRoot),
+      inspectDocument(reference, root.realRoot, options.maxBytes ?? DEFAULT_MAX_DOCUMENT_BYTES),
     ),
     createdAt: (options.now ?? (() => new Date()))().toISOString(),
   };
