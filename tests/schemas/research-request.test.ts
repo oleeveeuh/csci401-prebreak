@@ -94,10 +94,27 @@ describe('standalone research request', () => {
     '\\\\server\\file.pdf',
     'documents/../file.pdf',
     'documents//file.pdf',
+    // Windows aliases: device names match on the stem before the first dot,
+    // and trailing dots/spaces would silently read back as a different name.
+    'documents/NUL.pdf',
+    'nul.pdf',
+    'documents/com1/x.pdf',
+    'documents/aux.pdf',
+    'documents/report.pdf.',
+    'documents/report.pdf ',
+    'documents/name..',
   ])('rejects unsafe document reference %s', (path) => {
     const request = input();
     request.documents[0]!.path = path;
     expect(() => parseResearchRequest(request, lookup)).toThrow(/input-bundle path/);
+  });
+
+  it('accepts near-miss names that are neither Windows-reserved nor dot/space-final', () => {
+    const request = input();
+    request.documents[0]!.path = 'documents/auxiliary/com10/notes v2.pdf';
+    expect(parseResearchRequest(request, lookup).documents[0]!.path).toBe(
+      'documents/auxiliary/com10/notes v2.pdf',
+    );
   });
 
   it('rejects ambiguous duplicate document IDs', () => {

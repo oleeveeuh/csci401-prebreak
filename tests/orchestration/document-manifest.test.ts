@@ -116,6 +116,9 @@ describe('document manifest builder', () => {
     'C:\\file.pdf',
     'documents//double.pdf',
     './trailing.pdf',
+    // Windows aliasing: a device name, and a trailing dot Win32 would strip.
+    'documents/NUL.pdf',
+    'documents/scan.pdf.',
   ])('rejects unsafe path %s before any filesystem access', (path) => {
     // The root does not exist: reaching the filesystem would flip the failure
     // mode from path validation to root access, so this pins the order.
