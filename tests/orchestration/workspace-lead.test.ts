@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { resolveBudgetLimits } from '../../src/orchestration/budget-controller.js';
 import { initializeWorkspace } from '../../src/orchestration/workspace-initializer.js';
 import {
   buildPlaceholderPlan,
@@ -148,6 +149,50 @@ describe('runWorkspaceLeadSkeleton', () => {
       expect(result.status).toBe('failed');
       expect(result.runRecord.failures[0]?.kind).toBe('subagent-failed');
       expect(result.runRecord.failures[0]?.message).toMatch(/simulated subagent crash/);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('stops as budget-exhausted, with a limitation record, when the budget runs out', async () => {
+    const { root, workspacePath } = makeWorkspace();
+    try {
+      const runtime = new MockHarnessRuntime(workspacePath);
+      const overspending = Object.create(runtime) as MockHarnessRuntime;
+      const launch = runtime.launchSubagent.bind(overspending);
+      overspending.launchSubagent = async (request) => {
+        const result = await launch(request);
+        return { ...result, usage: { ...result.usage, toolCalls: 5 } };
+      };
+
+      const result = await runWorkspaceLeadSkeleton(validInput, workspacePath, overspending, {
+        limits: resolveBudgetLimits({ maxToolCalls: 1 }),
+        now: () => new Date('2026-10-12T12:00:00.000Z'),
+      });
+
+      expect(result.status).toBe('budget-exhausted');
+      expect(result.runRecord.failures).toHaveLength(1);
+      expect(result.runRecord.failures[0]?.kind).toBe('budget-exceeded');
+      expect(result.runRecord.limitations).toEqual([
+        expect.objectContaining({
+          kind: 'budget-limit-reached',
+          limit: 'maxToolCalls',
+          limitValue: 1,
+          observed: 5,
+          occurredAt: '2026-10-12T12:00:00.000Z',
+        }),
+      ]);
+
+      // Unfinished work is not presented as a result: no packet, no task outcome.
+      expect(result.packet).toBeUndefined();
+      expect(result.runRecord.tasks).toEqual([]);
+      expect(readdirSync(join(workspacePath, 'research', 'scouts'))).toEqual([]);
+
+      const record = RunRecord.parse(
+        JSON.parse(readFileSync(join(workspacePath, 'audit', 'audit-draft.json'), 'utf8')),
+      );
+      expect(record.status).toBe('budget-exhausted');
+      expect(record.limitations).toEqual(result.runRecord.limitations);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

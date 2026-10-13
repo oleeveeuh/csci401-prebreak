@@ -133,6 +133,18 @@ describe('research output', () => {
     );
   });
 
+  it('rejects a finding for a field left unfinished in remainingFieldIds', () => {
+    // A run stopped by its budget moves unfinished fields to remainingFieldIds;
+    // none of them may also come back as a finding.
+    const output = exampleOutput();
+    const unfinished = fact(output, 'evidenced').fieldId;
+    output.attemptedFieldIds = output.attemptedFieldIds.filter((id) => id !== unfinished);
+    output.remainingFieldIds.push(unfinished);
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining(`fact ${unfinished} is not in attemptedFieldIds`),
+    );
+  });
+
   it('rejects a fact whose field was not attempted', () => {
     const output = exampleOutput();
     output.attemptedFieldIds = output.attemptedFieldIds.filter(
