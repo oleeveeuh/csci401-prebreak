@@ -5,7 +5,21 @@ import {
   MAX_DELEGATION_DEPTH,
   defaultBudgetLimits,
   parseBudgetLimits,
+  resolveBudgetLimits,
 } from '../../src/orchestration/budget-controller.js';
+import { BudgetLimitation } from '../../src/schemas/run-record.js';
+
+const fixedNow = (): Date => new Date('2026-10-12T12:00:00.000Z');
+
+function budgetErrorOf(action: () => unknown): BudgetError {
+  try {
+    action();
+  } catch (error) {
+    expect(error).toBeInstanceOf(BudgetError);
+    return error as BudgetError;
+  }
+  return expect.unreachable('expected BudgetError');
+}
 
 describe('parseBudgetLimits', () => {
   it('accepts the defaults', () => {
@@ -36,6 +50,60 @@ describe('parseBudgetLimits', () => {
 
   it('rejects unknown keys', () => {
     expect(() => parseBudgetLimits({ ...defaultBudgetLimits(), extra: true })).toThrow();
+  });
+
+  it('rejects research rounds outside 1 to 64 or not whole', () => {
+    for (const rounds of [0, 65, 1.5]) {
+      expect(() =>
+        parseBudgetLimits({ ...defaultBudgetLimits(), maxResearchRounds: rounds }),
+      ).toThrow(/maxResearchRounds/);
+    }
+  });
+
+  it('rejects a missing limit', () => {
+    const { maxToolCalls: _omitted, ...incomplete } = defaultBudgetLimits();
+    expect(() => parseBudgetLimits(incomplete)).toThrow(/maxToolCalls/);
+  });
+});
+
+describe('resolveBudgetLimits', () => {
+  it('returns the defaults when there are no overrides', () => {
+    expect(resolveBudgetLimits()).toEqual(defaultBudgetLimits());
+    expect(resolveBudgetLimits({})).toEqual(defaultBudgetLimits());
+  });
+
+  it('merges a partial override onto the defaults', () => {
+    expect(resolveBudgetLimits({ maxToolCalls: 500, maxEstimatedCostUsd: 2.5 })).toEqual({
+      ...defaultBudgetLimits(),
+      maxToolCalls: 500,
+      maxEstimatedCostUsd: 2.5,
+    });
+  });
+
+  it('treats an undefined override as keeping the default', () => {
+    expect(resolveBudgetLimits({ maxTokens: undefined })).toEqual(defaultBudgetLimits());
+  });
+
+  it('rejects invalid overrides', () => {
+    const invalid: unknown[] = [
+      { maxTokens: 0 },
+      { maxToolCalls: 2.5 },
+      { maxEstimatedCostUsd: -1 },
+      { maxResearchRounds: 65 },
+      { maxTokens: '100' },
+      { extra: 1 },
+      null,
+      'cheap',
+    ];
+    for (const overrides of invalid) {
+      const error = budgetErrorOf(() => resolveBudgetLimits(overrides));
+      expect(error.kind).toBe('validation-failed');
+    }
+  });
+
+  it('keeps delegation depth fixed at one level', () => {
+    expect(() => resolveBudgetLimits({ maxDelegationDepth: 2 })).toThrow(/exactly 1/);
+    expect(resolveBudgetLimits({ maxDelegationDepth: 1 }).maxDelegationDepth).toBe(1);
   });
 });
 
@@ -111,6 +179,130 @@ describe('BudgetController', () => {
       } catch (error) {
         expect((error as BudgetError).kind).toBe('delegation-depth');
       }
+    });
+  });
+
+  describe('research rounds', () => {
+    it('counts rounds up to the limit and refuses the next one', () => {
+      const controller = new BudgetController({ ...defaultBudgetLimits(), maxResearchRounds: 2 });
+      expect(controller.researchRounds).toBe(0);
+      expect(controller.startRound()).toBe(1);
+      expect(controller.startRound()).toBe(2);
+      const error = budgetErrorOf(() => controller.startRound());
+      expect(error.kind).toBe('budget-exceeded');
+      expect(error.message).toMatch(/maxResearchRounds/);
+      expect(error.limitation).toMatchObject({
+        limit: 'maxResearchRounds',
+        limitValue: 2,
+        observed: 3,
+      });
+      // The refused round was never started.
+      expect(controller.researchRounds).toBe(2);
+    });
+  });
+
+  describe('remaining', () => {
+    it('starts at the limits and goes down as usage is recorded', () => {
+      const limits = defaultBudgetLimits();
+      const controller = new BudgetController(limits);
+      expect(controller.remaining()).toEqual({
+        maxResearchRounds: limits.maxResearchRounds,
+        maxTokens: limits.maxTokens,
+        maxToolCalls: limits.maxToolCalls,
+        maxElapsedMs: limits.maxElapsedMs,
+        maxEstimatedCostUsd: limits.maxEstimatedCostUsd,
+      });
+      controller.startRound();
+      controller.record({
+        inputTokens: 1_000,
+        outputTokens: 500,
+        toolCalls: 7,
+        elapsedMs: 2_000,
+        estimatedCostUsd: 0.1,
+      });
+      expect(controller.remaining()).toEqual({
+        maxResearchRounds: limits.maxResearchRounds - 1,
+        maxTokens: limits.maxTokens - 1_500,
+        maxToolCalls: limits.maxToolCalls - 7,
+        maxElapsedMs: limits.maxElapsedMs - 2_000,
+        maxEstimatedCostUsd: 24.9,
+      });
+    });
+
+    it('never goes below zero', () => {
+      const controller = new BudgetController({ ...defaultBudgetLimits(), maxToolCalls: 3 });
+      expect(() => controller.record({ toolCalls: 10 })).toThrow();
+      expect(controller.remaining().maxToolCalls).toBe(0);
+    });
+  });
+
+  describe('limitation records', () => {
+    it('has no limitation while within budget', () => {
+      const controller = new BudgetController();
+      controller.record({ toolCalls: 1 });
+      expect(controller.exhaustion).toBeUndefined();
+    });
+
+    it('creates a schema-valid record naming the limit, totals and time', () => {
+      const controller = new BudgetController(
+        { ...defaultBudgetLimits(), maxToolCalls: 3 },
+        { now: fixedNow },
+      );
+      controller.startRound();
+      controller.record({ toolCalls: 2, inputTokens: 40 });
+      const error = budgetErrorOf(() => controller.record({ toolCalls: 2 }));
+
+      const limitation = BudgetLimitation.parse(error.limitation);
+      expect(limitation).toEqual({
+        kind: 'budget-limit-reached',
+        limit: 'maxToolCalls',
+        limitValue: 3,
+        observed: 4,
+        totals: {
+          researchRounds: 1,
+          inputTokens: 40,
+          outputTokens: 0,
+          toolCalls: 4,
+          elapsedMs: 0,
+          estimatedCostUsd: 0,
+        },
+        message: error.message,
+        occurredAt: '2026-10-12T12:00:00.000Z',
+      });
+      expect(controller.exhaustion).toEqual(limitation);
+    });
+
+    it('records the cost limit', () => {
+      const controller = new BudgetController({ ...defaultBudgetLimits(), maxEstimatedCostUsd: 1 });
+      const error = budgetErrorOf(() => controller.record({ estimatedCostUsd: 1.25 }));
+      expect(error.limitation).toMatchObject({
+        limit: 'maxEstimatedCostUsd',
+        limitValue: 1,
+        observed: 1.25,
+      });
+    });
+
+    it('stops additional work once a limit is reached', () => {
+      const controller = new BudgetController({ ...defaultBudgetLimits(), maxTokens: 100 });
+      expect(() => controller.record({ outputTokens: 150 })).toThrow(/maxTokens/);
+      const first = controller.exhaustion;
+
+      // No new round may start, and any further usage is refused.
+      const roundError = budgetErrorOf(() => controller.startRound());
+      expect(roundError.kind).toBe('budget-exceeded');
+      expect(roundError.message).toMatch(/budget exhausted by "maxTokens"/);
+      expect(roundError.limitation).toEqual(first);
+      expect(controller.researchRounds).toBe(0);
+      expect(() => controller.record({ toolCalls: 1 })).toThrow(/maxTokens/);
+
+      // The first limit reached stays the reason the run stopped.
+      expect(controller.exhaustion).toEqual(first);
+    });
+
+    it('does not create a limitation for a delegation-depth violation', () => {
+      const controller = new BudgetController();
+      expect(() => controller.assertDelegationDepth(2)).toThrow();
+      expect(controller.exhaustion).toBeUndefined();
     });
   });
 });

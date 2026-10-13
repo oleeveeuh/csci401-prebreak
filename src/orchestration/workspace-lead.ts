@@ -32,7 +32,7 @@ import {
 import type { HarnessRuntime } from '../harness/types.js';
 import { assertRoleMayDelegate, LEAD_ROLE } from '../harness/tool-permissions.js';
 import type { defaultBudgetLimits } from './budget-controller.js';
-import { BudgetController } from './budget-controller.js';
+import { BudgetController, BudgetError } from './budget-controller.js';
 import {
   assertInsideRoot,
   inspectWorkspace,
@@ -101,7 +101,7 @@ export async function runWorkspaceLeadSkeleton(
   const now = options.now ?? (() => new Date());
   const startedAt = now().toISOString();
   const runId = `run-${randomUUID()}`;
-  const budget = new BudgetController(options.limits);
+  const budget = new BudgetController(options.limits, { now });
 
   // 1. Validate project state and inspect the workspace.
   const input = ProjectInput.parse(projectInput);
@@ -144,6 +144,7 @@ export async function runWorkspaceLeadSkeleton(
       limits: budget.limits,
       tasks: [],
       failures,
+      limitations: [],
     };
     RunRecordSchema.parse(record);
     writeJsonAtomic(join(workspacePath, 'audit', 'audit-draft.json'), record);
@@ -256,9 +257,12 @@ export async function runWorkspaceLeadSkeleton(
         },
       });
     } catch (cause) {
-      status = 'failed';
+      // Running out of budget is not a subagent fault. The packet is never
+      // written, so unfinished research is not presented as a result.
+      const budgetStop = cause instanceof BudgetError && cause.kind === 'budget-exceeded';
+      status = budgetStop ? 'budget-exhausted' : 'failed';
       failures.push({
-        kind: 'subagent-failed',
+        kind: budgetStop ? 'budget-exceeded' : 'subagent-failed',
         message: cause instanceof Error ? cause.message : String(cause),
         occurredAt: now().toISOString(),
       });
@@ -282,6 +286,7 @@ export async function runWorkspaceLeadSkeleton(
     limits: budget.limits,
     tasks: taskOutcomes,
     failures,
+    limitations: budget.exhaustion !== undefined ? [budget.exhaustion] : [],
     totals: {
       toolCalls: budget.snapshot().toolCalls,
       elapsedMs: budget.snapshot().elapsedMs,
