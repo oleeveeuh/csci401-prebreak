@@ -1,16 +1,15 @@
-# Output
+# Engine results
 
-Output compilation: turning verified evidence into the workspace's
-`output/candidate.json` and `output/final.json`. This is a deterministic,
-schema-validated compilation step (a future ticket); agents never write
-output files directly.
+PB-019 implements deterministic engine response assembly in `research-result.ts`.
+See [the API and fixture demo](../../docs/research-result-export.md). Prebreak
+owns final dossier assembly and publication. Prepared findings do not become
+verified merely by passing validation.
 
 ## Pipeline position
 
-1. Research produces packets and evidence (agents, future tickets).
-2. Verification and judging approve evidence (future tickets).
-3. **This module** compiles approved evidence into the output documents.
-4. Audit records everything in `audit/audit-draft.json`.
+Callers prepare findings and explicit source metadata. This module validates
+them against the request and coverage and optionally saves immutable snapshots.
+Research, verification, judging and publication are separate responsibilities.
 
 ## Conventions
 
