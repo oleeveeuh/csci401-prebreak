@@ -24,7 +24,8 @@ Both inputs are re-validated on entry — the request through PB-008's stronger
 `validateResearchRequest` (shape **and** catalog membership), the manifest
 through the `DocumentManifest` schema — and the two must describe the same
 `taskId`. The manifest must also **correspond exactly to the request's document
-references** — same IDs, display names, and paths, in the same order. A
+references** — same IDs, display names, original paths, and canonical
+(`normalizedPath`) paths, in the same order. A
 manifest from an earlier revision of the same task is rejected before anything
 is written, because it would otherwise become the workspace's permanent
 document baseline without matching the request beside it. A caller-supplied
