@@ -7,7 +7,11 @@ This repository is a **tested foundation**: shared schemas, deterministic
 workspace initialization, bounded-orchestration configuration, and a
 harness-independent adapter. PB-003 adds standalone research-request intake
 using PB-005's fully validated catalog, with PB-004's finding/result schemas
-available through the shared schema exports. Research execution, document
+available through the shared schema exports, PB-009 adds the internal
+[document manifest](docs/document-manifest.md) built from a validated
+request's document references, and PB-010 initializes the durable
+[stakeholder research workspace](docs/stakeholder-workspace.md) from both.
+Research execution, document
 extraction, resume, and producing/exporting results remain separate tasks.
 Prebreak owns final dossier assembly and publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.

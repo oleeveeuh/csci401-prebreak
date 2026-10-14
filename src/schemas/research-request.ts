@@ -9,8 +9,21 @@ export { createRequestedFieldLookup } from './field-catalog.js';
 export type { RequestedFieldLookup } from './field-catalog.js';
 
 // Validate without trimming or coercion: supplied identifiers and text survive intact.
-const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
-const RequestId = Nonblank.max(128);
+export const Nonblank = z.string().refine((value) => value.trim().length > 0, 'must not be blank');
+export const RequestId = Nonblank.max(128);
+
+/**
+ * One path-safety rule, shared by the request's document references and the
+ * PB-009 manifest: relative to the caller's input bundle, / separators, no
+ * drive letters, no traversal segments, no control characters.
+ */
+export const InputBundleRelativePath = Nonblank.refine(
+  (value) =>
+    !/[\\:]/.test(value) &&
+    Array.from(value).every((character) => character.charCodeAt(0) >= 32) &&
+    value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'),
+  'must be a relative input-bundle path using /, without drive letters or traversal segments',
+);
 
 export const ResearchSubject = z
   .object({
@@ -34,13 +47,7 @@ export const ResearchDocumentReference = z
   .object({
     id: RequestId,
     name: Nonblank,
-    path: Nonblank.refine(
-      (value) =>
-        !/[\\:]/.test(value) &&
-        Array.from(value).every((character) => character.charCodeAt(0) >= 32) &&
-        value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'),
-      'must be a relative input-bundle path using /, without drive letters or traversal segments',
-    ),
+    path: InputBundleRelativePath,
   })
   .catchall(z.json());
 
@@ -107,15 +114,29 @@ const requestWithCatalog = (catalog: RequestedFieldLookup) =>
   });
 
 /**
+ * The structured error shape shared by intake-style results (request
+ * validation, the PB-009 manifest, the PB-010 workspace initializer): every
+ * issue keeps its field path so callers can pinpoint the rejection.
+ */
+export type StructuredIssue = {
+  path: ReadonlyArray<string | number>;
+  message: string;
+};
+
+/** Map Zod issues to structured errors without throwing. */
+export function zodIssuesToErrors(error: z.ZodError): ReadonlyArray<StructuredIssue> {
+  return error.issues.map((issue) => ({
+    path: issue.path.map((segment) => (typeof segment === 'symbol' ? String(segment) : segment)),
+    message: issue.message,
+  }));
+}
+
+/**
  * Structured intake result for callers that do not want exceptions: either
  * the validated request, or every validation issue with its field path.
  */
 export type ResearchRequestValidation =
-  | { ok: true; request: ResearchRequest }
-  | {
-      ok: false;
-      errors: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>;
-    };
+  { ok: true; request: ResearchRequest } | { ok: false; errors: ReadonlyArray<StructuredIssue> };
 
 /** Validate a request and RETURN structured errors instead of throwing. */
 export function validateResearchRequest(
@@ -124,15 +145,7 @@ export function validateResearchRequest(
 ): ResearchRequestValidation {
   const result = requestWithCatalog(catalog).safeParse(input);
   if (!result.success) {
-    return {
-      ok: false,
-      errors: result.error.issues.map((issue) => ({
-        path: issue.path.map((segment) =>
-          typeof segment === 'symbol' ? String(segment) : segment,
-        ),
-        message: issue.message,
-      })),
-    };
+    return { ok: false, errors: zodIssuesToErrors(result.error) };
   }
   return { ok: true, request: result.data };
 }
