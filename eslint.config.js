@@ -18,4 +18,21 @@ export default tseslint.config(
       'no-console': 'off',
     },
   },
+  {
+    ignores: ['src/harness/**', 'tests/harness/**'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@deepseek-ai/*'],
+              message:
+                'Only src/harness/ may import @deepseek-ai/*. Use HarnessRuntime from src/harness/types.ts.',
+            },
+          ],
+        },
+      ],
+    },
+  },
 );
