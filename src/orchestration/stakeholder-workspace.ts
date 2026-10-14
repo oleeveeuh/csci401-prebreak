@@ -300,7 +300,13 @@ export function inspectStakeholderWorkspace(
   const errors: string[] = [];
   const missing = REQUIRED_STAKEHOLDER_WORKSPACE_FILES.filter((file) => {
     const path = join(workspacePath, file);
-    return !existsSync(path) || !statSync(path).isFile();
+    try {
+      return !existsSync(path) || !statSync(path).isFile();
+    } catch {
+      // existsSync and statSync see different instants: a file removed (or
+      // made unstattable) in between must be reported as missing, not thrown.
+      return true;
+    }
   });
   let taskId: string | undefined;
   try {
