@@ -284,7 +284,7 @@ export function readReferencedDocument(
   maxBytes: number,
 ): { bytes: Buffer } | { status: DocumentStatus; reason: string } {
   ResearchDocumentReference.parse(reference);
-  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1 || maxBytes > DEFAULT_MAX_DOCUMENT_BYTES) {
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
     return { status: 'unreadable', reason: 'invalid document byte limit' };
   }
   const checkedRoot = resolveInputBundleRoot(realRoot);

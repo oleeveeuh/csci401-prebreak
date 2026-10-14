@@ -106,11 +106,13 @@ extraction snapshot. Expected: both documents succeed; PDF page 1 contains
 `SYNTHETIC parcel fixture`; Markdown has two line segments with original hashes.
 This is unrelated to the sponsor's absent Project description PDF.
 
-Local Windows sandbox / Node 24.14.1: 14 focused extraction tests pass (four text
+Local Windows sandbox / Node 24.14.1: 15 focused extraction tests pass (four text
 formats, text/blank/image/encrypted PDF, corrupt bytes, source changes, bounds,
 path escape and persistence). Encrypted fixture is a synthetic password-required
 PDF envelope; it does not exercise password decryption, which is unsupported.
-Typecheck/lint/format/build and the demo pass locally. Full branch suite: 434
+The final follow-up preserves PB-009's caller-configured manifest read bound;
+the 64 MiB cap is specific to extraction. Page/segment limits are tested too.
+Typecheck/lint/format/build and the demo pass locally. Full branch suite: 435
 passed, 10 harness subprocess failures and 3 existing Windows skips across 23
 files; the full process checks still require Actions.
 

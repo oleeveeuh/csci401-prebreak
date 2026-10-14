@@ -109,6 +109,22 @@ describe('document extraction', () => {
     expect((await extractDocument(pdf.entry, pdf.bundle, { maxCharacters: 1 })).status).toBe(
       'limit-exceeded',
     );
+    const pages = setup('pages.pdf', syntheticPdf('text', 2));
+    expect((await extractDocument(pages.entry, pages.bundle, { maxPages: 1 })).status).toBe(
+      'limit-exceeded',
+    );
+    const lines = setup('lines.txt', 'one\ntwo');
+    expect((await extractDocument(lines.entry, lines.bundle, { maxSegments: 1 })).status).toBe(
+      'limit-exceeded',
+    );
+  });
+  it('preserves PB-009 configurable bounds while capping the extraction phase', async () => {
+    const { request, bundle, entry } = setup('small.txt', 'synthetic');
+    const manifest = buildDocumentManifestFromRequest(request, bundle, {
+      maxBytes: 128 * 1024 * 1024,
+    });
+    expect(manifest.ok && manifest.manifest.entries[0]!.status).toBe('available');
+    await expect(extractDocument(entry, bundle, { maxBytes: 128 * 1024 * 1024 })).rejects.toThrow();
   });
   it('never follows a new path escape into another bundle', async () => {
     const { entry, bundle } = setup('file.txt', 'safe');
