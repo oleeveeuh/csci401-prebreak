@@ -83,6 +83,10 @@ descriptor: `fstat` re-checks the regular-file type, and the bytes read
 through the descriptor are what get sized and hashed. A path (or a symlink)
 swapped after opening therefore cannot change what the hash describes.
 
+Reads are bounded (64 MiB per document by default, `maxBytes` option): a
+larger file is recorded as `unreadable` — no size, hash, or format claimed —
+rather than buffered whole.
+
 ## Format verification
 
 An extension is a claim, not a fact, so the claim is checked against the bytes
