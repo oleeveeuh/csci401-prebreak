@@ -1,6 +1,6 @@
 /** Deliberately tiny synthetic test document; never sponsor evidence. */
 import { Buffer } from 'node:buffer';
-export function syntheticPdf(mode = 'text') {
+export function syntheticPdf(mode = 'text', pageCount = 1) {
   const content =
     mode === 'text'
       ? 'BT /F1 12 Tf 20 100 Td (SYNTHETIC parcel fixture) Tj ET'
@@ -14,6 +14,14 @@ export function syntheticPdf(mode = 'text') {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${Buffer.byteLength(content, 'latin1')} >>\nstream\n${content}\nendstream`,
   ];
+  if (pageCount > 1) {
+    const pageIds = [3];
+    for (let i = 1; i < pageCount; i++) {
+      pageIds.push(objects.length + 1);
+      objects.push(objects[2]);
+    }
+    objects[1] = `<< /Type /Pages /Kids [${pageIds.map((id) => `${id} 0 R`).join(' ')}] /Count ${pageCount} >>`;
+  }
   if (mode === 'encrypted')
     objects.push(
       `<< /Filter /Standard /V 1 /R 2 /O <${'00'.repeat(32)}> /U <${'00'.repeat(32)}> /P -4 >>`,
