@@ -173,19 +173,19 @@ process (`src/harness/profile-config.ts`).
 
 ### Directory map
 
-| Directory            | What belongs here                                                                                                                 | Add tests in                               |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `src/schemas/`       | Shared contracts: one Zod schema + exported type per document                                                                     | `tests/schemas/`                           |
-| `src/orchestration/` | Workspace initialization, budget enforcement, the Workspace Lead                                                                  | `tests/workspace/`, `tests/orchestration/` |
-| `src/harness/`       | **The only directory that may import `@deepseek-ai/*`** — adapter, profile config, tool policy, installation checks, mock runtime | `tests/harness/`                           |
-| `src/agents/`        | Specialist agent roles: system prompts, per-role notes                                                                            | `tests/schemas/` (packets)                 |
-| `src/tools/`         | Application-owned typed tools (deterministic)                                                                                     | `tests/tools/`                             |
-| `src/calculations/`  | Pure deterministic calculators (setbacks, fees) — future ticket                                                                   | `tests/calculations/`                      |
-| `src/evidence/`      | Deterministic evidence-ledger services — future ticket                                                                            | `tests/evidence/`                          |
-| `src/output/`        | Candidate/final output compilation — future ticket                                                                                | `tests/output/`                            |
-| `scripts/`           | CLI helpers (verification, example workspace)                                                                                     | exercised by `pnpm` scripts                |
-| `tests/fixtures/`    | Shared test data (explicitly labeled; no production data)                                                                         | —                                          |
-| `docs/`              | Contributor documentation                                                                                                         | —                                          |
+| Directory            | What belongs here                                                                                                                                                        | Add tests in                               |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `src/schemas/`       | Shared contracts: one Zod schema + exported type per document                                                                                                            | `tests/schemas/`                           |
+| `src/orchestration/` | Workspace initialization, budget enforcement, the Workspace Lead                                                                                                         | `tests/workspace/`, `tests/orchestration/` |
+| `src/harness/`       | **The only directory that may import `@deepseek-ai/*`** — adapter, profile config, tool policy and permission gates, denial recorders, installation checks, mock runtime | `tests/harness/`                           |
+| `src/agents/`        | Specialist agent roles: system prompts, per-role notes                                                                                                                   | `tests/schemas/` (packets)                 |
+| `src/tools/`         | Application-owned typed tools (deterministic)                                                                                                                            | `tests/tools/`                             |
+| `src/calculations/`  | Pure deterministic calculators (setbacks, fees) — future ticket                                                                                                          | `tests/calculations/`                      |
+| `src/evidence/`      | Deterministic evidence-ledger services — future ticket                                                                                                                   | `tests/evidence/`                          |
+| `src/output/`        | Candidate/final output compilation — future ticket                                                                                                                       | `tests/output/`                            |
+| `scripts/`           | CLI helpers (verification, example workspace)                                                                                                                            | exercised by `pnpm` scripts                |
+| `tests/fixtures/`    | Shared test data (explicitly labeled; no production data)                                                                                                                | —                                          |
+| `docs/`              | Contributor documentation                                                                                                                                                | —                                          |
 
 Create a test directory if it does not exist yet; keep one `*.test.ts` file
 per module under test.
@@ -249,6 +249,13 @@ Only the last one points at the harness or this repository's code.
   Research planning/routing remains future work. The legacy mock workspace uses an
   explicitly labeled two-row development fixture. Prebreak owns final dossier
   assembly and publication.
+- **Role permissions are enforced at the application's tool boundary, with a
+  documented residual risk.** Every role has an explicit allowlist
+  ([docs/tool-permissions.md](docs/tool-permissions.md)); denied calls are
+  recorded and never executed. Harness-native tools inside a live model
+  session cannot be intercepted per-call on the pinned harness version —
+  bounded today because no default policy grants any mutating
+  harness-native tool.
 - The Workspace Lead is a **skeleton**: it initializes/inspects the
   workspace, writes a placeholder plan, launches exactly one demonstration
   subagent at depth 1, and records the run. Round-based research is future

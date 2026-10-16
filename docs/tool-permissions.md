@@ -1,0 +1,196 @@
+# PB-015: role-specific tool permissions
+
+Every agent role gets an explicit allowlist. Anything unlisted is denied by
+default, the denial is recorded, and a denied call never reaches the tool
+implementation. Enforcement lives in application-owned code at the actual
+tool-execution boundary (`HarnessRuntime.callTool`, plus the session gates in
+`run` and `launchSubagent`) — not in prompts or documentation.
+
+Built on the PB-012 harness-independent adapter: everything here programs
+against `HarnessRuntime` ([src/harness/types.ts](../src/harness/types.ts)) and
+extends — never replaces — the existing role-policy module
+([src/harness/tool-permissions.ts](../src/harness/tool-permissions.ts)).
+
+## Roles and role categories
+
+**Concrete role IDs** are the policy keys. **Categories** group concrete roles
+for shared rules (read-only enforcement, ownership vocabulary). "Specialist"
+and "Case Scout" are categories, not role IDs — a session never runs as
+`specialist`; it runs as a concrete role such as `analyst`.
+
+| Category         | Concrete role IDs today                                      |
+| ---------------- | ------------------------------------------------------------ |
+| `workspace-lead` | `workspace-lead`                                             |
+| `specialist`     | `analyst` (new specialist roles arrive with catalog tickets) |
+| `case-scout`     | `zoning-scout`, `document-scout`                             |
+| `audit`          | `audit`                                                      |
+| `verification`   | `verification`                                               |
+
+Unknown roles receive no tools: the gate denies them with reason
+`role-unknown` before any session starts.
+
+## Tool mutability classes
+
+Every tool carries exactly one class
+(`TOOL_MUTABILITY_CLASSES` in [src/harness/types.ts](../src/harness/types.ts)):
+
+| Class               | Meaning                                        | Examples                                                                     |
+| ------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------- |
+| `read-only`         | Inspects state, never writes                   | `read`, `web_search`, `web_fetch`, `inspect_workspace`                       |
+| `task-scoped-write` | Writes inside one owned area                   | `write_research_packet`, `write_scout_findings`, `write_verification_record` |
+| `canonical-write`   | Writes the evidence ledger or final output     | none role-facing — owned by deterministic services                           |
+| `planning-write`    | Mutates planning state                         | plan writers (future tickets)                                                |
+| `control`           | Agent/session control                          | `subagent`, `todo_write`                                                     |
+| `administrative`    | Raw filesystem, shell, process/profile changes | `write`, `edit`, `str_replace_editor`, `bash`                                |
+
+A tool without a valid class fails registration
+(`PrebreakToolRegistry`), and an unclassifiable tool name is denied as
+`tool-unknown` at check time.
+
+## The role × tool matrix
+
+A = allowed; everything else is denied by default. This table is pinned by
+`tests/harness/tool-permissions.test.ts` — a policy edit that drifts from it
+fails the suite.
+
+| Tool                                                 | Class             | Lead | Specialist (`analyst`) | Case Scouts (`zoning-scout`, `document-scout`) | Audit | Verification |
+| ---------------------------------------------------- | ----------------- | ---- | ---------------------- | ---------------------------------------------- | ----- | ------------ |
+| `read`                                               | read-only         | A    | A                      | A                                              | A     | A            |
+| `inspect_workspace`                                  | read-only         | A    | —                      | —                                              | A     | A            |
+| `web_search`                                         | read-only         | —    | —                      | A                                              | —     | —            |
+| `web_fetch`                                          | read-only         | —    | —                      | A                                              | —     | —            |
+| `todo_write`                                         | control           | A    | —                      | —                                              | —     | —            |
+| `subagent`                                           | control           | A    | —                      | —                                              | —     | —            |
+| `write_research_packet`                              | task-scoped-write | A    | A                      | —                                              | —     | —            |
+| `write_scout_findings`                               | task-scoped-write | —    | —                      | A                                              | —     | —            |
+| `write_verification_record`                          | task-scoped-write | —    | —                      | —                                              | —     | A            |
+| `write`, `edit`, `str_replace_editor`, `bash`        | administrative    | —    | —                      | —                                              | —     | —            |
+| `subagent_fork`, `send_message`, `ask_user_question` | control           | —    | —                      | —                                              | —     | —            |
+| (any canonical-write tool)                           | canonical-write   | —    | —                      | —                                              | —     | —            |
+
+Design decisions behind the matrix:
+
+- **Raw filesystem and shell tools are granted to no role, including the
+  Lead.** The harness sandbox is workspace-wide — it cannot distinguish an
+  allowed write to `research/` from a forbidden write to `evidence/` — so
+  every agent-facing write goes through a typed, area-constrained tool
+  instead. `parseRoleToolPolicies` rejects any non-lead policy that holds
+  them, and the default table does not grant them to the Lead either. They
+  remain defined and classified for explicitly constructed custom policies.
+- **The Lead has no web tools.** Research is delegated; the Lead plans,
+  collects, validates, and promotes.
+- **Audit is fully read-only**, and the gate enforces the category rule even
+  against a hand-built table that allowlists a mutating tool
+  (`read-only-role`).
+- **Canonical-write tools are ungrantable.** `PermissionPolicy.check` refuses
+  them for every role — promotion happens through deterministic application
+  services, never through a model-directed tool.
+- **Delegation:** only the Lead holds `subagent`, only at depth 1, and a
+  child may never itself be `workspace-lead`. A child's requested
+  `toolAllowlist` may narrow, never exceed, its role's policy allowlist.
+
+## Workspace-area ownership
+
+| Area            | Reads                               | Working writes                                                                                                                        | Canonical writes                                 |
+| --------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| `inputs/`       | all roles                           | none — immutable after initialization                                                                                                 | none (initializer only)                          |
+| `coverage/`     | all roles                           | none — read-only snapshot                                                                                                             | none (catalog service, future)                   |
+| `plan/`         | all roles                           | Workspace Lead (orchestration; typed plan writers are future work)                                                                    | —                                                |
+| `research/`     | all roles                           | Specialists (`research/packets/` via `write_research_packet`), Scouts (`research/scouts/` via `write_scout_findings`), Lead (collect) | —                                                |
+| `verification/` | all roles                           | Verification only (`write_verification_record`)                                                                                       | —                                                |
+| `evidence/`     | all roles                           | none — no role holds a writer                                                                                                         | deterministic evidence services (future ticket)  |
+| `output/`       | all roles                           | none — no role holds a writer                                                                                                         | deterministic output compilation (future ticket) |
+| `audit/`        | all roles (Audit's primary reading) | none — written by orchestration and the denial recorder                                                                               | —                                                |
+
+### Canonical promotion flow
+
+1. A Specialist returns a `ResearchPacket` (structured session result) and/or
+   persists it with `write_research_packet` under `research/packets/`.
+2. The Workspace Lead validates it with `parseResearchPacket`.
+3. The Lead triggers the deterministic evidence service (in-process, future
+   ticket) — adoption into `evidence/*.jsonl` is never a model decision.
+4. Verification reads candidates and evidence, re-runs derivations, and
+   records its advisory verdict under `verification/`.
+5. Deterministic compilation (future ticket) builds `output/` from verified
+   evidence only.
+
+Specialists and Scouts never hold canonical-write access at any step.
+
+## Enforcement architecture
+
+Three layers, all application-owned:
+
+1. **Policy validation** (`parseRoleToolPolicies`): explicit allowlists, one
+   row per role, a Lead row required, no non-lead delegation tools, no
+   non-lead raw filesystem/shell tools.
+2. **Decision engine** (`PermissionPolicy.check`), in fail-closed order:
+   `role-unknown` → `policy-missing` → `tool-unknown` → canonical-write
+   refusal → `tool-not-allowlisted` → `read-only-role` →
+   `delegation-not-permitted`.
+3. **Execution boundary** (both runtimes, sharing
+   `RuntimePermissionController`):
+   - `run()` refuses an unknown or policy-less role before starting a session,
+   - `launchSubagent()` enforces depth 1, the child-role gates, and the
+     narrow-only allowlist rule before starting the child session,
+   - `callTool()` re-checks permission immediately before
+     `TypedTool.execute` — a denied call never reaches the handler,
+   - every denial is appended to the runtime's in-memory log
+     (`runtime.denials`) and mirrored to the configured recorder.
+
+Both `MockHarnessRuntime` and `DeepSeekHarnessRuntime` run the same
+controller, and the same test suite proves their behavior is identical —
+without credentials or model calls.
+
+## Denial records
+
+One structured record per denied call
+(`ToolDenialRecordSchema` in [src/harness/denial-recorder.ts](../src/harness/denial-recorder.ts)):
+
+| Field        | Content                                                                                                                                                                     |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `recordedAt` | ISO-8601 timestamp                                                                                                                                                          |
+| `taskId`     | task identity from `runtime.start({ taskId })`, if known                                                                                                                    |
+| `sessionId`  | the session, when one exists (session-start denials record `null`)                                                                                                          |
+| `role`       | as presented, even when unknown                                                                                                                                             |
+| `tool`       | as presented, even when unknown                                                                                                                                             |
+| `category`   | the tool's mutability class, or `unknown`                                                                                                                                   |
+| `reason`     | one of `role-unknown`, `policy-missing`, `tool-unknown`, `tool-not-allowlisted`, `area-outside-scope`, `read-only-role`, `delegation-not-permitted`, `recorder-unavailable` |
+| `outcome`    | always `denied`                                                                                                                                                             |
+
+Records never contain credentials, document contents, prompts, unrestricted
+tool arguments, or environment values. `JsonlFileDenialRecorder` appends one
+JSON line per denial — conventionally `audit/denials.jsonl`, which no model
+role can write. If the recorder itself fails, the denial still stands and the
+failure surfaces as `PermissionDeniedError` with reason
+`recorder-unavailable`; nothing proceeds unrecorded.
+
+## Fail-closed guarantees
+
+| Condition                                    | Behavior                                                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| Role unknown                                 | denied (`role-unknown`), no tools                                                                                                         |
+| Tool unknown                                 | denied (`tool-unknown`)                                                                                                                   |
+| Role has no policy                           | denied (`policy-missing`)                                                                                                                 |
+| Tool registered but absent from every policy | denied (`tool-not-allowlisted`) until a policy grants it                                                                                  |
+| Tool lacks a mutability class                | registration fails; if built dynamically, denied as `tool-unknown`                                                                        |
+| Target area outside the role's ownership     | the typed writers refuse it (`invalid-filename` / `exists` / `io`); the gate adds `tool-not-allowlisted` for tools the role does not hold |
+| Denial recording fails                       | the call stays denied; `recorder-unavailable` is raised                                                                                   |
+
+## Residual risks
+
+1. **Harness-native tools inside a live model session** (`read`, `bash`, …)
+   cannot be intercepted per-call by application code on `0.1.5-rc.2`: the
+   SDK surface the adapter embeds has no per-session tool-filter API. What
+   the application enforces today is the session gate (role must have a
+   policy), the allowlist carried on every delegation, and the workspace-wide
+   sandbox. Deep per-call enforcement of harness-native tools needs a harness
+   plugin row (future work). The default-deny exposure is bounded: no default
+   policy grants any mutating harness-native tool, so a compliant session has
+   `read` (and web tools, for scouts) only.
+2. **Role is caller-supplied metadata.** The runtime enforces role → tools;
+   verifying _which orchestration component_ claims a role is orchestration's
+   responsibility (budget controller + run records today).
+3. **`write`/`edit`/`bash` remain available** to explicitly constructed
+   custom policies (e.g. a future Lead-side plan writer that needs shell
+   backing). Any such policy must re-justify them in review; the default
+   table grants none.

@@ -1,9 +1,23 @@
 # Tools
 
 Application-owned typed tools live here. A typed tool pairs a name, a
-description, a Zod input schema, a Zod output schema, and (when it runs
-in-process) a deterministic `execute` function
+description, a mutability class, a Zod input schema, a Zod output schema,
+and (when it runs in-process) a deterministic `execute` function
 (`TypedTool` in `src/harness/types.ts`).
+
+## The PB-015 tools
+
+| Tool                        | Class             | Writes under        | Used by                             |
+| --------------------------- | ----------------- | ------------------- | ----------------------------------- |
+| `inspect_workspace`         | read-only         | — (reads only)      | workspace-lead, audit, verification |
+| `write_research_packet`     | task-scoped-write | `research/packets/` | workspace-lead, analyst             |
+| `write_scout_findings`      | task-scoped-write | `research/scouts/`  | zoning-scout, document-scout        |
+| `write_verification_record` | task-scoped-write | `verification/`     | verification                        |
+
+Each is a factory bound to one workspace root (`make…Tool(workspaceRoot)`).
+Writers validate the record schema before touching disk, accept only single
+safe filename segments, and never overwrite (`wx`). They are the only write
+path any role policy grants; see [tool-permissions.md](../docs/tool-permissions.md).
 
 ## Two kinds of tools
 

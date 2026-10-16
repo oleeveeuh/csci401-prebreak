@@ -11,3 +11,5 @@ export * from './field-catalog.js';
 export * from './finding.js';
 export * from './output.js';
 export * from './run-record.js';
+export * from './scout-findings.js';
+export * from './verification.js';

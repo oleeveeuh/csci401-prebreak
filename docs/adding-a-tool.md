@@ -50,8 +50,15 @@ Rules:
 
 - `name` is lowercase `snake_case` — it must match
   `HarnessToolName` in `src/harness/tool-permissions.ts`.
+- `mutability` is required: one of `TOOL_MUTABILITY_CLASSES`
+  (`read-only`, `task-scoped-write`, `canonical-write`, `planning-write`,
+  `control`, `administrative`). A tool without a valid class fails
+  registration, and a `canonical-write` tool is grantable to no role —
+  canonical writes belong to deterministic services.
 - Deterministic only: no clock, no network, no model.
 - Always `Output.parse` the return value so the pinned shape is enforced.
+- New tools are denied for every role until a role's allowlist in
+  `src/harness/tool-permissions.ts` grants them (default deny).
 
 ## 3. Register it
 
