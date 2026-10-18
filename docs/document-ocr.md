@@ -47,14 +47,14 @@ wrapper) is future work and must ship its own fixtures and pins.
 
 `OcrLimits` (schema-capped, all enforced by the stage, never by the engine):
 
-| Limit            | Default   | Cap         | Behaviour on overflow                                           |
-| ---------------- | --------- | ----------- | --------------------------------------------------------------- |
-| `maxBytes`       | 64 MiB    | 64 MiB      | source refused as `unavailable` before any engine call          |
-| `timeoutMs`      | 30,000    | 120,000     | page `timed-out`; the engine result is abandoned, not cancelled |
-| `maxPages`       | 100       | 500         | further pages `limit-exceeded`, marked "Not attempted"          |
-| `maxCharacters`  | 200,000   | 1,000,000   | oversized page text is dropped, never stored truncated          |
-| `maxImagePixels` | 4,000,000 | 100,000,000 | handed to the engine; refusal surfaces as page `failed`         |
-| `minConfidence`  | 0.8       | 0..1        | below-threshold text is kept but flagged `low-confidence`       |
+| Limit            | Default   | Cap         | Behaviour on overflow                                                                                                                                                           |
+| ---------------- | --------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `maxBytes`       | 64 MiB    | 64 MiB      | source refused as `unavailable` before any engine call                                                                                                                          |
+| `timeoutMs`      | 30,000    | 120,000     | page `timed-out`; the engine result is abandoned, not cancelled                                                                                                                 |
+| `maxPages`       | 100       | 500         | further pages `limit-exceeded`, marked "Not attempted"                                                                                                                          |
+| `maxCharacters`  | 200,000   | 1,000,000   | oversized page text is dropped, never stored truncated; the remaining budget is consumed so later pages are not attempted (no engine calls for text that could never be stored) |
+| `maxImagePixels` | 4,000,000 | 100,000,000 | handed to the engine; refusal surfaces as page `failed`                                                                                                                         |
+| `minConfidence`  | 0.8       | 0..1        | below-threshold text is kept but flagged `low-confidence`                                                                                                                       |
 
 Page outcomes: `success`, `empty`, `low-confidence`, `failed`, `timed-out`,
 `limit-exceeded`. The document outcome is the most severe page outcome,

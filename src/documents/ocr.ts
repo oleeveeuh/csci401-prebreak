@@ -249,8 +249,14 @@ async function processDocument(
     pages: [],
   });
   // Conditional rule: PB-020 must have confirmed OCR-needed for a present,
-  // verified, supported file. Everything else never reaches an engine.
-  if (baseline.status !== 'available' || baseline.format !== 'pdf')
+  // verified, supported file. Everything else never reaches an engine, and
+  // each refusal says which precondition failed.
+  if (baseline.status !== 'available')
+    return unavailable(
+      'unavailable',
+      `PB-009 did not confirm this document as available (status ${baseline.status}); OCR never runs for it.`,
+    );
+  if (baseline.format !== 'pdf')
     return unavailable(
       'unavailable',
       `Document format ${String(baseline.format)} cannot carry an OCR-needed page.`,
@@ -352,11 +358,14 @@ async function recognizePage(
   try {
     const page = await guarded;
     if (page.text.length > charactersLeft) {
+      // Exhaust the character budget: no later page could store text either,
+      // so the stage must not keep paying for engine calls it will drop.
+      context.charge(charactersLeft, 0);
       return {
         page: pageNumber,
         outcome: 'limit-exceeded',
         limitations: [],
-        reason: `Recognized text (${page.text.length} characters) exceeds the remaining ${charactersLeft}-character budget; nothing was stored.`,
+        reason: `Recognized text (${page.text.length} characters) exceeds the remaining ${charactersLeft}-character budget; nothing was stored and later pages were not attempted.`,
       };
     }
     const trimmed = page.text.trim();

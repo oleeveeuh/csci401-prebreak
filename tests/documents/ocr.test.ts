@@ -187,6 +187,9 @@ describe('PB-023 conditional OCR', () => {
         engine,
       });
       expect(run.results[0]!.status, `${name} OCR`).toBe('unavailable');
+      // The refusal names the precondition that failed, never a leaked null.
+      if (name === 'absent.pdf') expect(run.results[0]!.reason).toContain('status missing');
+      if (name === 'notes.txt') expect(run.results[0]!.reason).toContain('format text');
       expect(run.results[0]!.pages).toEqual([]);
       expect(run.relativePath).toBeNull();
     }
@@ -273,6 +276,33 @@ describe('PB-023 conditional OCR', () => {
     });
     expect(charLimit.results[0]!.status).toBe('limit-exceeded');
     expect(charLimit.results[0]!.pages[0]!.text).toBeUndefined();
+
+    // An exhausted character budget stops the engine: later OCR-needed pages
+    // are recorded "Not attempted" without invoking (and paying for) the
+    // engine on text that could never be stored.
+    const budgetStop = scannedWorkspace('ocr-budget-stop', syntheticPdf('image', 2));
+    const budgetStopExtraction = await extractScanned(
+      budgetStop.taskId,
+      budgetStop.ws,
+      budgetStop.bundle,
+    );
+    const budgetEngine = syntheticEngine();
+    const budgetStopped = await runConditionalOcr(
+      budgetStop.ws,
+      budgetStop.taskId,
+      budgetStop.bundle,
+      {
+        extractionPath: budgetStopExtraction.relativePath,
+        engine: budgetEngine.engine,
+        limits: { maxCharacters: 5 },
+      },
+    );
+    expect(budgetStopped.results[0]!.pages.map((page) => [page.page, page.outcome])).toEqual([
+      [1, 'limit-exceeded'],
+      [2, 'limit-exceeded'],
+    ]);
+    expect(budgetStopped.results[0]!.pages[1]!.reason).toContain('Not attempted');
+    expect(budgetEngine.calls).toHaveLength(1);
 
     const twoPages = scannedWorkspace('ocr-pages', syntheticPdf('image', 2));
     const twoPagesExtraction = await extractScanned(twoPages.taskId, twoPages.ws, twoPages.bundle);

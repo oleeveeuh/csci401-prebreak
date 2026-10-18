@@ -200,6 +200,16 @@ describe('PB-024 subject-location normalization', () => {
         }),
       ]),
     );
+    // An UNREQUESTED parcel.state gets no phantom conflict entry: outOfScope
+    // records scope skips, and conflicts live in result.conflicts.
+    const narrowConflict = locationWorkspace(
+      'loc-conflict-narrow',
+      { address: '100 Main Street, Other City, NY 90000', state: 'CA' },
+      ['parcel.city'],
+    );
+    const narrowRun = await normalizeSubjectLocation(narrowConflict, 'loc-conflict-narrow', CLOCK);
+    expect(narrowRun.result.outOfScope.every((o) => o.fieldId !== 'parcel.state')).toBe(true);
+    expect(narrowRun.result.conflicts.some((c) => c.aspect === 'state')).toBe(true);
 
     // When the authoritative resolver does answer, its result wins — and the
     // conflicting supplied inputs stay recorded beside it, including the
@@ -248,6 +258,27 @@ describe('PB-024 subject-location normalization', () => {
     const zipOnly = normalizeAddressLine('100 Main St, Springfield, 99999');
     expect(zipOnly.components).toMatchObject({ city: 'Springfield', postalCode: '99999' });
     expect(zipOnly.caveats).toEqual([]);
+    // The canonical comma forms "City, ST, ZIP" and "City, ZIP, ST" must not
+    // mistake the state code or the ZIP for the city.
+    const commaState = normalizeAddressLine('100 North Main Street, Example, CA, 90000');
+    expect(commaState.components).toMatchObject({
+      streetLine: '100 N Main St',
+      city: 'Example',
+      state: 'CA',
+      postalCode: '90000',
+    });
+    const dcForm = normalizeAddressLine('100 Main St, Washington, DC, 20001');
+    expect(dcForm.components).toMatchObject({
+      city: 'Washington',
+      state: 'DC',
+      postalCode: '20001',
+    });
+    const reversedForm = normalizeAddressLine('100 Main St, Example, 90000, CA');
+    expect(reversedForm.components).toMatchObject({
+      city: 'Example',
+      state: 'CA',
+      postalCode: '90000',
+    });
     // US ordering puts the city right before the anchor; an occupant line
     // before it becomes an explicit caveat, never the city.
     const occupant = normalizeAddressLine('100 Main St, Rear Building, Springfield, CA 99999');
@@ -259,6 +290,29 @@ describe('PB-024 subject-location normalization', () => {
     expect(directional.appliedRules).toEqual(
       expect.arrayContaining(['street suffix "Street" canonicalized to "St"']),
     );
+  });
+
+  it('degrades a throwing resolver to an explicit unavailable outcome', async () => {
+    const ws = locationWorkspace('loc-throwing', {
+      address: '100 Main Street, Example, CA 90000',
+      county: 'Example County',
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-throwing', {
+      resolver: {
+        name: 'throwing-resolver',
+        version: '1',
+        resolve: async () => {
+          throw new Error('ECONNREFUSED: synthetic adapter outage');
+        },
+      },
+      ...CLOCK,
+    });
+    expect(run.result.caveats.join(' ')).toContain('ECONNREFUSED');
+    expect(run.result.resolver).toEqual({ name: 'throwing-resolver', version: '1' });
+    // Supplied-data resolutions and the artifact survive the outage.
+    const county = run.result.aspects.find((a) => a.aspect === 'county')!;
+    expect(county).toMatchObject({ outcome: 'resolved', basis: 'supplied-data-rule' });
+    expect(existsSync(join(ws, run.relativePath))).toBe(true);
   });
 
   it('degrades over-long customer input to an explicit skip instead of crashing', async () => {

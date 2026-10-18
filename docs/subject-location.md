@@ -20,8 +20,11 @@ PB-008-validated request subject; stores only through
   `ResolverOutcome` validates whatever an adapter returns.
 
 `options`: `resolver?` (omitted means supplied-data rules only),
-`retrievedOn?` (recorded on generated sources; defaults to the clock), and
-`now?` for deterministic tests.
+`retrievedOn` (**required** — recorded on generated sources and hashed into
+source identities, so identical inputs and options always reproduce
+identical bytes; the stage refuses to default it to the wall clock), and
+`now?` (injectable clock for the evidence records' `recordedAt`; defaults
+to the retrieval date so runs stay deterministic unless a caller opts in).
 
 ## Normalization rules (deterministic, nothing invented)
 
@@ -30,9 +33,12 @@ The recognized shape is the common US line
 
 - Whitespace is collapsed; the original subject is preserved verbatim beside
   the normalized form.
-- A trailing token of `ST 99999` (state in a fixed USPS code table), `99999`,
-  or a bare two-letter code anchors the line; unanchorable remainders are
-  caveated, never guessed into a component.
+- The line's tail is consumed greedily from the end while tokens keep
+  matching anchor shapes — `ST 99999` in one token, then a lone ZIP or a
+  lone state code before it — so the canonical comma forms `City, ST 99999`,
+  `City, ST, ZIP`, and `Washington, DC, 20001` all anchor with the city
+  still in the city position; unanchorable remainders are caveated, never
+  guessed into a component.
 - Unit tokens (`#4`, `Unit 4`, `Apt ...`) are extracted; the first remaining
   token is the street line. When any trailing anchor is recognized
   (including a ZIP-only anchor), the LAST remaining token is the city — US

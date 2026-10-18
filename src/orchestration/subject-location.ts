@@ -43,70 +43,11 @@ import {
 } from './task-artifacts.js';
 import { SourceExportMetadata, evidenceRecordId } from '../evidence/store.js';
 
-/** US Postal Service two-letter codes accepted by the address-shape rule. */
-export const USPS_STATE_CODES = [
-  'AL',
-  'AK',
-  'AZ',
-  'AR',
-  'CA',
-  'CO',
-  'CT',
-  'DE',
-  'DC',
-  'FL',
-  'GA',
-  'HI',
-  'ID',
-  'IL',
-  'IN',
-  'IA',
-  'KS',
-  'KY',
-  'LA',
-  'ME',
-  'MD',
-  'MA',
-  'MI',
-  'MN',
-  'MS',
-  'MO',
-  'MT',
-  'NE',
-  'NV',
-  'NH',
-  'NJ',
-  'NM',
-  'NY',
-  'NC',
-  'ND',
-  'OH',
-  'OK',
-  'OR',
-  'PA',
-  'RI',
-  'SC',
-  'SD',
-  'TN',
-  'TX',
-  'UT',
-  'VT',
-  'VA',
-  'WA',
-  'WV',
-  'WI',
-  'WY',
-  'PR',
-  'VI',
-  'GU',
-  'MP',
-  'AS',
-] as const;
-
 /**
- * Full state names mapped to their USPS codes, so a declared state of
- * "California" is not falsely conflicted against an address's "CA".
- * Prettier-format-friendly one-entry-per-line table.
+ * Full state/territory names mapped to their USPS codes — the single source
+ * of truth for US place recognition. A declared full name ("California") is
+ * the same state as its code ("CA"); the accepted two-letter code set is
+ * derived from this table's values below, so the two can never drift apart.
  */
 export const US_STATE_NAMES: Readonly<Record<string, string>> = {
   alabama: 'AL',
@@ -168,6 +109,10 @@ export const US_STATE_NAMES: Readonly<Record<string, string>> = {
   'mariana islands': 'MP',
   'american samoa': 'AS',
 };
+
+/** USPS two-letter codes accepted by the address-shape rule, derived from the
+ * names table above so the code set and the name table cannot drift apart. */
+export const USPS_STATE_CODES: readonly string[] = [...new Set(Object.values(US_STATE_NAMES))];
 
 /**
  * Best-effort mapping of a supplied state (two-letter code or full name) to
@@ -264,27 +209,35 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
       caveats: ['The supplied address is blank; nothing was normalized.'],
     };
   }
-  // Trailing anchor pass: a final token of "ST 99999", "99999", or a bare
-  // two-letter state anchors the line to the recognized US shape.
+  // Trailing anchor pass: the line's tail is consumed greedily from the end
+  // while tokens keep matching anchor shapes — "ST 99999" in one token, then
+  // a lone ZIP or a lone state code before it — so the canonical comma forms
+  // "City, ST 99999", "City, ST, ZIP", and "Washington, DC, 20001" all
+  // anchor with the city still in the city position.
   let rest = tokens;
   let anchored = false;
-  const last = tokens[tokens.length - 1]!;
-  const stateZip = STATE_ZIP_SHAPE.exec(last);
-  if (stateZip && inStateSet(stateZip[1]!)) {
-    state = stateZip[1]!.toUpperCase();
-    postalCode = stateZip[2]!;
-    appliedRules.push(`trailing token "${last}" parsed as state ${state} + postal code`);
-    rest = tokens.slice(0, -1);
-    anchored = true;
-  } else if (ZIP_SHAPE.test(last)) {
-    postalCode = last;
-    appliedRules.push(`trailing token "${last}" parsed as a postal code`);
-    rest = tokens.slice(0, -1);
-    anchored = true;
-  } else if (inStateSet(last)) {
-    state = last.toUpperCase();
-    appliedRules.push(`trailing token "${last}" parsed as state ${state}`);
-    rest = tokens.slice(0, -1);
+  const consumeAnchor = (token: string): boolean => {
+    const stateZip = STATE_ZIP_SHAPE.exec(token);
+    if (stateZip && inStateSet(stateZip[1]!) && state === null && postalCode === null) {
+      state = stateZip[1]!.toUpperCase();
+      postalCode = stateZip[2]!;
+      appliedRules.push(`trailing token "${token}" parsed as state ${state} + postal code`);
+      return true;
+    }
+    if (ZIP_SHAPE.test(token) && postalCode === null) {
+      postalCode = token;
+      appliedRules.push(`trailing token "${token}" parsed as a postal code`);
+      return true;
+    }
+    if (inStateSet(token) && state === null) {
+      state = token.toUpperCase();
+      appliedRules.push(`trailing token "${token}" parsed as state ${state}`);
+      return true;
+    }
+    return false;
+  };
+  while (rest.length > 0 && consumeAnchor(rest[rest.length - 1]!)) {
+    rest = rest.slice(0, -1);
     anchored = true;
   }
   if (rest.length === 0) {
@@ -345,7 +298,7 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
 }
 
 function inStateSet(code: string): boolean {
-  return (USPS_STATE_CODES as readonly string[]).includes(code.toUpperCase());
+  return USPS_STATE_CODES.includes(code.toUpperCase());
 }
 
 /**
@@ -534,9 +487,17 @@ export type SubjectLocationOutcome = {
 export interface SubjectLocationOptions {
   /** Authoritative adapter; omitted means supplied-data rules only. */
   resolver?: JurisdictionResolver;
-  /** Retrieval date recorded on generated sources; defaults to the clock. */
-  retrievedOn?: IsoDate;
-  /** Injectable clock for deterministic tests; defaults to the current time. */
+  /**
+   * Required retrieval date recorded on generated sources and hashed into
+   * source identities. Required — not defaulted to the wall clock — so that
+   * identical inputs and options always reproduce identical artifact bytes
+   * and repeat-safe proposal batches, as every other Phase 3 stage does.
+   */
+  retrievedOn: IsoDate;
+  /**
+   * Injectable clock for the evidence records' recordedAt; defaults to the
+   * retrieval date so runs stay deterministic unless a caller opts in.
+   */
   now?: () => Date;
 }
 
@@ -548,11 +509,11 @@ export interface SubjectLocationOptions {
 export async function normalizeSubjectLocation(
   workspacePath: string,
   taskId: string,
-  options: SubjectLocationOptions = {},
+  options: SubjectLocationOptions,
 ): Promise<SubjectLocationOutcome> {
   const { root, request } = readTaskContext(workspacePath, taskId);
-  const recordedAt = (options.now ?? (() => new Date()))().toISOString();
-  const retrievedOn = options.retrievedOn ?? recordedAt;
+  const recordedAt = options.now ? options.now().toISOString() : options.retrievedOn;
+  const retrievedOn = options.retrievedOn;
   const subject = request.subject;
   const caveats: string[] = [];
   const conflicts: ResolverConflict[] = [];
@@ -600,18 +561,27 @@ export async function normalizeSubjectLocation(
     stripPlacePrefix(subject.county).toLowerCase() === jurisdictionName.toLowerCase();
 
   // 2. Resolution: injected authoritative source first, deterministic
-  //    supplied-data rules as the fallback.
+  //    supplied-data rules as the fallback. An adapter that throws (a
+  //    network outage, a bug) degrades to the explicit `unavailable`
+  //    outcome so supplied-data resolutions and the artifact survive.
   let resolverOutcome: ResolverOutcome | null = null;
   if (options.resolver) {
-    resolverOutcome = ResolverOutcome.parse(
-      await options.resolver.resolve({
-        apn: subject.apn ?? null,
-        city: components?.components.city ?? jurisdictionName,
-        county: subject.county ?? null,
-        state: subject.state ?? null,
-        coordinates: subject.coordinates ?? null,
-      }),
-    );
+    try {
+      resolverOutcome = ResolverOutcome.parse(
+        await options.resolver.resolve({
+          apn: subject.apn ?? null,
+          city: components?.components.city ?? jurisdictionName,
+          county: subject.county ?? null,
+          state: subject.state ?? null,
+          coordinates: subject.coordinates ?? null,
+        }),
+      );
+    } catch (error) {
+      resolverOutcome = {
+        status: 'unavailable',
+        reason: `The resolver adapter threw: ${error instanceof Error ? error.message : String(error)}`,
+      };
+    }
   }
   const sources: SourceRecord[] = [];
   const requestSourceId = evidenceRecordId('source', taskId, {
@@ -1094,15 +1064,17 @@ function buildProposals(
         'Customer-supplied coordinates only; coordinates alone never prove parcel identity.',
     });
   const stateConflict = result.conflicts.some((c) => c.aspect === 'state');
-  if (result.state && stateConflict)
+  if (result.state && stateConflict) {
     // The conflict record promises no side was selected, so no state proposal
-    // is made — same rule as a conflicted city.
-    outOfScope.push({
-      fieldId: 'parcel.state',
-      aspect: 'state',
-      reason: 'conflicting state inputs preserved; no state was selected',
-    });
-  else if (result.state)
+    // is made — same rule as a conflicted city. Only a REQUESTED field gets
+    // an outOfScope entry; an unrequested field is simply never proposed.
+    if (requested.has('parcel.state'))
+      outOfScope.push({
+        fieldId: 'parcel.state',
+        aspect: 'state',
+        reason: 'conflicting state inputs preserved; no state was selected',
+      });
+  } else if (result.state)
     push({
       fieldId: 'parcel.state',
       aspect: 'state',
