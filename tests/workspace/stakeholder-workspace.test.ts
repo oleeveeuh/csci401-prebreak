@@ -24,6 +24,7 @@ import {
   STAKEHOLDER_WORKSPACE_FORMAT,
 } from '../../src/orchestration/stakeholder-workspace.js';
 import {
+  DocumentManifest,
   parseResearchRequest,
   requestedFieldLookup,
   ResearchRequest,
@@ -458,6 +459,31 @@ describe('stakeholder workspace initialization', () => {
       path: ['manifest', 'entries', 0],
       code: 'invalid-input',
     });
+  });
+
+  it('rejects a manifest whose canonical path does not resolve to the referenced document', () => {
+    const request = sponsorExample();
+    const root = newRoot();
+    // Schema-valid, hand-built rather than builder-produced: every paired
+    // field matches except normalizedPath, the key later stages resolve
+    // against. Pairing must catch it, not trust the builder to have made it.
+    const diverted = DocumentManifest.parse({
+      ...manifestFor(request),
+      entries: [
+        {
+          ...manifestFor(request).entries[0]!,
+          normalizedPath: 'documents/other-document.pdf',
+        },
+      ],
+    });
+    const result = initializeStakeholderWorkspace(request, diverted, root);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.errors[0]).toMatchObject({
+      path: ['manifest', 'entries', 0],
+      code: 'invalid-input',
+    });
+    expect(readdirSync(root)).toEqual([]);
   });
 
   it('rejects a malformed caller-supplied catalog as a structured failure', () => {
