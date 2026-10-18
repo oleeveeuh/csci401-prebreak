@@ -1,0 +1,1049 @@
+/**
+ * PB-024: deterministic subject-location normalization and evidence-ready
+ * jurisdiction resolution.
+ *
+ * Two independent halves, both scoped to the saved task's validated request:
+ *
+ * 1. Normalization turns the supplied subject address into components using
+ *    fixed, documented rules. Missing components stay null — normalization
+ *    never invents values — and the original subject is preserved verbatim
+ *    beside the normalized representation.
+ * 2. Resolution names the city, county, and likely permitting jurisdiction
+ *    only when a deterministic supplied-data rule or an injected
+ *    authoritative resolver supports it. Ambiguous matches, conflicts, and
+ *    misses are preserved as explicit outcomes; nothing is silently chosen.
+ *    Geocoding-style confidence alone is never treated as proof of parcel or
+ *    jurisdiction identity — resolver results stay caveated proposals.
+ *
+ * Outputs are source-linked proposals in PB-021's evidence vocabulary,
+ * scoped to the task's requested catalog fields. They are proposals only:
+ * storing them never marks a field verified or completed, and nothing here
+ * updates coverage or exports a research result.
+ *
+ * No network access happens anywhere: resolvers are injected adapters, and
+ * tests/demo use a deterministic synthetic fixture gazetteer.
+ */
+import { z } from 'zod';
+import { IsoDate, Id, Jurisdiction } from '../schemas/project-input.js';
+import {
+  AuthorityClassification,
+  SourceRecord,
+  ProposedFact,
+  EvidenceItem,
+  type ClaimType,
+  type DerivationMethod,
+} from '../schemas/evidence.js';
+import { RequestId, type ResearchRequest } from '../schemas/research-request.js';
+import {
+  artifactHash,
+  canonicalJson,
+  publishArtifact,
+  readArtifactBytes,
+  readTaskContext,
+} from './task-artifacts.js';
+import { SourceExportMetadata, evidenceRecordId } from '../evidence/store.js';
+
+/** US Postal Service two-letter codes accepted by the address-shape rule. */
+export const USPS_STATE_CODES = [
+  'AL',
+  'AK',
+  'AZ',
+  'AR',
+  'CA',
+  'CO',
+  'CT',
+  'DE',
+  'DC',
+  'FL',
+  'GA',
+  'HI',
+  'ID',
+  'IL',
+  'IN',
+  'IA',
+  'KS',
+  'KY',
+  'LA',
+  'ME',
+  'MD',
+  'MA',
+  'MI',
+  'MN',
+  'MS',
+  'MO',
+  'MT',
+  'NE',
+  'NV',
+  'NH',
+  'NJ',
+  'NM',
+  'NY',
+  'NC',
+  'ND',
+  'OH',
+  'OK',
+  'OR',
+  'PA',
+  'RI',
+  'SC',
+  'SD',
+  'TN',
+  'TX',
+  'UT',
+  'VT',
+  'VA',
+  'WA',
+  'WV',
+  'WI',
+  'WY',
+  'PR',
+  'VI',
+  'GU',
+  'MP',
+  'AS',
+] as const;
+
+/** Full street-suffix names canonicalized to their USPS abbreviations.
+ * Abbreviations are never expanded the other way: "St" could be Saint. */
+export const STREET_SUFFIX_CANON: Readonly<Record<string, string>> = {
+  street: 'St',
+  avenue: 'Ave',
+  boulevard: 'Blvd',
+  road: 'Rd',
+  drive: 'Dr',
+  lane: 'Ln',
+  court: 'Ct',
+  circle: 'Cir',
+  place: 'Pl',
+  terrace: 'Terr',
+  parkway: 'Pkwy',
+  highway: 'Hwy',
+  trail: 'Trl',
+  square: 'Sq',
+};
+const DIRECTIONALS: Readonly<Record<string, string>> = {
+  north: 'N',
+  south: 'S',
+  east: 'E',
+  west: 'W',
+};
+
+export const AddressComponents = z.strictObject({
+  streetLine: z.string().min(1).nullable(),
+  unit: z.string().min(1).nullable(),
+  city: z.string().min(1).nullable(),
+  state: z.string().min(1).nullable(),
+  postalCode: z.string().min(1).nullable(),
+});
+export type AddressComponents = z.infer<typeof AddressComponents>;
+
+export type NormalizedAddress = {
+  components: AddressComponents;
+  /** Recombined single-line form of the normalized components. */
+  normalizedLine: string | null;
+  appliedRules: string[];
+  caveats: string[];
+};
+
+const collapse = (value: string): string => value.trim().replace(/\s+/g, ' ');
+
+/** Strips a leading "City of "/"Town of " label; deterministic, nothing else. */
+export function stripPlacePrefix(name: string): string {
+  return collapse(name.replace(/^(city|town)\s+of\s+/i, ''));
+}
+
+const UNIT_SHAPE = /^(?:#\s*(.+)|(?:unit|apt|apartment|suite|ste)\s+(.+))$/i;
+const STATE_ZIP_SHAPE = /^([A-Za-z]{2})\s+(\d{5}(?:-\d{4})?)$/;
+const ZIP_SHAPE = /^\d{5}(?:-\d{4})?$/;
+
+/**
+ * Normalize one supplied address line. The recognized shape is the common
+ * US `street[, unit][, city][, STATE][, ZIP]` line; anything else is kept
+ * whole in streetLine (single token) or preserved only in the original
+ * (unanchorable remainders), with a caveat. No lookup table, no delivery
+ * validation, no invented components.
+ */
+export function normalizeAddressLine(address: string): NormalizedAddress {
+  const appliedRules: string[] = [];
+  const caveats: string[] = [];
+  const collapsed = collapse(address);
+  const tokens = collapsed
+    .split(',')
+    .map(collapse)
+    .filter((token) => token.length > 0);
+  let streetLine: string | null = null;
+  let unit: string | null = null;
+  let city: string | null = null;
+  let state: string | null = null;
+  let postalCode: string | null = null;
+  if (tokens.length === 0) {
+    return {
+      components: { streetLine: null, unit: null, city: null, state: null, postalCode: null },
+      normalizedLine: null,
+      appliedRules,
+      caveats: ['The supplied address is blank; nothing was normalized.'],
+    };
+  }
+  // Trailing anchor pass: a final token of "ST 99999", "99999", or a bare
+  // two-letter state anchors the line to the recognized US shape.
+  let rest = tokens;
+  const last = tokens[tokens.length - 1]!;
+  const stateZip = STATE_ZIP_SHAPE.exec(last);
+  if (stateZip && inStateSet(stateZip[1]!)) {
+    state = stateZip[1]!.toUpperCase();
+    postalCode = stateZip[2]!;
+    appliedRules.push(`trailing token "${last}" parsed as state ${state} + postal code`);
+    rest = tokens.slice(0, -1);
+  } else if (ZIP_SHAPE.test(last)) {
+    postalCode = last;
+    appliedRules.push(`trailing token "${last}" parsed as a postal code`);
+    rest = tokens.slice(0, -1);
+  } else if (inStateSet(last)) {
+    state = last.toUpperCase();
+    appliedRules.push(`trailing token "${last}" parsed as state ${state}`);
+    rest = tokens.slice(0, -1);
+  }
+  if (rest.length === 0) {
+    caveats.push('No street line was present before the trailing anchor.');
+  } else {
+    streetLine = rest[0]!;
+    for (const token of rest.slice(1)) {
+      const unitMatch = UNIT_SHAPE.exec(token);
+      if (unitMatch && unit === null) {
+        unit = collapse(unitMatch[1] ?? unitMatch[2] ?? '');
+        appliedRules.push(`token "${token}" parsed as unit "${unit}"`);
+      } else if (city === null && state !== null) {
+        city = token;
+      } else {
+        caveats.push(
+          `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
+        );
+      }
+    }
+  }
+  if (streetLine !== null) streetLine = canonicalizeStreetLine(streetLine, appliedRules);
+  const components: AddressComponents = {
+    streetLine,
+    unit,
+    city,
+    state,
+    postalCode,
+  };
+  // Recombine as a US single line: the postal code attaches to the state
+  // with a space, everything else joins with ", ".
+  const tail =
+    components.state !== null && components.postalCode !== null
+      ? `${components.state} ${components.postalCode}`
+      : (components.state ?? components.postalCode);
+  const parts = [components.streetLine, components.unit, components.city, tail].filter(
+    (part): part is string => part !== null,
+  );
+  return {
+    components,
+    normalizedLine: parts.length ? parts.join(', ') : null,
+    appliedRules,
+    caveats,
+  };
+}
+
+function inStateSet(code: string): boolean {
+  return (USPS_STATE_CODES as readonly string[]).includes(code.toUpperCase());
+}
+
+/**
+ * Canonicalize one street line's directional and final suffix. A directional
+ * is canonicalized leading ("North Main St"), after a house number
+ * ("100 North Main St"), or trailing ("Main St North"); a full-name suffix
+ * is canonicalized to its USPS abbreviation. Abbreviations are never
+ * expanded the other way.
+ */
+function canonicalizeStreetLine(line: string, appliedRules: string[]): string {
+  const words = line.split(' ');
+  if (words.length >= 2) {
+    const directionalAt = (index: number): boolean => {
+      const word = words[index]!;
+      const replacement = DIRECTIONALS[word.toLowerCase()];
+      if (!replacement) return false;
+      words[index] = replacement;
+      appliedRules.push(`directional "${word}" canonicalized to "${replacement}"`);
+      return true;
+    };
+    if (!directionalAt(0) && words.length >= 3 && /^[0-9]/.test(words[0]!)) directionalAt(1);
+    const last = words[words.length - 1]!;
+    const suffix = STREET_SUFFIX_CANON[last.toLowerCase()];
+    if (suffix) {
+      words[words.length - 1] = suffix;
+      appliedRules.push(`street suffix "${last}" canonicalized to "${suffix}"`);
+    } else {
+      directionalAt(words.length - 1);
+    }
+  }
+  return words.join(' ');
+}
+
+/** Source metadata a resolver adapter supplies; converted into SourceRecord + export metadata. */
+export const ResolverSource = z.strictObject({
+  citation: z.string().trim().min(1).max(2048),
+  publisher: z.string().trim().min(1).max(256),
+  url: z.string().url().optional(),
+  authority: AuthorityClassification,
+  jurisdiction: Jurisdiction.optional(),
+  asOf: IsoDate.optional(),
+  outputSource: z.strictObject({
+    sourceType: z.string().trim().min(1),
+    title: z.string().trim().min(1),
+    locator: z.string().trim().min(1),
+    primary: z.boolean(),
+  }),
+});
+export type ResolverSource = z.infer<typeof ResolverSource>;
+
+export const ResolverConflict = z.strictObject({
+  aspect: z.string().min(1),
+  values: z.array(z.string().min(1)).min(2),
+  description: z.string().min(1),
+});
+export type ResolverConflict = z.infer<typeof ResolverConflict>;
+
+export const ResolverOutcome = z.discriminatedUnion('status', [
+  z.strictObject({
+    status: z.literal('resolved'),
+    city: z.string().trim().min(1).nullable(),
+    county: z.string().trim().min(1).nullable(),
+    state: z.string().trim().min(1).nullable(),
+    permittingJurisdiction: z
+      .strictObject({ name: Jurisdiction, level: z.enum(['city', 'county', 'other']) })
+      .nullable(),
+    confidence: z.enum(['low', 'medium', 'high']),
+    caveat: z.string().max(2048).nullable().default(null),
+    conflicts: z.array(ResolverConflict).default([]),
+    sources: z.array(ResolverSource).min(1),
+  }),
+  z.strictObject({
+    status: z.literal('ambiguous'),
+    candidates: z
+      .array(
+        z.strictObject({
+          value: z.string().trim().min(1),
+          level: z.enum(['city', 'county', 'other']).nullable(),
+          note: z.string().max(2048).default(''),
+        }),
+      )
+      .min(2),
+    caveat: z.string().max(2048).nullable().default(null),
+    sources: z.array(ResolverSource).default([]),
+  }),
+  z.strictObject({
+    status: z.literal('not-found'),
+    caveat: z.string().max(2048).nullable().default(null),
+    sources: z.array(ResolverSource).default([]),
+  }),
+  z.strictObject({
+    status: z.literal('unavailable'),
+    reason: z.string().min(1),
+  }),
+]);
+export type ResolverOutcome = z.infer<typeof ResolverOutcome>;
+
+export type ResolverQuery = {
+  apn: string | null;
+  city: string | null;
+  county: string | null;
+  state: string | null;
+  coordinates: { lat: number; lon: number } | null;
+};
+
+/**
+ * The authoritative-source boundary. Adapters answer for one place query;
+ * they must be deterministic and must never be given, or return, anything
+ * that requires live network access inside this repository's tests.
+ */
+export interface JurisdictionResolver {
+  readonly name: string;
+  readonly version: string;
+  resolve(query: ResolverQuery): Promise<unknown>;
+}
+
+export const AspectResolution = z.strictObject({
+  aspect: z.enum(['city', 'county', 'permittingJurisdiction']),
+  outcome: z.enum(['resolved', 'ambiguous', 'conflicted', 'not-found', 'unavailable']),
+  value: z.string().min(1).nullable(),
+  level: z.enum(['city', 'county', 'other']).nullable(),
+  basis: z.enum(['supplied-data-rule', 'resolver', 'none']).nullable(),
+  sourceIds: z.array(Id).default([]),
+  candidates: z.array(
+    z.strictObject({
+      value: z.string().min(1),
+      level: z.enum(['city', 'county', 'other']).nullable(),
+      note: z.string().max(2048).default(''),
+    }),
+  ),
+  caveats: z.array(z.string()),
+});
+export type AspectResolution = z.infer<typeof AspectResolution>;
+
+export const SubjectLocationResult = z.strictObject({
+  /** The validated request subject, byte-for-byte as saved. */
+  originalSubject: z.record(z.string(), z.json()),
+  components: AddressComponents.nullable(),
+  normalizedAddressLine: z.string().nullable(),
+  apn: z.string().nullable(),
+  county: z.string().nullable(),
+  state: z.string().nullable(),
+  coordinates: z.strictObject({ lat: z.number(), lon: z.number() }).nullable(),
+  appliedRules: z.array(z.string()),
+  caveats: z.array(z.string()),
+  conflicts: z.array(ResolverConflict),
+  aspects: z.array(AspectResolution),
+  /** Fields the proposals skipped because the task did not request them. */
+  outOfScope: z.array(z.strictObject({ fieldId: Id, aspect: z.string(), reason: z.string() })),
+  resolver: z.strictObject({ name: z.string(), version: z.string() }).nullable(),
+});
+export type SubjectLocationResult = z.infer<typeof SubjectLocationResult>;
+
+export type SubjectLocationProposals = {
+  taskId: string;
+  sources: SourceRecord[];
+  facts: ProposedFact[];
+  evidence: EvidenceItem[];
+  /** Explicit public metadata so a later PB-019 export can cite these sources. */
+  exportSources: z.infer<typeof SourceExportMetadata>[];
+};
+
+export type SubjectLocationOutcome = {
+  relativePath: string;
+  path: string;
+  repeated: boolean;
+  result: SubjectLocationResult;
+  /** PB-021-ready batch; callers store it explicitly via appendEvidence. */
+  proposals: SubjectLocationProposals;
+};
+
+export interface SubjectLocationOptions {
+  /** Authoritative adapter; omitted means supplied-data rules only. */
+  resolver?: JurisdictionResolver;
+  /** Retrieval date recorded on generated sources; defaults to the clock. */
+  retrievedOn?: IsoDate;
+  /** Injectable clock for deterministic tests; defaults to the current time. */
+  now?: () => Date;
+}
+
+/**
+ * Normalize the saved subject and resolve jurisdictions, publishing a
+ * deterministic artifact under research/subject-location/. Never performs
+ * network access; never modifies the request, coverage, or any other state.
+ */
+export async function normalizeSubjectLocation(
+  workspacePath: string,
+  taskId: string,
+  options: SubjectLocationOptions = {},
+): Promise<SubjectLocationOutcome> {
+  const { root, request } = readTaskContext(workspacePath, taskId);
+  const recordedAt = (options.now ?? (() => new Date()))().toISOString();
+  const retrievedOn = options.retrievedOn ?? recordedAt;
+  const subject = request.subject;
+  const caveats: string[] = [];
+  const conflicts: ResolverConflict[] = [];
+  const appliedRules: string[] = [];
+
+  // 1. Normalization of supplied data only.
+  const components = subject.address ? normalizeAddressLine(subject.address) : null;
+  if (components) {
+    appliedRules.push(...components.appliedRules);
+    caveats.push(...components.caveats);
+  }
+  if (components?.components.state && subject.state) {
+    const declared = stripPlacePrefix(subject.state);
+    if (declared.toLowerCase() !== components.components.state.toLowerCase()) {
+      conflicts.push({
+        aspect: 'state',
+        values: [components.components.state, subject.state],
+        description: `The address line's state (${components.components.state}) differs from the subject's declared state (${subject.state}); both are preserved and neither was selected.`,
+      });
+    }
+  }
+  const jurisdictionName = subject.jurisdiction ? stripPlacePrefix(subject.jurisdiction) : null;
+  if (components?.components.city && jurisdictionName) {
+    if (components.components.city.toLowerCase() !== jurisdictionName.toLowerCase()) {
+      conflicts.push({
+        aspect: 'city',
+        values: [components.components.city, subject.jurisdiction!],
+        description: `The address line's city (${components.components.city}) differs from the supplied jurisdiction (${subject.jurisdiction}); both are preserved as candidates.`,
+      });
+    }
+  }
+  // A supplied jurisdiction identical to the supplied county is the one
+  // deterministic county-level rule available without an authoritative source.
+  const jurisdictionMatchesCounty =
+    jurisdictionName !== null &&
+    subject.county !== undefined &&
+    subject.county !== null &&
+    stripPlacePrefix(subject.county).toLowerCase() === jurisdictionName.toLowerCase();
+
+  // 2. Resolution: injected authoritative source first, deterministic
+  //    supplied-data rules as the fallback.
+  let resolverOutcome: ResolverOutcome | null = null;
+  if (options.resolver) {
+    resolverOutcome = ResolverOutcome.parse(
+      await options.resolver.resolve({
+        apn: subject.apn ?? null,
+        city: components?.components.city ?? jurisdictionName,
+        county: subject.county ?? null,
+        state: subject.state ?? null,
+        coordinates: subject.coordinates ?? null,
+      }),
+    );
+  }
+  const sources: SourceRecord[] = [];
+  const requestSourceId = evidenceRecordId('source', taskId, {
+    kind: 'stakeholder-request',
+    retrievedOn,
+  });
+  const requestSource: SourceRecord = SourceRecord.parse({
+    sourceId: requestSourceId,
+    citation: 'inputs/research-request.json (validated subject; customer-supplied values)',
+    publisher: 'Stakeholder request',
+    authority: 'primary-document',
+    retrievedOn,
+  });
+  const resolverSourceIds = new Map<ResolverSource, string>();
+  if (resolverOutcome && resolverOutcome.status !== 'unavailable') {
+    for (const source of resolverOutcome.sources) {
+      const sourceId = evidenceRecordId('source', taskId, {
+        kind: 'jurisdiction-resolver',
+        resolver: `${options.resolver!.name}@${options.resolver!.version}`,
+        citation: source.citation,
+        publisher: source.publisher,
+        retrievedOn,
+      });
+      resolverSourceIds.set(source, sourceId);
+      sources.push(
+        SourceRecord.parse({
+          sourceId,
+          citation: source.citation,
+          publisher: source.publisher,
+          ...(source.url ? { url: source.url } : {}),
+          authority: source.authority,
+          ...(source.jurisdiction ? { jurisdiction: source.jurisdiction } : {}),
+          ...(source.asOf ? { asOf: source.asOf } : {}),
+          retrievedOn,
+        }),
+      );
+    }
+  }
+  const resolverValues =
+    resolverOutcome?.status === 'resolved'
+      ? {
+          city: resolverOutcome.city,
+          county: resolverOutcome.county,
+          state: resolverOutcome.state,
+          permittingJurisdiction: resolverOutcome.permittingJurisdiction,
+        }
+      : null;
+  if (resolverOutcome?.status === 'resolved' && resolverOutcome.caveat)
+    caveats.push(resolverOutcome.caveat);
+  if (resolverOutcome?.status === 'resolved') conflicts.push(...resolverOutcome.conflicts);
+  if (resolverOutcome?.status === 'ambiguous')
+    caveats.push(
+      resolverOutcome.caveat ??
+        'The authoritative resolver returned more than one candidate; none was selected.',
+    );
+  if (resolverOutcome?.status === 'not-found')
+    caveats.push(
+      resolverOutcome.caveat ??
+        `The authoritative resolver (${options.resolver!.name}) found no matching place; supplied values are preserved unverified.`,
+    );
+  if (resolverOutcome?.status === 'unavailable')
+    caveats.push(`The authoritative resolver was unavailable: ${resolverOutcome.reason}`);
+
+  const resolvedBy = (
+    aspect: 'city' | 'county' | 'permittingJurisdiction',
+  ): {
+    value: string;
+    level: 'city' | 'county' | 'other' | null;
+    basis: 'resolver';
+    sourceIds: string[];
+    confidenceBasis: 'resolver';
+  } | null => {
+    if (!resolverValues) return null;
+    const value =
+      aspect === 'city'
+        ? resolverValues.city
+        : aspect === 'county'
+          ? resolverValues.county
+          : (resolverValues.permittingJurisdiction?.name ?? null);
+    if (!value) return null;
+    const level =
+      aspect === 'permittingJurisdiction'
+        ? (resolverValues.permittingJurisdiction?.level ?? null)
+        : aspect === 'city'
+          ? 'city'
+          : 'county';
+    const sourceIds =
+      aspect === 'permittingJurisdiction' && resolverValues.permittingJurisdiction === null
+        ? []
+        : [...resolverSourceIds.values()];
+    return { value, level, basis: 'resolver', sourceIds, confidenceBasis: 'resolver' };
+  };
+
+  // Aspect table, in ticket order. Each entry: the resolution as decided.
+  const aspects: AspectResolution[] = [];
+  const pushAspect = (aspect: AspectResolution) => aspects.push(AspectResolution.parse(aspect));
+
+  // County.
+  const resolverCounty = resolvedBy('county');
+  if (resolverCounty)
+    pushAspect({
+      aspect: 'county',
+      outcome: 'resolved',
+      value: resolverCounty.value,
+      level: 'county',
+      basis: 'resolver',
+      sourceIds: resolverCounty.sourceIds,
+      candidates: [],
+      caveats: ['Resolved by the injected authoritative resolver.'],
+    });
+  else if (subject.county)
+    pushAspect({
+      aspect: 'county',
+      outcome: 'resolved',
+      value: collapse(subject.county),
+      level: 'county',
+      basis: 'supplied-data-rule',
+      sourceIds: [requestSourceId],
+      candidates: [],
+      caveats: [
+        'Customer-supplied county; deterministic supplied-data rule, not an authoritative boundary lookup.',
+      ],
+    });
+  else
+    pushAspect({
+      aspect: 'county',
+      outcome: resolverOutcome?.status === 'not-found' ? 'not-found' : 'unavailable',
+      value: null,
+      level: null,
+      basis: 'none',
+      sourceIds: [],
+      candidates: [],
+      caveats: ['No county was supplied and no authoritative source resolved one.'],
+    });
+
+  // City. An authoritative resolver answer wins; any conflicting supplied
+  // inputs stay recorded in `conflicts` beside it. Without a resolver
+  // answer, conflicting supplied inputs are preserved as unresolved
+  // candidates instead of silently selecting one.
+  const resolverCity = resolvedBy('city');
+  const addressCity = components?.components.city ?? null;
+  const suppliedCityConflict =
+    addressCity !== null &&
+    jurisdictionName !== null &&
+    addressCity.toLowerCase() !== jurisdictionName.toLowerCase();
+  if (resolverCity)
+    pushAspect({
+      aspect: 'city',
+      outcome: 'resolved',
+      value: resolverCity.value,
+      level: 'city',
+      basis: 'resolver',
+      sourceIds: resolverCity.sourceIds,
+      candidates: [],
+      caveats: [
+        'Resolved by the injected authoritative resolver.',
+        ...(suppliedCityConflict ? ['Conflicting supplied city inputs remain recorded.'] : []),
+      ],
+    });
+  else if (suppliedCityConflict)
+    pushAspect({
+      aspect: 'city',
+      outcome: 'conflicted',
+      value: null,
+      level: null,
+      basis: 'none',
+      sourceIds: [],
+      candidates: [
+        { value: addressCity, level: 'city', note: 'from the address line city position' },
+        { value: jurisdictionName, level: null, note: 'from the supplied jurisdiction' },
+      ],
+      caveats: ['Conflicting city inputs preserved; no city was selected.'],
+    });
+  else if (resolverOutcome?.status === 'ambiguous')
+    pushAspect({
+      aspect: 'city',
+      outcome: 'ambiguous',
+      value: null,
+      level: null,
+      basis: 'resolver',
+      sourceIds: [...resolverSourceIds.values()],
+      candidates: resolverOutcome.candidates,
+      caveats: ['Ambiguous candidates preserved from the authoritative resolver.'],
+    });
+  else if (addressCity || jurisdictionName)
+    pushAspect({
+      aspect: 'city',
+      outcome: 'resolved',
+      value: addressCity ?? jurisdictionName!,
+      level: 'city',
+      basis: 'supplied-data-rule',
+      sourceIds: [requestSourceId],
+      candidates: [],
+      caveats: [
+        addressCity
+          ? 'City taken from the address line city position; not verified against authoritative boundaries.'
+          : 'City taken from the supplied "City of ..." jurisdiction label; incorporation not independently verified.',
+      ],
+    });
+  else
+    pushAspect({
+      aspect: 'city',
+      outcome: resolverOutcome?.status === 'not-found' ? 'not-found' : 'unavailable',
+      value: null,
+      level: null,
+      basis: 'none',
+      sourceIds: [],
+      candidates: [],
+      caveats: ['No city was supplied and no authoritative source resolved one.'],
+    });
+
+  // Permitting jurisdiction.
+  const resolverJurisdiction = resolvedBy('permittingJurisdiction');
+  if (resolverJurisdiction)
+    pushAspect({
+      aspect: 'permittingJurisdiction',
+      outcome: 'resolved',
+      value: resolverJurisdiction.value,
+      level: resolverJurisdiction.level,
+      basis: 'resolver',
+      sourceIds: resolverJurisdiction.sourceIds,
+      candidates: [],
+      caveats: ['Resolved by the injected authoritative resolver.'],
+    });
+  else if (resolverOutcome?.status === 'ambiguous')
+    pushAspect({
+      aspect: 'permittingJurisdiction',
+      outcome: 'ambiguous',
+      value: null,
+      level: null,
+      basis: 'resolver',
+      sourceIds: [...resolverSourceIds.values()],
+      candidates: resolverOutcome.candidates,
+      caveats: ['Permitting authority left undecided among the preserved candidates.'],
+    });
+  else if (jurisdictionName && jurisdictionMatchesCounty)
+    pushAspect({
+      aspect: 'permittingJurisdiction',
+      outcome: 'resolved',
+      value: collapse(subject.county!),
+      level: 'county',
+      basis: 'supplied-data-rule',
+      sourceIds: [requestSourceId],
+      candidates: [],
+      caveats: [
+        'The supplied jurisdiction equals the supplied county; county-level permitting assumed by deterministic supplied-data rule.',
+      ],
+    });
+  else if (jurisdictionName)
+    pushAspect({
+      aspect: 'permittingJurisdiction',
+      outcome: 'ambiguous',
+      value: null,
+      level: null,
+      basis: 'none',
+      sourceIds: [],
+      candidates: [
+        {
+          value: jurisdictionName,
+          level: 'city',
+          note: 'supplied jurisdiction label; incorporation not confirmed',
+        },
+        ...(subject.county
+          ? [
+              {
+                value: stripPlacePrefix(subject.county),
+                level: 'county' as const,
+                note: 'supplied county; unincorporated permitting possible',
+              },
+            ]
+          : []),
+      ],
+      caveats: [
+        'Permitting authority is not provable from supplied data alone; candidates preserved instead of silently selecting one.',
+      ],
+    });
+  else
+    pushAspect({
+      aspect: 'permittingJurisdiction',
+      outcome: resolverOutcome?.status === 'not-found' ? 'not-found' : 'unavailable',
+      value: null,
+      level: null,
+      basis: 'none',
+      sourceIds: [],
+      candidates: [],
+      caveats: ['No jurisdiction was supplied and no authoritative source resolved one.'],
+    });
+
+  const result = SubjectLocationResult.parse({
+    originalSubject: subject,
+    components: components?.components ?? null,
+    normalizedAddressLine: components?.normalizedLine ?? null,
+    apn: subject.apn ? collapse(subject.apn) : null,
+    county: subject.county ? collapse(subject.county) : null,
+    state: subject.state ? collapse(subject.state) : null,
+    coordinates: subject.coordinates ?? null,
+    appliedRules,
+    caveats,
+    conflicts,
+    aspects,
+    outOfScope: [],
+    resolver: options.resolver
+      ? { name: options.resolver.name, version: options.resolver.version }
+      : null,
+  });
+
+  // 3. Proposals: source-linked, scoped to requested catalog fields.
+  const resolverOutputs = new Map(
+    [...resolverSourceIds.entries()].map(([source, id]) => [id, source.outputSource]),
+  );
+  const proposals = buildProposals(request, result, {
+    requestSource,
+    resolverSources: resolverSourceIds,
+    resolverSourceRecords: sources,
+    resolverOutputs,
+    recordedAt,
+    resolverConfidence: resolverOutcome?.status === 'resolved' ? resolverOutcome.confidence : null,
+  });
+  result.outOfScope = proposals.outOfScope;
+
+  const snapshot = {
+    formatVersion: 'subject-location-1' as const,
+    taskId,
+    requestSha256: artifactHash(canonicalJson(request)),
+    result,
+  };
+  const bytes = canonicalJson(snapshot);
+  const relativePath = `research/subject-location/location-${artifactHash(bytes)}.json`;
+  let repeated = true;
+  try {
+    readArtifactBytes(root, relativePath);
+  } catch {
+    repeated = false;
+  }
+  const path = publishArtifact(root, relativePath, bytes);
+  return {
+    relativePath,
+    path,
+    repeated,
+    result,
+    proposals: {
+      taskId,
+      sources: proposals.sources,
+      facts: proposals.facts,
+      evidence: proposals.evidence,
+      exportSources: proposals.exportSources,
+    },
+  };
+}
+
+/** Map resolved aspects onto requested catalog fields as PB-021 proposals. */
+function buildProposals(
+  request: ResearchRequest,
+  result: SubjectLocationResult,
+  context: {
+    requestSource: SourceRecord;
+    resolverSources: Map<ResolverSource, string>;
+    resolverSourceRecords: SourceRecord[];
+    resolverOutputs: Map<string, ResolverSource['outputSource']>;
+    recordedAt: string;
+    resolverConfidence: 'low' | 'medium' | 'high' | null;
+  },
+): SubjectLocationProposals & { outOfScope: SubjectLocationResult['outOfScope'] } {
+  const requested = new Set(request.requestedFieldIds);
+  const sources: SourceRecord[] = [context.requestSource, ...context.resolverSourceRecords];
+  const facts: ProposedFact[] = [];
+  const evidence: EvidenceItem[] = [];
+  const outOfScope: SubjectLocationResult['outOfScope'] = [];
+  const push = (input: {
+    fieldId: string;
+    aspect: string;
+    value: string;
+    supportingPassage: string;
+    supportingLocator: string;
+    sourceId: string;
+    derivation: DerivationMethod;
+    claimType: ClaimType;
+    confidence: 'low' | 'medium' | 'high';
+    confidenceRationale: string;
+  }) => {
+    if (!requested.has(input.fieldId)) {
+      outOfScope.push({
+        fieldId: input.fieldId,
+        aspect: input.aspect,
+        reason: "field is not in this task's requestedFieldIds; proposal skipped",
+      });
+      return;
+    }
+    const factId = evidenceRecordId('fact', request.taskId, {
+      aspect: input.aspect,
+      fieldId: input.fieldId,
+      value: input.value,
+    });
+    facts.push(
+      ProposedFact.parse({
+        factId,
+        value: input.value,
+        supportingPassage: input.supportingPassage,
+        supportingLocator: input.supportingLocator,
+        sourceId: input.sourceId,
+        claimType: input.claimType,
+        derivation: input.derivation,
+      }),
+    );
+    evidence.push(
+      EvidenceItem.parse({
+        evidenceId: evidenceRecordId('evidence', request.taskId, {
+          factId,
+          recordedAt: context.recordedAt,
+        }),
+        subjectId: input.fieldId,
+        fact: facts[facts.length - 1]!,
+        confidence: input.confidence,
+        confidenceRationale: input.confidenceRationale,
+        recordedAt: context.recordedAt,
+      }),
+    );
+  };
+  const customer = {
+    sourceId: context.requestSource.sourceId,
+    derivation: 'customer-provided' as const,
+    claimType: 'document-extract' as const,
+  };
+  // Supplied values, proposed from the stakeholder request itself.
+  if (result.apn)
+    push({
+      fieldId: 'parcel.apn',
+      aspect: 'apn',
+      value: result.apn,
+      supportingPassage: `Supplied subject APN: ${result.apn}`,
+      supportingLocator: 'subject.apn',
+      ...customer,
+      confidence: 'low',
+      confidenceRationale:
+        'Customer-supplied identifier; unverified. Proposals are not verified facts.',
+    });
+  if (result.normalizedAddressLine)
+    push({
+      fieldId: 'parcel.situs_address',
+      aspect: 'situsAddress',
+      value: result.normalizedAddressLine,
+      supportingPassage: `Supplied subject address: ${request.subject.address ?? ''}`,
+      supportingLocator: 'subject.address',
+      ...customer,
+      confidence: 'low',
+      confidenceRationale: `Deterministic normalization of supplied text (rules: ${result.appliedRules.length ? result.appliedRules.join('; ') : 'whitespace only'}); unverified.`,
+    });
+  if (result.coordinates)
+    push({
+      fieldId: 'parcel.location',
+      aspect: 'coordinates',
+      value: `${result.coordinates.lat},${result.coordinates.lon}`,
+      supportingPassage: `Supplied subject coordinates: lat ${result.coordinates.lat}, lon ${result.coordinates.lon}`,
+      supportingLocator: 'subject.coordinates',
+      ...customer,
+      confidence: 'low',
+      confidenceRationale:
+        'Customer-supplied coordinates only; coordinates alone never prove parcel identity.',
+    });
+  if (result.state)
+    push({
+      fieldId: 'parcel.state',
+      aspect: 'state',
+      value: result.state,
+      supportingPassage: `Supplied subject state: ${result.state}`,
+      supportingLocator: 'subject.state',
+      ...customer,
+      confidence: result.conflicts.some((c) => c.aspect === 'state') ? 'low' : 'medium',
+      confidenceRationale: result.conflicts.some((c) => c.aspect === 'state')
+        ? 'Conflicting state inputs preserved; unverified.'
+        : 'Customer-supplied state; unverified.',
+    });
+  // Resolved aspects.
+  const resolverSourceId = [...context.resolverSources.values()][0] ?? null;
+  for (const aspect of result.aspects) {
+    if (aspect.outcome !== 'resolved' || aspect.value === null) continue;
+    const fromResolver = aspect.basis === 'resolver' && resolverSourceId !== null;
+    const fieldId =
+      aspect.aspect === 'city'
+        ? 'parcel.city'
+        : aspect.aspect === 'county'
+          ? 'parcel.county'
+          : 'jurisdiction.planning_agency';
+    const confidence: 'low' | 'medium' | 'high' = fromResolver
+      ? context.resolverConfidence === 'high'
+        ? 'high'
+        : context.resolverConfidence === 'medium'
+          ? 'medium'
+          : 'low'
+      : 'low';
+    push({
+      fieldId,
+      aspect: aspect.aspect,
+      value: aspect.value,
+      supportingPassage: fromResolver
+        ? `Authoritative resolver entry supporting ${aspect.aspect} "${aspect.value}"${aspect.level ? ` (${aspect.level} level)` : ''}`
+        : `Supplied subject data supporting ${aspect.aspect} "${aspect.value}"`,
+      supportingLocator: fromResolver
+        ? `resolver:${result.resolver?.name ?? 'unknown'}`
+        : 'subject inputs',
+      sourceId: fromResolver ? resolverSourceId! : context.requestSource.sourceId,
+      derivation: fromResolver ? 'source-extracted-value' : 'customer-provided',
+      claimType: fromResolver ? 'assertion' : 'document-extract',
+      confidence,
+      confidenceRationale: `${aspect.caveats.join(' ')} Proposals are not verified research facts.`,
+    });
+  }
+  // Explicit public metadata for every source, so a later PB-019 export
+  // can cite them; this is still not verification.
+  const exportSources = sources.map((source) =>
+    SourceExportMetadata.parse({
+      sourceId: source.sourceId,
+      output: {
+        id: source.sourceId,
+        sourceType: source.sourceId === context.requestSource.sourceId ? 'intake-record' : 'gis',
+        publisher: source.publisher,
+        title:
+          source.sourceId === context.requestSource.sourceId
+            ? 'Validated research request subject'
+            : (context.resolverOutputs.get(source.sourceId)?.title ?? source.publisher),
+        locator:
+          source.sourceId === context.requestSource.sourceId
+            ? 'inputs/research-request.json'
+            : (context.resolverOutputs.get(source.sourceId)?.locator ?? 'resolver output'),
+        primary: false,
+      },
+    }),
+  );
+  return { taskId: request.taskId, sources, facts, evidence, exportSources, outOfScope };
+}
+
+/** Verified reader for the published subject-location artifact. */
+export function readSubjectLocation(
+  workspacePath: string,
+  taskId: string,
+  relativePath: string,
+): { taskId: string; result: SubjectLocationResult } {
+  const { root, request } = readTaskContext(workspacePath, taskId);
+  const match = /^research\/subject-location\/location-([a-f0-9]{64})\.json$/.exec(relativePath);
+  if (!match) throw new Error('invalid subject-location artifact path');
+  const bytes = readArtifactBytes(root, relativePath);
+  if (artifactHash(bytes) !== match[1]) throw new Error('subject-location artifact hash mismatch');
+  const snapshot = z
+    .strictObject({
+      formatVersion: z.literal('subject-location-1'),
+      taskId: RequestId,
+      requestSha256: z.string().regex(/^[a-f0-9]{64}$/),
+      result: SubjectLocationResult,
+    })
+    .parse(JSON.parse(bytes.toString('utf8')));
+  if (snapshot.taskId !== taskId || snapshot.requestSha256 !== artifactHash(canonicalJson(request)))
+    throw new Error('subject-location artifact request mismatch');
+  return { taskId: snapshot.taskId, result: snapshot.result };
+}
