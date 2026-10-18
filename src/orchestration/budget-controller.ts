@@ -4,10 +4,11 @@
  * the maximum is one level beneath the Workspace Lead.
  */
 import {
-  type BudgetLimitation,
+  BudgetLimitation,
   type BudgetLimitName,
   BudgetLimits,
   type BudgetLimits as BudgetLimitsType,
+  BudgetUsageTotals,
 } from '../schemas/run-record.js';
 
 /** The delegation policy of this foundation: exactly one level. */
@@ -101,9 +102,65 @@ export interface UsageTotals {
 /** Budget left under each consumable limit. Delegation depth is a rule, not a budget. */
 export type BudgetRemaining = Record<Exclude<BudgetLimitName, 'maxDelegationDepth'>, number>;
 
+/**
+ * Budget state saved by an earlier call of the same run, so a run split
+ * across calls (the Workspace Lead persists between calls) keeps one budget.
+ */
+export interface BudgetResumeState {
+  /** Rounds started and usage recorded so far. */
+  totals: BudgetUsageTotals;
+  /** The limitation that stopped the run, when one did. */
+  exhaustion?: BudgetLimitation;
+}
+
 export interface BudgetControllerOptions {
   /** Injectable clock for limitation timestamps (tests). */
   now?: () => Date;
+  /** Continue from saved state instead of starting at zero. */
+  resumeFrom?: BudgetResumeState;
+}
+
+function budgetIssues(error: { issues: ReadonlyArray<{ path: PropertyKey[]; message: string }> }) {
+  return error.issues.map((i) => `${i.path.join('.') || '(root)'}: ${i.message}`).join('; ');
+}
+
+/** Validate saved state; without an exhaustion record, it must be within the limits. */
+function parseResumeState(input: BudgetResumeState, limits: BudgetLimitsType): BudgetResumeState {
+  const totals = BudgetUsageTotals.safeParse(input.totals);
+  if (!totals.success) {
+    throw new BudgetError(
+      `invalid resumeFrom totals: ${budgetIssues(totals.error)}`,
+      'validation-failed',
+    );
+  }
+  let exhaustion: BudgetLimitation | undefined;
+  if (input.exhaustion !== undefined) {
+    const parsed = BudgetLimitation.safeParse(input.exhaustion);
+    if (!parsed.success) {
+      throw new BudgetError(
+        `invalid resumeFrom exhaustion: ${budgetIssues(parsed.error)}`,
+        'validation-failed',
+      );
+    }
+    exhaustion = parsed.data;
+  } else {
+    const t = totals.data;
+    const over: ReadonlyArray<[BudgetLimitName, boolean]> = [
+      ['maxResearchRounds', t.researchRounds > limits.maxResearchRounds],
+      ['maxTokens', t.inputTokens + t.outputTokens > limits.maxTokens],
+      ['maxToolCalls', t.toolCalls > limits.maxToolCalls],
+      ['maxElapsedMs', t.elapsedMs > limits.maxElapsedMs],
+      ['maxEstimatedCostUsd', t.estimatedCostUsd > limits.maxEstimatedCostUsd],
+    ];
+    const crossed = over.filter(([, isOver]) => isOver).map(([name]) => name);
+    if (crossed.length > 0) {
+      throw new BudgetError(
+        `resumeFrom totals already exceed ${crossed.join(', ')} but carry no exhaustion record`,
+        'validation-failed',
+      );
+    }
+  }
+  return exhaustion === undefined ? { totals: totals.data } : { totals: totals.data, exhaustion };
 }
 
 /**
@@ -128,11 +185,26 @@ export class BudgetController {
   constructor(limits?: BudgetLimitsType, options: BudgetControllerOptions = {}) {
     this.limits = parseBudgetLimits(limits ?? defaultBudgetLimits());
     this.now = options.now ?? (() => new Date());
+    if (options.resumeFrom !== undefined) {
+      const { totals, exhaustion } = parseResumeState(options.resumeFrom, this.limits);
+      const { researchRounds, ...usage } = totals;
+      this.rounds = researchRounds;
+      Object.assign(this.totals, usage);
+      this.firstLimitation = exhaustion;
+    }
   }
 
   /** Current totals. */
   snapshot(): UsageTotals {
     return { ...this.totals };
+  }
+
+  /** State to save so a later call can continue with `resumeFrom`. */
+  resumeState(): BudgetResumeState {
+    const totals = { researchRounds: this.rounds, ...this.totals };
+    return this.firstLimitation === undefined
+      ? { totals }
+      : { totals, exhaustion: this.firstLimitation };
   }
 
   /** Research rounds started so far. */
