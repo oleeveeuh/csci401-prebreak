@@ -12,3 +12,4 @@ export * from './field-catalog.js';
 export * from './finding.js';
 export * from './output.js';
 export * from './run-record.js';
+export * from './workspace-lead.js';
