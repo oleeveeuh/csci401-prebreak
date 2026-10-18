@@ -118,6 +118,27 @@ file and rename), as elsewhere in the repo.
 Calling `runLeadStep` repeatedly is the loop. A second call picks up exactly
 where the first stopped because everything it needs is on disk.
 
+### Behavior details
+
+- **The caller starts the runtime** and may reuse it across calls; the Lead
+  only calls `launchSubagent`.
+- **Each call returns one outcome:** `accepted`, `rejected`,
+  `delegation-failed`, `finished`, or `budget-exhausted`, with counts of
+  fields per coverage state and the budget remaining. `done` is true only for
+  `finished` and `budget-exhausted`: the stopping call is the one that moves
+  unfinished fields to `remaining`, so keep calling until `done`.
+- **Delegation is checkpointed.** The step is saved as `delegated`, with its
+  attempt counted, before the specialist runs. If a call dies mid-delegation,
+  the next call recovers the step (back to `planned`, the field back to
+  `pending`) and records that in the plan history.
+- **A reply that crosses a budget limit is still judged.** The work was
+  already done, so its packet is validated and kept if acceptable; then the
+  run stops.
+- **The demonstration specialist gets only the `read` tool.** Real research
+  tools come with the specialist tickets.
+- **A stale lock** (`plan/lead.lock`) is left only by a crashed call. The
+  error message says so; remove it once no call is running.
+
 ### Routing (initial plan)
 
 | Catalog domains                                                     | Role             |
