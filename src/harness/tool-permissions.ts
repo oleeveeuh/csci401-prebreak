@@ -43,7 +43,7 @@ export const DocumentedHarnessTools = [
 ] as const;
 
 /** Delegation tools: only the Workspace Lead role may hold these. */
-const DELEGATION_TOOLS: readonly string[] = ['subagent', 'subagent_fork'];
+export const DELEGATION_TOOLS: readonly string[] = ['subagent', 'subagent_fork'];
 
 /** The role permitted to launch subagents, at depth 1 only. */
 export const LEAD_ROLE = 'workspace-lead' as const;

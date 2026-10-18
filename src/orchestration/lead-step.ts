@@ -12,19 +12,21 @@
 import { createHash } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { HarnessRuntime } from '../harness/types.js';
-import { assertRoleMayDelegate, LEAD_ROLE } from '../harness/tool-permissions.js';
+import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
+import { LEAD_ROLE } from '../harness/tool-permissions.js';
 import { getField, type FindingStatus } from '../schemas/field-catalog.js';
 import type { CoverageState, FieldCoverage } from '../schemas/field-coverage.js';
 import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import type { BudgetLimits } from '../schemas/run-record.js';
 import {
+  type DelegationRejection,
   type LeadPlan,
   type LeadStep,
   SPECIALIST_ROLES,
   type SpecialistRole,
 } from '../schemas/workspace-lead.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
+import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import { markUnfinishedRemaining, saveFieldCoverage, transitionField } from './field-coverage.js';
 import { buildInitialPlan, saveLeadPlan } from './lead-plan.js';
 import {
@@ -59,6 +61,8 @@ export type LeadStepOutcome =
   | 'rejected'
   /** The specialist could not be launched or failed. */
   | 'delegation-failed'
+  /** A delegation rule was broken (PB-017); the attempt is recorded and nothing adopted. */
+  | 'delegation-rejected'
   /** Every step is done or dropped; unfinished fields are now remaining. */
   | 'finished'
   /** A budget limit stopped the run; unfinished fields are now remaining. */
@@ -227,6 +231,8 @@ async function runLocked(
   let coverage = state.coverage;
   let openQuestions = state.openQuestions;
   const changes: string[] = [];
+  /** Refused delegations from this call, appended to the plan when it is saved. */
+  const rejections: DelegationRejection[] = [];
 
   let plan: LeadPlan =
     state.plan ??
@@ -274,6 +280,7 @@ async function runLocked(
       steps: steps.map((s) => ({ ...s })),
       round,
       budget: budget.resumeState(),
+      delegationRejections: [...plan.delegationRejections, ...rejections],
       ...(revised
         ? {
             revision: plan.revision + 1,
@@ -301,6 +308,7 @@ async function runLocked(
     }
     plan = next;
     changes.length = 0;
+    rejections.length = 0;
     return {
       ok: true,
       summary: {
@@ -366,11 +374,38 @@ async function runLocked(
   changes.push(`${fieldId}: delegated to ${step.role} (attempt ${attempt})`);
   save('accepted', `delegating ${fieldId}`, fieldId);
 
-  let reply: Awaited<ReturnType<HarnessRuntime['launchSubagent']>>;
+  /** Count a child's usage; returns true when that crossed a budget limit. */
+  const recordUsage = (result: SubagentResult): boolean => {
+    try {
+      budget.record({
+        toolCalls: result.usage.toolCalls,
+        elapsedMs: result.usage.elapsedMs,
+        ...(result.usage.inputTokens !== undefined
+          ? { inputTokens: result.usage.inputTokens }
+          : {}),
+        ...(result.usage.outputTokens !== undefined
+          ? { outputTokens: result.usage.outputTokens }
+          : {}),
+        ...(result.usage.estimatedCostUsd !== undefined
+          ? { estimatedCostUsd: result.usage.estimatedCostUsd }
+          : {}),
+      });
+      return false;
+    } catch (cause) {
+      // The work was already done; its result is still judged. No further
+      // step starts: the next call sees the exhaustion and stops.
+      if (!(cause instanceof BudgetError)) throw cause;
+      changes.push(
+        `budget exhausted by ${cause.limitation?.limit ?? 'a limit'} after this delegation`,
+      );
+      return true;
+    }
+  };
+
+  let reply: SubagentResult;
   try {
-    assertRoleMayDelegate(LEAD_ROLE);
-    budget.assertDelegationDepth(1);
-    reply = await runtime.launchSubagent({
+    // PB-017: every launch goes through the guard, as the Workspace Lead.
+    reply = await launchSpecialist(runtime, LEAD_ROLE, {
       role: step.role,
       systemPrompt:
         'You are a Prebreak specialist. This is a demonstration step of the Workspace Lead, not production research.',
@@ -382,31 +417,21 @@ async function runLocked(
   } catch (cause) {
     coverage = transitionField(coverage, fieldId, 'pending');
     step.status = attempt < plan.maxAttemptsPerField ? 'planned' : 'dropped';
+    if (cause instanceof DelegationRejectedError) {
+      if (cause.result !== undefined) recordUsage(cause.result);
+      rejections.push({ ...cause.rejection, fieldId, at: now().toISOString() });
+      step.note = `delegation rejected (${cause.rejection.kind}): ${cause.rejection.message}`;
+      changes.push(
+        `${fieldId}: delegation rejected (${cause.rejection.kind}); nothing adopted (${step.status})`,
+      );
+      return save('delegation-rejected', `rejected a delegation for ${fieldId}`, fieldId);
+    }
     step.note = `delegation failed: ${describeCause(cause).slice(0, 500)}`;
     changes.push(`${fieldId}: delegation failed (${step.status})`);
     return save('delegation-failed', `delegation of ${fieldId} failed`, fieldId);
   }
 
-  let exhaustedByUsage = false;
-  try {
-    budget.record({
-      toolCalls: reply.usage.toolCalls,
-      elapsedMs: reply.usage.elapsedMs,
-      ...(reply.usage.inputTokens !== undefined ? { inputTokens: reply.usage.inputTokens } : {}),
-      ...(reply.usage.outputTokens !== undefined ? { outputTokens: reply.usage.outputTokens } : {}),
-      ...(reply.usage.estimatedCostUsd !== undefined
-        ? { estimatedCostUsd: reply.usage.estimatedCostUsd }
-        : {}),
-    });
-  } catch (cause) {
-    // The work was already done; its result is still judged below. No
-    // further step starts: the next call sees the exhaustion and stops.
-    if (!(cause instanceof BudgetError)) throw cause;
-    exhaustedByUsage = true;
-    changes.push(
-      `budget exhausted by ${cause.limitation?.limit ?? 'a limit'} after this delegation`,
-    );
-  }
+  const exhaustedByUsage = recordUsage(reply);
 
   const accepted = acceptPacket(reply, fieldId);
   if (!accepted.ok) {
