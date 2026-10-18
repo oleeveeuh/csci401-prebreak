@@ -305,4 +305,118 @@ describe('BudgetController', () => {
       expect(controller.exhaustion).toBeUndefined();
     });
   });
+
+  describe('resumeFrom', () => {
+    it('starts at zero without saved state', () => {
+      expect(new BudgetController().resumeState()).toEqual({
+        totals: {
+          researchRounds: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          toolCalls: 0,
+          elapsedMs: 0,
+          estimatedCostUsd: 0,
+        },
+      });
+    });
+
+    it('continues one budget across controllers', () => {
+      const limits = { ...defaultBudgetLimits(), maxResearchRounds: 2, maxToolCalls: 10 };
+      const first = new BudgetController(limits);
+      first.startRound();
+      first.record({ toolCalls: 6, inputTokens: 40, elapsedMs: 500 });
+
+      const second = new BudgetController(limits, { resumeFrom: first.resumeState() });
+      expect(second.researchRounds).toBe(1);
+      expect(second.snapshot()).toEqual(first.snapshot());
+      expect(second.remaining()).toEqual(first.remaining());
+
+      expect(second.startRound()).toBe(2);
+      expect(() => second.startRound()).toThrow(/maxResearchRounds/);
+      expect(() => second.record({ toolCalls: 5 })).toThrow(/maxToolCalls/);
+    });
+
+    it('keeps an exhausted run stopped', () => {
+      const limits = { ...defaultBudgetLimits(), maxTokens: 100 };
+      const first = new BudgetController(limits, { now: fixedNow });
+      expect(() => first.record({ outputTokens: 150 })).toThrow(/maxTokens/);
+
+      const saved = first.resumeState();
+      expect(saved.exhaustion).toEqual(first.exhaustion);
+      const second = new BudgetController(limits, { resumeFrom: saved });
+      expect(second.exhaustion).toEqual(first.exhaustion);
+      const error = budgetErrorOf(() => second.startRound());
+      expect(error.kind).toBe('budget-exceeded');
+      expect(error.message).toMatch(/budget exhausted by "maxTokens"/);
+    });
+
+    it('survives a JSON round trip', () => {
+      const first = new BudgetController(defaultBudgetLimits(), { now: fixedNow });
+      first.startRound();
+      first.record({ toolCalls: 3, estimatedCostUsd: 0.25 });
+      const saved = JSON.parse(JSON.stringify(first.resumeState())) as ReturnType<
+        BudgetController['resumeState']
+      >;
+      const second = new BudgetController(defaultBudgetLimits(), { resumeFrom: saved });
+      expect(second.resumeState()).toEqual(first.resumeState());
+    });
+
+    it('rejects malformed saved totals', () => {
+      const error = budgetErrorOf(
+        () =>
+          new BudgetController(defaultBudgetLimits(), {
+            resumeFrom: {
+              totals: {
+                researchRounds: -1,
+                inputTokens: 0,
+                outputTokens: 0,
+                toolCalls: 0,
+                elapsedMs: 0,
+                estimatedCostUsd: 0,
+              },
+            },
+          }),
+      );
+      expect(error.kind).toBe('validation-failed');
+      expect(error.message).toMatch(/invalid resumeFrom totals: researchRounds/);
+    });
+
+    it('rejects saved totals over a limit that carry no exhaustion record', () => {
+      const error = budgetErrorOf(
+        () =>
+          new BudgetController(
+            { ...defaultBudgetLimits(), maxToolCalls: 10 },
+            {
+              resumeFrom: {
+                totals: {
+                  researchRounds: 1,
+                  inputTokens: 0,
+                  outputTokens: 0,
+                  toolCalls: 11,
+                  elapsedMs: 0,
+                  estimatedCostUsd: 0,
+                },
+              },
+            },
+          ),
+      );
+      expect(error.kind).toBe('validation-failed');
+      expect(error.message).toMatch(/already exceed maxToolCalls but carry no exhaustion record/);
+    });
+
+    it('rejects a malformed exhaustion record', () => {
+      const saved = new BudgetController().resumeState();
+      const error = budgetErrorOf(
+        () =>
+          new BudgetController(defaultBudgetLimits(), {
+            resumeFrom: {
+              ...saved,
+              exhaustion: { kind: 'budget-limit-reached' } as BudgetLimitation,
+            },
+          }),
+      );
+      expect(error.kind).toBe('validation-failed');
+      expect(error.message).toMatch(/invalid resumeFrom exhaustion/);
+    });
+  });
 });
