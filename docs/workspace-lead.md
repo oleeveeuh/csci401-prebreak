@@ -55,21 +55,28 @@ Packet file names use `sha256(fieldId)`, never the field ID itself, following
 PB-010's rule that caller text is never a path. Every write is atomic (temp
 file and rename), as elsewhere in the repo.
 
-`plan/lead-plan.json` (sketch):
+`plan/lead-plan.json` (schema: `LeadPlan` in `src/schemas/workspace-lead.ts`):
 
 ```ts
 {
   leadPlanVersion: 1,
   taskId: string,
-  revision: number,            // 1 for the initial plan
+  revision: number,              // 1 for the initial plan
+  jurisdictions: string[],       // from the request subject; ['unresolved'] if none
+  availableDocumentIds: string[],
+  unavailableDocuments: Array<{ documentId: string, status: string }>,
+  maxAttemptsPerField: number,   // 2 by default
+  round: number,                 // research round in progress; 0 before the first
+  limits: BudgetLimits,          // the run's limits, so every call uses the same ones
+  budget: BudgetResumeState,     // BudgetController.resumeState(): totals + any exhaustion
   steps: Array<{
     fieldId: string,
     role: 'zoning-scout' | 'document-scout' | 'analyst',
     attempts: number,
     status: 'planned' | 'delegated' | 'done' | 'dropped',
-    note?: string,             // why it was dropped or retried
+    existingFindingStatus?: string,
+    note?: string,               // why it was routed, retried, or dropped
   }>,
-  budget: BudgetResumeState,   // BudgetController.resumeState(): totals + any exhaustion
   history: Array<{ revision: number, at: string, reason: string, changes: string[] }>,
 }
 ```
@@ -81,11 +88,17 @@ file and rename), as elsewhere in the repo.
    coverage (initialize it with PB-011's `initializeFieldCoverage` if absent),
    and `lead-plan.json` if it exists.
 2. **Plan.** With no plan yet, build revision 1: one step per requested field,
-   in request order, routed by catalog domain (below). Fields whose answer
-   depends on a document the manifest marks unavailable are noted up front.
+   in request order, routed by catalog domain (below). The plan records which
+   documents the manifest marks available, so specialists are pointed only at
+   readable ones.
 3. **Budget.** Rebuild the controller from the plan's saved state with
-   `new BudgetController(limits, { resumeFrom })` and call `startRound()`. If the
-   budget is exhausted, record the limitation, move unfinished fields to
+   `new BudgetController(limits, { resumeFrom })`. PB-014 defines a research
+   round as one pass over the work, not one delegation, so the Lead calls
+   `startRound()` when a pass begins: on the first step, and when every step
+   of the current pass is finished but some fields still need a retry. With
+   the default attempt limit of 2, a run needs at most 2 rounds, within
+   PB-014's default of 3. If the budget is exhausted, record the limitation,
+   move unfinished fields to
    `remaining` with `markUnfinishedRemaining`, save, and stop. Incomplete
    research is never reported as complete.
 4. **Delegate.** Take the next `planned` step, move its field

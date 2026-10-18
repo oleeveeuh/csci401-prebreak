@@ -1,11 +1,14 @@
 /**
- * Workspace Lead (PB-016) files inside a stakeholder-research-1 workspace.
- * The Lead's own plan schema is added with planning; this module starts with
- * the open-questions file PB-010 creates as an empty scaffold.
+ * Workspace Lead (PB-016) files inside a stakeholder-research-1 workspace:
+ * the Lead's plan and the open-questions file PB-010 creates as an empty
+ * scaffold.
  */
 import { z } from 'zod';
 import { OpenQuestion } from './evidence.js';
+import { FindingStatus } from './field-catalog.js';
+import { Id, IsoDate, Jurisdiction } from './project-input.js';
 import { RequestId } from './research-request.js';
+import { BudgetLimitation, BudgetLimits, BudgetUsageTotals } from './run-record.js';
 
 /** `plan/open-questions.json`: PB-010 creates it empty; the Lead appends to it. */
 export const OpenQuestionsFile = z.strictObject({
@@ -13,3 +16,93 @@ export const OpenQuestionsFile = z.strictObject({
   questions: z.array(OpenQuestion),
 });
 export type OpenQuestionsFile = z.infer<typeof OpenQuestionsFile>;
+
+/** Roles the Lead delegates to; the specialist roles in the harness tool policy. */
+export const SPECIALIST_ROLES = ['zoning-scout', 'document-scout', 'analyst'] as const;
+export const SpecialistRole = z.enum(SPECIALIST_ROLES);
+export type SpecialistRole = z.infer<typeof SpecialistRole>;
+
+/**
+ * Where one requested field stands in the Lead's plan. Coverage
+ * (PB-011) is the field's research state; a step is the Lead's decision about
+ * what to do next for it.
+ */
+export const LEAD_STEP_STATUSES = ['planned', 'delegated', 'done', 'dropped'] as const;
+export const LeadStepStatus = z.enum(LEAD_STEP_STATUSES);
+export type LeadStepStatus = z.infer<typeof LeadStepStatus>;
+
+export const LeadStep = z.strictObject({
+  fieldId: Id,
+  role: SpecialistRole,
+  /** Delegations made for this field so far. */
+  attempts: z.number().int().nonnegative(),
+  status: LeadStepStatus,
+  /** A prior finding's status from the request (PB-011 Q7); researched anyway. */
+  existingFindingStatus: FindingStatus.optional(),
+  /** Why the step was retried, dropped, or routed as it was. */
+  note: z.string().trim().min(1).max(1024).optional(),
+});
+export type LeadStep = z.infer<typeof LeadStep>;
+
+/** One entry per plan revision: what changed and why. */
+export const LeadPlanRevision = z.strictObject({
+  revision: z.number().int().positive(),
+  at: IsoDate,
+  reason: z.string().trim().min(1).max(1024),
+  changes: z.array(z.string().trim().min(1).max(1024)),
+});
+export type LeadPlanRevision = z.infer<typeof LeadPlanRevision>;
+
+/** `plan/lead-plan.json`. */
+export const LeadPlan = z
+  .strictObject({
+    leadPlanVersion: z.literal(1),
+    taskId: RequestId,
+    revision: z.number().int().positive(),
+    /** From the request's subject; `unresolved` when it names none. */
+    jurisdictions: z.array(Jurisdiction).min(1),
+    /** Document IDs the manifest marks available; specialists are pointed only at these. */
+    availableDocumentIds: z.array(RequestId),
+    /** Document IDs present in the request but not readable, with the manifest's status. */
+    unavailableDocuments: z.array(z.strictObject({ documentId: RequestId, status: z.string() })),
+    maxAttemptsPerField: z.number().int().positive(),
+    /** Research round (pass over the plan) in progress; 0 before the first starts. */
+    round: z.number().int().nonnegative(),
+    limits: BudgetLimits,
+    budget: z.strictObject({
+      totals: BudgetUsageTotals,
+      exhaustion: BudgetLimitation.optional(),
+    }),
+    /** One step per requested field, in request order. */
+    steps: z.array(LeadStep).min(1),
+    history: z.array(LeadPlanRevision).min(1),
+  })
+  .superRefine((plan, ctx) => {
+    const seen = new Set<string>();
+    plan.steps.forEach((step, index) => {
+      if (seen.has(step.fieldId)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'fieldId'],
+          message: `field ${step.fieldId} has more than one step`,
+        });
+      }
+      seen.add(step.fieldId);
+      if (step.attempts > plan.maxAttemptsPerField) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['steps', index, 'attempts'],
+          message: `field ${step.fieldId} has ${step.attempts} attempts, over the limit of ${plan.maxAttemptsPerField}`,
+        });
+      }
+    });
+    const last = plan.history[plan.history.length - 1];
+    if (last !== undefined && last.revision !== plan.revision) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['history'],
+        message: `the last history entry is revision ${last.revision}, but the plan is at ${plan.revision}`,
+      });
+    }
+  });
+export type LeadPlan = z.infer<typeof LeadPlan>;

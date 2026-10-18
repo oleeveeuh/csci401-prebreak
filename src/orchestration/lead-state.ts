@@ -20,12 +20,13 @@ import {
   type ResearchRequest,
   type StructuredIssue,
 } from '../schemas/research-request.js';
-import { OpenQuestionsFile } from '../schemas/workspace-lead.js';
+import { type LeadPlan, OpenQuestionsFile } from '../schemas/workspace-lead.js';
 import {
   FIELD_COVERAGE_FILE,
   initializeFieldCoverage,
   readFieldCoverage,
 } from './field-coverage.js';
+import { checkPlanMatchesState, LEAD_PLAN_FILE, readLeadPlan } from './lead-plan.js';
 import { inspectStakeholderWorkspace } from './stakeholder-workspace.js';
 
 /** Where the Lead saves accepted Research Packets, one file per attempt. */
@@ -46,6 +47,8 @@ export interface LeadState {
   manifest: DocumentManifest;
   coverage: FieldCoverage;
   openQuestions: OpenQuestionsFile;
+  /** The saved plan; undefined until the first call has planned. */
+  plan: LeadPlan | undefined;
   /** Packets accepted on earlier calls, sorted by file name. */
   packets: SavedPacket[];
 }
@@ -159,6 +162,14 @@ export function loadLeadState(
     return fail('invalid-state', openQuestionsPath, 'open questions task identity mismatch');
   }
 
+  let plan: LeadPlan | undefined;
+  try {
+    plan = readLeadPlan(workspacePath);
+    if (plan !== undefined) checkPlanMatchesState(plan, { taskId, coverage });
+  } catch (cause) {
+    return fail('invalid-state', LEAD_PLAN_FILE, describeCause(cause));
+  }
+
   const packets: SavedPacket[] = [];
   const packetsDir = join(workspacePath, LEAD_PACKETS_DIR);
   try {
@@ -182,6 +193,6 @@ export function loadLeadState(
 
   return {
     ok: true,
-    state: { workspacePath, taskId, request, manifest, coverage, openQuestions, packets },
+    state: { workspacePath, taskId, request, manifest, coverage, openQuestions, plan, packets },
   };
 }
