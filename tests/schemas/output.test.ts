@@ -66,6 +66,14 @@ describe('research output', () => {
     expect([...statuses].sort()).toEqual(['derived', 'evidenced', 'not-applicable', 'unavailable']);
   });
 
+  it('rejects a status outside the catalog, including the old internal names', () => {
+    for (const status of ['supported', 'requires-customer-document', 'pending']) {
+      const output = exampleOutput();
+      fact(output, 'evidenced').status = status;
+      expect(() => parseOutput(output), status).toThrow(ZodError);
+    }
+  });
+
   it('never returns not-researched as a finding status', () => {
     const output = exampleOutput();
     const notFound = fact(output, 'not-found');
@@ -122,6 +130,18 @@ describe('research output', () => {
     output.remainingFieldIds.push(output.attemptedFieldIds[0]!);
     expect(issuesOf(output)).toContainEqual(
       expect.stringContaining('both attempted and remaining'),
+    );
+  });
+
+  it('rejects a finding for a field left unfinished in remainingFieldIds', () => {
+    // A run stopped by its budget moves unfinished fields to remainingFieldIds;
+    // none of them may also come back as a finding.
+    const output = exampleOutput();
+    const unfinished = fact(output, 'evidenced').fieldId;
+    output.attemptedFieldIds = output.attemptedFieldIds.filter((id) => id !== unfinished);
+    output.remainingFieldIds.push(unfinished);
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining(`fact ${unfinished} is not in attemptedFieldIds`),
     );
   });
 

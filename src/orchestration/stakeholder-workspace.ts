@@ -150,9 +150,12 @@ export function initializeStakeholderWorkspace(
   }
 
   // 3b. The manifest must describe exactly this request's documents — same
-  // IDs, display names, and paths, in the same order. A manifest from an
-  // earlier revision of the same task would otherwise become the workspace's
-  // permanent document baseline without matching the request beside it.
+  // IDs, display names, and paths, in the same order. The canonical path is
+  // paired too: later stages resolve against normalizedPath, so a manifest
+  // whose resolution key diverges from the referenced document (possible in
+  // any schema-valid caller-supplied manifest, not only builder output) must
+  // not become the workspace's permanent baseline. A manifest from an earlier
+  // revision of the same task is rejected for the same reason.
   if (validManifest.entries.length !== validRequest.documents.length) {
     return {
       ok: false,
@@ -169,7 +172,8 @@ export function initializeStakeholderWorkspace(
     (entry, index) =>
       entry.documentId !== validRequest.documents[index]!.id ||
       entry.displayName !== validRequest.documents[index]!.name ||
-      entry.originalPath !== validRequest.documents[index]!.path,
+      entry.originalPath !== validRequest.documents[index]!.path ||
+      entry.normalizedPath !== validRequest.documents[index]!.path,
   );
   if (mismatched !== -1) {
     return {
@@ -296,7 +300,13 @@ export function inspectStakeholderWorkspace(
   const errors: string[] = [];
   const missing = REQUIRED_STAKEHOLDER_WORKSPACE_FILES.filter((file) => {
     const path = join(workspacePath, file);
-    return !existsSync(path) || !statSync(path).isFile();
+    try {
+      return !existsSync(path) || !statSync(path).isFile();
+    } catch {
+      // existsSync and statSync see different instants: a file removed (or
+      // made unstattable) in between must be reported as missing, not thrown.
+      return true;
+    }
   });
   let taskId: string | undefined;
   try {

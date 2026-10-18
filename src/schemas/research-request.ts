@@ -15,14 +15,31 @@ export const RequestId = Nonblank.max(128);
 /**
  * One path-safety rule, shared by the request's document references and the
  * PB-009 manifest: relative to the caller's input bundle, / separators, no
- * drive letters, no traversal segments, no control characters.
+ * drive letters, no traversal segments, no control characters, no
+ * Windows-reserved device names, no trailing dots or spaces.
  */
+// Windows maps a final component named CON, PRN, AUX, NUL, COM1-9, or LPT1-9
+// to a device — case-insensitively, even with an extension, and matching on
+// the stem before the first dot. Opening one can hang (a serial port) or read
+// a device instead of a bundled document.
+const WINDOWS_RESERVED_DEVICE = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9])$/i;
+
 export const InputBundleRelativePath = Nonblank.refine(
   (value) =>
     !/[\\:]/.test(value) &&
     Array.from(value).every((character) => character.charCodeAt(0) >= 32) &&
-    value.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..'),
-  'must be a relative input-bundle path using /, without drive letters or traversal segments',
+    value.split('/').every(
+      (segment) =>
+        segment !== '' &&
+        segment !== '.' &&
+        segment !== '..' &&
+        // Win32 strips trailing dots and spaces from every component, so a
+        // stored name would silently read back as a different file.
+        !segment.endsWith('.') &&
+        !segment.endsWith(' ') &&
+        !WINDOWS_RESERVED_DEVICE.test(segment.split('.')[0] ?? ''),
+    ),
+  'must be a relative input-bundle path using /, without drive letters, traversal segments, Windows-reserved names, or trailing dots and spaces',
 );
 
 export const ResearchSubject = z

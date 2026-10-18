@@ -27,6 +27,37 @@ export const BudgetLimits = z.strictObject({
 });
 export type BudgetLimits = z.infer<typeof BudgetLimits>;
 
+/** The name of one budget limit, e.g. "maxToolCalls". */
+export const BudgetLimitName = BudgetLimits.keyof();
+export type BudgetLimitName = z.infer<typeof BudgetLimitName>;
+
+/** Usage counted against the budget at one moment. */
+export const BudgetUsageTotals = z.strictObject({
+  researchRounds: z.number().int().nonnegative(),
+  inputTokens: z.number().nonnegative(),
+  outputTokens: z.number().nonnegative(),
+  toolCalls: z.number().nonnegative(),
+  elapsedMs: z.number().nonnegative(),
+  estimatedCostUsd: z.number().nonnegative(),
+});
+export type BudgetUsageTotals = z.infer<typeof BudgetUsageTotals>;
+
+/**
+ * Explicit record that a budget limit stopped the run. Research that had not
+ * finished stays unfinished; this record says why.
+ */
+export const BudgetLimitation = z.strictObject({
+  kind: z.literal('budget-limit-reached'),
+  limit: BudgetLimitName,
+  limitValue: z.number().nonnegative(),
+  /** The usage that crossed the limit (for rounds: the round that was refused). */
+  observed: z.number().nonnegative(),
+  totals: BudgetUsageTotals,
+  message: z.string().trim().min(1).max(8192),
+  occurredAt: IsoDate,
+});
+export type BudgetLimitation = z.infer<typeof BudgetLimitation>;
+
 /** Outcome of one research task inside a run. */
 export const TaskOutcome = z.strictObject({
   taskId: Id,
@@ -92,6 +123,8 @@ export const RunRecord = z.strictObject({
   limits: BudgetLimits,
   tasks: z.array(TaskOutcome).default([]),
   failures: z.array(RunFailure).default([]),
+  /** Budget limits that stopped the run; empty when none was reached. */
+  limitations: z.array(BudgetLimitation).default([]),
   /** Aggregate usage when known. */
   totals: z
     .strictObject({

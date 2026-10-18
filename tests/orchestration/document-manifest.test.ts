@@ -116,6 +116,9 @@ describe('document manifest builder', () => {
     'C:\\file.pdf',
     'documents//double.pdf',
     './trailing.pdf',
+    // Windows aliasing: a device name, and a trailing dot Win32 would strip.
+    'documents/NUL.pdf',
+    'documents/scan.pdf.',
   ])('rejects unsafe path %s before any filesystem access', (path) => {
     // The root does not exist: reaching the filesystem would flip the failure
     // mode from path validation to root access, so this pins the order.
@@ -192,6 +195,40 @@ describe('document manifest builder', () => {
       expect(result.manifest.entries[0]).toMatchObject({ status: 'unreadable', sha256: null });
     },
   );
+
+  it('records an over-limit document as unreadable without claiming its bytes', () => {
+    const bundleRoot = newRoot();
+    write(bundleRoot, 'documents/large.pdf', PDF_BYTES);
+    const over = buildDocumentManifestFromDocuments(
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'documents/large.pdf' }] },
+      bundleRoot,
+      { maxBytes: 8 },
+    );
+    expect(over.ok).toBe(true);
+    if (!over.ok) return;
+    // A refusal, not a truncated read: no size, hash, or format is recorded,
+    // and the reason says the builder chose not to read the bytes.
+    expect(over.manifest.entries[0]).toMatchObject({
+      status: 'unreadable',
+      sizeBytes: null,
+      sha256: null,
+      format: null,
+    });
+    expect(over.manifest.entries[0]!.reason).toMatch(/exceeds the 8-byte read limit/);
+    // At the limit exactly, the same document reads normally.
+    const at = buildDocumentManifestFromDocuments(
+      { taskId: 'task-1', documents: [{ id: 'doc-1', name: 'x', path: 'documents/large.pdf' }] },
+      bundleRoot,
+      { maxBytes: PDF_BYTES.length },
+    );
+    expect(at.ok).toBe(true);
+    if (!at.ok) return;
+    expect(at.manifest.entries[0]).toMatchObject({
+      status: 'available',
+      sizeBytes: PDF_BYTES.length,
+      sha256: PDF_SHA256,
+    });
+  });
 
   it('captures size, format, and a precomputed hash for verified documents', () => {
     const bundleRoot = newRoot();
