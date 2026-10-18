@@ -1,7 +1,11 @@
-# PB-016: Workspace Lead (design)
+# PB-016: Workspace Lead
 
-> **Status: design agreed; implementation in progress.** The decisions are
-> recorded at the end of this document.
+> **Status: implemented as a skeleton with a demonstration specialist.** The
+> agreed decisions are recorded at the end of this document.
+>
+> Code: `src/orchestration/lead-state.ts` (load), `lead-plan.ts` (plan),
+> `lead-step.ts` (one step), and the `LeadPlan` schema in
+> `src/schemas/workspace-lead.ts`.
 
 The Workspace Lead is the persistent supervisor of one research task. Each
 call loads the task's workspace from disk, plans or revises the work for the
@@ -160,18 +164,19 @@ The attempt limit defaults to 2 per field. Unfinished fields become
 `remaining` only when the run stops (budget exhausted or every step done or
 dropped).
 
-## Verification plan
+## Verification
 
-| Checklist item                           | Test                                                                                                          |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| A minimal mocked research loop completes | A scripted mock answers each delegation with a chosen packet; repeated `runLeadStep` calls finish every field |
-| Plan changes and agent results persist   | Each step runs in a fresh call with no shared objects; the next call sees the previous plan and packets       |
-| Packet validation                        | Invalid JSON, a schema failure, and a packet for the wrong field are rejected and never written               |
-| Budget                                   | `maxResearchRounds: 1` stops after one step with a recorded limitation and `remaining` fields                 |
-| Never schedules unrequested fields       | The plan contains exactly the requested fields                                                                |
+| PB-016 checklist item                                   | Where it is tested                                                                                                                                                                           |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Load task and workspace state                           | `tests/orchestration/lead-state.test.ts`                                                                                                                                                     |
+| Create an initial plan from requested fields and inputs | `tests/orchestration/lead-plan.test.ts`                                                                                                                                                      |
+| Launch a specialist and validate its Research Packet    | `tests/orchestration/lead-step.test.ts`: non-JSON, invalid, and wrong-field replies are rejected and never written                                                                           |
+| Inspect evidence, open questions, and progress; revise  | `tests/orchestration/lead-step.test.ts`: retries, open questions, not-researched, recovery                                                                                                   |
+| **A minimal mocked research loop completes**            | `tests/orchestration/lead-loop.test.ts`: five fields with mixed results run until `done`; three end `completed`, two `remaining`                                                             |
+| **Plan changes and agent results persist across calls** | Every Lead test uses a fresh runtime per call and reads only from disk; `lead-loop.test.ts` checks the full revision history and all six accepted packets, and that the run is deterministic |
 
-The scripted mock lives in `tests/` and implements `HarnessRuntime`, so the
-shared `MockHarnessRuntime` (which always echoes) is left unchanged.
+The tests use a scripted `HarnessRuntime` in `tests/helpers/lead-fixtures.ts`,
+so the shared `MockHarnessRuntime` (which always echoes) is left unchanged.
 
 ## Decisions
 
