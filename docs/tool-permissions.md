@@ -160,9 +160,11 @@ One structured record per denied call
 Records never contain credentials, document contents, prompts, unrestricted
 tool arguments, or environment values. `JsonlFileDenialRecorder` appends one
 JSON line per denial — conventionally `audit/denials.jsonl`, which no model
-role can write. If the recorder itself fails, the denial still stands and the
-failure surfaces as `PermissionDeniedError` with reason
-`recorder-unavailable`; nothing proceeds unrecorded.
+role can write; it creates the parent directory on first record, because the
+`stakeholder-research-1` layout (PB-010) does not include an `audit/`
+directory while the legacy format does. If the recorder itself fails, the
+denial still stands and the failure surfaces as `PermissionDeniedError` with
+reason `recorder-unavailable`; nothing proceeds unrecorded.
 
 ## Fail-closed guarantees
 

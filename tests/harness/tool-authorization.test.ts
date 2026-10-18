@@ -6,7 +6,7 @@
  * enforces — without credentials or model calls.
  */
 import { describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DeepSeekHarnessRuntime } from '../../src/harness/deepseek-adapter.js';
@@ -22,7 +22,10 @@ import {
   type SubagentRequest,
   type ToolDenialRecord,
 } from '../../src/harness/types.js';
-import { ToolDenialRecordSchema } from '../../src/harness/denial-recorder.js';
+import {
+  JsonlFileDenialRecorder,
+  ToolDenialRecordSchema,
+} from '../../src/harness/denial-recorder.js';
 import { makeInspectWorkspaceTool } from '../../src/tools/inspect-workspace.js';
 import { makeResearchPacketWriter } from '../../src/tools/research-packet-writer.js';
 import { makeScoutFindingsWriter } from '../../src/tools/scout-findings-writer.js';
@@ -411,6 +414,33 @@ describe('role x tool matrix at the runtime boundary', () => {
       }
       expectValidDenials(runtime.denials);
       await runtime.close();
+    } finally {
+      rmSync(workspaceRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('persists denials through the JSONL recorder, creating audit/ if needed', async () => {
+    const workspaceRoot = mkdtempSync(join(tmpdir(), 'prebreak-denial-jsonl-'));
+    try {
+      // No audit/ directory exists: layouts like stakeholder-research-1 do
+      // not create one, so the recorder must make it.
+      const recorder = new JsonlFileDenialRecorder(join(workspaceRoot, 'audit', 'denials.jsonl'));
+      const runtime = new MockHarnessRuntime(workspaceRoot, { denialRecorder: recorder });
+      await runtime.start({ taskId: 'task-jsonl-1' });
+      await expect(runtime.callTool({ role: 'audit', tool: 'bash', input: {} })).rejects.toThrow(
+        PermissionDeniedError,
+      );
+      await runtime.close();
+      const lines = readFileSync(join(workspaceRoot, 'audit', 'denials.jsonl'), 'utf8')
+        .trim()
+        .split('\n');
+      expect(lines).toHaveLength(1);
+      expect(ToolDenialRecordSchema.parse(JSON.parse(lines[0]!))).toMatchObject({
+        taskId: 'task-jsonl-1',
+        role: 'audit',
+        tool: 'bash',
+        outcome: 'denied',
+      });
     } finally {
       rmSync(workspaceRoot, { recursive: true, force: true });
     }

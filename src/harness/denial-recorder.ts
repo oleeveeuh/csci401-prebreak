@@ -9,7 +9,8 @@
  * PermissionDeniedError with reason 'recorder-unavailable', and the denied
  * call still never executes.
  */
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
 import { z } from 'zod';
 import { IsoDate } from '../schemas/project-input.js';
 import { DENIAL_REASONS, TOOL_MUTABILITY_CLASSES } from './types.js';
@@ -44,14 +45,17 @@ export class InMemoryDenialRecorder implements DenialRecorder {
 /**
  * Appends one JSON line per denial to a file (conventionally
  * audit/denials.jsonl inside the workspace's audit area, which model roles
- * never write). Validates each record before touching the filesystem and
- * rethrows I/O errors so the caller can fail closed.
+ * never write). The parent directory is created on first record — some
+ * workspace layouts (stakeholder-research-1) do not include an audit/
+ * directory — and each record is validated before touching the filesystem.
+ * I/O errors are rethrown so the caller can fail closed.
  */
 export class JsonlFileDenialRecorder implements DenialRecorder {
   constructor(private readonly filePath: string) {}
 
   record(denial: ToolDenialRecord): void {
     const validated = ToolDenialRecordSchema.parse(denial);
+    mkdirSync(dirname(this.filePath), { recursive: true });
     appendFileSync(this.filePath, `${JSON.stringify(validated)}\n`, { flag: 'a' });
   }
 }
