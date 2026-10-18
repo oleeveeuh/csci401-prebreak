@@ -110,8 +110,10 @@ these provisional choices before treating them as a finalized sponsor contract:
   cross-finding consistency), merging, and resume decisions still await a
   nonempty sponsor example.
 - Document paths use `/` relative to the caller's input bundle. Absolute paths,
-  drive letters, backslashes, empty/`.`/`..` segments, and control characters
-  fail. Confirm whether future delivery includes URLs or other storage locators.
+  drive letters, backslashes, empty/`.`/`..` segments, control characters,
+  Windows-reserved device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9, matched
+  on the stem before any extension), and trailing dots or spaces fail. Confirm
+  whether future delivery includes URLs or other storage locators.
 
 No sponsor question was sent as part of this implementation.
 
