@@ -5,7 +5,9 @@ standalone engine boundary. Its task-scoped `research-engine-1` workspace is
 separate from the legacy project/workspace skeleton described below. Connecting
 research execution and resume to the new layout remains a follow-up task.
 [PB-009's document manifest](document-manifest.md) turns the request's document
-references into path-safe, hash-stamped entries for later stages.
+references into path-safe, hash-stamped entries for later stages, and
+[PB-010's stakeholder workspace](stakeholder-workspace.md) initializes a
+durable task-scoped workspace from both.
 
 ## Overview
 
