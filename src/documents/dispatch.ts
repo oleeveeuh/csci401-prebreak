@@ -34,9 +34,8 @@ import { InputBundleRelativePath, Nonblank, RequestId } from '../schemas/researc
 import {
   artifactHash,
   canonicalJson,
-  publishArtifact,
+  publishArtifactOnce,
   readArtifactBytes,
-  readArtifactJson,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
 
@@ -230,14 +229,8 @@ export function dispatchDocumentWork(
   const relativePath = dispatchPlanPath(plan);
   const bytes = canonicalJson(plan);
   // Content-addressed publication makes a repeat collapse onto the same
-  // artifact; detect the already-published case without rewriting anything.
-  let repeated = true;
-  try {
-    readArtifactBytes(root, relativePath);
-  } catch {
-    repeated = false;
-  }
-  const path = publishArtifact(root, relativePath, bytes);
+  // artifact; publishArtifactOnce detects the already-published case.
+  const { path, repeated } = publishArtifactOnce(root, relativePath, bytes);
   return { plan, relativePath, repeated, path };
 }
 
@@ -250,9 +243,11 @@ export function readDocumentDispatch(
   const { root, manifest } = readTaskContext(workspacePath, taskId);
   const match = /^research\/document-work\/dispatch-([a-f0-9]{64})\.json$/.exec(relativePath);
   if (!match) throw new Error('invalid dispatch plan path');
-  const bytes = canonicalJson(readArtifactJson(root, relativePath));
+  // Hash the stored bytes themselves, like every other derived-artifact
+  // reader: a whitespace/key-order rewrite is a different artifact.
+  const bytes = readArtifactBytes(root, relativePath);
   if (artifactHash(bytes) !== match[1]) throw new Error('dispatch plan hash mismatch');
-  const plan = DocumentDispatchPlan.parse(JSON.parse(bytes));
+  const plan = DocumentDispatchPlan.parse(JSON.parse(bytes.toString('utf8')));
   if (
     plan.taskId !== taskId ||
     plan.manifestSha256 !== artifactHash(canonicalJson(manifest)) ||

@@ -108,3 +108,7 @@ for it.
   never cross-checked against ground truth here.
 - Page selection reuses PB-020's raster-operator heuristic; vector-only or
   unusual pages may need human review without triggering OCR.
+- Pages run strictly sequentially so the shared character/page budget stays
+  deterministic; the worst case is therefore `maxPages × timeoutMs` of wall
+  clock. The stage will not parallelize; an engine that can batch or
+  parallelize internally may do so behind `recognizePage`.

@@ -279,6 +279,30 @@ describe('PB-024 subject-location normalization', () => {
       state: 'CA',
       postalCode: '90000',
     });
+    // A full state name anchors too, and never masquerades as a city.
+    const namedState = normalizeAddressLine('100 North Main Street, Riverside, California, 92501');
+    expect(namedState.components).toMatchObject({
+      city: 'Riverside',
+      state: 'CA',
+      postalCode: '92501',
+    });
+    // A city-only anchored line ("West Hollywood, CA 90069") puts the place
+    // in the city slot — unmutated — instead of inventing a street line.
+    const cityOnly = normalizeAddressLine('West Hollywood, CA 90069');
+    expect(cityOnly.components).toMatchObject({
+      streetLine: null,
+      city: 'West Hollywood',
+      state: 'CA',
+    });
+    expect(cityOnly.caveats.join(' ')).toContain('taken as the city');
+    // The unit designator survives normalization and the recombined line.
+    const unit = normalizeAddressLine('100 Main St, Apt 4, Riverside, CA 92501');
+    expect(unit.components).toMatchObject({
+      streetLine: '100 Main St',
+      unit: 'Apt 4',
+      city: 'Riverside',
+    });
+    expect(unit.normalizedLine).toBe('100 Main St, Apt 4, Riverside, CA 92501');
     // US ordering puts the city right before the anchor; an occupant line
     // before it becomes an explicit caveat, never the city.
     const occupant = normalizeAddressLine('100 Main St, Rear Building, Springfield, CA 99999');
@@ -433,6 +457,54 @@ describe('PB-024 subject-location normalization', () => {
     const again = appendEvidence(ws, second.proposals);
     expect(again.repeated).toBe(true);
     expect(again.relativePath).toBe(stored.relativePath);
+  });
+
+  it('stores a new retrieval date as new records instead of colliding', async () => {
+    const ws = locationWorkspace('loc-newday', {
+      address: '100 North Main Street, Example, CA 90000',
+      jurisdiction: 'City of Example',
+      county: 'Example County',
+      state: 'CA',
+    });
+    const day1 = await normalizeSubjectLocation(ws, 'loc-newday', {
+      resolver: fixtureJurisdictionResolver(),
+      retrievedOn: '2026-10-18',
+    });
+    appendEvidence(ws, day1.proposals);
+    const day2 = await normalizeSubjectLocation(ws, 'loc-newday', {
+      resolver: fixtureJurisdictionResolver(),
+      retrievedOn: '2026-10-19',
+    });
+    expect(day2.relativePath).not.toBe(day1.relativePath);
+    // The new retrieval is new records — a distinct sourceId means distinct
+    // fact IDs — so the day-2 batch stores cleanly beside day 1.
+    expect(appendEvidence(ws, day2.proposals).repeated).toBe(false);
+    const day1Ids = new Set(day1.proposals.sources.map((s) => s.sourceId));
+    for (const id of day2.proposals.sources.map((s) => s.sourceId))
+      expect(day1Ids.has(id)).toBe(false);
+  });
+
+  it('keeps resolver candidates beside conflicting supplied city inputs', async () => {
+    const ws = locationWorkspace('loc-ambig-city', {
+      address: '100 Main Street, Springfield, CA 90000',
+      jurisdiction: 'City of Example',
+      state: 'CA',
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-ambig-city', {
+      // The gazetteer holds two fictional Springfields, so the resolver is
+      // genuinely ambiguous while the supplied city inputs also conflict.
+      resolver: fixtureJurisdictionResolver(),
+      ...CLOCK,
+    });
+    const city = run.result.aspects.find((a) => a.aspect === 'city')!;
+    expect(city.outcome).toBe('ambiguous');
+    // The resolver's two fixture candidates plus both conflicting supplied
+    // inputs all survive; none was selected.
+    expect(city.candidates).toHaveLength(4);
+    expect(city.candidates.map((c) => c.value)).toEqual(
+      expect.arrayContaining(['Springfield', 'Example']),
+    );
+    expect(city.value).toBeNull();
   });
 
   it('round-trips valid results through PB-021 without losing sources or caveats', async () => {

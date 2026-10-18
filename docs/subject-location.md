@@ -35,16 +35,21 @@ The recognized shape is the common US line
   the normalized form.
 - The line's tail is consumed greedily from the end while tokens keep
   matching anchor shapes — `ST 99999` in one token, then a lone ZIP or a
-  lone state code before it — so the canonical comma forms `City, ST 99999`,
-  `City, ST, ZIP`, and `Washington, DC, 20001` all anchor with the city
-  still in the city position; unanchorable remainders are caveated, never
-  guessed into a component.
-- Unit tokens (`#4`, `Unit 4`, `Apt ...`) are extracted; the first remaining
-  token is the street line. When any trailing anchor is recognized
-  (including a ZIP-only anchor), the LAST remaining token is the city — US
-  ordering puts the city right before the anchor — and any token between the
-  street line and the city (an occupant or county line) becomes an explicit
-  caveat, never the city.
+  lone state name/code before it — so the canonical comma forms `City, ST
+99999`, `City, ST, ZIP`, `City, ZIP, ST`, and full state names
+  (`Riverside, California, 92501`) all anchor with the city still in the
+  city position; unanchorable remainders are caveated, never guessed into a
+  component.
+- A single pre-anchor token without a house number (`West Hollywood, CA
+90069`) is a place, not a street: it becomes the city with an explicit
+  caveat, rather than an invented (and directional-mangled) street line.
+- Unit tokens (`#4`, `Unit 4`, `Apt ...`) keep their designator verbatim and
+  recombine into the normalized line (`100 Main St, Apt 4, ...`).
+- The first remaining token is the street line. When any trailing anchor is
+  recognized (including a ZIP-only anchor), the LAST remaining token is the
+  city — US ordering puts the city right before the anchor — and any token
+  between the street line and the city (an occupant or county line) becomes
+  an explicit caveat, never the city.
 - Full-name directionals are canonicalized leading, after a house number, or
   trailing (`North` → `N`); full-name street suffixes are canonicalized to
   USPS abbreviations (`Street` → `St`, `Avenue` → `Ave`, ...), including

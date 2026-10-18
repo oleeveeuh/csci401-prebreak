@@ -155,3 +155,22 @@ export function publishArtifact(root: string, path: string, bytes: string): stri
   }
   return target;
 }
+
+/**
+ * Content-addressed publication with a repetition probe: reports whether an
+ * artifact at this path already existed, so repeat-safe callers share one
+ * read-before-publish implementation instead of copying it per stage.
+ */
+export function publishArtifactOnce(
+  root: string,
+  relativePath: string,
+  bytes: string,
+): { path: string; repeated: boolean } {
+  let repeated = true;
+  try {
+    readArtifactBytes(root, relativePath);
+  } catch {
+    repeated = false;
+  }
+  return { path: publishArtifact(root, relativePath, bytes), repeated };
+}

@@ -32,7 +32,7 @@ import { readDocumentExtractionsFromContext, type DocumentExtraction } from './e
 import {
   artifactHash,
   canonicalJson,
-  publishArtifact,
+  publishArtifactOnce,
   readArtifactBytes,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
@@ -219,13 +219,7 @@ export async function runConditionalOcr(
   });
   const bytes = canonicalJson(snapshot);
   const relativePath = `research/ocr/ocr-${artifactHash(bytes)}.json`;
-  let repeated = true;
-  try {
-    readArtifactBytes(root, relativePath);
-  } catch {
-    repeated = false;
-  }
-  const path = publishArtifact(root, relativePath, bytes);
+  const { path, repeated } = publishArtifactOnce(root, relativePath, bytes);
   return { results, relativePath, path, repeated };
 }
 

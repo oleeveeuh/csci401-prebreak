@@ -37,7 +37,7 @@ import { RequestId, type ResearchRequest } from '../schemas/research-request.js'
 import {
   artifactHash,
   canonicalJson,
-  publishArtifact,
+  publishArtifactOnce,
   readArtifactBytes,
   readTaskContext,
 } from './task-artifacts.js';
@@ -229,6 +229,12 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
       appliedRules.push(`trailing token "${token}" parsed as a postal code`);
       return true;
     }
+    const nameCode = US_STATE_NAMES[token.toLowerCase()];
+    if (nameCode !== undefined && state === null) {
+      state = nameCode;
+      appliedRules.push(`trailing token "${token}" parsed as state ${state}`);
+      return true;
+    }
     if (inStateSet(token) && state === null) {
       state = token.toUpperCase();
       appliedRules.push(`trailing token "${token}" parsed as state ${state}`);
@@ -243,30 +249,42 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
   if (rest.length === 0) {
     caveats.push('No street line was present before the trailing anchor.');
   } else {
-    streetLine = rest[0]!;
-    // Between the street line and the anchor, unit tokens are extracted and
-    // the LAST remaining token is the city: US ordering puts the city right
-    // before the state/postal anchor, so an intermediate token (an occupant
-    // or county line) must never displace it. Anything left over is an
-    // explicit caveat, never a guessed component.
+    // A single pre-anchor token that is not house-number-prefixed is a place
+    // name ("West Hollywood, CA 90069"), not a street line: it becomes the
+    // city, with a caveat saying so, instead of inventing a street.
+    const cityOnly = anchored && rest.length === 1 && !/^[0-9]/.test(rest[0]!);
+    if (cityOnly) {
+      city = rest[0]!;
+      caveats.push(
+        `No house-number-prefixed street line was recognized; the single pre-anchor token was taken as the city ("${city}").`,
+      );
+    } else {
+      streetLine = rest[0]!;
+    }
+    // Between the street line and the anchor, unit tokens are extracted (the
+    // designator is preserved verbatim) and the LAST remaining token is the
+    // city: US ordering puts the city right before the state/postal anchor,
+    // so an intermediate token (an occupant or county line) must never
+    // displace it. Anything left over is an explicit caveat, never a guessed
+    // component.
     const remainders: string[] = [];
     for (const token of rest.slice(1)) {
       const unitMatch = UNIT_SHAPE.exec(token);
       if (unitMatch && unit === null) {
-        unit = collapse(unitMatch[1] ?? unitMatch[2] ?? '');
+        unit = collapse(token);
         appliedRules.push(`token "${token}" parsed as unit "${unit}"`);
       } else {
         remainders.push(token);
       }
     }
-    if (anchored && remainders.length > 0) {
+    if (!cityOnly && anchored && remainders.length > 0) {
       city = remainders[remainders.length - 1]!;
       if (remainders.length > 1)
         appliedRules.push(
           `token "${city}" parsed as the city (last remainder before the trailing anchor)`,
         );
     }
-    for (const token of anchored ? remainders.slice(0, -1) : remainders) {
+    for (const token of anchored && !cityOnly ? remainders.slice(0, -1) : remainders) {
       caveats.push(
         `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
       );
@@ -746,6 +764,35 @@ export async function normalizeSubjectLocation(
         ...(suppliedCityConflict ? ['Conflicting supplied city inputs remain recorded.'] : []),
       ],
     });
+  else if (resolverOutcome?.status === 'ambiguous')
+    pushAspect({
+      aspect: 'city',
+      outcome: 'ambiguous',
+      value: null,
+      level: null,
+      basis: 'resolver',
+      sourceIds: [...resolverSourceIds.values()],
+      // Every candidate survives: the resolver's, plus the conflicting
+      // supplied inputs when those disagree too.
+      candidates: [
+        ...resolverOutcome.candidates,
+        ...(suppliedCityConflict
+          ? [
+              {
+                value: addressCity!,
+                level: 'city' as const,
+                note: 'conflicting supplied city input from the address line',
+              },
+              {
+                value: jurisdictionName!,
+                level: null,
+                note: 'conflicting supplied jurisdiction input',
+              },
+            ]
+          : []),
+      ],
+      caveats: ['Ambiguous candidates preserved from the authoritative resolver.'],
+    });
   else if (suppliedCityConflict)
     pushAspect({
       aspect: 'city',
@@ -759,17 +806,6 @@ export async function normalizeSubjectLocation(
         { value: jurisdictionName, level: null, note: 'from the supplied jurisdiction' },
       ],
       caveats: ['Conflicting city inputs preserved; no city was selected.'],
-    });
-  else if (resolverOutcome?.status === 'ambiguous')
-    pushAspect({
-      aspect: 'city',
-      outcome: 'ambiguous',
-      value: null,
-      level: null,
-      basis: 'resolver',
-      sourceIds: [...resolverSourceIds.values()],
-      candidates: resolverOutcome.candidates,
-      caveats: ['Ambiguous candidates preserved from the authoritative resolver.'],
     });
   else if (addressCity || jurisdictionName)
     pushAspect({
@@ -915,13 +951,7 @@ export async function normalizeSubjectLocation(
   };
   const bytes = canonicalJson(snapshot);
   const relativePath = `research/subject-location/location-${artifactHash(bytes)}.json`;
-  let repeated = true;
-  try {
-    readArtifactBytes(root, relativePath);
-  } catch {
-    repeated = false;
-  }
-  const path = publishArtifact(root, relativePath, bytes);
+  const { path, repeated } = publishArtifactOnce(root, relativePath, bytes);
   return {
     relativePath,
     path,
@@ -975,10 +1005,14 @@ function buildProposals(
       });
       return;
     }
+    // The fact identity includes its source: a later retrieval date (or an
+    // upgraded resolver) is a new retrieval with a new sourceId, so it must
+    // produce a new fact instead of colliding with the earlier record.
     const factId = evidenceRecordId('fact', request.taskId, {
       aspect: input.aspect,
       fieldId: input.fieldId,
       value: input.value,
+      sourceId: input.sourceId,
     });
     // Intake does not bound customer text, but evidence records are bounded;
     // an over-long value or provenance degrades that one field to an explicit
