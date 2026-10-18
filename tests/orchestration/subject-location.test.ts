@@ -121,6 +121,23 @@ describe('PB-024 subject-location normalization', () => {
     expect(values.get('parcel.state')).toBe('CA');
     expect(values.get('parcel.location')).toBe('34.0556,-117.1825');
     expect(values.get('jurisdiction.planning_agency')).toBe('Example');
+    // Per-aspect provenance: the fixture's county record is a distinct
+    // source, and each aspect cites the source that declared support for it.
+    const sourceOf = new Map(run.proposals.evidence.map((i) => [i.subjectId, i.fact.sourceId]));
+    const countySourceId = sourceOf.get('parcel.county')!;
+    const citySourceId = sourceOf.get('parcel.city')!;
+    expect(countySourceId).not.toBe(citySourceId);
+    const citations = new Map(run.proposals.sources.map((s) => [s.sourceId, s.citation]));
+    expect(citations.get(countySourceId)).toContain('county record');
+    expect(citations.get(citySourceId)).not.toContain('county record');
+    expect(sourceOf.get('jurisdiction.planning_agency')).toBe(citySourceId);
+    // Export metadata honors what each adapter source declared.
+    const exportById = new Map(run.proposals.exportSources.map((e) => [e.sourceId, e.output]));
+    expect(exportById.get(countySourceId)).toMatchObject({
+      sourceType: 'county-record',
+      primary: true,
+    });
+    expect(exportById.get(citySourceId)).toMatchObject({ sourceType: 'gis', primary: false });
   });
 
   it('keeps missing address components missing instead of inventing them', async () => {
@@ -171,11 +188,18 @@ describe('PB-024 subject-location normalization', () => {
       expect.arrayContaining(['city', 'state']),
     );
     expect(run.result.conflicts.find((c) => c.aspect === 'state')!.values).toEqual(['NY', 'CA']);
-    // Conflicted city means no city proposal, and the state proposal stays low-confidence.
+    // Conflicted city and state mean neither gets a proposal — the conflict
+    // records promise no side was selected, and the ledger must honor that.
     expect(run.proposals.evidence.map((i) => i.subjectId)).not.toContain('parcel.city');
-    const stateItem = run.proposals.evidence.find((i) => i.subjectId === 'parcel.state')!;
-    expect(stateItem.confidence).toBe('low');
-    expect(stateItem.confidenceRationale).toContain('Conflicting state inputs');
+    expect(run.proposals.evidence.map((i) => i.subjectId)).not.toContain('parcel.state');
+    expect(run.result.outOfScope).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fieldId: 'parcel.state',
+          reason: expect.stringContaining('no state was selected'),
+        }),
+      ]),
+    );
 
     // When the authoritative resolver does answer, its result wins — and the
     // conflicting supplied inputs stay recorded beside it, including the
@@ -205,6 +229,58 @@ describe('PB-024 subject-location normalization', () => {
     expect(confirmed.result.conflicts.find((c) => c.aspect === 'coordinates')!.values).toHaveLength(
       2,
     );
+  });
+
+  it('treats a spelled-out state name as its USPS code, not a conflict', async () => {
+    const ws = locationWorkspace('loc-state-name', {
+      address: '100 Main Street, Example, CA 90000',
+      state: 'California',
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-state-name', CLOCK);
+    expect(run.result.conflicts).toEqual([]);
+    const stateItem = run.proposals.evidence.find((i) => i.subjectId === 'parcel.state');
+    expect(stateItem).toBeDefined();
+    expect(stateItem!.confidence).toBe('medium');
+  });
+
+  it('anchors the city to a ZIP-only line and never lets an intermediate token displace it', () => {
+    // ZIP-only anchor: the city is still recognized.
+    const zipOnly = normalizeAddressLine('100 Main St, Springfield, 99999');
+    expect(zipOnly.components).toMatchObject({ city: 'Springfield', postalCode: '99999' });
+    expect(zipOnly.caveats).toEqual([]);
+    // US ordering puts the city right before the anchor; an occupant line
+    // before it becomes an explicit caveat, never the city.
+    const occupant = normalizeAddressLine('100 Main St, Rear Building, Springfield, CA 99999');
+    expect(occupant.components.city).toBe('Springfield');
+    expect(occupant.caveats.join(' ')).toContain('Rear Building');
+    // A trailing directional no longer hides the suffix from the table.
+    const directional = normalizeAddressLine('100 Main Street North');
+    expect(directional.components.streetLine).toBe('100 Main St N');
+    expect(directional.appliedRules).toEqual(
+      expect.arrayContaining(['street suffix "Street" canonicalized to "St"']),
+    );
+  });
+
+  it('degrades over-long customer input to an explicit skip instead of crashing', async () => {
+    // Valid at intake (ResearchSubject bounds no text), far past the
+    // evidence-record bounds for a fact value.
+    const long = 'A'.repeat(5000);
+    const ws = locationWorkspace('loc-oversize', {
+      address: `${long}, Example, CA 90000`,
+      apn: long,
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-oversize', CLOCK);
+    expect(run.proposals.evidence.map((i) => i.subjectId)).not.toContain('parcel.apn');
+    expect(run.result.outOfScope).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          fieldId: 'parcel.apn',
+          reason: expect.stringContaining('evidence-record bounds'),
+        }),
+      ]),
+    );
+    // Shorter components of the same subject still propose normally.
+    expect(run.proposals.evidence.map((i) => i.subjectId)).toContain('parcel.city');
   });
 
   it('preserves ambiguous candidates instead of silently selecting one', async () => {

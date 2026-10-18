@@ -3,7 +3,7 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { z } from 'zod';
-import { DocumentManifestEntry } from '../schemas/document-manifest.js';
+import { DocumentManifestEntry, type DocumentManifest } from '../schemas/document-manifest.js';
 import { RequestId } from '../schemas/research-request.js';
 import {
   DEFAULT_MAX_DOCUMENT_BYTES,
@@ -276,6 +276,19 @@ export function readDocumentExtractions(
   relativePath: string,
 ) {
   const { root, manifest } = readTaskContext(workspacePath, taskId);
+  return readDocumentExtractionsFromContext({ root, manifest }, taskId, relativePath);
+}
+
+/**
+ * Same read against an already-validated task context, so chained stages
+ * (PB-023) do not re-read and re-validate the whole workspace per artifact.
+ */
+export function readDocumentExtractionsFromContext(
+  context: { root: string; manifest: DocumentManifest },
+  taskId: string,
+  relativePath: string,
+) {
+  const { root, manifest } = context;
   const match = /^research\/extractions\/extraction-([a-f0-9]{64})\.json$/.exec(relativePath);
   if (!match) throw new Error('invalid extraction path');
   const bytes = readArtifactBytes(root, relativePath);

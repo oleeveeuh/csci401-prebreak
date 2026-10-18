@@ -18,19 +18,39 @@ export const FIXTURE_GAZETTEER = [
     state: 'CA',
     center: { lat: 34.0556, lon: -117.1825 },
     permitting: { name: 'Example', level: 'city' },
-    source: {
-      citation: 'Synthetic fixture gazetteer, entry "example" (fictional)',
-      publisher: 'Prebreak synthetic fixtures',
-      authority: 'agency-database',
-      jurisdiction: 'US-CA',
-      asOf: '2026-01-01',
-      outputSource: {
-        sourceType: 'gis',
-        title: 'Synthetic fixture gazetteer (fictional)',
-        locator: 'fixture://gazetteer/example',
-        primary: false,
+    // Two sources with declared aspect support: exercises per-aspect
+    // provenance (the county record must cite the county source, the city
+    // and permitting records the place source).
+    sources: [
+      {
+        citation: 'Synthetic fixture gazetteer, entry "example" (fictional)',
+        publisher: 'Prebreak synthetic fixtures',
+        authority: 'agency-database',
+        jurisdiction: 'US-CA',
+        asOf: '2026-01-01',
+        outputSource: {
+          sourceType: 'gis',
+          title: 'Synthetic fixture gazetteer (fictional)',
+          locator: 'fixture://gazetteer/example',
+          primary: false,
+        },
+        aspects: ['city', 'permittingJurisdiction'],
       },
-    },
+      {
+        citation: 'Synthetic fixture gazetteer, county record for "example" (fictional)',
+        publisher: 'Prebreak synthetic fixtures',
+        authority: 'agency-database',
+        jurisdiction: 'US-CA',
+        asOf: '2026-01-01',
+        outputSource: {
+          sourceType: 'county-record',
+          title: 'Synthetic fixture county record (fictional)',
+          locator: 'fixture://gazetteer/example/county',
+          primary: true,
+        },
+        aspects: ['county'],
+      },
+    ],
   },
   {
     // Two similarly named places: exercises ambiguity preservation.
@@ -152,7 +172,7 @@ export function fixtureJurisdictionResolver({
         caveat:
           'Synthetic fixture resolution; entries are fictional and values are not verified research facts.',
         conflicts,
-        sources: [clone(entry.source)],
+        sources: (entry.sources ?? [entry.source]).map(clone),
       };
     },
   };

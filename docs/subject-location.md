@@ -34,11 +34,16 @@ The recognized shape is the common US line
   or a bare two-letter code anchors the line; unanchorable remainders are
   caveated, never guessed into a component.
 - Unit tokens (`#4`, `Unit 4`, `Apt ...`) are extracted; the first remaining
-  token is the street line and the next is the city, only when a trailing
-  anchor was recognized.
+  token is the street line. When any trailing anchor is recognized
+  (including a ZIP-only anchor), the LAST remaining token is the city — US
+  ordering puts the city right before the anchor — and any token between the
+  street line and the city (an occupant or county line) becomes an explicit
+  caveat, never the city.
 - Full-name directionals are canonicalized leading, after a house number, or
   trailing (`North` → `N`); full-name street suffixes are canonicalized to
-  USPS abbreviations (`Street` → `St`, `Avenue` → `Ave`, ...).
+  USPS abbreviations (`Street` → `St`, `Avenue` → `Ave`, ...), including
+  when a trailing directional follows them (`100 Main Street North` →
+  `100 Main St N`).
 - Abbreviations are never expanded the other way ("St" could be Saint).
   Missing components stay `null`. No delivery validation, no geocoding, no
   lookups.
@@ -56,7 +61,9 @@ authoritative resolver or a deterministic supplied-data rule:
 
 Conflicts (address state vs declared state, address city vs jurisdiction,
 coordinates vs the resolver's placement) are recorded explicitly with both
-values; neither side is silently selected. When an authoritative resolver
+values; neither side is silently selected. A declared full state name is the
+same state as its USPS code ("California" is "CA") and is not a conflict;
+only genuinely different states conflict. When an authoritative resolver
 does answer, its result wins and the conflicting supplied inputs stay
 recorded beside it. Ambiguous resolver results keep every candidate.
 Geocoding-style confidence alone never proves parcel or jurisdiction
@@ -70,17 +77,26 @@ fields only: `parcel.apn`, `parcel.situs_address`, `parcel.city`,
 `jurisdiction.planning_agency` for the permitting jurisdiction. Supplied
 values are proposed with derivation `customer-provided` from a
 `Stakeholder request` source; resolver values with derivation
-`source-extracted-value` from the adapter's linked sources. Each proposal
-carries an explicit confidence rationale quoting its caveats, and the batch
-includes `exportSources` so a later [PB-019](research-result-export.md)
-export can cite the sources after explicit preparation.
+`source-extracted-value` from the adapter's linked sources. A resolver
+source may declare which aspects it supports (`ResolverSource.aspects`);
+each aspect then cites a supporting source instead of the first one. The
+adapters' declared `outputSource.sourceType` and `primary` flag are carried
+into `exportSources` verbatim — the stage never relabels an adapter's
+public metadata. Each proposal carries an explicit confidence rationale
+quoting its caveats, and the batch includes `exportSources` so a later
+[PB-019](research-result-export.md) export can cite the sources after
+explicit preparation.
 
 Fields outside the task's `requestedFieldIds` are never proposed; each skip
 is recorded in `result.outOfScope`. `ambiguous`, `conflicted`, `not-found`,
-and `unavailable` outcomes are recorded without proposals. Storing is always
-an explicit caller `appendEvidence`; stored records remain proposals —
-nothing is marked verified, coverage is never advanced, and no research
-result is exported.
+and `unavailable` outcomes are recorded without proposals — including a
+conflicted state, whose conflict record promises no side was selected, so
+no `parcel.state` proposal is made. Customer text is unbounded at intake
+but evidence records are bounded: an over-long value or provenance degrades
+that one field to an explicit `outOfScope` skip instead of rejecting the
+stage. Storing is always an explicit caller `appendEvidence`; stored
+records remain proposals — nothing is marked verified, coverage is never
+advanced, and no research result is exported.
 
 The artifact `research/subject-location/location-<sha256>.json`
 (`subject-location-1`) binds the task and saved request hash and contains

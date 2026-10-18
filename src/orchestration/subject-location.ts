@@ -103,6 +103,86 @@ export const USPS_STATE_CODES = [
   'AS',
 ] as const;
 
+/**
+ * Full state names mapped to their USPS codes, so a declared state of
+ * "California" is not falsely conflicted against an address's "CA".
+ * Prettier-format-friendly one-entry-per-line table.
+ */
+export const US_STATE_NAMES: Readonly<Record<string, string>> = {
+  alabama: 'AL',
+  alaska: 'AK',
+  arizona: 'AZ',
+  arkansas: 'AR',
+  california: 'CA',
+  colorado: 'CO',
+  connecticut: 'CT',
+  delaware: 'DE',
+  florida: 'FL',
+  georgia: 'GA',
+  hawaii: 'HI',
+  idaho: 'ID',
+  illinois: 'IL',
+  indiana: 'IN',
+  iowa: 'IA',
+  kansas: 'KS',
+  kentucky: 'KY',
+  louisiana: 'LA',
+  maine: 'ME',
+  maryland: 'MD',
+  massachusetts: 'MA',
+  michigan: 'MI',
+  minnesota: 'MN',
+  mississippi: 'MS',
+  missouri: 'MO',
+  montana: 'MT',
+  nebraska: 'NE',
+  nevada: 'NV',
+  'new hampshire': 'NH',
+  'new jersey': 'NJ',
+  'new mexico': 'NM',
+  'new york': 'NY',
+  'north carolina': 'NC',
+  'north dakota': 'ND',
+  ohio: 'OH',
+  oklahoma: 'OK',
+  oregon: 'OR',
+  pennsylvania: 'PA',
+  'rhode island': 'RI',
+  'south carolina': 'SC',
+  'south dakota': 'SD',
+  tennessee: 'TN',
+  texas: 'TX',
+  utah: 'UT',
+  vermont: 'VT',
+  virginia: 'VA',
+  washington: 'WA',
+  'west virginia': 'WV',
+  wisconsin: 'WI',
+  wyoming: 'WY',
+  'district of columbia': 'DC',
+  'puerto rico': 'PR',
+  'us virgin islands': 'VI',
+  'virgin islands': 'VI',
+  guam: 'GU',
+  'northern mariana islands': 'MP',
+  'mariana islands': 'MP',
+  'american samoa': 'AS',
+};
+
+/**
+ * Best-effort mapping of a supplied state (two-letter code or full name) to
+ * its USPS code; null when the value maps to no US state or territory, which
+ * includes foreign and misspelled names.
+ */
+export function toStateCode(state: string): string | null {
+  const value = collapse(state);
+  if (/^[A-Za-z]{2}$/.test(value)) {
+    const code = value.toUpperCase();
+    return inStateSet(code) ? code : null;
+  }
+  return US_STATE_NAMES[value.toLowerCase()] ?? null;
+}
+
 /** Full street-suffix names canonicalized to their USPS abbreviations.
  * Abbreviations are never expanded the other way: "St" could be Saint. */
 export const STREET_SUFFIX_CANON: Readonly<Record<string, string>> = {
@@ -187,6 +267,7 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
   // Trailing anchor pass: a final token of "ST 99999", "99999", or a bare
   // two-letter state anchors the line to the recognized US shape.
   let rest = tokens;
+  let anchored = false;
   const last = tokens[tokens.length - 1]!;
   const stateZip = STATE_ZIP_SHAPE.exec(last);
   if (stateZip && inStateSet(stateZip[1]!)) {
@@ -194,31 +275,48 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
     postalCode = stateZip[2]!;
     appliedRules.push(`trailing token "${last}" parsed as state ${state} + postal code`);
     rest = tokens.slice(0, -1);
+    anchored = true;
   } else if (ZIP_SHAPE.test(last)) {
     postalCode = last;
     appliedRules.push(`trailing token "${last}" parsed as a postal code`);
     rest = tokens.slice(0, -1);
+    anchored = true;
   } else if (inStateSet(last)) {
     state = last.toUpperCase();
     appliedRules.push(`trailing token "${last}" parsed as state ${state}`);
     rest = tokens.slice(0, -1);
+    anchored = true;
   }
   if (rest.length === 0) {
     caveats.push('No street line was present before the trailing anchor.');
   } else {
     streetLine = rest[0]!;
+    // Between the street line and the anchor, unit tokens are extracted and
+    // the LAST remaining token is the city: US ordering puts the city right
+    // before the state/postal anchor, so an intermediate token (an occupant
+    // or county line) must never displace it. Anything left over is an
+    // explicit caveat, never a guessed component.
+    const remainders: string[] = [];
     for (const token of rest.slice(1)) {
       const unitMatch = UNIT_SHAPE.exec(token);
       if (unitMatch && unit === null) {
         unit = collapse(unitMatch[1] ?? unitMatch[2] ?? '');
         appliedRules.push(`token "${token}" parsed as unit "${unit}"`);
-      } else if (city === null && state !== null) {
-        city = token;
       } else {
-        caveats.push(
-          `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
-        );
+        remainders.push(token);
       }
+    }
+    if (anchored && remainders.length > 0) {
+      city = remainders[remainders.length - 1]!;
+      if (remainders.length > 1)
+        appliedRules.push(
+          `token "${city}" parsed as the city (last remainder before the trailing anchor)`,
+        );
+    }
+    for (const token of anchored ? remainders.slice(0, -1) : remainders) {
+      caveats.push(
+        `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
+      );
     }
   }
   if (streetLine !== null) streetLine = canonicalizeStreetLine(streetLine, appliedRules);
@@ -269,13 +367,21 @@ function canonicalizeStreetLine(line: string, appliedRules: string[]): string {
       return true;
     };
     if (!directionalAt(0) && words.length >= 3 && /^[0-9]/.test(words[0]!)) directionalAt(1);
-    const last = words[words.length - 1]!;
-    const suffix = STREET_SUFFIX_CANON[last.toLowerCase()];
-    if (suffix) {
-      words[words.length - 1] = suffix;
-      appliedRules.push(`street suffix "${last}" canonicalized to "${suffix}"`);
-    } else {
+    // A trailing directional ("Main St North") is canonicalized first, so the
+    // suffix table still sees the real suffix word ("100 Main Street North"
+    // becomes "100 Main St N", not "100 Main Street N").
+    let trailingDirectional = false;
+    if (DIRECTIONALS[words[words.length - 1]!.toLowerCase()]) {
       directionalAt(words.length - 1);
+      trailingDirectional = true;
+    }
+    const suffixIndex =
+      trailingDirectional && words.length >= 2 ? words.length - 2 : words.length - 1;
+    const suffixWord = words[suffixIndex]!;
+    const suffix = STREET_SUFFIX_CANON[suffixWord.toLowerCase()];
+    if (suffix) {
+      words[suffixIndex] = suffix;
+      appliedRules.push(`street suffix "${suffixWord}" canonicalized to "${suffix}"`);
     }
   }
   return words.join(' ');
@@ -295,6 +401,12 @@ export const ResolverSource = z.strictObject({
     locator: z.string().trim().min(1),
     primary: z.boolean(),
   }),
+  /**
+   * Which resolution aspects this source actually supports, so multi-source
+   * adapters keep per-aspect provenance instead of every proposal citing the
+   * first source. Omitted means the source supports all three aspects.
+   */
+  aspects: z.array(z.enum(['city', 'county', 'permittingJurisdiction'])).optional(),
 });
 export type ResolverSource = z.infer<typeof ResolverSource>;
 
@@ -453,12 +565,19 @@ export async function normalizeSubjectLocation(
     caveats.push(...components.caveats);
   }
   if (components?.components.state && subject.state) {
-    const declared = stripPlacePrefix(subject.state);
-    if (declared.toLowerCase() !== components.components.state.toLowerCase()) {
+    // A full state name is the same state as its USPS code ("California" is
+    // "CA"); only genuinely different states conflict.
+    const declaredCode = toStateCode(subject.state);
+    const addressCode = toStateCode(components.components.state);
+    const sameState = declaredCode !== null && addressCode !== null && declaredCode === addressCode;
+    if (
+      !sameState &&
+      stripPlacePrefix(subject.state).toLowerCase() !== components.components.state.toLowerCase()
+    ) {
       conflicts.push({
         aspect: 'state',
         values: [components.components.state, subject.state],
-        description: `The address line's state (${components.components.state}) differs from the subject's declared state (${subject.state}); both are preserved and neither was selected.`,
+        description: `The address line's state (${components.components.state}) differs from the subject's declared state (${subject.state}); both are preserved and no state proposal was made.`,
       });
     }
   }
@@ -540,6 +659,13 @@ export async function normalizeSubjectLocation(
           permittingJurisdiction: resolverOutcome.permittingJurisdiction,
         }
       : null;
+  // Per-aspect provenance: an aspect cites a source that declared support for
+  // it (every source when none declares aspects), never blindly the first.
+  const resolverSourceForAspect = new Map<string, string>();
+  for (const [source, id] of resolverSourceIds) {
+    for (const aspect of source.aspects ?? ['city', 'county', 'permittingJurisdiction'])
+      if (!resolverSourceForAspect.has(aspect)) resolverSourceForAspect.set(aspect, id);
+  }
   if (resolverOutcome?.status === 'resolved' && resolverOutcome.caveat)
     caveats.push(resolverOutcome.caveat);
   if (resolverOutcome?.status === 'resolved') conflicts.push(...resolverOutcome.conflicts);
@@ -579,10 +705,8 @@ export async function normalizeSubjectLocation(
         : aspect === 'city'
           ? 'city'
           : 'county';
-    const sourceIds =
-      aspect === 'permittingJurisdiction' && resolverValues.permittingJurisdiction === null
-        ? []
-        : [...resolverSourceIds.values()];
+    const supporting = resolverSourceForAspect.get(aspect);
+    const sourceIds = supporting ? [supporting] : [...resolverSourceIds.values()];
     return { value, level, basis: 'resolver', sourceIds, confidenceBasis: 'resolver' };
   };
 
@@ -886,30 +1010,47 @@ function buildProposals(
       fieldId: input.fieldId,
       value: input.value,
     });
-    facts.push(
-      ProposedFact.parse({
+    // Intake does not bound customer text, but evidence records are bounded;
+    // an over-long value or provenance degrades that one field to an explicit
+    // skip instead of rejecting the whole stage.
+    const fact = ProposedFact.safeParse({
+      factId,
+      value: input.value,
+      supportingPassage: input.supportingPassage,
+      supportingLocator: input.supportingLocator,
+      sourceId: input.sourceId,
+      claimType: input.claimType,
+      derivation: input.derivation,
+    });
+    if (!fact.success) {
+      outOfScope.push({
+        fieldId: input.fieldId,
+        aspect: input.aspect,
+        reason: `normalized value or provenance exceeds evidence-record bounds (${fact.error.issues[0]?.message ?? 'invalid record'}); proposal skipped`,
+      });
+      return;
+    }
+    const item = EvidenceItem.safeParse({
+      evidenceId: evidenceRecordId('evidence', request.taskId, {
         factId,
-        value: input.value,
-        supportingPassage: input.supportingPassage,
-        supportingLocator: input.supportingLocator,
-        sourceId: input.sourceId,
-        claimType: input.claimType,
-        derivation: input.derivation,
-      }),
-    );
-    evidence.push(
-      EvidenceItem.parse({
-        evidenceId: evidenceRecordId('evidence', request.taskId, {
-          factId,
-          recordedAt: context.recordedAt,
-        }),
-        subjectId: input.fieldId,
-        fact: facts[facts.length - 1]!,
-        confidence: input.confidence,
-        confidenceRationale: input.confidenceRationale,
         recordedAt: context.recordedAt,
       }),
-    );
+      subjectId: input.fieldId,
+      fact: fact.data,
+      confidence: input.confidence,
+      confidenceRationale: input.confidenceRationale,
+      recordedAt: context.recordedAt,
+    });
+    if (!item.success) {
+      outOfScope.push({
+        fieldId: input.fieldId,
+        aspect: input.aspect,
+        reason: `provenance or caveat text exceeds evidence-record bounds (${item.error.issues[0]?.message ?? 'invalid record'}); proposal skipped`,
+      });
+      return;
+    }
+    facts.push(fact.data);
+    evidence.push(item.data);
   };
   const customer = {
     sourceId: context.requestSource.sourceId,
@@ -952,7 +1093,16 @@ function buildProposals(
       confidenceRationale:
         'Customer-supplied coordinates only; coordinates alone never prove parcel identity.',
     });
-  if (result.state)
+  const stateConflict = result.conflicts.some((c) => c.aspect === 'state');
+  if (result.state && stateConflict)
+    // The conflict record promises no side was selected, so no state proposal
+    // is made — same rule as a conflicted city.
+    outOfScope.push({
+      fieldId: 'parcel.state',
+      aspect: 'state',
+      reason: 'conflicting state inputs preserved; no state was selected',
+    });
+  else if (result.state)
     push({
       fieldId: 'parcel.state',
       aspect: 'state',
@@ -960,16 +1110,14 @@ function buildProposals(
       supportingPassage: `Supplied subject state: ${result.state}`,
       supportingLocator: 'subject.state',
       ...customer,
-      confidence: result.conflicts.some((c) => c.aspect === 'state') ? 'low' : 'medium',
-      confidenceRationale: result.conflicts.some((c) => c.aspect === 'state')
-        ? 'Conflicting state inputs preserved; unverified.'
-        : 'Customer-supplied state; unverified.',
+      confidence: 'medium',
+      confidenceRationale: 'Customer-supplied state; unverified.',
     });
   // Resolved aspects.
-  const resolverSourceId = [...context.resolverSources.values()][0] ?? null;
   for (const aspect of result.aspects) {
     if (aspect.outcome !== 'resolved' || aspect.value === null) continue;
-    const fromResolver = aspect.basis === 'resolver' && resolverSourceId !== null;
+    const aspectSourceId = aspect.sourceIds[0] ?? null;
+    const fromResolver = aspect.basis === 'resolver' && aspectSourceId !== null;
     const fieldId =
       aspect.aspect === 'city'
         ? 'parcel.city'
@@ -993,7 +1141,7 @@ function buildProposals(
       supportingLocator: fromResolver
         ? `resolver:${result.resolver?.name ?? 'unknown'}`
         : 'subject inputs',
-      sourceId: fromResolver ? resolverSourceId! : context.requestSource.sourceId,
+      sourceId: fromResolver ? aspectSourceId! : context.requestSource.sourceId,
       derivation: fromResolver ? 'source-extracted-value' : 'customer-provided',
       claimType: fromResolver ? 'assertion' : 'document-extract',
       confidence,
@@ -1001,26 +1149,29 @@ function buildProposals(
     });
   }
   // Explicit public metadata for every source, so a later PB-019 export
-  // can cite them; this is still not verification.
-  const exportSources = sources.map((source) =>
-    SourceExportMetadata.parse({
+  // can cite them; this is still not verification. Adapter sources keep the
+  // sourceType and primary flag their adapter declared — never rewritten.
+  const exportSources = sources.map((source) => {
+    const isRequestSource = source.sourceId === context.requestSource.sourceId;
+    const adapterOutput = context.resolverOutputs.get(source.sourceId) ?? null;
+    return SourceExportMetadata.parse({
       sourceId: source.sourceId,
       output: {
         id: source.sourceId,
-        sourceType: source.sourceId === context.requestSource.sourceId ? 'intake-record' : 'gis',
+        sourceType: isRequestSource
+          ? 'intake-record'
+          : (adapterOutput?.sourceType ?? 'resolver-source'),
         publisher: source.publisher,
-        title:
-          source.sourceId === context.requestSource.sourceId
-            ? 'Validated research request subject'
-            : (context.resolverOutputs.get(source.sourceId)?.title ?? source.publisher),
-        locator:
-          source.sourceId === context.requestSource.sourceId
-            ? 'inputs/research-request.json'
-            : (context.resolverOutputs.get(source.sourceId)?.locator ?? 'resolver output'),
-        primary: false,
+        title: isRequestSource
+          ? 'Validated research request subject'
+          : (adapterOutput?.title ?? source.publisher),
+        locator: isRequestSource
+          ? 'inputs/research-request.json'
+          : (adapterOutput?.locator ?? 'resolver output'),
+        primary: isRequestSource ? false : (adapterOutput?.primary ?? false),
       },
-    }),
-  );
+    });
+  });
   return { taskId: request.taskId, sources, facts, evidence, exportSources, outOfScope };
 }
 

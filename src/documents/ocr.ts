@@ -28,7 +28,7 @@ import {
   DEFAULT_MAX_DOCUMENT_BYTES,
   readReferencedDocument,
 } from '../orchestration/document-manifest.js';
-import { readDocumentExtractions, type DocumentExtraction } from './extraction.js';
+import { readDocumentExtractionsFromContext, type DocumentExtraction } from './extraction.js';
 import {
   artifactHash,
   canonicalJson,
@@ -174,7 +174,13 @@ export async function runConditionalOcr(
 ): Promise<ConditionalOcrResult> {
   const { root, manifest } = readTaskContext(workspacePath, taskId);
   const limits = OcrLimits.parse(input.limits ?? {});
-  const extractions = readDocumentExtractions(workspacePath, taskId, input.extractionPath);
+  // The context was already validated above; reuse it so the extraction
+  // artifact reader does not re-read and re-validate the whole workspace.
+  const extractions = readDocumentExtractionsFromContext(
+    { root, manifest },
+    taskId,
+    input.extractionPath,
+  );
   const manifestSha256 = artifactHash(canonicalJson(manifest));
   const results: OcrResult[] = [];
   let charactersUsed = 0;
