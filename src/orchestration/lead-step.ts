@@ -239,13 +239,29 @@ async function runLocked(
     });
   const steps = plan.steps.map((step) => ({ ...step }));
 
-  // A step left 'delegated' means an earlier call stopped mid-delegation. Its
-  // attempt still counts; the field goes back to be tried again.
+  // Reconcile the plan with coverage after an interrupted call. A call saves
+  // coverage first and the plan last, so if it stopped in between, coverage
+  // is the newer record: a field it shows completed or remaining is final,
+  // whatever the plan says. A step still 'delegated' means the call stopped
+  // during or after delegation; its attempt still counts.
   for (const step of steps) {
+    const covered = stateOf(coverage, step.fieldId);
+    if (covered === 'completed' && step.status !== 'done') {
+      step.status = 'done';
+      step.note = 'an earlier call finished this field but stopped before saving the plan';
+      changes.push(`${step.fieldId}: recovered a completed field from coverage`);
+      continue;
+    }
+    if (covered === 'remaining' && step.status !== 'dropped') {
+      step.status = 'dropped';
+      step.note = 'an earlier call stopped the run but stopped before saving the plan';
+      changes.push(`${step.fieldId}: recovered a remaining field from coverage`);
+      continue;
+    }
     if (step.status !== 'delegated') continue;
     step.status = step.attempts < plan.maxAttemptsPerField ? 'planned' : 'dropped';
     step.note = 'an earlier call stopped during delegation';
-    if (stateOf(coverage, step.fieldId) === 'assigned') {
+    if (covered === 'assigned') {
       coverage = transitionField(coverage, step.fieldId, 'pending');
     }
     changes.push(`${step.fieldId}: recovered an interrupted delegation (${step.status})`);

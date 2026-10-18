@@ -336,4 +336,61 @@ describe('runLeadStep: safety', () => {
       `${second}: recovered an interrupted delegation`,
     );
   });
+
+  it('recovers a call that saved coverage but not the plan after completing a field', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [, second] = fields();
+    const reply = (field: string) => ({ packet: packetFor(field, 'evidenced') });
+    await step(workspace, reply);
+    // Simulate a call that delegated the second field, completed it in
+    // coverage, and stopped before writing the plan.
+    const plan = readLeadPlan(workspace)!;
+    saveLeadPlan(workspace, {
+      ...plan,
+      steps: plan.steps.map((s) =>
+        s.fieldId === second ? { ...s, status: 'delegated', attempts: 1 } : s,
+      ),
+    });
+    let coverage = transitionField(readFieldCoverage(workspace), second!, 'assigned');
+    coverage = transitionField(coverage, second!, 'attempted');
+    saveFieldCoverage(workspace, transitionField(coverage, second!, 'completed', 'evidenced'));
+
+    // Before the fix, a later call crashed: "cannot move from completed to assigned".
+    let last: LeadStepResult | undefined;
+    for (let call = 0; call < 20; call += 1) {
+      last = (await step(workspace, reply)).result;
+      if (summaryOf(last).done) break;
+    }
+    expect(summaryOf(last!)).toMatchObject({ outcome: 'finished' });
+    expect(coverageState(workspace, second!)).toMatchObject({
+      state: 'completed',
+      findingStatus: 'evidenced',
+    });
+    const recovered = readLeadPlan(workspace)!;
+    expect(recovered.steps[1]).toMatchObject({ status: 'done', attempts: 1 });
+    expect(recovered.history.flatMap((entry) => entry.changes)).toContain(
+      `${second}: recovered a completed field from coverage`,
+    );
+  });
+
+  it('recovers a stopping call that saved coverage but not the plan', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const reply = (field: string) => ({ packet: packetFor(field, 'evidenced') });
+    await step(workspace, reply);
+    // Simulate a call that marked the unfinished fields remaining and stopped
+    // before writing the plan, which still has them planned.
+    const coverage = readFieldCoverage(workspace);
+    saveFieldCoverage(workspace, {
+      ...coverage,
+      records: coverage.records.map((r) =>
+        r.state === 'pending' ? { ...r, state: 'remaining' as const } : r,
+      ),
+    });
+
+    const { result, runtime } = await step(workspace, reply);
+    expect(summaryOf(result)).toMatchObject({ outcome: 'finished', done: true });
+    expect(runtime.delegations).toEqual([]);
+    const plan = readLeadPlan(workspace)!;
+    expect(plan.steps.slice(1).every((s) => s.status === 'dropped')).toBe(true);
+  });
 });
