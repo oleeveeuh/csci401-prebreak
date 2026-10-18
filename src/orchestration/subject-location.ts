@@ -657,6 +657,32 @@ export async function normalizeSubjectLocation(
   if (resolverOutcome?.status === 'resolved' && resolverOutcome.caveat)
     caveats.push(resolverOutcome.caveat);
   if (resolverOutcome?.status === 'resolved') conflicts.push(...resolverOutcome.conflicts);
+  // The resolver's state answer has no aspect of its own; it cross-checks
+  // the declared state instead, so an authoritative disagreement is a
+  // recorded conflict (which also suppresses the parcel.state proposal)
+  // rather than a silently discarded answer.
+  if (resolverValues?.state) {
+    if (subject.state) {
+      const declaredCode = toStateCode(subject.state);
+      const resolvedCode = toStateCode(resolverValues.state);
+      const sameState =
+        declaredCode !== null && resolvedCode !== null && declaredCode === resolvedCode;
+      if (
+        !sameState &&
+        stripPlacePrefix(subject.state).toLowerCase() !== resolverValues.state.toLowerCase()
+      ) {
+        conflicts.push({
+          aspect: 'state',
+          values: [subject.state, resolverValues.state],
+          description: `The authoritative resolver resolved the state as ${resolverValues.state}, which differs from the subject's declared state (${subject.state}); both are preserved and no state proposal was made.`,
+        });
+      }
+    } else {
+      caveats.push(
+        `The authoritative resolver resolved the state as ${resolverValues.state}; it is recorded here, and no parcel.state proposal was made from it.`,
+      );
+    }
+  }
   if (resolverOutcome?.status === 'ambiguous')
     caveats.push(
       resolverOutcome.caveat ??
@@ -935,7 +961,6 @@ export async function normalizeSubjectLocation(
   );
   const proposals = buildProposals(request, result, {
     requestSource,
-    resolverSources: resolverSourceIds,
     resolverSourceRecords: sources,
     resolverOutputs,
     recordedAt,
@@ -973,7 +998,6 @@ function buildProposals(
   result: SubjectLocationResult,
   context: {
     requestSource: SourceRecord;
-    resolverSources: Map<ResolverSource, string>;
     resolverSourceRecords: SourceRecord[];
     resolverOutputs: Map<string, ResolverSource['outputSource']>;
     recordedAt: string;

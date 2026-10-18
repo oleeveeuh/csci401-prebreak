@@ -9,7 +9,9 @@ add Office or unrelated format support.
 
 OCR work exists only when three confirmations line up:
 
-1. the document was dispatched ([PB-022](document-dispatch.md));
+1. the document was dispatched ([PB-022](document-dispatch.md)) — the stage
+   verifies the published, manifest-bound dispatch plan artifact and refuses
+   the whole invocation when dispatch has not run;
 2. PB-020 verified the exact manifest bytes and classified the outcome
    `ocr-needed`;
 3. the file is still present with those same bytes (re-verified by hash and
@@ -36,7 +38,9 @@ recognition engine is an injected adapter implementing `OcrEngine`:
   invented into a number).
 - Adapters must be deterministic (for repeat-safe artifact identity), must
   refuse to rasterize beyond `maxImagePixels`, and must never execute
-  embedded document content.
+  embedded document content. A throw — synchronous or async — is the
+  adapter refusing one page: the stage shapes it into that page's `failed`
+  record and never rejects the whole run.
 
 Tests and the demo use `syntheticEngine` / the fixture engine, whose output
 is fixed synthetic text; `scripts/fixture-jurisdictions.mjs` is unrelated to

@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ocrPageLocator, readDocumentOcr, runConditionalOcr } from '../../src/documents/ocr.js';
+import { dispatchDocumentWork } from '../../src/documents/dispatch.js';
 import { extractWorkspaceDocuments } from '../../src/documents/extraction.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -59,7 +60,12 @@ function syntheticEngine(
   };
 }
 
-function scannedWorkspace(taskId: string, fileBytes: Buffer | null, fileName = 'scan.pdf') {
+function scannedWorkspace(
+  taskId: string,
+  fileBytes: Buffer | null,
+  fileName = 'scan.pdf',
+  { dispatch = true }: { dispatch?: boolean } = {},
+) {
   const bundle = root();
   if (fileBytes !== null) writeFileSync(join(bundle, fileName), fileBytes);
   const request = {
@@ -79,6 +85,7 @@ function scannedWorkspace(taskId: string, fileBytes: Buffer | null, fileName = '
   if (!built.ok) throw new Error(JSON.stringify(built));
   const ws = initializeStakeholderWorkspace(request, built.manifest, root());
   if (!ws.ok) throw new Error(JSON.stringify(ws));
+  if (dispatch) dispatchDocumentWork(ws.workspacePath, taskId);
   return { bundle, ws: ws.workspacePath, entry: built.manifest.entries[0]!, taskId };
 }
 
@@ -134,6 +141,53 @@ describe('PB-023 conditional OCR', () => {
     expect(existsSync(join(ws, 'research/ocr'))).toBe(false);
   });
 
+  it('refuses to run before PB-022 dispatch has published a plan', async () => {
+    const { bundle, ws, taskId } = scannedWorkspace(
+      'ocr-undispatched',
+      syntheticPdf('image'),
+      'scan.pdf',
+      { dispatch: false },
+    );
+    const extraction = await extractScanned(taskId, ws, bundle);
+    expect(extraction.results[0]!.status).toBe('ocr-needed');
+    const { engine, calls } = syntheticEngine();
+    const run = await runConditionalOcr(ws, taskId, bundle, {
+      extractionPath: extraction.relativePath,
+      engine,
+    });
+    // Confirmation #1 is enforced: no engine call, no artifact, explicit reason.
+    expect(calls).toEqual([]);
+    expect(run.relativePath).toBeNull();
+    expect(run.results[0]!.status).toBe('unavailable');
+    expect(run.results[0]!.reason).toContain('dispatch has not run');
+    expect(existsSync(join(ws, 'research/ocr'))).toBe(false);
+  });
+
+  it('shapes a synchronously-throwing adapter into a failed page, not a crashed stage', async () => {
+    const { bundle, ws, taskId } = scannedWorkspace('ocr-sync-throw', syntheticPdf('image'));
+    const extraction = await extractScanned(taskId, ws, bundle);
+    const run = await runConditionalOcr(ws, taskId, bundle, {
+      extractionPath: extraction.relativePath,
+      // The cast is the point: a plain function that throws synchronously is
+      // legal adapter JS (TS types promise a Promise; the runtime may not),
+      // and the stage must shape the throw into a per-page `failed` record.
+      engine: {
+        name: 'sync-throwing-ocr',
+        version: '1',
+        recognizePage(): { text: string; confidence: number } {
+          throw new Error('sync raster failure');
+        },
+      } as unknown as Parameters<typeof runConditionalOcr>[3]['engine'],
+    });
+    expect(run.results[0]!.status).toBe('failed');
+    expect(run.results[0]!.pages[0]).toMatchObject({
+      page: 1,
+      outcome: 'failed',
+    });
+    expect(run.results[0]!.pages[0]!.reason).toContain('sync raster failure');
+    expect(run.relativePath).not.toBeNull();
+  });
+
   it('produces no OCR work for no-document, missing, unsupported, and non-OCR-needed inputs', async () => {
     // No documents at all: no engine calls, no artifact, no state.
     const emptyBundle = root();
@@ -158,6 +212,7 @@ describe('PB-023 conditional OCR', () => {
       root(),
     );
     if (!emptyWs.ok) throw new Error(JSON.stringify(emptyWs));
+    dispatchDocumentWork(emptyWs.workspacePath, 'ocr-empty');
     const emptyExtraction = await extractWorkspaceDocuments(
       emptyWs.workspacePath,
       'ocr-empty',

@@ -159,7 +159,9 @@ export function publishArtifact(root: string, path: string, bytes: string): stri
 /**
  * Content-addressed publication with a repetition probe: reports whether an
  * artifact at this path already existed, so repeat-safe callers share one
- * read-before-publish implementation instead of copying it per stage.
+ * read-before-publish implementation instead of copying it per stage. A
+ * readable artifact means "already published"; anything else (including a
+ * read error such as EACCES) fails loudly rather than misreporting a repeat.
  */
 export function publishArtifactOnce(
   root: string,
@@ -169,8 +171,14 @@ export function publishArtifactOnce(
   let repeated = true;
   try {
     readArtifactBytes(root, relativePath);
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     repeated = false;
   }
   return { path: publishArtifact(root, relativePath, bytes), repeated };
+}
+
+/** Stable one-line rendering of an unknown thrown value for artifact reasons. */
+export function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }

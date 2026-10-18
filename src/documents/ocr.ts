@@ -28,10 +28,12 @@ import {
   DEFAULT_MAX_DOCUMENT_BYTES,
   readReferencedDocument,
 } from '../orchestration/document-manifest.js';
+import { dispatchPlanPath, planDocumentWork } from './dispatch.js';
 import { readDocumentExtractionsFromContext, type DocumentExtraction } from './extraction.js';
 import {
   artifactHash,
   canonicalJson,
+  describeError,
   publishArtifactOnce,
   readArtifactBytes,
   readTaskContext,
@@ -181,6 +183,24 @@ export async function runConditionalOcr(
     taskId,
     input.extractionPath,
   );
+  // Confirmation #1: PB-022 dispatch must have run for this task. The
+  // published, manifest-bound plan artifact is the receipt; without it,
+  // OCR exists for no document at all.
+  try {
+    readArtifactBytes(root, dispatchPlanPath(planDocumentWork(taskId, manifest)));
+  } catch {
+    return {
+      results: extractions.map((extraction) => ({
+        baseline: extraction.baseline,
+        status: 'unavailable' as const,
+        reason: 'PB-022 dispatch has not run for this task; run dispatchDocumentWork before OCR.',
+        pages: [],
+      })),
+      relativePath: null,
+      path: null,
+      repeated: false,
+    };
+  }
   const manifestSha256 = artifactHash(canonicalJson(manifest));
   const results: OcrResult[] = [];
   let charactersUsed = 0;
@@ -332,12 +352,17 @@ async function recognizePage(
 ): Promise<OcrPageRecord> {
   const { limits, engine } = context;
   let timer: NodeJS.Timeout | undefined;
-  const engineCall = engine
-    .recognizePage({
-      pdfBytes,
-      pageNumber,
-      maxImagePixels: limits.maxImagePixels,
-    })
+  // Promise.resolve().then(...) converts a synchronously-throwing adapter
+  // into a rejection, so a legal "refuse and throw" adapter becomes a
+  // per-page `failed` record instead of rejecting the whole stage.
+  const engineCall = Promise.resolve()
+    .then(() =>
+      engine.recognizePage({
+        pdfBytes,
+        pageNumber,
+        maxImagePixels: limits.maxImagePixels,
+      }),
+    )
     .then((page) => OcrEnginePage.parse(page));
   // The stage abandons an engine that overruns its deadline; it cannot
   // cancel arbitrary adapter code, so the abandoned promise gets a no-op
@@ -395,7 +420,7 @@ async function recognizePage(
       limitations: [],
       reason: timedOut
         ? `The engine exceeded the ${limits.timeoutMs}ms per-page deadline; its result was abandoned.`
-        : `The engine failed for this page: ${describe(error)}`,
+        : `The engine failed for this page: ${describeError(error)}`,
     };
   } finally {
     if (timer) clearTimeout(timer);
@@ -408,9 +433,6 @@ class TimeoutError extends Error {
     this.name = 'TimeoutError';
   }
 }
-
-const describe = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error);
 
 export function readDocumentOcr(
   workspacePath: string,

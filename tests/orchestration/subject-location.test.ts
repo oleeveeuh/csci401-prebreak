@@ -253,6 +253,29 @@ describe('PB-024 subject-location normalization', () => {
     expect(stateItem!.confidence).toBe('medium');
   });
 
+  it('records an authoritative state disagreement instead of discarding it', async () => {
+    // The fixture gazetteer resolves the fictional Example place to CA; the
+    // subject declares NY. The resolver's answer has no state aspect, so the
+    // disagreement must surface as a conflict (and suppress the proposal).
+    const ws = locationWorkspace('loc-state-resolver', {
+      address: '100 Main Street, Example, NY 10001',
+      county: 'Example County',
+      state: 'NY',
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-state-resolver', {
+      resolver: fixtureJurisdictionResolver(),
+      ...CLOCK,
+    });
+    const conflict = run.result.conflicts.find((c) => c.aspect === 'state');
+    expect(conflict).toBeDefined();
+    expect(conflict!.values).toEqual(['NY', 'CA']);
+    expect(conflict!.description).toContain('authoritative resolver');
+    expect(run.proposals.evidence.map((i) => i.subjectId)).not.toContain('parcel.state');
+    expect(run.result.outOfScope).toEqual(
+      expect.arrayContaining([expect.objectContaining({ fieldId: 'parcel.state' })]),
+    );
+  });
+
   it('anchors the city to a ZIP-only line and never lets an intermediate token displace it', () => {
     // ZIP-only anchor: the city is still recognized.
     const zipOnly = normalizeAddressLine('100 Main St, Springfield, 99999');
