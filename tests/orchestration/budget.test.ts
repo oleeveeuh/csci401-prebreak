@@ -299,6 +299,23 @@ describe('BudgetController', () => {
       expect(controller.exhaustion).toEqual(first);
     });
 
+    it('still counts usage recorded after the round limit stops the run', () => {
+      const controller = new BudgetController({
+        ...defaultBudgetLimits(),
+        maxResearchRounds: 1,
+        maxToolCalls: 10,
+      });
+      controller.startRound();
+      expect(() => controller.startRound()).toThrow(/maxResearchRounds/);
+      const first = controller.exhaustion;
+
+      // Work already running when the run stopped is still counted...
+      expect(controller.record({ toolCalls: 3 }).toolCalls).toBe(3);
+      // ...until it crosses a usage limit.
+      expect(() => controller.record({ toolCalls: 8 })).toThrow(/maxToolCalls/);
+      expect(controller.exhaustion).toEqual(first);
+    });
+
     it('does not create a limitation for a delegation-depth violation', () => {
       const controller = new BudgetController();
       expect(() => controller.assertDelegationDepth(2)).toThrow();

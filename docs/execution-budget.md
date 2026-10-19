@@ -90,7 +90,15 @@ The error carries a `limitation` record (`BudgetLimitation`):
 of the round that was refused, and that round is not counted as started.
 
 Once a limit is reached, the run stays stopped: `startRound()` refuses every
-new round, and `record()` keeps throwing because totals only grow.
+new round, whichever limit was reached. What `record()` does next depends on
+the limit:
+
+- After a token, tool-call, time, or cost limit, every later `record()`
+  throws, because those totals only grow and stay over the limit.
+- After the round limit, `record()` still accepts usage, so work already
+  running when the run stopped is counted. It throws once that usage crosses
+  one of the other four limits.
+
 `exhaustion` keeps the first limit reached, which is the reason the run
 stopped.
 
