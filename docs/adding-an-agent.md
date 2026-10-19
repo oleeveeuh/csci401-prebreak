@@ -1,27 +1,37 @@
 # Adding a specialist agent
 
-A specialist agent is a **role**: a system prompt, a tool allowlist, a
-delegation depth of exactly 1, and a schema-valid `ResearchPacket` as its
-output contract.
+A specialist agent is a **role**: a system prompt, an explicit tool
+allowlist, a delegation depth of exactly 1, and a schema-valid output
+contract. "Specialist" and "Case Scout" are **categories**, not role IDs —
+map the new concrete role into its category via `ROLE_CATEGORY`.
 
 ## 1. Register the role and its allowlist
 
 Edit `src/harness/tool-permissions.ts`:
 
 - add the role to `KnownRoles`,
+- map it in `ROLE_CATEGORY` (`specialist`, `case-scout`, `audit`,
+  `verification`, or `workspace-lead`),
 - add a `RoleToolPolicy` entry to `defaultRoleToolPolicies()`.
 
-Two rules are enforced by validation:
+Rules enforced by validation and the permission gate (see
+[tool-permissions.md](tool-permissions.md)):
 
 - only `workspace-lead` may hold a delegation tool (`subagent`, `subagent_fork`,
   `workflow`, or `ralph`; see `DELEGATION_TOOLS`), and every launch goes through
   `launchSpecialist` ([delegation depth](delegation-depth.md)),
-- every role needs at least one tool.
+- no role other than the Lead may hold raw filesystem or shell tools
+  (`write`, `edit`, `str_replace_editor`, `bash`) — writes go through the
+  typed, area-constrained tools in `src/tools/`,
+- `audit` holds read-only tools only, enforced even against hand-built tables,
+- canonical-write tools are grantable to no role,
+- every role needs at least one tool, and anything unlisted is denied by
+  default.
 
 ```ts
 {
   role: 'floodplain-scout',
-  tools: ['read', 'web_search', 'web_fetch'],
+  tools: ['read', 'web_search', 'web_fetch', 'write_scout_findings'],
 },
 ```
 
