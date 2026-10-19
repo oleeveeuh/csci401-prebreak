@@ -41,11 +41,20 @@ its attempt limit. Plans saved before PB-017 load with an empty list.
 
 ## Limits
 
-These checks run in this repository's code. They refuse and record a child
-that delegated, but they cannot stop the model inside a harness session from
-calling the harness's own `subagent` tool, because the DeepSeek adapter does
-not pass `toolAllowlist` to the harness. Removing that tool from specialist
-sessions at the harness level is a separate change to the adapter (PB-013).
+The checks above run in this repository's code. They refuse and record a
+child that delegated, but on their own they cannot stop the model inside a
+harness session from calling a harness tool, because the pinned SDK has no
+per-session tool allowlist.
+
+The harness side is covered separately: the DeepSeek adapter launches the
+runtime with a profile patch that disables every agent-starting tool row
+(`subagent`, `subagent_fork`, `workflow`, `ralph`, and the child-control
+tools; `src/harness/no-delegation-patch.ts`). `verify:harness` checks the
+composed configuration (`delegation-tools-disabled`) without credentials.
+That a live session really lacks those tools rests on the pinned loader's
+documented `disabled` behavior and has not been checked with a model run; if
+it did not hold, the `child-agent` check above still refuses and records the
+result.
 
 ## Tests
 
