@@ -39,7 +39,7 @@ import {
   canonicalJson,
   describeError,
   publishArtifactOnce,
-  readArtifactBytes,
+  readHashBoundArtifact,
   readTaskContext,
 } from './task-artifacts.js';
 import { SourceExportMetadata, evidenceRecordId } from '../evidence/store.js';
@@ -116,12 +116,13 @@ export const US_STATE_NAMES: Readonly<Record<string, string>> = {
 export const USPS_STATE_CODES: readonly string[] = [...new Set(Object.values(US_STATE_NAMES))];
 
 /**
- * Best-effort mapping of a supplied state (two-letter code or full name) to
- * its USPS code; null when the value maps to no US state or territory, which
- * includes foreign and misspelled names.
+ * Best-effort mapping of a supplied state (two-letter code, full name, or
+ * the jurisdiction-style "US-CA" form this repository's own Jurisdiction
+ * vocabulary documents) to its USPS code; null when the value maps to no US
+ * state or territory, which includes foreign and misspelled names.
  */
 export function toStateCode(state: string): string | null {
-  const value = collapse(state);
+  const value = collapse(state).replace(/^US-/i, '');
   if (/^[A-Za-z]{2}$/.test(value)) {
     const code = value.toUpperCase();
     return inStateSet(code) ? code : null;
@@ -231,12 +232,17 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
       return true;
     }
     const nameCode = US_STATE_NAMES[token.toLowerCase()];
-    // A full state name anchors only when something could remain as the
-    // city: "100 Main St, Riverside, California, 92501" anchors, but the
-    // common city-name form "100 Main St, New York" keeps "New York" as the
-    // city instead of silently consuming it as the state.
-    if (nameCode !== undefined && state === null && rest.length >= 3) {
-      state = nameCode;
+    // A full state name anchors when a plausible city (or street+city)
+    // remains: "Riverside, California, 92501" and "100 Main St, Riverside,
+    // California, 92501" anchor, but the city-name form "100 Main St, New
+    // York" keeps "New York" as an explicit caveat instead of silently
+    // consuming it as the state.
+    const nameCanAnchor =
+      nameCode !== undefined &&
+      state === null &&
+      (rest.length >= 3 || (rest.length === 2 && !/^[0-9]/.test(rest[0]!)));
+    if (nameCanAnchor) {
+      state = nameCode!;
       appliedRules.push(`trailing token "${token}" parsed as state ${state}`);
       return true;
     }
@@ -254,45 +260,58 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
   if (rest.length === 0) {
     caveats.push('No street line was present before the trailing anchor.');
   } else {
-    // A single pre-anchor token that is not house-number-prefixed is a place
-    // name ("West Hollywood, CA 90069"), not a street line: it becomes the
-    // city, with a caveat saying so, instead of inventing a street.
-    const cityOnly = anchored && rest.length === 1 && !/^[0-9]/.test(rest[0]!);
-    if (cityOnly) {
-      city = rest[0]!;
-      caveats.push(
-        `No house-number-prefixed street line was recognized; the single pre-anchor token was taken as the city ("${city}").`,
-      );
+    // A leading unit designator ("Apt 4, 100 Main St, ...") is extracted
+    // before the street line so the street keeps its slot.
+    let body = rest;
+    if (UNIT_SHAPE.exec(body[0]!)) {
+      unit = collapse(body[0]!);
+      appliedRules.push(`leading token "${unit}" parsed as unit`);
+      body = body.slice(1);
+    }
+    if (body.length === 0) {
+      caveats.push('No street line followed the unit designator.');
     } else {
-      streetLine = rest[0]!;
-    }
-    // Between the street line and the anchor, unit tokens are extracted (the
-    // designator is preserved verbatim) and the LAST remaining token is the
-    // city: US ordering puts the city right before the state/postal anchor,
-    // so an intermediate token (an occupant or county line) must never
-    // displace it. Anything left over is an explicit caveat, never a guessed
-    // component.
-    const remainders: string[] = [];
-    for (const token of rest.slice(1)) {
-      const unitMatch = UNIT_SHAPE.exec(token);
-      if (unitMatch && unit === null) {
-        unit = collapse(token);
-        appliedRules.push(`token "${token}" parsed as unit "${unit}"`);
-      } else {
-        remainders.push(token);
-      }
-    }
-    if (!cityOnly && anchored && remainders.length > 0) {
-      city = remainders[remainders.length - 1]!;
-      if (remainders.length > 1)
-        appliedRules.push(
-          `token "${city}" parsed as the city (last remainder before the trailing anchor)`,
+      // A single pre-anchor token that is not house-number-prefixed is a
+      // place name ("West Hollywood, CA 90069"), not a street line: it
+      // becomes the city, with a caveat saying so, instead of inventing a
+      // street.
+      const cityOnly = anchored && body.length === 1 && !/^[0-9]/.test(body[0]!);
+      if (cityOnly) {
+        city = body[0]!;
+        caveats.push(
+          `No house-number-prefixed street line was recognized; the single pre-anchor token was taken as the city ("${city}").`,
         );
-    }
-    for (const token of anchored && !cityOnly ? remainders.slice(0, -1) : remainders) {
-      caveats.push(
-        `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
-      );
+      } else {
+        streetLine = body[0]!;
+      }
+      // Between the street line and the anchor, unit tokens are extracted
+      // (the designator is preserved verbatim) and the LAST remaining token
+      // is the city: US ordering puts the city right before the state/postal
+      // anchor, so an intermediate token (an occupant or county line) must
+      // never displace it. Anything left over is an explicit caveat, never a
+      // guessed component.
+      const remainders: string[] = [];
+      for (const token of body.slice(1)) {
+        const unitMatch = UNIT_SHAPE.exec(token);
+        if (unitMatch && unit === null) {
+          unit = collapse(token);
+          appliedRules.push(`token "${token}" parsed as unit "${unit}"`);
+        } else {
+          remainders.push(token);
+        }
+      }
+      if (!cityOnly && anchored && remainders.length > 0) {
+        city = remainders[remainders.length - 1]!;
+        if (remainders.length > 1)
+          appliedRules.push(
+            `token "${city}" parsed as the city (last remainder before the trailing anchor)`,
+          );
+      }
+      for (const token of anchored && !cityOnly ? remainders.slice(0, -1) : remainders) {
+        caveats.push(
+          `Address remainder "${token}" could not be anchored to the recognized shape; it is preserved only in the original.`,
+        );
+      }
     }
   }
   if (streetLine !== null) streetLine = canonicalizeStreetLine(streetLine, appliedRules);
@@ -1219,18 +1238,17 @@ export function readSubjectLocation(
   relativePath: string,
 ): { taskId: string; result: SubjectLocationResult } {
   const { root, request } = readTaskContext(workspacePath, taskId);
-  const match = /^research\/subject-location\/location-([a-f0-9]{64})\.json$/.exec(relativePath);
-  if (!match) throw new Error('invalid subject-location artifact path');
-  const bytes = readArtifactBytes(root, relativePath);
-  if (artifactHash(bytes) !== match[1]) throw new Error('subject-location artifact hash mismatch');
-  const snapshot = z
-    .strictObject({
+  const snapshot = readHashBoundArtifact(
+    root,
+    relativePath,
+    /^research\/subject-location\/location-([a-f0-9]{64})\.json$/,
+    z.strictObject({
       formatVersion: z.literal('subject-location-1'),
       taskId: RequestId,
       requestSha256: z.string().regex(/^[a-f0-9]{64}$/),
       result: SubjectLocationResult,
-    })
-    .parse(JSON.parse(bytes.toString('utf8')));
+    }),
+  );
   if (snapshot.taskId !== taskId || snapshot.requestSha256 !== artifactHash(canonicalJson(request)))
     throw new Error('subject-location artifact request mismatch');
   return { taskId: snapshot.taskId, result: snapshot.result };

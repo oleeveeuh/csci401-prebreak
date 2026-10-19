@@ -13,7 +13,7 @@ import {
   artifactHash,
   canonicalJson,
   publishArtifact,
-  readArtifactBytes,
+  readHashBoundArtifact,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
 
@@ -289,11 +289,12 @@ export function readDocumentExtractionsFromContext(
   relativePath: string,
 ) {
   const { root, manifest } = context;
-  const match = /^research\/extractions\/extraction-([a-f0-9]{64})\.json$/.exec(relativePath);
-  if (!match) throw new Error('invalid extraction path');
-  const bytes = readArtifactBytes(root, relativePath);
-  if (artifactHash(bytes) !== match[1]) throw new Error('extraction hash mismatch');
-  const snapshot = ExtractionSnapshot.parse(JSON.parse(bytes.toString('utf8')));
+  const snapshot = readHashBoundArtifact(
+    root,
+    relativePath,
+    /^research\/extractions\/extraction-([a-f0-9]{64})\.json$/,
+    ExtractionSnapshot,
+  );
   if (
     snapshot.taskId !== taskId ||
     snapshot.manifestSha256 !== artifactHash(canonicalJson(manifest)) ||

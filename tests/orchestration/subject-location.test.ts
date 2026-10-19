@@ -7,6 +7,7 @@ import {
   normalizeSubjectLocation,
   readSubjectLocation,
   stripPlacePrefix,
+  toStateCode,
 } from '../../src/orchestration/subject-location.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
@@ -242,6 +243,9 @@ describe('PB-024 subject-location normalization', () => {
   });
 
   it('treats a spelled-out state name as its USPS code, not a conflict', async () => {
+    // Including the US-CA jurisdiction form this repository's own schemas document.
+    expect(toStateCode('California')).toBe('CA');
+    expect(toStateCode('US-CA')).toBe('CA');
     const ws = locationWorkspace('loc-state-name', {
       address: '100 Main Street, Example, CA 90000',
       state: 'California',
@@ -320,6 +324,25 @@ describe('PB-024 subject-location normalization', () => {
     // Without any anchor the state-named token degrades to an explicit
     // caveat — never silently consumed as a state, never guessed a city.
     expect(loneName.caveats.join(' ')).toContain('New York');
+    // The 2-token place+state-name form anchors too: the state name never
+    // becomes the city.
+    const twoTokenForm = normalizeAddressLine('Riverside, California, 92501');
+    expect(twoTokenForm.components).toMatchObject({
+      streetLine: null,
+      city: 'Riverside',
+      state: 'CA',
+      postalCode: '92501',
+    });
+    expect(twoTokenForm.caveats.join(' ')).toContain('taken as the city');
+    // A leading unit designator never steals the street-line slot.
+    const unitFirst = normalizeAddressLine('Apt 4, 100 Main St, Riverside, CA 92501');
+    expect(unitFirst.components).toMatchObject({
+      streetLine: '100 Main St',
+      unit: 'Apt 4',
+      city: 'Riverside',
+      state: 'CA',
+    });
+    expect(unitFirst.normalizedLine).toBe('100 Main St, Apt 4, Riverside, CA 92501');
     // A city-only anchored line ("West Hollywood, CA 90069") puts the place
     // in the city slot — unmutated — instead of inventing a street line.
     const cityOnly = normalizeAddressLine('West Hollywood, CA 90069');

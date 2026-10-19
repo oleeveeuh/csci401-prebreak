@@ -35,7 +35,7 @@ import {
   artifactHash,
   canonicalJson,
   publishArtifactOnce,
-  readArtifactBytes,
+  readHashBoundArtifact,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
 
@@ -245,9 +245,12 @@ export function readDocumentDispatch(
   if (!match) throw new Error('invalid dispatch plan path');
   // Hash the stored bytes themselves, like every other derived-artifact
   // reader: a whitespace/key-order rewrite is a different artifact.
-  const bytes = readArtifactBytes(root, relativePath);
-  if (artifactHash(bytes) !== match[1]) throw new Error('dispatch plan hash mismatch');
-  const plan = DocumentDispatchPlan.parse(JSON.parse(bytes.toString('utf8')));
+  const plan = readHashBoundArtifact(
+    root,
+    relativePath,
+    /^research\/document-work\/dispatch-([a-f0-9]{64})\.json$/,
+    DocumentDispatchPlan,
+  );
   if (
     plan.taskId !== taskId ||
     plan.manifestSha256 !== artifactHash(canonicalJson(manifest)) ||

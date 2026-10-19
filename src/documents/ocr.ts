@@ -31,11 +31,12 @@ import {
 import { dispatchPlanPath, planDocumentWork } from './dispatch.js';
 import { readDocumentExtractionsFromContext, type DocumentExtraction } from './extraction.js';
 import {
+  artifactExists,
   artifactHash,
   canonicalJson,
   describeError,
   publishArtifactOnce,
-  readArtifactBytes,
+  readHashBoundArtifact,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
 
@@ -189,11 +190,8 @@ export async function runConditionalOcr(
   // the deterministic plan hash, so the in-memory manifest is re-planned
   // (cheap, bounded by the per-invocation document cap) rather than
   // re-reading the artifact chain. A missing plan is a structured refusal;
-  // any other read error fails loudly instead of masking a real fault.
-  try {
-    readArtifactBytes(root, dispatchPlanPath(planDocumentWork(taskId, manifest)));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  // any other path failure fails loudly inside artifactExists.
+  if (!artifactExists(root, dispatchPlanPath(planDocumentWork(taskId, manifest)))) {
     return {
       results: extractions.map((extraction) => ({
         baseline: extraction.baseline,
@@ -445,11 +443,12 @@ export function readDocumentOcr(
   relativePath: string,
 ): z.infer<typeof OcrSnapshot> {
   const { root, manifest } = readTaskContext(workspacePath, taskId);
-  const match = /^research\/ocr\/ocr-([a-f0-9]{64})\.json$/.exec(relativePath);
-  if (!match) throw new Error('invalid OCR artifact path');
-  const bytes = readArtifactBytes(root, relativePath);
-  if (artifactHash(bytes) !== match[1]) throw new Error('OCR artifact hash mismatch');
-  const snapshot = OcrSnapshot.parse(JSON.parse(bytes.toString('utf8')));
+  const snapshot = readHashBoundArtifact(
+    root,
+    relativePath,
+    /^research\/ocr\/ocr-([a-f0-9]{64})\.json$/,
+    OcrSnapshot,
+  );
   if (
     snapshot.taskId !== taskId ||
     snapshot.manifestSha256 !== artifactHash(canonicalJson(manifest))

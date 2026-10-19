@@ -157,25 +157,55 @@ export function publishArtifact(root: string, path: string, bytes: string): stri
 }
 
 /**
+ * Existence probe for a validated artifact path: false only when the path
+ * does not exist (ENOENT); any other failure — a symlink, a non-directory
+ * parent, EACCES — fails loudly, because treating it as "absent" would
+ * misreport repeat/resume state. Walks path components without reading
+ * artifact data.
+ */
+export function artifactExists(root: string, relativePath: string): boolean {
+  try {
+    artifactPath(root, relativePath);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
+/**
  * Content-addressed publication with a repetition probe: reports whether an
  * artifact at this path already existed, so repeat-safe callers share one
- * read-before-publish implementation instead of copying it per stage. A
- * readable artifact means "already published"; anything else (including a
- * read error such as EACCES) fails loudly rather than misreporting a repeat.
+ * read-before-publish implementation instead of copying it per stage. The
+ * probe is an existence check, not a data read; publishArtifact's own
+ * EEXIST byte comparison still guards identity.
  */
 export function publishArtifactOnce(
   root: string,
   relativePath: string,
   bytes: string,
 ): { path: string; repeated: boolean } {
-  let repeated = true;
-  try {
-    readArtifactBytes(root, relativePath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    repeated = false;
-  }
+  const repeated = artifactExists(root, relativePath);
   return { path: publishArtifact(root, relativePath, bytes), repeated };
+}
+
+/**
+ * Shared verified read for content-addressed artifacts: the path must match
+ * the stage's pattern (whose first capture group is the content hash), the
+ * stored bytes must hash to it, and the parsed JSON must satisfy the stage
+ * schema. Each reader adds its own task/baseline binding checks on top.
+ */
+export function readHashBoundArtifact<T extends z.ZodTypeAny>(
+  root: string,
+  relativePath: string,
+  pattern: RegExp,
+  schema: T,
+): z.infer<T> {
+  const match = pattern.exec(relativePath);
+  if (!match) throw new Error('invalid artifact path');
+  const bytes = readArtifactBytes(root, relativePath);
+  if (artifactHash(bytes) !== match[1]) throw new Error('artifact hash mismatch');
+  return schema.parse(JSON.parse(bytes.toString('utf8')));
 }
 
 /** Stable one-line rendering of an unknown thrown value for artifact reasons. */
