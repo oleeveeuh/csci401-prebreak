@@ -15,8 +15,8 @@ Workspace Lead, delegation rules, and retry and resume.
 | PB-009          | Internal document manifest                           | Olivia | #13 (fixes #18, #19, #20)          | [document-manifest.md](document-manifest.md)                                                                                                     |
 | PB-010          | Stakeholder research workspace                       | Olivia | #14 (fixes #16, #17)               | [stakeholder-workspace.md](stakeholder-workspace.md)                                                                                             |
 | PB-011          | Requested-field coverage                             | Jin    | #22                                | [field-coverage.md](field-coverage.md)                                                                                                           |
-| PB-012          | Harness adapter boundary                             | Kamal  | #23                                |                                                                                                                                                  |
-| PB-013          | Harness adapter completion                           | Kamal  | #30                                |                                                                                                                                                  |
+| PB-012          | Harness adapter boundary                             | Kamal  | Merged (#23)                       |                                                                                                                                                  |
+| PB-013          | Harness adapter completion                           | Kamal  | Merged (#30)                       |                                                                                                                                                  |
 | PB-014          | Execution budget                                     | Jin    | #21 (follow-ups #24 by Rishi, #32) | [execution-budget.md](execution-budget.md)                                                                                                       |
 | PB-015          | Role-specific tool permissions                       | Olivia | #28                                | [tool-permissions.md](tool-permissions.md)                                                                                                       |
 | PB-016          | Workspace Lead                                       | Rishi  | #25                                | [workspace-lead.md](workspace-lead.md)                                                                                                           |
@@ -118,23 +118,385 @@ records which limit stopped it.
 
 ## PB-009: document manifest (Olivia)
 
-_To be written by Olivia._
+**What it does.** Turns the request's document references into an internal
+manifest later stages consume without re-deciding path safety or re-hashing
+bytes. The builder is read-only over the caller's input bundle: entries are
+produced by resolving, opening, and hashing the referenced files; nothing is
+copied or extracted, and no byte outside the input-bundle root is ever read —
+a reference that resolves outside the root (through a symlink, for example)
+becomes a visible `outside-root` entry instead.
+
+**How it works.**
+
+- One entry per reference, in the supplied order: `documentId`, `displayName`,
+  `originalPath` (byte-for-byte as PB-008 validated it), a canonical
+  `normalizedPath`, and a status.
+- Statuses: `available`, `missing`, `unreadable`, `outside-root`, `unsupported`,
+  `corrupt`, `encrypted`. Availability problems are visible entries, not
+  errors; unsafe path text is rejected outright, mirroring PB-008's
+  all-or-nothing intake rule.
+- An `available` entry records size, SHA-256, and the detected format,
+  verified against the bytes that were read (a `%PDF-` header, parseable JSON,
+  no NUL bytes in text). A contradiction is recorded as `corrupt` — never
+  silently accepted as the declared format — and an entry whose bytes were not
+  read must not claim a size or hash at all.
+- The builder never throws for validation or filesystem conditions: every
+  issue comes back with its field path, like PB-008's structured intake
+  result.
+
+**Key decisions.**
+
+- **The manifest never records the caller's absolute root.** `pathBase` is the
+  literal `caller-input-bundle`, so the saved workspace stays portable.
+- **`encrypted` is declared but never assigned by the builder.** Detecting it
+  needs format parsing; a later stage extends the manifest instead of
+  inventing a parallel vocabulary.
+- **Follow-up fixes** (#18, #19, #20): document reads are bounded, with an
+  oversize file recorded as `unreadable` rather than loaded; a failed
+  descriptor close cannot escape the builder; and Windows-reserved and
+  trailing dot/space names are rejected like any other unsafe path.
+
+**Where.** `src/schemas/document-manifest.ts`,
+`src/orchestration/document-manifest.ts`.
+
+**Tests.** `tests/schemas/document-manifest.test.ts` (14),
+`tests/orchestration/document-manifest.test.ts` (35).
 
 ## PB-010: stakeholder workspace (Olivia)
 
-_To be written by Olivia._
+**What it does.** Initializes the durable task-scoped research workspace for a
+stakeholder task from a PB-008-validated request and its PB-009 manifest: the
+initial state later phases read, extend, and are audited against.
+Initialization and integrity inspection only — no resume, no research
+execution, no delegation.
+
+**How it works.**
+
+- Both inputs are re-validated on entry and must describe the same `taskId`.
+  The manifest must also correspond exactly to the request's documents (same
+  IDs, display names, and paths, in the same order) — a manifest from an
+  earlier revision of the same task is rejected before anything is written,
+  because it would otherwise become the workspace's permanent document
+  baseline without matching the request beside it.
+- Layout `stakeholder-research-1`: `inputs/` (the request stored
+  byte-for-byte, the manifest, task-scoped site context),
+  `coverage/field-lookup.json` (catalog identity snapshot for drift
+  detection), `plan/` scaffolds, and empty `evidence/`, `research/`,
+  `verification/`, and `output/` phase directories. `workspace.json` is
+  written last, so an incomplete write never receives a ready marker.
+- The task directory is `task-<sha256(taskId)>` — caller text is never a
+  path — and every created file name is a literal from the layout.
+- The directory is reserved with a non-recursive `mkdir` that refuses existing
+  directories, files, and symlinks (including simultaneous initialization of
+  the same task). Write failures leave the incomplete directory for
+  inspection and return a structured error; nothing is ever overwritten, and
+  no resume path exists yet.
+- `inspectStakeholderWorkspace` mirrors the intake inspectors: required files
+  present, the saved request re-validated against the loaded catalog, the
+  catalog snapshot checked for drift, and task identity consistent across
+  every saved artifact.
+- Follow-ups: #16 pairs the manifest's canonical path to the request's
+  documents; #17 keeps the inspectors from throwing on a stat race.
+
+**Key decisions.**
+
+- **All validation happens before any filesystem write.** An invalid request,
+  a mismatched manifest, or an unusable root leaves the root directory
+  untouched.
+- **The two layouts never read each other.** `stakeholder-research-1` is
+  deliberately incompatible with `research-engine-1` — enforced by the
+  inspectors, not just documented — because this layout persists the manifest
+  and the verification scaffold.
+
+**Where.** `src/orchestration/stakeholder-workspace.ts` (shared
+reserve-and-write mechanism in `src/orchestration/research-workspace.ts`).
+
+**Tests.** `tests/workspace/stakeholder-workspace.test.ts` (26).
 
 ## PB-012 and PB-013: harness adapter (Kamal)
 
-_To be written by Kamal._
+**What it does.** PB-012 defines the application-owned harness interface and
+enforces the rule that DeepSeek Harness packages may only be imported inside
+`src/harness/`. PB-013 finishes the adapter: it maps harness failures to typed
+errors, adds the structured-output pipeline for subagent results, and records
+when a time limit is exceeded.
+
+**How it works.**
+
+_Interface and boundary (PB-012)._ `src/harness/types.ts` defines the
+`HarnessRuntime` interface — the only type the rest of the application programs
+against. Its methods are `start()`, `configurePermissions()`, `registerTool()`,
+`run()`, `launchSubagent()`, `callTool()`, and `close()`, with read-only
+properties `info`, `workspaceRoot`, `tools`, and `denials`. Three typed error
+classes cover the distinct failure modes: `HarnessRuntimeError` (start and run
+failures, with a `kind` field carrying one of eight values including
+`credential-missing`, `harness-unavailable`, and `subagent-failed`),
+`DelegationError` (depth-limit violations), and `PermissionDeniedError` (tool
+denials). `MockHarnessRuntime` in `src/harness/mock-runtime.ts` implements
+`HarnessRuntime` without credentials; it is the credential-free runtime used for
+demos and most orchestration tests; adapter tests drive `DeepSeekHarnessRuntime`
+through a fake client. A `no-restricted-imports` rule in `eslint.config.js`
+blocks any `@deepseek-ai/*` import outside `src/harness/`, enforced at lint time.
+
+_Adapter implementation (PB-013)._ `DeepSeekHarnessRuntime` in
+`src/harness/deepseek-adapter.ts` translates `HarnessRuntime` calls to the
+installed SDK (0.1.5-rc.2). `start()` boots a headless process with `cwd` and
+`processCwd` both set to `config.workspaceRoot`, so the harness process starts in
+the task workspace (write confinement depends on the harness sandbox and was not
+verified live). Error mapping is explicit: a credential pattern in the startup
+message produces `credential-missing`; other startup failures produce
+`harness-unavailable`; a failing session run in `launchSubagent` produces
+`subagent-failed` and attaches the session ID. The harness package name and pinned
+version (`@deepseek-ai/dsh`, `0.1.5-rc.2`) are exposed on `runtime.info` and
+written into the `RunRecord.harness` field at `audit/audit-draft.json`; each
+subagent's `sessionId` goes into `taskOutcomes` in the same record.
+`clampElapsed` sets `UsageSnapshot.elapsedLimitExceeded` when `elapsedMs`
+exceeds the delegation's `maxElapsedMs` limit; the flag is record-only (no throw,
+no truncation). `parseStructured` strips at most one leading ` ```json ` or
+` ``` ` code fence, then `JSON.parse` and `safeParse` against an optional Zod
+schema supplied on `SubagentRequest.outputSchema`; it never throws, and any
+failure populates `SubagentResult.structuredParseError` with the reason.
+
+**Where.** `src/harness/types.ts` (interface and error classes),
+`src/harness/deepseek-adapter.ts` (adapter, `clampElapsed`, `parseStructured`),
+`src/harness/mock-runtime.ts` (credential-free implementation),
+`src/harness/profile-config.ts` (pinned version constants),
+`eslint.config.js` (import-boundary rule).
+
+**Tests.** 40 tests across five files: `tests/harness/runtime-contract.test.ts`
+(10 — 5 specs run against both `MockHarnessRuntime` and `DeepSeekHarnessRuntime`
+via a fake client, showing both satisfy the same contract),
+`tests/harness/adapter.test.ts`
+(13 — `PrebreakToolRegistry`, `extractUsage`, `collectChildSessionIds`,
+`composePrompt`, and core adapter behavior), `tests/harness/adapter-structured.test.ts`
+(10 — fence-stripping, JSON parse failures, schema mismatches, no-schema path,
+and the mock's schema-validation branch), `tests/harness/adapter-errors.test.ts`
+(4 — error-kind mapping from `start()` and `run()`), and
+`tests/harness/adapter-limits.test.ts` (3 — `clampElapsed` flag behavior).
+
+**Known limitations.**
+
+- Nothing was run against a live DeepSeek harness; no API key is used in tests.
+- SDK 0.1.5-rc.2 has no per-run timeout, token cap, or tool list: `maxElapsedMs`
+  is record-only, and `maxOutputTokens`/`toolAllowlist` are checked by the
+  permission layer but not forwarded to the harness.
+- Typed tools are registered and permission-checked application-side only;
+  there is no SDK API on 0.1.5-rc.2 to wire them into a live session.
+- `workspace-lead.ts` does not read `SubagentResult.structured` yet; it parses
+  `finalText` itself with `ResearchPacketSchema`.
 
 ## PB-015: role permissions (Olivia)
 
-_To be written by Olivia._
+**What it does.** Gives every agent role an explicit tool allowlist. Anything
+unlisted is denied by default, recorded, and never executed. Enforcement is
+application-owned code at the actual tool-execution boundary — not prompts or
+documentation.
+
+**How it works.**
+
+- Three layers, all application-owned: policy validation
+  (`parseRoleToolPolicies`), a default-deny decision engine
+  (`PermissionPolicy.check`), and the execution boundary in both runtimes —
+  `run()`/`launchSubagent()` are session gates (an unknown or policy-less
+  role never starts a session; a child's allowlist may narrow, never exceed,
+  its role policy), and `callTool()` re-checks permission immediately before
+  a tool's `execute` runs, so a denied call never reaches the handler. The
+  mock and the DeepSeek adapter share one controller, and one test suite
+  proves identical behavior on both without credentials.
+- Every check fails closed in order: `role-unknown`, `policy-missing`,
+  `tool-unknown`, canonical-write refusal, `tool-not-allowlisted`,
+  `read-only-role`, `delegation-not-permitted`. Every denial produces a
+  structured record — timestamp, task, session, role, tool, mutability
+  category, reason, outcome; never credentials, document contents, prompts,
+  or tool arguments — kept in memory and mirrored to an injectable recorder
+  (`audit/denials.jsonl`, parent directory created on first record). A
+  failing recorder keeps the call denied and raises `recorder-unavailable`.
+- Every tool carries a mutability class (`read-only`, `task-scoped-write`,
+  `canonical-write`, `planning-write`, `control`, `administrative`);
+  unclassified tools fail registration. Canonical-write tools are grantable
+  to no role at all.
+
+**Key decisions.**
+
+- **Raw filesystem and shell tools (`write`, `edit`, `str_replace_editor`,
+  `bash`) are granted to no role, the Lead included.** The harness sandbox is
+  workspace-wide — it cannot distinguish an allowed write to `research/` from
+  a forbidden write to `evidence/` — so every agent-facing write goes through
+  typed, area-constrained tools instead: `write_research_packet`
+  (`research/packets/`), `write_scout_findings` (`research/scouts/`),
+  `write_verification_record` (`verification/`), plus read-only
+  `inspect_workspace`. The writers validate their record schema before
+  touching disk, accept only single safe filename segments, and never
+  overwrite (`wx`).
+- **"Specialist" and "Case Scout" are categories, not role IDs.** Concrete
+  roles (`analyst`, `zoning-scout`, `document-scout`, `audit`,
+  `verification`) map into categories via `ROLE_CATEGORY`; unknown roles
+  receive no tools.
+- **Audit is fully read-only**, enforced even against hand-built policy
+  tables. Verification's only write is its own non-canonical assessment under
+  `verification/`; its verdicts carry no adopted facts, and deterministic
+  compilation owns anything downstream.
+- **The role × tool matrix is pinned by table-driven tests**, so a policy
+  edit that drifts from [the documented matrix](tool-permissions.md) fails
+  CI. Delegation stays Lead-only at depth 1 alongside PB-017's guard.
+
+**Where.** `src/harness/tool-permissions.ts`,
+`src/harness/denial-recorder.ts`, `src/harness/types.ts`, the adapters,
+`src/tools/`, and the `scout-findings`/`verification` schemas.
+
+**Tests.** `tests/harness/tool-permissions.test.ts` (19),
+`tests/harness/tool-authorization.test.ts` (29, run identically against the
+mock and the live adapter with a fake client),
+`tests/tools/typed-writers.test.ts` (30),
+`tests/schemas/verification-records.test.ts` (11).
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
-_To be written by Rishi._
+### PB-016: Workspace Lead
+
+**What it does.** The Lead supervises one research task. Each call to
+`runLeadStep(workspace, runtime)` loads the workspace from disk, plans or
+revises, delegates one requested field to a specialist one level below
+itself, validates the Research Packet that comes back, and saves everything
+before returning. Calling it repeatedly is the research loop; nothing is kept
+in memory between calls.
+
+**How it works.**
+
+- `loadLeadState` re-validates the PB-010 workspace and reads the request,
+  document manifest, PB-011 coverage (created on first use), open questions,
+  the saved plan, and earlier packets.
+- `buildInitialPlan` makes one step per requested field, in request order,
+  routed by catalog domain to `zoning-scout`, `document-scout`, or `analyst`.
+  It records which documents are readable and never schedules an unrequested
+  field.
+- A reply must be a valid Research Packet for the delegated field. Non-JSON
+  replies, invalid packets, and packets for another field are rejected and
+  never written.
+- Revision rules: `evidenced`, `derived`, `conflicting`, `not-applicable`, and
+  `requires-document` complete the field. `not-found` and `unavailable` get one
+  retry with a different role. `not-researched` stays unfinished. Open
+  questions are recorded once each.
+- A research round is one pass over the plan (PB-014's meaning), so round 1
+  tries every field and round 2 retries the ones that need it. When a limit is
+  reached, or every step is done or dropped, unfinished fields become
+  `remaining`.
+
+**Key decisions.**
+
+- **The Lead's own decisions are code, not model calls.** Only the specialist
+  uses the model, so tests need no credentials and runs are reproducible.
+- **The Lead never writes `evidence/`.** Accepted packets are proposals in
+  `research/packets/`.
+- **One writer per workspace:** each call holds `plan/lead.lock`.
+- **A request with no jurisdiction** plans with the literal `unresolved`,
+  never a guessed place.
+- **Existing findings** are researched like any other field, with the prior
+  status kept as a note, until the sponsor answers PB-011's open question.
+- The older `runWorkspaceLeadSkeleton` stays for the older workspace format.
+
+**Where.** `src/orchestration/lead-state.ts`, `lead-plan.ts`, `lead-step.ts`;
+`LeadPlan` in `src/schemas/workspace-lead.ts`.
+
+**Tests.** 51: `lead-state` (8), `lead-plan` (16), `lead-step` (22), and
+`lead-loop` (5) in `tests/orchestration/`. The loop test runs the sponsor
+request's five fields with mixed specialist results until the Lead reports
+done. Three fields complete, one after a retry by another role, and two end
+`remaining`. Every revision and accepted packet is on disk, and the run is
+deterministic. Each test uses a fresh runtime per call, which shows the plan
+and results persist across calls.
+
+### PB-017: only the Lead delegates, one level deep
+
+**What it does.** Only the Workspace Lead may launch agents, exactly one level
+below itself, and no child may launch agents of its own.
+
+**How it works.**
+
+- **In our code (#26).** Every launch goes through `launchSpecialist` in
+  `src/orchestration/delegation-guard.ts`. Before the launch it refuses a
+  launcher other than the Lead (`non-lead-role`), any depth other than one
+  (`depth`), a Lead launching a Lead (`lead-as-child`), and a child offered a
+  delegation tool (`delegation-tool`). After the launch it refuses the result
+  of a child that launched agents itself (`child-agent`, read from the
+  harness's child sessions).
+- **Recorded.** Each refusal is saved in the plan's `delegationRejections`
+  (kind, roles, depth, field, session IDs, time). Nothing the child produced
+  is adopted, but its usage still counts against the budget.
+- **In the harness (#27).** The pinned SDK has no per-session tool allowlist,
+  so the adapter launches the runtime with a profile patch that disables
+  every agent-starting tool row. `verify:harness` checks this without
+  credentials (`delegation-tools-disabled`).
+- **Gap fixed.** The harness has four agent-starting tools: `subagent`,
+  `subagent_fork`, `workflow`, and `ralph`. `DELEGATION_TOOLS` listed only the
+  first two; it now lists all four.
+
+**Where.** `src/orchestration/delegation-guard.ts`,
+`src/harness/no-delegation-patch.ts`, `src/harness/deepseek-adapter.ts`.
+
+**Tests.** 27: `tests/orchestration/delegation-guard.test.ts` (19; every role,
+including a future `case-scout`, tries to launch and only the Lead succeeds),
+`tests/harness/no-delegation-patch.test.ts` (7; runs the pinned harness with
+and without the patch), and `tests/harness/adapter-no-delegation.test.ts` (1).
+There are also Lead-level tests in `lead-step.test.ts`.
+
+### PB-018: retry and resume
+
+**What it does.** Resumes an interrupted task and retries failed work without
+repeating completed research.
+
+**How it works.**
+
+- **Resume.** Call `runLeadStep` again. It rebuilds state from the workspace
+  records and recovers each interruption point:
+  - a lock left by a process on this machine that no longer exists is
+    reclaimed, and the reclaim recorded;
+  - a half-finished delegation goes back to be tried again;
+  - a call that stopped between saving coverage and saving the plan is
+    reconciled, with coverage treated as the newer record.
+- **Progress.** `inspectLeadProgress(workspace)` reports each requested field
+  as completed, incomplete, or failed, with the reason, attempts, packets,
+  rejections, and retries.
+- **Retry.** `retryField(workspace, fieldId, { reason })` reopens one failed
+  field (left `remaining`, dropped, or completed as `not-found` or
+  `unavailable`) with one more attempt. Every other field's coverage, step,
+  and packets stay byte-identical. Each retry is recorded in the plan's
+  `retries`.
+- **Budget.** A retry runs on the run's remaining budget. Once that is used
+  up, it is refused unless the caller passes `raiseLimits`, which is
+  validated and recorded with the exhaustion it cleared.
+
+**Key decisions.**
+
+- **Coverage wins when the files disagree**, because a call saves coverage
+  first and the plan last. This also fixed a PB-016 bug, in #25, where such a
+  crash left the run unable to finish.
+- **Reopening a field is explicit:** `reopenFields`, added to PB-011's
+  `field-coverage.ts` for this ticket as its docs describe. Transitions,
+  `saveFieldCoverage`, and the file format are unchanged.
+
+**Where.** `src/orchestration/lead-progress.ts`, `lead-retry.ts`,
+`lead-lock.ts`, `reconcileWithCoverage` in `lead-step.ts`, and `reopenFields`
+in `field-coverage.ts`.
+
+**Tests.** 17: `tests/orchestration/lead-resume.test.ts` (13) and
+`field-coverage-reopen.test.ts` (4). They include "an interrupted run resumes
+from preserved state" (a stale lock plus a half-finished delegation) and
+"retrying one assignment does not delete or rerun unrelated work" (every other
+file is byte-identical after the retry).
+
+**How the tests were checked.** For all three cards, I put each fixed bug back
+into the code, one at a time, and confirmed a test failed. That covered 19
+PB-016 rules, 10 PB-017 rules, and 9 PB-018 rules. One weak test found this
+way was strengthened.
+
+**Limits.**
+
+- Every test uses scripted specialists; no live model run has been done yet.
+- The specialist is a demonstration with only the `read` tool.
+- That a live harness session lacks the agent-starting tools is checked in the
+  composed configuration, not in a model run.
+- The usage of a call interrupted mid-delegation is not counted.
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
@@ -142,7 +504,53 @@ _To be written by Ian._
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 
-_To be written by Olivia._
+**What it does.** Phase 3 turns confirmed documents into per-subject research
+inputs: conditional document safety and dispatch (PB-022), OCR only where
+extraction proved insufficient (PB-023), and subject-location normalization
+with jurisdiction resolution (PB-024).
+
+**How it works.**
+
+- **PB-022 dispatch** (`src/documents/dispatch.ts`): `planDocumentWork` is a
+  pure planner that returns one explicit decision per manifest entry. Work is
+  created only for entries PB-009 confirmed `available` — every other status
+  becomes a `no-work` decision carrying PB-009's own status and reason, so
+  `missing`, `unreadable`, `outside-root`, `unsupported`, `corrupt`, and
+  `encrypted` files never create extraction, OCR, or document-agent work. A
+  zero-byte confirmed file is refused as `empty-file`. The plan publishes as
+  an artifact that is read back only through a verified reader (content hash,
+  task binding, and saved-manifest binding all checked), and re-running the
+  stage detects repeats instead of duplicating work.
+- **PB-023 OCR** (`src/documents/ocr.ts`): OCR work exists only when three
+  confirmations line up — dispatch ran (the stage verifies the published
+  dispatch artifact and refuses the whole invocation otherwise), PB-020
+  classified the verified bytes `ocr-needed`, and the file is still present
+  with those same bytes (re-verified by hash and size before any engine
+  call). Only the flagged pages are submitted; digital-text pages keep their
+  extracted text and are never re-OCR'd. Everything else is a structured
+  `unavailable` or `source-changed` outcome that never reaches an engine.
+- **PB-024 subject location** (`src/orchestration/subject-location.ts`):
+  normalizes the saved PB-008 request subject (address-shape normalization,
+  deterministic "City of"/"Town of" stripping), resolves jurisdictions
+  through an injectable `JurisdictionResolver` adapter, and persists only
+  through PB-021's evidence store. `retrievedOn` is required and hashed into
+  source identities, so identical inputs and options reproduce identical
+  bytes; the stage refuses to default it to the wall clock.
+
+**Key decisions.**
+
+- **Safety is inherited, never re-decided.** Dispatch trusts only
+  PB-009-confirmed entries; OCR re-verifies bytes before any engine call;
+  subject location never writes evidence directly.
+- **Every artifact is read back through a verified reader** (content hash,
+  task binding, saved-input binding), and `repeated` detection makes
+  re-running stages idempotent rather than duplicating artifacts.
+
+**Where.** `src/documents/dispatch.ts`, `src/documents/ocr.ts`,
+`src/orchestration/subject-location.ts`.
+
+**Tests.** `tests/documents/dispatch.test.ts` (8), `tests/documents/ocr.test.ts`
+(9), `tests/orchestration/subject-location.test.ts` (17).
 
 ## Known limitations
 
