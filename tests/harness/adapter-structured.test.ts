@@ -142,4 +142,14 @@ describe('MockHarnessRuntime.launchSubagent — structured output', () => {
     expect(result.structuredParseError).toBeUndefined();
     await runtime.close();
   });
+
+  it('sets structured to undefined and structuredParseError when the schema does not match the payload', async () => {
+    const runtime = new MockHarnessRuntime('/tmp/ws');
+    await runtime.start();
+    const mismatchSchema = z.object({ requiredField: z.string() });
+    const result = await runtime.launchSubagent({ ...baseRequest, outputSchema: mismatchSchema });
+    expect(result.structured).toBeUndefined();
+    expect(typeof result.structuredParseError).toBe('string');
+    await runtime.close();
+  });
 });
