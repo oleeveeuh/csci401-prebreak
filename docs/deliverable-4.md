@@ -500,7 +500,31 @@ way was strengthened.
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
-_To be written by Ian._
+**Status.** Merged into `main` with #29, which was built on Ian's
+`integration/pb019-021-review` branch.
+
+- **PB-019: research results.** Builds the sponsor's output format from
+  prepared findings and PB-011 coverage. It checks scope, task, catalog,
+  statuses and citations, keeps every candidate of a conflict, and saves
+  immutable snapshots.
+- **PB-020: document text extraction.** Re-verifies each document's hash, then
+  extracts text from PDFs (pinned PDF.js) and strict UTF-8 text, Markdown, CSV
+  and JSON, with page and line provenance. Failures, empty documents and
+  OCR-needed pages are recorded explicitly. Originals are never replaced.
+- **PB-021: evidence store.** Saves proposed evidence in immutable, task-scoped
+  transactions, with stable IDs, duplicate handling, cross-reference checks,
+  and conflicts kept. Proposals are never promoted to verified facts
+  automatically.
+
+**Where.** `src/output/research-result.ts`, `src/documents/extraction.ts`,
+`src/evidence/store.ts`, `src/evidence/prepare-output.ts`.
+
+**Tests.** `tests/output/research-result.test.ts`, `tests/documents/extraction.test.ts`,
+`tests/evidence/store.test.ts`.
+
+**Docs.** [research-result-export.md](research-result-export.md),
+[document-extraction.md](document-extraction.md), [evidence-store.md](evidence-store.md),
+and the handoff [pb019-021-handoff.md](pb019-021-handoff.md).
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 
