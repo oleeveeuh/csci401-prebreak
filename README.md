@@ -11,9 +11,18 @@ available through the shared schema exports, PB-009 adds the internal
 [document manifest](docs/document-manifest.md) built from a validated
 request's document references, and PB-010 initializes the durable
 [stakeholder research workspace](docs/stakeholder-workspace.md) from both.
-Research execution, document
-extraction, resume, and producing/exporting results remain separate tasks.
-Prebreak owns final dossier assembly and publication.
+PB-019 through PB-021 add validated
+[research result export](docs/research-result-export.md), bounded
+[document extraction](docs/document-extraction.md), and an immutable
+[evidence store](docs/evidence-store.md). The Phase 3 stage set adds
+conditional [document dispatch](docs/document-dispatch.md),
+[conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
+and deterministic
+[subject-location normalization and jurisdiction proposals](docs/subject-location.md).
+Research execution, resume, and producing/exporting completed results remain
+separate tasks. All stored evidence stays a proposal until an explicit
+verification stage exists. Prebreak owns final dossier assembly and
+publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
 
 ## Quickstart: run and test on your machine

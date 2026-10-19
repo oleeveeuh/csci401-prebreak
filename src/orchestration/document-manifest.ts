@@ -39,6 +39,9 @@ import {
   ResearchRequest,
   zodIssuesToErrors,
 } from '../schemas/research-request.js';
+// One shared error renderer for artifact-bound reasons; aliased to keep the
+// historical call sites readable.
+import { describeError as describe } from './task-artifacts.js';
 
 /**
  * Structured manifest outcome. Like validateResearchRequest, this API never
@@ -86,9 +89,6 @@ const DocumentInputs = z
       seen.add(document.id);
     });
   });
-
-const describe = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
 
 /** The same root rule as workspace intake: absolute, no textual .. segments. */
 function resolveInputBundleRoot(root: string): { realRoot: string } | { error: string } {
@@ -278,33 +278,39 @@ function readDocumentBytes(
   }
 }
 
-function inspectDocument(
+export function readReferencedDocument(
   reference: DocumentReference,
   realRoot: string,
   maxBytes: number,
-): DocumentManifestEntry {
+): { bytes: Buffer } | { status: DocumentStatus; reason: string } {
+  ResearchDocumentReference.parse(reference);
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 1) {
+    return { status: 'unreadable', reason: 'invalid document byte limit' };
+  }
+  const checkedRoot = resolveInputBundleRoot(realRoot);
+  if ('error' in checkedRoot) return { status: 'unreadable', reason: checkedRoot.error };
+  realRoot = checkedRoot.realRoot;
   const candidate = resolve(realRoot, reference.path);
   let realPath: string;
   try {
     realPath = realpathSync(candidate);
   } catch (cause) {
     const code = (cause as NodeJS.ErrnoException).code;
-    return unavailable(
-      reference,
-      code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable',
-      code === 'ENOENT'
-        ? 'no file at the referenced path'
-        : code === 'ENOTDIR'
-          ? 'a path component is not a directory, so no file can exist there'
-          : `cannot resolve the referenced path: ${describe(cause)}`,
-    );
+    return {
+      status: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unreadable',
+      reason:
+        code === 'ENOENT'
+          ? 'no file at the referenced path'
+          : code === 'ENOTDIR'
+            ? 'a path component is not a directory, so no file can exist there'
+            : `cannot resolve the referenced path: ${describe(cause)}`,
+    };
   }
   if (escapesRoot(realRoot, realPath)) {
-    return unavailable(
-      reference,
-      'outside-root',
-      'resolves outside the input-bundle root; contents not read',
-    );
+    return {
+      status: 'outside-root',
+      reason: 'resolves outside the input-bundle root; contents not read',
+    };
   }
   // Stat before opening so a fifo or device cannot block the open; the
   // descriptor's own fstat re-checks the file type below.
@@ -312,16 +318,20 @@ function inspectDocument(
   try {
     stat = statSync(realPath);
   } catch (cause) {
-    return unavailable(
-      reference,
-      'unreadable',
-      `cannot stat the referenced file: ${describe(cause)}`,
-    );
+    return { status: 'unreadable', reason: `cannot stat the referenced file: ${describe(cause)}` };
   }
   if (!stat.isFile()) {
-    return unavailable(reference, 'unreadable', 'referenced path is not a regular file');
+    return { status: 'unreadable', reason: 'referenced path is not a regular file' };
   }
-  const read = readDocumentBytes(realPath, maxBytes);
+  return readDocumentBytes(realPath, maxBytes);
+}
+
+function inspectDocument(
+  reference: DocumentReference,
+  realRoot: string,
+  maxBytes: number,
+): DocumentManifestEntry {
+  const read = readReferencedDocument(reference, realRoot, maxBytes);
   if ('status' in read) {
     return unavailable(reference, read.status, read.reason);
   }

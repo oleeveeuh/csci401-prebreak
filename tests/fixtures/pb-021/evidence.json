@@ -1,0 +1,100 @@
+{
+  "taskId": "synthetic-evidence-task",
+  "assignments": [
+    {
+      "taskId": "synthetic-assignment",
+      "catalogRowId": "land_use.base_zoning_code",
+      "question": "Compare two synthetic zoning sources.",
+      "jurisdictions": ["Synthetic City"],
+      "assignedRole": "land-use",
+      "createdAt": "2026-10-14"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "map",
+      "citation": "Synthetic map, page 1",
+      "publisher": "Synthetic City",
+      "url": "https://example.test/map",
+      "authority": "agency-database",
+      "retrievedOn": "2026-10-14"
+    },
+    {
+      "sourceId": "lookup",
+      "citation": "Synthetic lookup, record 2",
+      "publisher": "Synthetic City",
+      "url": "https://example.test/lookup",
+      "authority": "agency-database",
+      "retrievedOn": "2026-10-14"
+    }
+  ],
+  "evidence": [
+    {
+      "evidenceId": "e-map",
+      "subjectId": "land_use.base_zoning_code",
+      "fact": {
+        "factId": "f-map",
+        "value": "R-4",
+        "supportingPassage": "Synthetic parcel zoning is R-4.",
+        "supportingLocator": "page 1",
+        "sourceId": "map",
+        "claimType": "assertion",
+        "derivation": "source-extracted-value"
+      },
+      "confidence": "low",
+      "confidenceRationale": "Synthetic fixture only.",
+      "recordedAt": "2026-10-14"
+    },
+    {
+      "evidenceId": "e-lookup",
+      "subjectId": "land_use.base_zoning_code",
+      "fact": {
+        "factId": "f-lookup",
+        "value": "MU-2",
+        "supportingPassage": "Synthetic parcel zoning is MU-2.",
+        "supportingLocator": "record 2",
+        "sourceId": "lookup",
+        "claimType": "assertion",
+        "derivation": "source-extracted-value"
+      },
+      "confidence": "low",
+      "confidenceRationale": "Synthetic fixture only.",
+      "recordedAt": "2026-10-14"
+    }
+  ],
+  "conflicts": [
+    {
+      "conflictId": "zoning-conflict",
+      "subjectId": "land_use.base_zoning_code",
+      "evidenceIds": ["e-map", "e-lookup"],
+      "description": "Two synthetic sources disagree; no winner selected.",
+      "recordedAt": "2026-10-14"
+    }
+  ],
+  "exportSources": [
+    {
+      "sourceId": "map",
+      "authorityLevel": "municipal",
+      "output": {
+        "id": "map",
+        "sourceType": "gis",
+        "publisher": "Synthetic City",
+        "title": "Synthetic zoning map",
+        "locator": "https://example.test/map#page=1",
+        "primary": false
+      }
+    },
+    {
+      "sourceId": "lookup",
+      "authorityLevel": "municipal",
+      "output": {
+        "id": "lookup",
+        "sourceType": "gis",
+        "publisher": "Synthetic City",
+        "title": "Synthetic parcel lookup",
+        "locator": "https://example.test/lookup#record=2",
+        "primary": false
+      }
+    }
+  ]
+}
