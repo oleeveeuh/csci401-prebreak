@@ -6,27 +6,24 @@ Deliverable 4 builds the engine's working foundation on top of it: the
 research workspace, per-field progress tracking, execution budgets, the
 Workspace Lead, delegation rules, and retry and resume.
 
-**The deliverable is what is on `main`.** Work still in an open pull request is
-listed below with its PR, and is not part of the submission until it merges.
+**The deliverable is what is on `main`.** Every card below is merged.
 
 ## Status by card
 
-| Card            | What it adds                                         | Owner  | Status                                              | Docs                                                 |
-| --------------- | ---------------------------------------------------- | ------ | --------------------------------------------------- | ---------------------------------------------------- |
-| PB-009          | Internal document manifest                           | Olivia | Merged (#13)                                        | [document-manifest.md](document-manifest.md)         |
-| PB-010          | Stakeholder research workspace                       | Olivia | Merged (#14)                                        | [stakeholder-workspace.md](stakeholder-workspace.md) |
-| PB-011          | Requested-field coverage                             | Jin    | Merged (#22)                                        | [field-coverage.md](field-coverage.md)               |
-| PB-012          | Harness adapter interface                            | Kamal  | Open, draft (#23)                                   |                                                      |
-| PB-013          | Harness adapter completion                           | Kamal  | Open, draft (#30)                                   |                                                      |
-| PB-014          | Execution budget                                     | Jin    | Merged (#21; follow-ups #24 by Rishi, #32)          | [execution-budget.md](execution-budget.md)           |
-| PB-015          | Role-specific tool permissions                       | Olivia | Open (#28)                                          |                                                      |
-| PB-016          | Workspace Lead                                       | Rishi  | Merged (#25)                                        | [workspace-lead.md](workspace-lead.md)               |
-| PB-017          | Only the Lead delegates, one level deep              | Rishi  | Part B merged (#27); part A open, draft (#26)       |                                                      |
-| PB-018          | Retry and resume                                     | Rishi  | Open, draft (#31)                                   |                                                      |
-| PB-019 – PB-021 | Research results, document text extraction, evidence | Ian    | On branch `integration/pb019-021-review`, no PR yet |                                                      |
-| PB-022 – PB-024 | Document dispatch, OCR, subject-location proposals   | Olivia | Open (#29), into `integration/pb019-021-review`     |                                                      |
-
-Update a row when its PR merges.
+| Card            | What it adds                                         | Owner  | Merged in                          | Docs                                                                                                                                             |
+| --------------- | ---------------------------------------------------- | ------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PB-009          | Internal document manifest                           | Olivia | #13 (fixes #18, #19, #20)          | [document-manifest.md](document-manifest.md)                                                                                                     |
+| PB-010          | Stakeholder research workspace                       | Olivia | #14 (fixes #16, #17)               | [stakeholder-workspace.md](stakeholder-workspace.md)                                                                                             |
+| PB-011          | Requested-field coverage                             | Jin    | #22                                | [field-coverage.md](field-coverage.md)                                                                                                           |
+| PB-012          | Harness adapter boundary                             | Kamal  | #23                                |                                                                                                                                                  |
+| PB-013          | Harness adapter completion                           | Kamal  | #30                                |                                                                                                                                                  |
+| PB-014          | Execution budget                                     | Jin    | #21 (follow-ups #24 by Rishi, #32) | [execution-budget.md](execution-budget.md)                                                                                                       |
+| PB-015          | Role-specific tool permissions                       | Olivia | #28                                | [tool-permissions.md](tool-permissions.md)                                                                                                       |
+| PB-016          | Workspace Lead                                       | Rishi  | #25                                | [workspace-lead.md](workspace-lead.md)                                                                                                           |
+| PB-017          | Only the Lead delegates, one level deep              | Rishi  | #26, #27                           | [delegation-depth.md](delegation-depth.md)                                                                                                       |
+| PB-018          | Retry and resume                                     | Rishi  | #31 (fix #34)                      | [retry-resume.md](retry-resume.md)                                                                                                               |
+| PB-019 – PB-021 | Research results, document text extraction, evidence | Ian    | with #29                           | [research-result-export.md](research-result-export.md), [document-extraction.md](document-extraction.md), [evidence-store.md](evidence-store.md) |
+| PB-022 – PB-024 | Document dispatch, OCR, subject location             | Olivia | #29                                | [document-dispatch.md](document-dispatch.md), [document-ocr.md](document-ocr.md), [subject-location.md](subject-location.md)                     |
 
 ## How to verify
 
@@ -36,7 +33,7 @@ pnpm typecheck && pnpm lint && pnpm build && pnpm test
 pnpm workspace:example
 ```
 
-On `main` at `0b8bf5a` (October 19, 2026), GitHub CI passes and every check
+On `main` at `4d6b0ef` (October 19, 2026), GitHub CI passes and every check
 passes locally. On Windows, one harness test
 (`tests/harness/verify-installation.test.ts`, "passes an explicit child
 environment through…") fails because it expects `/` in a home path; it passes
@@ -132,7 +129,9 @@ stages use the manifest instead of re-checking paths or re-hashing files.
   filesystem problems.
 
 **Where.** `src/schemas/document-manifest.ts`, `src/orchestration/document-manifest.ts`.
+
 **Tests.** `tests/schemas/document-manifest.test.ts`, `tests/orchestration/document-manifest.test.ts`.
+
 **Docs.** [document-manifest.md](document-manifest.md).
 
 ## PB-010: stakeholder workspace (Olivia)
@@ -154,12 +153,14 @@ research reads and writes, from the validated request and the PB-009 manifest.
   the saved request, catalog drift, and consistent task identity.
 
 **Where.** `src/orchestration/stakeholder-workspace.ts`, `src/orchestration/research-workspace.ts`.
+
 **Tests.** `tests/workspace/stakeholder-workspace.test.ts`.
+
 **Docs.** [stakeholder-workspace.md](stakeholder-workspace.md).
 
 ## PB-012 and PB-013: harness adapter (Kamal)
 
-**Status.** PB-012: open, draft (#23). PB-013: open, draft (#30), stacked on #28.
+**Status.** PB-012 merged (#23); PB-013 merged (#30).
 
 **PB-012: harness boundary.** An ESLint rule forbids importing the DeepSeek
 Harness packages (`@deepseek-ai/*`) anywhere outside `src/harness/` and
@@ -168,14 +169,20 @@ directly. A shared runtime contract test (`tests/harness/runtime-contract.test.t
 runs the same assertions against the mock runtime and the real adapter, which
 shows a test adapter can replace the live one.
 
-**PB-013: adapter completion.** Adds tests for the adapter's error paths
-(`credential-missing`, `harness-unavailable`, `subagent-failed`). The planned
-remaining stages make a subagent's time-limit overrun visible in its reported
-usage, and let a subagent return validated structured output.
+**PB-013: adapter completion.**
+
+- Tests that harness failures map to typed errors (`credential-missing`,
+  `harness-unavailable`, `subagent-failed` with its session ID).
+- When a subagent runs past its time limit, its reported usage is marked
+  `elapsedLimitExceeded`. This is recorded only: the harness SDK has no per-run
+  timeout, so it can't be enforced.
+- A caller can pass an `outputSchema` when launching a subagent; its reply is
+  parsed and validated against it, and a mismatch is reported, never thrown.
+- Nothing was run against a live DeepSeek harness (no API key).
 
 ## PB-015: role permissions (Olivia)
 
-**Status.** Open (#28). It includes #23's commit (PB-012).
+**Status.** Merged (#28).
 
 **What it does.** Gives every agent role an explicit, **default-deny** list of
 the tools it may use, enforced by application code rather than prompts.
@@ -196,12 +203,12 @@ the tools it may use, enforced by application code rather than prompts.
 **Known gap.** Inside a live model session, the harness's own tools can't be
 checked call by call on the pinned harness version. No default policy grants a
 harness tool that can change files.
-**Docs.** `docs/tool-permissions.md` (in #28).
+**Docs.** [tool-permissions.md](tool-permissions.md).
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
-**Status.** PB-016: merged (#25). PB-017: part B merged (#27), part A open,
-draft (#26). PB-018: open, draft (#31), merges after #26.
+**Status.** PB-016 merged (#25). PB-017 merged (part A #26, part B #27).
+PB-018 merged (#31, with fix #34).
 
 **PB-016: Workspace Lead.** The supervisor for one research task. Each call to
 `runLeadStep(workspace, runtime)` loads everything from disk, plans or revises,
@@ -220,7 +227,7 @@ repeatedly is the research loop.
 
 **PB-017: only the Lead delegates, one level deep.**
 
-- Part B (merged): the harness starts with every agent-starting tool disabled,
+- Part B: the harness starts with every agent-starting tool disabled,
   and `pnpm verify:harness` checks that configuration.
 - Part A: every launch goes through one guard. Only the Workspace Lead may
   launch an agent, exactly one level below itself; it may not launch another
@@ -236,12 +243,13 @@ repeatedly is the research loop.
 - `retryField` reopens **one** failed field (using PB-011's `reopenFields`)
   without touching any other field's results, within the remaining budget.
 
-**Docs.** [workspace-lead.md](workspace-lead.md); `docs/delegation-depth.md`
-and `docs/retry-resume.md` are in #26 and #31.
+**Docs.** [workspace-lead.md](workspace-lead.md), [delegation-depth.md](delegation-depth.md),
+[retry-resume.md](retry-resume.md).
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
-**Status.** On branch `integration/pb019-021-review`, not yet in a PR to `main`.
+**Status.** Merged into `main` with #29, which was built on Ian's
+`integration/pb019-021-review` branch.
 
 - **PB-019: research results.** Builds the sponsor's output format from
   prepared findings and PB-011 coverage. It checks scope, task, catalog,
@@ -256,13 +264,13 @@ and `docs/retry-resume.md` are in #26 and #31.
   and conflicts kept. Proposals are never promoted to verified facts
   automatically.
 
-**Docs.** `docs/research-result-export.md`, `docs/document-extraction.md`,
-`docs/evidence-store.md`, and `docs/pb019-021-handoff.md` (on that branch).
+**Docs.** [research-result-export.md](research-result-export.md),
+[document-extraction.md](document-extraction.md), [evidence-store.md](evidence-store.md),
+and the handoff [pb019-021-handoff.md](pb019-021-handoff.md).
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 
-**Status.** Open (#29), into `integration/pb019-021-review`, so it reaches
-`main` together with PB-019 – PB-021.
+**Status.** Merged (#29).
 
 - **PB-022: document dispatch.** Turns the PB-009 manifest into an explicit work
   decision for each document. Unsafe or empty files are never dispatched, and
@@ -276,8 +284,10 @@ and `docs/retry-resume.md` are in #26 and #31.
   kept, not resolved by guessing.
 
 All results remain proposals: nothing is verified, coverage is untouched, and
-nothing is exported automatically. **Docs.** `docs/document-dispatch.md`,
-`docs/document-ocr.md`, `docs/subject-location.md` (in #29).
+nothing is exported automatically.
+
+**Docs.** [document-dispatch.md](document-dispatch.md), [document-ocr.md](document-ocr.md),
+[subject-location.md](subject-location.md).
 
 ## Known limitations
 
@@ -285,8 +295,10 @@ nothing is exported automatically. **Docs.** `docs/document-dispatch.md`,
   callers report, and the harness does not report one.
 - **Elapsed time is reported, not measured.** The budget adds the time callers
   report and counts usage when a subagent returns, so it cannot stop a
-  subagent mid-task. The harness adapter receives a subagent time limit but
-  does not enforce it yet.
+  subagent mid-task. The harness SDK has no per-run timeout either, so a
+  subagent's time limit is only recorded (`elapsedLimitExceeded`, PB-013).
+- **No live harness run.** Tests use the mock runtime or a fake client; live
+  DeepSeek behavior needs an API key and is not exercised by automated tests.
 - **The default budget limits are the team's choice**, not yet confirmed by
   the sponsor.
 - **How existing findings affect a resumed run** awaits the sponsor's answer

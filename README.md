@@ -24,6 +24,9 @@ separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
+The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
+status and docs, including [requested-field coverage](docs/field-coverage.md)
+and the [execution budget](docs/execution-budget.md).
 
 ## Quickstart: run and test on your machine
 
