@@ -134,7 +134,151 @@ _To be written by Olivia._
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
-_To be written by Rishi._
+### PB-016: Workspace Lead
+
+**What it does.** The Lead supervises one research task. Each call to
+`runLeadStep(workspace, runtime)` loads the workspace from disk, plans or
+revises, delegates one requested field to a specialist one level below
+itself, validates the Research Packet that comes back, and saves everything
+before returning. Calling it repeatedly is the research loop; nothing is kept
+in memory between calls.
+
+**How it works.**
+
+- `loadLeadState` re-validates the PB-010 workspace and reads the request,
+  document manifest, PB-011 coverage (created on first use), open questions,
+  the saved plan, and earlier packets.
+- `buildInitialPlan` makes one step per requested field, in request order,
+  routed by catalog domain to `zoning-scout`, `document-scout`, or `analyst`.
+  It records which documents are readable and never schedules an unrequested
+  field.
+- A reply must be a valid Research Packet for the delegated field. Non-JSON
+  replies, invalid packets, and packets for another field are rejected and
+  never written.
+- Revision rules: `evidenced`, `derived`, `conflicting`, `not-applicable`, and
+  `requires-document` complete the field. `not-found` and `unavailable` get one
+  retry with a different role. `not-researched` stays unfinished. Open
+  questions are recorded once each.
+- A research round is one pass over the plan (PB-014's meaning), so round 1
+  tries every field and round 2 retries the ones that need it. When a limit is
+  reached, or every step is done or dropped, unfinished fields become
+  `remaining`.
+
+**Key decisions.**
+
+- **The Lead's own decisions are code, not model calls.** Only the specialist
+  uses the model, so tests need no credentials and runs are reproducible.
+- **The Lead never writes `evidence/`.** Accepted packets are proposals in
+  `research/packets/`.
+- **One writer per workspace:** each call holds `plan/lead.lock`.
+- **A request with no jurisdiction** plans with the literal `unresolved`,
+  never a guessed place.
+- **Existing findings** are researched like any other field, with the prior
+  status kept as a note, until the sponsor answers PB-011's open question.
+- The older `runWorkspaceLeadSkeleton` stays for the older workspace format.
+
+**Where.** `src/orchestration/lead-state.ts`, `lead-plan.ts`, `lead-step.ts`;
+`LeadPlan` in `src/schemas/workspace-lead.ts`.
+
+**Tests.** 51: `lead-state` (8), `lead-plan` (16), `lead-step` (22), and
+`lead-loop` (5) in `tests/orchestration/`. The loop test runs the sponsor
+request's five fields with mixed specialist results until the Lead reports
+done. Three fields complete, one after a retry by another role, and two end
+`remaining`. Every revision and accepted packet is on disk, and the run is
+deterministic. Each test uses a fresh runtime per call, which shows the plan
+and results persist across calls.
+
+### PB-017: only the Lead delegates, one level deep
+
+**What it does.** Only the Workspace Lead may launch agents, exactly one level
+below itself, and no child may launch agents of its own.
+
+**How it works.**
+
+- **In our code (#26).** Every launch goes through `launchSpecialist` in
+  `src/orchestration/delegation-guard.ts`. Before the launch it refuses a
+  launcher other than the Lead (`non-lead-role`), any depth other than one
+  (`depth`), a Lead launching a Lead (`lead-as-child`), and a child offered a
+  delegation tool (`delegation-tool`). After the launch it refuses the result
+  of a child that launched agents itself (`child-agent`, read from the
+  harness's child sessions).
+- **Recorded.** Each refusal is saved in the plan's `delegationRejections`
+  (kind, roles, depth, field, session IDs, time). Nothing the child produced
+  is adopted, but its usage still counts against the budget.
+- **In the harness (#27).** The pinned SDK has no per-session tool allowlist,
+  so the adapter launches the runtime with a profile patch that disables
+  every agent-starting tool row. `verify:harness` checks this without
+  credentials (`delegation-tools-disabled`).
+- **Gap fixed.** The harness has four agent-starting tools: `subagent`,
+  `subagent_fork`, `workflow`, and `ralph`. `DELEGATION_TOOLS` listed only the
+  first two; it now lists all four.
+
+**Where.** `src/orchestration/delegation-guard.ts`,
+`src/harness/no-delegation-patch.ts`, `src/harness/deepseek-adapter.ts`.
+
+**Tests.** 27: `tests/orchestration/delegation-guard.test.ts` (19; every role,
+including a future `case-scout`, tries to launch and only the Lead succeeds),
+`tests/harness/no-delegation-patch.test.ts` (7; runs the pinned harness with
+and without the patch), and `tests/harness/adapter-no-delegation.test.ts` (1).
+There are also Lead-level tests in `lead-step.test.ts`.
+
+### PB-018: retry and resume
+
+**What it does.** Resumes an interrupted task and retries failed work without
+repeating completed research.
+
+**How it works.**
+
+- **Resume.** Call `runLeadStep` again. It rebuilds state from the workspace
+  records and recovers each interruption point:
+  - a lock left by a process on this machine that no longer exists is
+    reclaimed, and the reclaim recorded;
+  - a half-finished delegation goes back to be tried again;
+  - a call that stopped between saving coverage and saving the plan is
+    reconciled, with coverage treated as the newer record.
+- **Progress.** `inspectLeadProgress(workspace)` reports each requested field
+  as completed, incomplete, or failed, with the reason, attempts, packets,
+  rejections, and retries.
+- **Retry.** `retryField(workspace, fieldId, { reason })` reopens one failed
+  field (left `remaining`, dropped, or completed as `not-found` or
+  `unavailable`) with one more attempt. Every other field's coverage, step,
+  and packets stay byte-identical. Each retry is recorded in the plan's
+  `retries`.
+- **Budget.** A retry runs on the run's remaining budget. Once that is used
+  up, it is refused unless the caller passes `raiseLimits`, which is
+  validated and recorded with the exhaustion it cleared.
+
+**Key decisions.**
+
+- **Coverage wins when the files disagree**, because a call saves coverage
+  first and the plan last. This also fixed a PB-016 bug, in #25, where such a
+  crash left the run unable to finish.
+- **Reopening a field is explicit:** `reopenFields`, added to PB-011's
+  `field-coverage.ts` for this ticket as its docs describe. Transitions,
+  `saveFieldCoverage`, and the file format are unchanged.
+
+**Where.** `src/orchestration/lead-progress.ts`, `lead-retry.ts`,
+`lead-lock.ts`, `reconcileWithCoverage` in `lead-step.ts`, and `reopenFields`
+in `field-coverage.ts`.
+
+**Tests.** 17: `tests/orchestration/lead-resume.test.ts` (13) and
+`field-coverage-reopen.test.ts` (4). They include "an interrupted run resumes
+from preserved state" (a stale lock plus a half-finished delegation) and
+"retrying one assignment does not delete or rerun unrelated work" (every other
+file is byte-identical after the retry).
+
+**How the tests were checked.** For all three cards, I put each fixed bug back
+into the code, one at a time, and confirmed a test failed. That covered 19
+PB-016 rules, 10 PB-017 rules, and 9 PB-018 rules. One weak test found this
+way was strengthened.
+
+**Limits.**
+
+- Every test uses scripted specialists; no live model run has been done yet.
+- The specialist is a demonstration with only the `read` tool.
+- That a live harness session lacks the agent-starting tools is checked in the
+  composed configuration, not in a model run.
+- The usage of a call interrupted mid-delegation is not counted.
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
