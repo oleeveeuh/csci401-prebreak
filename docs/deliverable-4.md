@@ -15,8 +15,8 @@ Workspace Lead, delegation rules, and retry and resume.
 | PB-009          | Internal document manifest                           | Olivia | #13 (fixes #18, #19, #20)          | [document-manifest.md](document-manifest.md)                                                                                                     |
 | PB-010          | Stakeholder research workspace                       | Olivia | #14 (fixes #16, #17)               | [stakeholder-workspace.md](stakeholder-workspace.md)                                                                                             |
 | PB-011          | Requested-field coverage                             | Jin    | #22                                | [field-coverage.md](field-coverage.md)                                                                                                           |
-| PB-012          | Harness adapter boundary                             | Kamal  | #23                                |                                                                                                                                                  |
-| PB-013          | Harness adapter completion                           | Kamal  | #30                                |                                                                                                                                                  |
+| PB-012          | Harness adapter boundary                             | Kamal  | Merged (#23)                       |                                                                                                                                                  |
+| PB-013          | Harness adapter completion                           | Kamal  | Merged (#30)                       |                                                                                                                                                  |
 | PB-014          | Execution budget                                     | Jin    | #21 (follow-ups #24 by Rishi, #32) | [execution-budget.md](execution-budget.md)                                                                                                       |
 | PB-015          | Role-specific tool permissions                       | Olivia | #28                                | [tool-permissions.md](tool-permissions.md)                                                                                                       |
 | PB-016          | Workspace Lead                                       | Rishi  | #25                                | [workspace-lead.md](workspace-lead.md)                                                                                                           |
@@ -215,7 +215,75 @@ reserve-and-write mechanism in `src/orchestration/research-workspace.ts`).
 
 ## PB-012 and PB-013: harness adapter (Kamal)
 
-_To be written by Kamal._
+**What it does.** PB-012 defines the application-owned harness interface and
+enforces the rule that DeepSeek Harness packages may only be imported inside
+`src/harness/`. PB-013 finishes the adapter: it maps harness failures to typed
+errors, adds the structured-output pipeline for subagent results, and records
+when a time limit is exceeded.
+
+**How it works.**
+
+*Interface and boundary (PB-012).* `src/harness/types.ts` defines the
+`HarnessRuntime` interface — the only type the rest of the application programs
+against. Its methods are `start()`, `configurePermissions()`, `registerTool()`,
+`run()`, `launchSubagent()`, `callTool()`, and `close()`, with read-only
+properties `info`, `workspaceRoot`, `tools`, and `denials`. Three typed error
+classes cover the distinct failure modes: `HarnessRuntimeError` (start and run
+failures, with a `kind` field carrying one of eight values including
+`credential-missing`, `harness-unavailable`, and `subagent-failed`),
+`DelegationError` (depth-limit violations), and `PermissionDeniedError` (tool
+denials). `MockHarnessRuntime` in `src/harness/mock-runtime.ts` implements
+`HarnessRuntime` without credentials; it is the credential-free runtime used for
+demos and most orchestration tests; adapter tests drive `DeepSeekHarnessRuntime`
+through a fake client. A `no-restricted-imports` rule in `eslint.config.js`
+blocks any `@deepseek-ai/*` import outside `src/harness/`, enforced at lint time.
+
+*Adapter implementation (PB-013).* `DeepSeekHarnessRuntime` in
+`src/harness/deepseek-adapter.ts` translates `HarnessRuntime` calls to the
+installed SDK (0.1.5-rc.2). `start()` boots a headless process with `cwd` and
+`processCwd` both set to `config.workspaceRoot`, so the harness process starts in
+the task workspace (write confinement depends on the harness sandbox and was not
+verified live). Error mapping is explicit: a credential pattern in the startup
+message produces `credential-missing`; other startup failures produce
+`harness-unavailable`; a failing session run in `launchSubagent` produces
+`subagent-failed` and attaches the session ID. The harness package name and pinned
+version (`@deepseek-ai/dsh`, `0.1.5-rc.2`) are exposed on `runtime.info` and
+written into the `RunRecord.harness` field at `audit/audit-draft.json`; each
+subagent's `sessionId` goes into `taskOutcomes` in the same record.
+`clampElapsed` sets `UsageSnapshot.elapsedLimitExceeded` when `elapsedMs`
+exceeds the delegation's `maxElapsedMs` limit; the flag is record-only (no throw,
+no truncation). `parseStructured` strips at most one leading ` ```json ` or
+` ``` ` code fence, then `JSON.parse` and `safeParse` against an optional Zod
+schema supplied on `SubagentRequest.outputSchema`; it never throws, and any
+failure populates `SubagentResult.structuredParseError` with the reason.
+
+**Where.** `src/harness/types.ts` (interface and error classes),
+`src/harness/deepseek-adapter.ts` (adapter, `clampElapsed`, `parseStructured`),
+`src/harness/mock-runtime.ts` (credential-free implementation),
+`src/harness/profile-config.ts` (pinned version constants),
+`eslint.config.js` (import-boundary rule).
+
+**Tests.** 40 tests across five files: `tests/harness/runtime-contract.test.ts`
+(10 — 5 specs run against both `MockHarnessRuntime` and `DeepSeekHarnessRuntime`
+via a fake client, showing both satisfy the same contract),
+`tests/harness/adapter.test.ts`
+(13 — `PrebreakToolRegistry`, `extractUsage`, `collectChildSessionIds`,
+`composePrompt`, and core adapter behavior), `tests/harness/adapter-structured.test.ts`
+(10 — fence-stripping, JSON parse failures, schema mismatches, no-schema path,
+and the mock's schema-validation branch), `tests/harness/adapter-errors.test.ts`
+(4 — error-kind mapping from `start()` and `run()`), and
+`tests/harness/adapter-limits.test.ts` (3 — `clampElapsed` flag behavior).
+
+**Known limitations.**
+
+- Nothing was run against a live DeepSeek harness; no API key is used in tests.
+- SDK 0.1.5-rc.2 has no per-run timeout, token cap, or tool list: `maxElapsedMs`
+  is record-only, and `maxOutputTokens`/`toolAllowlist` are checked by the
+  permission layer but not forwarded to the harness.
+- Typed tools are registered and permission-checked application-side only;
+  there is no SDK API on 0.1.5-rc.2 to wire them into a live session.
+- `workspace-lead.ts` does not read `SubagentResult.structured` yet; it parses
+  `finalText` itself with `ResearchPacketSchema`.
 
 ## PB-015: role permissions (Olivia)
 
