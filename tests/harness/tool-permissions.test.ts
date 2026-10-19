@@ -18,6 +18,15 @@ describe('parseRoleToolPolicies', () => {
     expect(() => parseRoleToolPolicies(table)).toThrow(/may not hold delegation tools/);
   });
 
+  it('treats every agent-starting harness tool as a delegation tool', () => {
+    for (const tool of ['subagent_fork', 'workflow', 'ralph']) {
+      const table = defaultRoleToolPolicies().map((p) =>
+        p.role === 'zoning-scout' ? { role: p.role, tools: ['read', tool] } : p,
+      );
+      expect(() => parseRoleToolPolicies(table), tool).toThrow(/may not hold delegation tools/);
+    }
+  });
+
   it('rejects a table without the lead', () => {
     const noLead = defaultRoleToolPolicies().filter((p) => p.role !== 'workspace-lead');
     expect(() => parseRoleToolPolicies(noLead)).toThrow(/must include "workspace-lead"/);

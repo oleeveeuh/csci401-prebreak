@@ -140,7 +140,14 @@ export function packetFor(
 
 /** What the scripted specialist does for one delegation. */
 export type ScriptedReply =
-  { packet: ResearchPacket; toolCalls?: number } | { text: string } | { error: string };
+  | {
+      packet: ResearchPacket;
+      toolCalls?: number;
+      /** Agents the specialist launched itself, as the harness would report them (PB-017). */
+      childSessionIds?: string[];
+    }
+  | { text: string }
+  | { error: string };
 
 /**
  * A HarnessRuntime whose subagent replies come from `reply`. It records each
@@ -185,7 +192,7 @@ export class ScriptedRuntime implements HarnessRuntime {
       finalText,
       structured: undefined,
       sessionId: `scripted-${this.delegations.length}`,
-      childSessionIds: [],
+      childSessionIds: 'packet' in scripted ? (scripted.childSessionIds ?? []) : [],
       usage: { toolCalls: 'packet' in scripted ? (scripted.toolCalls ?? 1) : 0, elapsedMs: 10 },
     };
   }

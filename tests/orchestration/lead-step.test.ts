@@ -6,8 +6,8 @@ import {
   saveFieldCoverage,
   transitionField,
 } from '../../src/orchestration/field-coverage.js';
-import { readLeadPlan, saveLeadPlan } from '../../src/orchestration/lead-plan.js';
-import { LEAD_PACKETS_DIR } from '../../src/orchestration/lead-state.js';
+import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from '../../src/orchestration/lead-plan.js';
+import { LEAD_PACKETS_DIR, loadLeadState } from '../../src/orchestration/lead-state.js';
 import {
   LEAD_LOCK_FILE,
   packetFileName,
@@ -392,5 +392,66 @@ describe('runLeadStep: safety', () => {
     expect(runtime.delegations).toEqual([]);
     const plan = readLeadPlan(workspace)!;
     expect(plan.steps.slice(1).every((s) => s.status === 'dropped')).toBe(true);
+  });
+});
+
+describe('runLeadStep: delegation depth (PB-017)', () => {
+  it('rejects and records a specialist that launched its own agents, adopting nothing', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const { result } = await step(workspace, (field) => ({
+      packet: packetFor(field, 'evidenced'),
+      toolCalls: 4,
+      childSessionIds: ['grandchild-1'],
+    }));
+
+    expect(summaryOf(result)).toMatchObject({ outcome: 'delegation-rejected', fieldId: first });
+    expect(existsSync(join(workspace, LEAD_PACKETS_DIR))).toBe(false);
+    expect(coverageState(workspace, first!).state).toBe('pending');
+
+    const plan = readLeadPlan(workspace)!;
+    expect(plan.delegationRejections).toEqual([
+      {
+        kind: 'child-agent',
+        launcherRole: 'workspace-lead',
+        role: DOMAIN_ROLES[getField(first!)!.domain],
+        delegationDepth: 1,
+        fieldId: first,
+        sessionIds: ['scripted-1', 'grandchild-1'],
+        message: expect.stringMatching(/launched 1 agent\(s\) of its own/),
+        at: '2026-10-17T12:00:00.000Z',
+      },
+    ]);
+    expect(plan.steps[0]).toMatchObject({ status: 'planned', attempts: 1 });
+    expect(plan.steps[0]!.note).toMatch(/^delegation rejected \(child-agent\)/);
+    // The child ran, so its work still counts against the budget.
+    expect(plan.budget.totals.toolCalls).toBe(4);
+  });
+
+  it('keeps every rejection across calls', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const reply = (field: string) => ({
+      packet: packetFor(field, 'evidenced'),
+      childSessionIds: [`grandchild-of-${field}`],
+    });
+    await step(workspace, reply);
+    await step(workspace, reply);
+    const plan = readLeadPlan(workspace)!;
+    expect(plan.delegationRejections.map((rejection) => rejection.fieldId)).toEqual(
+      fields().slice(0, 2),
+    );
+  });
+
+  it('still loads a plan saved before PB-017, with no rejections', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    await step(workspace, (field) => ({ packet: packetFor(field, 'evidenced') }));
+    const path = join(workspace, LEAD_PLAN_FILE);
+    const saved = readJson(path) as Record<string, unknown>;
+    delete saved['delegationRejections'];
+    writeFileSync(path, `${JSON.stringify(saved, null, 2)}\n`);
+
+    const loaded = loadLeadState(workspace);
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) expect(loaded.state.plan!.delegationRejections).toEqual([]);
   });
 });

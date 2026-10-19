@@ -42,8 +42,17 @@ export const DocumentedHarnessTools = [
   'ask_user_question',
 ] as const;
 
-/** Delegation tools: only the Workspace Lead role may hold these. */
-const DELEGATION_TOOLS: readonly string[] = ['subagent', 'subagent_fork'];
+/**
+ * Delegation tools: only the Workspace Lead role may hold these. Every harness
+ * tool that starts another agent belongs here: `workflow` fans a script out
+ * over subagents, and `ralph` runs a loop of fresh child agents.
+ */
+export const DELEGATION_TOOLS: readonly string[] = [
+  'subagent',
+  'subagent_fork',
+  'workflow',
+  'ralph',
+];
 
 /** The role permitted to launch subagents, at depth 1 only. */
 export const LEAD_ROLE = 'workspace-lead' as const;

@@ -13,7 +13,9 @@ Edit `src/harness/tool-permissions.ts`:
 
 Two rules are enforced by validation:
 
-- only `workspace-lead` may hold `subagent`/`subagent_fork`,
+- only `workspace-lead` may hold a delegation tool (`subagent`, `subagent_fork`,
+  `workflow`, or `ralph`; see `DELEGATION_TOOLS`), and every launch goes through
+  `launchSpecialist` ([delegation depth](delegation-depth.md)),
 - every role needs at least one tool.
 
 ```ts

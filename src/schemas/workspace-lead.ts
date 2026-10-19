@@ -53,6 +53,41 @@ export const LeadPlanRevision = z.strictObject({
 });
 export type LeadPlanRevision = z.infer<typeof LeadPlanRevision>;
 
+/**
+ * PB-017: why a delegation was refused. Only the Workspace Lead may launch
+ * agents, exactly one level deep, and a child may not launch agents of its own.
+ */
+export const DELEGATION_REJECTION_KINDS = [
+  /** A role other than the Workspace Lead tried to launch an agent. */
+  'non-lead-role',
+  /** A launch asked for a depth other than one level below the Lead. */
+  'depth',
+  /** The Lead was asked to launch another Lead, which could delegate again. */
+  'lead-as-child',
+  /** The child was offered a tool that launches agents. */
+  'delegation-tool',
+  /** The child launched agents of its own; its result is not adopted. */
+  'child-agent',
+] as const;
+export const DelegationRejectionKind = z.enum(DELEGATION_REJECTION_KINDS);
+export type DelegationRejectionKind = z.infer<typeof DelegationRejectionKind>;
+
+export const DelegationRejection = z.strictObject({
+  kind: DelegationRejectionKind,
+  /** The role that attempted the launch. */
+  launcherRole: z.string().trim().min(1).max(64),
+  /** The role it tried to launch. */
+  role: z.string().trim().min(1).max(64),
+  delegationDepth: z.number().int(),
+  /** The field the launch was for, when the Lead was delegating one. */
+  fieldId: Id.optional(),
+  /** Sessions involved: the child, and any agents it launched. */
+  sessionIds: z.array(z.string().trim().min(1).max(256)),
+  message: z.string().trim().min(1).max(1024),
+  at: IsoDate,
+});
+export type DelegationRejection = z.infer<typeof DelegationRejection>;
+
 /** `plan/lead-plan.json`. */
 export const LeadPlan = z
   .strictObject({
@@ -76,6 +111,8 @@ export const LeadPlan = z
     /** One step per requested field, in request order. */
     steps: z.array(LeadStep).min(1),
     history: z.array(LeadPlanRevision).min(1),
+    /** Every refused delegation (PB-017); plans saved before PB-017 have none. */
+    delegationRejections: z.array(DelegationRejection).default([]),
   })
   .superRefine((plan, ctx) => {
     const seen = new Set<string>();
