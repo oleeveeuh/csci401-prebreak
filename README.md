@@ -263,10 +263,15 @@ Only the last one points at the harness or this repository's code.
 - Token/cost reporting is best-effort: the harness SDK does not guarantee
   per-run usage on the wire at `0.1.5-rc.2`, so measurements stay optional
   and elapsed time/tool-call counts are always present.
-- Hard enforcement of "no deeper delegation" inside the model's own tool use
-  is a harness runtime capability; this repository enforces the rule at the
-  orchestration layer (budget controller + adapter + role policy) and
-  records observed child sessions in run records.
+- "No deeper delegation" inside the model's own tool use: the adapter launches
+  the harness with a profile patch (`src/harness/no-delegation-patch.ts`)
+  that disables every agent-starting tool row (`subagent`, `subagent_fork`,
+  `workflow`, `ralph`, and the child-control tools). `verify:harness` checks
+  the composed configuration (`delegation-tools-disabled`) without
+  credentials. That a live session really lacks those tools rests on the
+  pinned loader's documented `disabled` behavior, and has not been checked
+  with a model run. The orchestration layer still enforces depth and records
+  observed child sessions.
 - Live model execution requires `DEEPSEEK_API_KEY` and is not exercised by
   automated tests by design. Harness process-boot checks also require a sandbox
   that permits restricted child processes; six checks remain blocked in

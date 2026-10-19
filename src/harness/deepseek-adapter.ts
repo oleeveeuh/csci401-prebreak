@@ -44,6 +44,7 @@ import {
   type HarnessProfileConfig,
   type HarnessProfileConfigInput,
 } from './profile-config.js';
+import { type NoDelegationPatchFile, writeNoDelegationPatch } from './no-delegation-patch.js';
 
 /** Delegation is capped at one level beneath the Workspace Lead. */
 export const ONE_LEVEL_DELEGATION_DEPTH = 1;
@@ -171,6 +172,8 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
   private readonly sessions: RuntimeSessionInfo[] = [];
   private startedOnce = false;
   private closed = false;
+  /** The no-delegation profile patch this runtime launched with (PB-017). */
+  private delegationPatch: NoDelegationPatchFile | undefined;
 
   constructor(
     config: HarnessProfileConfigInput,
@@ -184,8 +187,13 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
   private readonly clientFactory: (config: HarnessProfileConfig) => DeepSeekHarness;
 
   private defaultClientFactory(config: HarnessProfileConfig): DeepSeekHarness {
+    // PB-017: sessions in this runtime get no tool that starts another agent.
+    // The Workspace Lead launches each specialist as its own session, so
+    // nothing here needs them; see no-delegation-patch.ts.
+    this.delegationPatch ??= writeNoDelegationPatch();
     return new DeepSeekHarness({
       profile: HARNESS_PROFILE,
+      patches: [this.delegationPatch.path],
       ...(config.dshHome !== undefined ? { dshHome: config.dshHome } : {}),
       cwd: config.workspaceRoot,
       // The runtime process runs IN the workspace so the harness sandbox
@@ -349,8 +357,13 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     this.closed = true;
     const client = this.client;
     this.client = undefined;
-    if (client !== undefined) {
-      await client.close();
+    try {
+      if (client !== undefined) {
+        await client.close();
+      }
+    } finally {
+      this.delegationPatch?.remove();
+      this.delegationPatch = undefined;
     }
   }
 
