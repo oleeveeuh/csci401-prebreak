@@ -223,7 +223,7 @@ when a time limit is exceeded.
 
 **How it works.**
 
-*Interface and boundary (PB-012).* `src/harness/types.ts` defines the
+_Interface and boundary (PB-012)._ `src/harness/types.ts` defines the
 `HarnessRuntime` interface — the only type the rest of the application programs
 against. Its methods are `start()`, `configurePermissions()`, `registerTool()`,
 `run()`, `launchSubagent()`, `callTool()`, and `close()`, with read-only
@@ -238,7 +238,7 @@ demos and most orchestration tests; adapter tests drive `DeepSeekHarnessRuntime`
 through a fake client. A `no-restricted-imports` rule in `eslint.config.js`
 blocks any `@deepseek-ai/*` import outside `src/harness/`, enforced at lint time.
 
-*Adapter implementation (PB-013).* `DeepSeekHarnessRuntime` in
+_Adapter implementation (PB-013)._ `DeepSeekHarnessRuntime` in
 `src/harness/deepseek-adapter.ts` translates `HarnessRuntime` calls to the
 installed SDK (0.1.5-rc.2). `start()` boots a headless process with `cwd` and
 `processCwd` both set to `config.workspaceRoot`, so the harness process starts in
