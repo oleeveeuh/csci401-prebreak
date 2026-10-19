@@ -534,11 +534,9 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
       startedAt: new Date(startedAtMs).toISOString(),
     });
     try {
-      // request.limits.maxOutputTokens and request.toolAllowlist are accepted but not
-      // forwarded: HarnessSession.run() has no per-call token cap or tool-list parameter
-      // in dsh-sdk-client 0.1.5-rc.2 (see node_modules/@deepseek-ai/dsh-sdk-client api.d.ts
-      // RunOptions). toolAllowlist is validated by authorizeDelegation above; maxOutputTokens
-      // is silently accepted as a declared intent for a future SDK version.
+      // request.limits.maxOutputTokens and request.toolAllowlist are accepted by the
+      // interface but neither enforced nor forwarded: HarnessSession.run() accepts only
+      // onNotification (see node_modules/@deepseek-ai/dsh-sdk-client api.d.ts RunOptions).
       const result = await harnessSession.run(composePrompt(request.systemPrompt, request.task));
       return {
         finalText: result.finalResponse,
