@@ -18,6 +18,11 @@ import {
   MINIMUM_NODE_VERSION,
   type PermissionMode,
 } from './profile-config.js';
+import {
+  delegationRowsLeftEnabled,
+  HARNESS_DELEGATION_ROWS,
+  writeNoDelegationPatch,
+} from './no-delegation-patch.js';
 
 /** One verification outcome. */
 export interface CheckResult {
@@ -367,6 +372,44 @@ export function checkSdkProfileStarts(options: HarnessProcessOptions): CheckResu
   };
 }
 
+/**
+ * PB-017: compose the sdk profile with the adapter's no-delegation patch and
+ * confirm every agent-starting tool row is disabled. This checks the composed
+ * configuration, which needs no credentials; it does not run a model.
+ */
+export function checkDelegationToolsDisabled(options: HarnessProcessOptions): CheckResult {
+  const patch = writeNoDelegationPatch();
+  try {
+    const launch = runDsh(['--profile', 'sdk', '--patch', patch.path, '--dump-config'], options);
+    if (launch.status !== 0 || launch.stdout.length === 0) {
+      return {
+        name: 'delegation-tools-disabled',
+        ok: false,
+        detail: `sdk profile with the no-delegation patch did not compose: ${describeLaunchFailure(launch)}`,
+      };
+    }
+    const { enabled, missing } = delegationRowsLeftEnabled(launch.stdout);
+    const ok = enabled.length === 0 && missing.length === 0;
+    return {
+      name: 'delegation-tools-disabled',
+      ok,
+      detail: ok
+        ? `no-delegation patch disables ${HARNESS_DELEGATION_ROWS.length} agent-starting rows ` +
+          `(${HARNESS_DELEGATION_ROWS.join(', ')}); composed config only, no model run`
+        : [
+            enabled.length > 0 ? `still enabled: ${enabled.join(', ')}` : '',
+            missing.length > 0
+              ? `not in the sdk profile (harness changed?): ${missing.join(', ')}`
+              : '',
+          ]
+            .filter((part) => part !== '')
+            .join('; '),
+    };
+  } finally {
+    patch.remove();
+  }
+}
+
 /** Complete verification report. */
 export interface VerificationReport {
   passed: boolean;
@@ -391,5 +434,6 @@ export function runVerification(options: HarnessProcessOptions): VerificationRep
   }
   checks.push(checkSandboxRestriction(options, 'workspace-write'));
   checks.push(checkSdkProfileStarts(options));
+  checks.push(checkDelegationToolsDisabled(options));
   return { passed: checks.every((c) => c.ok), checks };
 }

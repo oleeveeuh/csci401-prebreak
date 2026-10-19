@@ -77,6 +77,14 @@ explicit step at the start of the new run that reopens them to `pending`, not
 a move inside a run. Nothing here blocks adding it: the states,
 `COVERAGE_TRANSITIONS` and the file format can stay as they are.
 
+> **Note (PB-018, added by Rishi):** that step now exists as
+> `reopenFields(workspacePath, fieldIds)` in `src/orchestration/field-coverage.ts`.
+> It reopens only `completed` or `remaining` fields to `pending`, clears their
+> finding status, keeps any existing-finding note, and changes no other field.
+> `COVERAGE_TRANSITIONS`, `saveFieldCoverage`, and the file format are
+> unchanged. Its tests are in `tests/orchestration/field-coverage-reopen.test.ts`;
+> see [retry and resume](retry-resume.md).
+
 ## Internal states never reach the output
 
 The coverage states are not finding statuses. None of them is in the catalog's

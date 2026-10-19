@@ -53,6 +53,8 @@ export const DocumentedHarnessTools = [
  * listed here is unknown to policy and denied for every role. Raw mutating
  * tools are 'administrative': powerful enough to write any workspace area,
  * so no default role policy grants them (see defaultRoleToolPolicies).
+ * The agent-starting tools (`workflow`, `ralph`) are 'control' like the
+ * other delegation tools.
  */
 export const HARNESS_TOOL_MUTABILITY: Readonly<Record<string, ToolMutabilityClass>> = {
   read: 'read-only',
@@ -67,6 +69,8 @@ export const HARNESS_TOOL_MUTABILITY: Readonly<Record<string, ToolMutabilityClas
   send_message: 'control',
   subagent: 'control',
   subagent_fork: 'control',
+  workflow: 'control',
+  ralph: 'control',
 };
 
 /**
@@ -83,8 +87,17 @@ export const RAW_MUTATING_TOOLS: readonly string[] = [
   'bash',
 ];
 
-/** Delegation tools: only the Workspace Lead role may hold these. */
-const DELEGATION_TOOLS: readonly string[] = ['subagent', 'subagent_fork'];
+/**
+ * Delegation tools: only the Workspace Lead role may hold these. Every harness
+ * tool that starts another agent belongs here: `workflow` fans a script out
+ * over subagents, and `ralph` runs a loop of fresh child agents.
+ */
+export const DELEGATION_TOOLS: readonly string[] = [
+  'subagent',
+  'subagent_fork',
+  'workflow',
+  'ralph',
+];
 
 /** The role permitted to launch subagents, at depth 1 only. */
 export const LEAD_ROLE = 'workspace-lead' as const;

@@ -17,7 +17,9 @@ Edit `src/harness/tool-permissions.ts`:
 Rules enforced by validation and the permission gate (see
 [tool-permissions.md](tool-permissions.md)):
 
-- only `workspace-lead` may hold `subagent`/`subagent_fork`,
+- only `workspace-lead` may hold a delegation tool (`subagent`, `subagent_fork`,
+  `workflow`, or `ralph`; see `DELEGATION_TOOLS`), and every launch goes through
+  `launchSpecialist` ([delegation depth](delegation-depth.md)),
 - no role other than the Lead may hold raw filesystem or shell tools
   (`write`, `edit`, `str_replace_editor`, `bash`) — writes go through the
   typed, area-constrained tools in `src/tools/`,

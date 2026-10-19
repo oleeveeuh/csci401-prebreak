@@ -43,6 +43,24 @@ delegation depth other than 1 throw `BudgetError` with kind
 | `researchRounds`               | Rounds started so far                                               |
 | `remaining()`                  | Budget left under each limit except delegation depth, never below 0 |
 | `exhaustion`                   | The limitation record of the first limit reached, or `undefined`    |
+| `resumeState()`                | Rounds, usage, and any exhaustion record, to save between calls     |
+
+### Continuing a run across calls
+
+A run split across calls, like the Workspace Lead's, keeps one budget by
+saving `resumeState()` and passing it back:
+
+```ts
+const saved = controller.resumeState(); // JSON-safe
+// ...a later call...
+const controller = new BudgetController(limits, { resumeFrom: saved });
+```
+
+The restored controller has the same rounds, totals, and `remaining()`. An
+exhausted run stays exhausted: its `exhaustion` record comes back and
+`startRound()` still refuses. Saved state is validated. Malformed totals, a
+malformed exhaustion record, or totals already over a limit with no
+exhaustion record all throw `BudgetError` with kind `validation-failed`.
 
 ## When a limit is reached
 
@@ -72,7 +90,15 @@ The error carries a `limitation` record (`BudgetLimitation`):
 of the round that was refused, and that round is not counted as started.
 
 Once a limit is reached, the run stays stopped: `startRound()` refuses every
-new round, and `record()` keeps throwing because totals only grow.
+new round, whichever limit was reached. What `record()` does next depends on
+the limit:
+
+- After a token, tool-call, time, or cost limit, every later `record()`
+  throws, because those totals only grow and stay over the limit.
+- After the round limit, `record()` still accepts usage, so work already
+  running when the run stopped is counted. It throws once that usage crosses
+  one of the other four limits.
+
 `exhaustion` keeps the first limit reached, which is the reason the run
 stopped.
 
