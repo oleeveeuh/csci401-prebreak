@@ -20,7 +20,7 @@ listed below with its PR, and is not part of the submission until it merges.
 | PB-013          | Harness adapter completion                           | Kamal  | Open, draft (#30)                                   |                                                      |
 | PB-014          | Execution budget                                     | Jin    | Merged (#21; follow-ups #24 by Rishi, #32)          | [execution-budget.md](execution-budget.md)           |
 | PB-015          | Role-specific tool permissions                       | Olivia | Open (#28)                                          |                                                      |
-| PB-016          | Workspace Lead                                       | Rishi  | Open, draft (#25)                                   |                                                      |
+| PB-016          | Workspace Lead                                       | Rishi  | Merged (#25)                                        | [workspace-lead.md](workspace-lead.md)               |
 | PB-017          | Only the Lead delegates, one level deep              | Rishi  | Part B merged (#27); part A open, draft (#26)       |                                                      |
 | PB-018          | Retry and resume                                     | Rishi  | Open, draft (#31)                                   |                                                      |
 | PB-019 – PB-021 | Research results, document text extraction, evidence | Ian    | On branch `integration/pb019-021-review`, no PR yet |                                                      |
@@ -36,7 +36,7 @@ pnpm typecheck && pnpm lint && pnpm build && pnpm test
 pnpm workspace:example
 ```
 
-On `main` at `82a57e9` (October 18, 2026), GitHub CI passes and every check
+On `main` at `0b8bf5a` (October 19, 2026), GitHub CI passes and every check
 passes locally. On Windows, one harness test
 (`tests/harness/verify-installation.test.ts`, "passes an explicit child
 environment through…") fails because it expects `/` in a home path; it passes
@@ -200,8 +200,8 @@ harness tool that can change files.
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
-**Status.** PB-016: open, draft (#25). PB-017: part B merged (#27), part A
-open, draft (#26). PB-018: open, draft (#31). They merge in order #25 → #26 → #31.
+**Status.** PB-016: merged (#25). PB-017: part B merged (#27), part A open,
+draft (#26). PB-018: open, draft (#31), merges after #26.
 
 **PB-016: Workspace Lead.** The supervisor for one research task. Each call to
 `runLeadStep(workspace, runtime)` loads everything from disk, plans or revises,
@@ -236,8 +236,8 @@ repeatedly is the research loop.
 - `retryField` reopens **one** failed field (using PB-011's `reopenFields`)
   without touching any other field's results, within the remaining budget.
 
-**Docs.** `docs/workspace-lead.md`, `docs/delegation-depth.md`,
-`docs/retry-resume.md` (in #25, #26 and #31).
+**Docs.** [workspace-lead.md](workspace-lead.md); `docs/delegation-depth.md`
+and `docs/retry-resume.md` are in #26 and #31.
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
