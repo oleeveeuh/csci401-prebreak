@@ -24,17 +24,29 @@ import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import {
   DelegationError,
   HarnessRuntimeError,
+  PermissionDeniedError,
+  TOOL_MUTABILITY_CLASSES,
+  type DenialReason,
   type FailureMetadata,
   type HarnessRunResult,
   type HarnessRuntime,
   type HarnessRuntimeInfo,
+  type RuntimePermissionConfig,
   type SubagentLimits,
   type SubagentRequest,
   type SubagentResult,
+  type ToolDenialRecord,
+  type ToolMutabilityClass,
   type ToolRegistry,
   type TypedTool,
   type UsageSnapshot,
 } from './types.js';
+import {
+  KnownRoles,
+  LEAD_ROLE,
+  PermissionPolicy,
+  defaultRoleToolPolicies,
+} from './tool-permissions.js';
 import {
   HARNESS_PACKAGE_NAME,
   HARNESS_PINNED_VERSION,
@@ -44,6 +56,7 @@ import {
   type HarnessProfileConfig,
   type HarnessProfileConfigInput,
 } from './profile-config.js';
+import { type NoDelegationPatchFile, writeNoDelegationPatch } from './no-delegation-patch.js';
 
 /** Delegation is capped at one level beneath the Workspace Lead. */
 export const ONE_LEVEL_DELEGATION_DEPTH = 1;
@@ -56,6 +69,16 @@ export class PrebreakToolRegistry implements ToolRegistry {
     if (this.byName.has(tool.name)) {
       throw new HarnessRuntimeError(
         `tool "${tool.name}" is already registered`,
+        'validation-failed',
+      );
+    }
+    // Fail closed on a missing mutability class: an unclassified tool would
+    // be invisible to the default-deny checks. TypeScript rejects it at
+    // compile time; this re-check covers callers building tools dynamically.
+    if (!TOOL_MUTABILITY_CLASSES.includes(tool.mutability)) {
+      throw new HarnessRuntimeError(
+        `tool "${tool.name}" has no valid mutability classification; ` +
+          `expected one of ${TOOL_MUTABILITY_CLASSES.join(', ')}`,
         'validation-failed',
       );
     }
@@ -79,6 +102,167 @@ export class PrebreakToolRegistry implements ToolRegistry {
 
   list(): readonly TypedTool[] {
     return [...this.byName.values()];
+  }
+}
+
+/**
+ * The permission engine both runtime implementations share: one parsed
+ * policy, one denial log, one optional mirror recorder. All fail-closed
+ * paths end here — a denial is always recorded first (the mirror recorder
+ * failing escalates to 'recorder-unavailable'), and only then thrown.
+ */
+export class RuntimePermissionController {
+  private policy: PermissionPolicy;
+  private recorder: RuntimePermissionConfig['denialRecorder'];
+  private taskId: string | null;
+  private readonly denialLog: ToolDenialRecord[] = [];
+  /** Live-mutated map so tools registered after construction are classifiable. */
+  private readonly applicationToolClasses: Record<string, ToolMutabilityClass> = {};
+
+  constructor(roleToolPolicies?: unknown, taskId?: string) {
+    // The class map is shared by reference: tools registered later become
+    // classifiable without rebuilding the policy.
+    this.policy = PermissionPolicy.create(
+      roleToolPolicies ?? defaultRoleToolPolicies(),
+      this.applicationToolClasses,
+    );
+    this.recorder = undefined;
+    this.taskId = taskId ?? null;
+  }
+
+  /** Apply new wiring; a policy replacement re-validates the whole table. */
+  configure(config: RuntimePermissionConfig): void {
+    if (config.roleToolPolicies !== undefined) {
+      this.policy = PermissionPolicy.create(config.roleToolPolicies, this.applicationToolClasses);
+    }
+    if (config.denialRecorder !== undefined) {
+      this.recorder = config.denialRecorder;
+    }
+    if (config.taskId !== undefined) {
+      this.taskId = config.taskId;
+    }
+  }
+
+  /** Called on every tool registration so policy can classify the tool. */
+  registerApplicationTool(tool: TypedTool): void {
+    this.applicationToolClasses[tool.name] = tool.mutability;
+  }
+
+  /** Every denial recorded so far, in order (always populated). */
+  get denials(): readonly ToolDenialRecord[] {
+    return this.denialLog;
+  }
+
+  /** The parsed policy, for read-only inspection by callers. */
+  get activePolicy(): PermissionPolicy {
+    return this.policy;
+  }
+
+  /** Record a denial, then mirror it. A failing mirror escalates (fail closed). */
+  record(denial: ToolDenialRecord): void {
+    this.denialLog.push(denial);
+    if (this.recorder !== undefined) {
+      try {
+        this.recorder.record(denial);
+      } catch (cause) {
+        throw new PermissionDeniedError(
+          `denial of tool "${denial.tool}" for role "${denial.role}" could not be recorded: ` +
+            `${cause instanceof Error ? cause.message : String(cause)}`,
+          'recorder-unavailable',
+          denial,
+        );
+      }
+    }
+  }
+
+  /** Build, record, and throw a denial. The recorder-failure reason wins when the mirror fails. */
+  deny(
+    role: string,
+    tool: string,
+    reason: DenialReason,
+    category: ToolMutabilityClass | 'unknown',
+    sessionId?: string,
+  ): never {
+    const denial: ToolDenialRecord = {
+      recordedAt: new Date().toISOString(),
+      taskId: this.taskId,
+      sessionId: sessionId ?? null,
+      role,
+      tool,
+      category,
+      reason,
+      outcome: 'denied',
+    };
+    this.record(denial);
+    throw new PermissionDeniedError(
+      `role "${role}" is not permitted to use tool "${tool}" (${reason})`,
+      reason,
+      denial,
+    );
+  }
+
+  /**
+   * Session-start gate: the role must be known and have a policy. Returns
+   * the session's filtered tool allowlist (exactly the role's policy allowlist).
+   */
+  authorizeSession(role: string, sessionId?: string): readonly string[] {
+    if (!KnownRoles.safeParse(role).success) {
+      this.deny(role, '(session)', 'role-unknown', 'unknown', sessionId);
+    }
+    if (!this.policy.knowsRole(role)) {
+      this.deny(role, '(session)', 'policy-missing', 'unknown', sessionId);
+    }
+    return this.policy.toolsFor(role);
+  }
+
+  /**
+   * Delegation gate for a requested child: the child role must be known, a
+   * non-lead role (there is exactly one lead per run), and its requested
+   * allowlist may narrow — never exceed — the role's policy allowlist.
+   */
+  authorizeDelegation(request: SubagentRequest): readonly string[] {
+    const allowed = this.authorizeSession(request.role);
+    if (request.role === LEAD_ROLE) {
+      this.deny(request.role, 'subagent', 'delegation-not-permitted', 'control');
+    }
+    for (const tool of request.toolAllowlist) {
+      const decision = this.policy.check(request.role, tool);
+      if (!decision.allowed) {
+        this.deny(request.role, tool, decision.reason, decision.category);
+      }
+    }
+    return allowed;
+  }
+
+  /**
+   * The tool-execution gate: check permission first, then execute. A denied
+   * call never reaches the handler; an unknown tool is refused before lookup.
+   */
+  async executeAuthorized(
+    registry: ToolRegistry,
+    request: { role: string; tool: string; input: unknown; sessionId?: string },
+  ): Promise<unknown> {
+    const decision = this.policy.check(request.role, request.tool);
+    if (!decision.allowed) {
+      this.deny(request.role, request.tool, decision.reason, decision.category, request.sessionId);
+    }
+    const registered = registry.get(request.tool);
+    if (registered === undefined) {
+      // Permission allowed it, so this is a wiring error, not a denial:
+      // harness-native tools are not executable in-process.
+      throw new HarnessRuntimeError(
+        `tool "${request.tool}" is not an application-executable tool ` +
+          '(harness-native tools run inside sessions)',
+        'validation-failed',
+      );
+    }
+    if (registered.execute === undefined) {
+      throw new HarnessRuntimeError(
+        `tool "${request.tool}" has no in-process implementation`,
+        'validation-failed',
+      );
+    }
+    return await registered.execute(request.input);
   }
 }
 
@@ -168,24 +352,36 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
   private client: DeepSeekHarness | undefined;
   private readonly config: HarnessProfileConfig;
   private readonly registry: ToolRegistry = new PrebreakToolRegistry();
+  private readonly permissions: RuntimePermissionController;
   private readonly sessions: RuntimeSessionInfo[] = [];
   private startedOnce = false;
   private closed = false;
+  /** The no-delegation profile patch this runtime launched with (PB-017). */
+  private delegationPatch: NoDelegationPatchFile | undefined;
 
   constructor(
     config: HarnessProfileConfigInput,
     /** Injectable for tests; production resolves the installed CLI. */
     clientFactory?: (config: HarnessProfileConfig) => DeepSeekHarness,
+    /** Permission wiring; defaults to the shipped role policy table. */
+    permissionConfig?: RuntimePermissionConfig,
   ) {
     this.config = parseProfileConfig(config);
+    this.permissions = new RuntimePermissionController(permissionConfig?.roleToolPolicies);
+    this.permissions.configure(permissionConfig ?? {});
     this.clientFactory = clientFactory ?? ((c) => this.defaultClientFactory(c));
   }
 
   private readonly clientFactory: (config: HarnessProfileConfig) => DeepSeekHarness;
 
   private defaultClientFactory(config: HarnessProfileConfig): DeepSeekHarness {
+    // PB-017: sessions in this runtime get no tool that starts another agent.
+    // The Workspace Lead launches each specialist as its own session, so
+    // nothing here needs them; see no-delegation-patch.ts.
+    this.delegationPatch ??= writeNoDelegationPatch();
     return new DeepSeekHarness({
       profile: HARNESS_PROFILE,
+      patches: [this.delegationPatch.path],
       ...(config.dshHome !== undefined ? { dshHome: config.dshHome } : {}),
       cwd: config.workspaceRoot,
       // The runtime process runs IN the workspace so the harness sandbox
@@ -215,13 +411,25 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     return this.registry.list();
   }
 
-  registerTool(tool: TypedTool): void {
-    this.registry.register(tool);
+  get denials(): readonly ToolDenialRecord[] {
+    return this.permissions.denials;
   }
 
-  async start(): Promise<void> {
+  configurePermissions(config: RuntimePermissionConfig): void {
+    this.permissions.configure(config);
+  }
+
+  registerTool(tool: TypedTool): void {
+    this.registry.register(tool);
+    this.permissions.registerApplicationTool(tool);
+  }
+
+  async start(options?: { taskId?: string }): Promise<void> {
     if (this.closed) {
       throw new HarnessRuntimeError('runtime is closed', 'harness-unavailable');
+    }
+    if (options?.taskId !== undefined) {
+      this.permissions.configure({ taskId: options.taskId });
     }
     if (this.client !== undefined) {
       return;
@@ -254,6 +462,12 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     limits: SubagentLimits;
   }): Promise<HarnessRunResult> {
     const harness = this.requireClient();
+    // Fail closed before any session exists: an unknown or policy-less role
+    // never reaches the harness. The gate returns the role's filtered tool
+    // allowlist; exposing it per-session inside the model loop is a harness
+    // capability this adapter documents as a residual risk (see
+    // docs/tool-permissions.md).
+    this.permissions.authorizeSession(request.role);
     const startedAtMs = Date.now();
     const startedAt = new Date(startedAtMs).toISOString();
     const harnessSession = harness.session();
@@ -308,6 +522,9 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
       );
     }
     const harness = this.requireClient();
+    // Delegation permission gate: child role known, not a lead itself, and
+    // its allowlist narrows the role policy. Denied before any session starts.
+    this.permissions.authorizeDelegation(request);
     const startedAtMs = Date.now();
     const harnessSession = harness.session();
     this.sessions.push({
@@ -337,6 +554,16 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     }
   }
 
+  async callTool(request: {
+    role: string;
+    tool: string;
+    input: unknown;
+    sessionId?: string;
+  }): Promise<unknown> {
+    this.requireClient();
+    return await this.permissions.executeAuthorized(this.registry, request);
+  }
+
   /** Sessions observed by this runtime, for run records and auditing. */
   observedSessions(): readonly RuntimeSessionInfo[] {
     return this.sessions;
@@ -349,8 +576,13 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     this.closed = true;
     const client = this.client;
     this.client = undefined;
-    if (client !== undefined) {
-      await client.close();
+    try {
+      if (client !== undefined) {
+        await client.close();
+      }
+    } finally {
+      this.delegationPatch?.remove();
+      this.delegationPatch = undefined;
     }
   }
 

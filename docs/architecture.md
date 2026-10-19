@@ -57,6 +57,24 @@ a system prompt, register typed tools, launch a bounded subagent, collect a
 structured result, record session/failure metadata). If the harness is
 upgraded or replaced, only `src/harness/` changes.
 
+## Permission enforcement (PB-015)
+
+Every agent role has an explicit tool allowlist; anything unlisted is denied
+by default, recorded, and never executed. Enforcement is application-owned
+and sits at the real tool-execution boundary: `run` and `launchSubagent` are
+session gates (unknown or policy-less roles never start a session; a child's
+allowlist may narrow, never exceed, its role policy), and `callTool` re-checks
+permission immediately before a typed tool's `execute` runs. Both runtimes
+share the same controller, so the mock enforces exactly what the live adapter
+does. Denials are structured records (`who/what/why`, never contents or
+arguments) kept in memory and mirrored to an injectable recorder such as
+`audit/denials.jsonl`. Raw filesystem and shell tools (`write`, `edit`,
+`str_replace_editor`, `bash`) are in no default role policy — agents write
+only through typed, area-constrained tools — and canonical-write tools are
+ungrantable to every role: promotion into `evidence/` and `output/` belongs
+to deterministic services. See [tool-permissions.md](tool-permissions.md)
+for the role × tool matrix, area ownership, and residual risks.
+
 ## How a run executes today
 
 1. `initializeWorkspace` validates the caller's `ProjectInput` (a county/APN
@@ -72,6 +90,13 @@ upgraded or replaced, only `src/harness/` changes.
 4. The `BudgetController` bounds rounds, delegation depth (exactly one level
    beneath the Lead), tokens, tool calls, elapsed time, and estimated cost
    (`src/orchestration/budget-controller.ts`).
+
+For a stakeholder research request (the `stakeholder-research-1` workspace),
+the PB-016 Workspace Lead replaces step 3: each `runLeadStep` call plans or
+revises, delegates one field, validates the returned Research Packet, and
+saves its state, so repeated calls form the research loop. See
+[the Workspace Lead](workspace-lead.md). The skeleton above stays for the
+older workspace format.
 
 ## How the harness runtime is embedded
 
