@@ -73,6 +73,13 @@ upgraded or replaced, only `src/harness/` changes.
    beneath the Lead), tokens, tool calls, elapsed time, and estimated cost
    (`src/orchestration/budget-controller.ts`).
 
+For a stakeholder research request (the `stakeholder-research-1` workspace),
+the PB-016 Workspace Lead replaces step 3: each `runLeadStep` call plans or
+revises, delegates one field, validates the returned Research Packet, and
+saves its state, so repeated calls form the research loop. See
+[the Workspace Lead](workspace-lead.md). The skeleton above stays for the
+older workspace format.
+
 ## How the harness runtime is embedded
 
 The adapter uses `@deepseek-ai/dsh-sdk-client`'s `DeepSeekHarness`, which
