@@ -117,7 +117,16 @@ export function retryField(
     // Apply any recovery an interrupted call left pending, so the retry starts
     // from records that agree.
     const reconciled = reconcileWithCoverage(plan, state.coverage);
-    const changes = [...reconciled.changes];
+    const changes = [
+      // A stale lock this call reclaimed is part of the audit trail, as in runLeadStep.
+      ...(lock.reclaimed === undefined
+        ? []
+        : [
+            `reclaimed a stale lock left by process ${lock.reclaimed.pid} ` +
+              `(since ${lock.reclaimed.at}), which no longer exists`,
+          ]),
+      ...reconciled.changes,
+    ];
     const steps = reconciled.steps;
     const step = steps.find((candidate) => candidate.fieldId === fieldId)!;
 

@@ -352,6 +352,22 @@ describe('PB-018: retry one failed assignment, preserving unrelated work', () =>
       errors: [{ code: 'locked' }],
     });
   });
+
+  it('records a stale lock it reclaims, when a retry is the first call after a crash', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    await runUntilDone(workspace, mixedReply());
+    const pid = deadPid();
+    writeFileSync(
+      join(workspace, LEAD_LOCK_FILE),
+      `${JSON.stringify({ pid, hostname: hostname(), at: '2026-10-18T11:00:00.000Z' })}\n`,
+    );
+    const retried = retryField(workspace, fields()[3]!, { reason: 'after a crash', now: fixedNow });
+    expect(retried.ok).toBe(true);
+    const changes = readLeadPlan(workspace)!.history.at(-1)!.changes;
+    expect(changes[0]).toBe(
+      `reclaimed a stale lock left by process ${pid} (since 2026-10-18T11:00:00.000Z), which no longer exists`,
+    );
+  });
 });
 
 describe('PB-018: record retries and enforce remaining budgets', () => {
