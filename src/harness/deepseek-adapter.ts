@@ -19,6 +19,7 @@
  * If the harness API changes, only this module (and profile-config.ts)
  * should need to change.
  */
+import type { z } from 'zod';
 import { DeepSeekHarness } from '@deepseek-ai/dsh-sdk-client';
 import type { HarnessNotification } from '@deepseek-ai/dsh-sdk-client';
 import {
@@ -534,10 +535,13 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
       startedAt: new Date(startedAtMs).toISOString(),
     });
     try {
+      // request.limits.maxOutputTokens and request.toolAllowlist are accepted by the
+      // interface but neither enforced nor forwarded: HarnessSession.run() accepts only
+      // onNotification (see node_modules/@deepseek-ai/dsh-sdk-client api.d.ts RunOptions).
       const result = await harnessSession.run(composePrompt(request.systemPrompt, request.task));
       return {
         finalText: result.finalResponse,
-        structured: undefined,
+        ...parseStructured(result.finalResponse, request.outputSchema),
         sessionId: result.sessionId,
         childSessionIds: collectChildSessionIds(result.notifications, result.sessionId),
         usage: clampElapsed(
@@ -597,10 +601,40 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
   }
 }
 
-function clampElapsed(usage: UsageSnapshot, limits: SubagentLimits): UsageSnapshot {
+export function clampElapsed(usage: UsageSnapshot, limits: SubagentLimits): UsageSnapshot {
   if (limits.maxElapsedMs > 0 && usage.elapsedMs > limits.maxElapsedMs) {
-    // Record, do not truncate: the fact that a bound was exceeded is audit data.
-    return { ...usage, elapsedMs: usage.elapsedMs };
+    return { ...usage, elapsedLimitExceeded: true };
   }
   return usage;
+}
+
+/** Regex matching a complete ```json or ``` fence block, no prose before or after. */
+const CODE_FENCE_RE = /^```(?:json)?\r?\n([\s\S]*)\r?\n```\s*$/;
+
+/**
+ * Parse finalText as JSON and validate it against schema.
+ * Strips at most one leading ```json or ``` fence before parsing.
+ * Prose before or after the fence counts as a parse failure.
+ * Never throws.
+ */
+function parseStructured<T>(
+  text: string,
+  schema: z.ZodType<T> | undefined,
+): { structured: T | undefined; structuredParseError?: string } {
+  if (schema === undefined) return { structured: undefined };
+  const trimmed = text.trim();
+  const fenceMatch = CODE_FENCE_RE.exec(trimmed);
+  const candidate = fenceMatch?.[1] ?? trimmed;
+  let raw: unknown;
+  try {
+    raw = JSON.parse(candidate);
+  } catch (err) {
+    return {
+      structured: undefined,
+      structuredParseError: `JSON parse failed: ${err instanceof Error ? err.message : String(err)}`,
+    };
+  }
+  const result = schema.safeParse(raw);
+  if (result.success) return { structured: result.data };
+  return { structured: undefined, structuredParseError: result.error.message };
 }

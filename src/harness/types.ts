@@ -138,6 +138,8 @@ export interface SubagentRequest {
   toolAllowlist: readonly string[];
   /** Hard bounds for this delegation. */
   limits: SubagentLimits;
+  /** When present, the adapter attempts to parse finalText as JSON and validate it. */
+  outputSchema?: z.ZodType<unknown>;
 }
 
 /** Per-delegation bounds. */
@@ -154,6 +156,8 @@ export interface SubagentResult<T = unknown> {
   finalText: string;
   /** Parsed structured payload when the caller can parse one. */
   structured: T | undefined;
+  /** Zod or JSON parse error when outputSchema was supplied but parsing failed. */
+  structuredParseError?: string;
   /** Session the child ran on. */
   sessionId: string;
   /** Observed child sessions spawned beneath this run, if any. */
@@ -167,6 +171,8 @@ export interface UsageSnapshot {
   outputTokens?: number;
   toolCalls: number;
   elapsedMs: number;
+  /** True when elapsedMs exceeded the SubagentLimits.maxElapsedMs bound for this run. */
+  elapsedLimitExceeded?: boolean;
   estimatedCostUsd?: number;
 }
 

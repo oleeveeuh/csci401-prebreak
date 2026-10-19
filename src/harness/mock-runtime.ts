@@ -157,16 +157,32 @@ export class MockHarnessRuntime {
       task: request.task,
     });
     const sessionId = `mock-subagent-${(this.sessionCounter += 1)}`;
-    const structured: MockRunPayload = {
+    const payload: MockRunPayload = {
       echo: { role: request.role, task: request.task, systemPrompt: request.systemPrompt },
       delegationDepth: request.delegationDepth,
     };
+    const finalText = JSON.stringify(payload);
+    const usage = { toolCalls: 0, elapsedMs: Math.max(0, Date.now() - this.startedAtMs) };
+    if (request.outputSchema !== undefined) {
+      // Validate the canned payload directly (no JSON round-trip): the real
+      // adapter parses finalText from a live model response; the mock skips
+      // that step since the payload is already a known object.
+      const parsed = request.outputSchema.safeParse(payload);
+      return {
+        finalText,
+        structured: parsed.success ? parsed.data : undefined,
+        ...(parsed.success ? {} : { structuredParseError: parsed.error.message }),
+        sessionId,
+        childSessionIds: [],
+        usage,
+      };
+    }
     return {
-      finalText: JSON.stringify(structured),
-      structured,
+      finalText,
+      structured: payload,
       sessionId,
       childSessionIds: [],
-      usage: { toolCalls: 0, elapsedMs: Math.max(0, Date.now() - this.startedAtMs) },
+      usage,
     };
   }
 
