@@ -6,6 +6,7 @@
 import { z } from 'zod';
 import { OpenQuestion } from './evidence.js';
 import { FindingStatus } from './field-catalog.js';
+import { CoverageState } from './field-coverage.js';
 import { Id, IsoDate, Jurisdiction } from './project-input.js';
 import { RequestId } from './research-request.js';
 import { BudgetLimitation, BudgetLimits, BudgetUsageTotals } from './run-record.js';
@@ -41,8 +42,15 @@ export const LeadStep = z.strictObject({
   existingFindingStatus: FindingStatus.optional(),
   /** Why the step was retried, dropped, or routed as it was. */
   note: z.string().trim().min(1).max(1024).optional(),
+  /** PB-018: attempt limit for this field, raised by a retry; the plan's limit otherwise. */
+  maxAttempts: z.number().int().positive().optional(),
 });
 export type LeadStep = z.infer<typeof LeadStep>;
+
+/** The attempt limit that applies to one step. */
+export function stepMaxAttempts(step: LeadStep, plan: { maxAttemptsPerField: number }): number {
+  return step.maxAttempts ?? plan.maxAttemptsPerField;
+}
 
 /** One entry per plan revision: what changed and why. */
 export const LeadPlanRevision = z.strictObject({
@@ -88,6 +96,30 @@ export const DelegationRejection = z.strictObject({
 });
 export type DelegationRejection = z.infer<typeof DelegationRejection>;
 
+/** PB-018: one retry of one field, requested after the field failed. */
+export const LeadRetry = z.strictObject({
+  fieldId: Id,
+  /** Why the retry was requested (from the caller). */
+  reason: z.string().trim().min(1).max(1024),
+  /** The field's coverage state and finding status before the retry. */
+  fromState: CoverageState,
+  fromFindingStatus: FindingStatus.optional(),
+  /** Attempts already made, and the field's new attempt limit. */
+  previousAttempts: z.number().int().nonnegative(),
+  newMaxAttempts: z.number().int().positive(),
+  /** Set when the caller raised budget limits so the retry could run. */
+  limitsRaised: z
+    .strictObject({
+      from: BudgetLimits,
+      to: BudgetLimits,
+      /** The limitation that had stopped the run, which the raise cleared. */
+      clearedExhaustion: BudgetLimitation.optional(),
+    })
+    .optional(),
+  at: IsoDate,
+});
+export type LeadRetry = z.infer<typeof LeadRetry>;
+
 /** `plan/lead-plan.json`. */
 export const LeadPlan = z
   .strictObject({
@@ -113,6 +145,8 @@ export const LeadPlan = z
     history: z.array(LeadPlanRevision).min(1),
     /** Every refused delegation (PB-017); plans saved before PB-017 have none. */
     delegationRejections: z.array(DelegationRejection).default([]),
+    /** Every retry (PB-018); plans saved before PB-018 have none. */
+    retries: z.array(LeadRetry).default([]),
   })
   .superRefine((plan, ctx) => {
     const seen = new Set<string>();
@@ -125,11 +159,12 @@ export const LeadPlan = z
         });
       }
       seen.add(step.fieldId);
-      if (step.attempts > plan.maxAttemptsPerField) {
+      const limit = stepMaxAttempts(step, plan);
+      if (step.attempts > limit) {
         ctx.addIssue({
           code: 'custom',
           path: ['steps', index, 'attempts'],
-          message: `field ${step.fieldId} has ${step.attempts} attempts, over the limit of ${plan.maxAttemptsPerField}`,
+          message: `field ${step.fieldId} has ${step.attempts} attempts, over the limit of ${limit}`,
         });
       }
     });

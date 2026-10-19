@@ -381,3 +381,57 @@ export function saveFieldCoverage(
   writeFileSync(tmp, toJson(next), { flag: 'w' });
   renameSync(tmp, coveragePath);
 }
+
+/**
+ * Reopen final fields to `pending` for another attempt, changing no other
+ * field. This is the explicit step "Final within one run only" in
+ * docs/field-coverage.md describes: `completed` and `remaining` stay final for
+ * ordinary moves and saves, and only this function reopens them. A reopened
+ * field loses its finding status; its existing-finding note is kept.
+ *
+ * NOTE (PB-018, added by Rishi; module owner Jin, PB-011): this is the only
+ * change to this module for PB-018. COVERAGE_TRANSITIONS and
+ * saveFieldCoverage are unchanged.
+ *
+ * @throws FieldCoverageError ('unknown-field', or 'invalid-transition' for a
+ *   field that is not completed or remaining).
+ */
+export function reopenFields(
+  workspacePath: string,
+  fieldIds: readonly string[],
+  options: FieldCoverageOptions = {},
+): FieldCoverage {
+  const { catalog, lookup } = resolveCatalog(options);
+  const saved = readFieldCoverage(workspacePath, options);
+  const wanted = new Set(fieldIds);
+  for (const fieldId of wanted) {
+    const record = saved.records.find((candidate) => candidate.fieldId === fieldId);
+    if (record === undefined) {
+      throw new FieldCoverageError(`field ${fieldId} is not in this coverage`, 'unknown-field');
+    }
+    if (COVERAGE_TRANSITIONS[record.state].length !== 0) {
+      throw new FieldCoverageError(
+        `field ${fieldId} is ${record.state}; only completed or remaining fields can be reopened`,
+        'invalid-transition',
+      );
+    }
+  }
+  const next = parseCoverage(
+    {
+      ...saved,
+      records: saved.records.map((record) => {
+        if (!wanted.has(record.fieldId)) return record;
+        const { findingStatus: _dropped, ...rest } = record;
+        return { ...rest, state: 'pending' as const };
+      }),
+    },
+    workspacePath,
+    catalog,
+    lookup,
+  );
+  const coveragePath = join(workspacePath, FIELD_COVERAGE_FILE);
+  const tmp = `${coveragePath}.tmp`;
+  writeFileSync(tmp, toJson(next), { flag: 'w' });
+  renameSync(tmp, coveragePath);
+  return next;
+}
