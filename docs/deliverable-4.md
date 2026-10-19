@@ -113,31 +113,171 @@ records which limit stopped it.
 
 ## PB-009: document manifest (Olivia)
 
-_To be written by Olivia._
+**Status.** Merged (#13), with fixes #18, #19 and #20.
+
+**What it does.** Turns the document references in a validated request into an
+internal **document manifest**: one entry per document with its identity and
+path, plus format, byte size and SHA-256 when the bytes could be read. Later
+stages use the manifest instead of re-checking paths or re-hashing files.
+
+- Unsafe paths (absolute, traversal) are rejected before any file is touched.
+  A link that escapes the input folder is recorded and never read.
+- A file extension is treated as a claim and checked (for example, a PDF must
+  start with `%PDF-`). A mislabeled file is recorded as `corrupt`, not accepted.
+- Every document gets an explicit status (such as `available`, `missing`,
+  `unreadable`, `outside-root`) and a reason when it can't be used.
+- Size, hash and format all come from one opened file handle, so a file swapped
+  mid-read can't change what the hash describes. Reads are size-bounded (#19).
+- The builder returns a structured result and never throws for bad input or
+  filesystem problems.
+
+**Where.** `src/schemas/document-manifest.ts`, `src/orchestration/document-manifest.ts`.
+**Tests.** `tests/schemas/document-manifest.test.ts`, `tests/orchestration/document-manifest.test.ts`.
+**Docs.** [document-manifest.md](document-manifest.md).
 
 ## PB-010: stakeholder workspace (Olivia)
 
-_To be written by Olivia._
+**Status.** Merged (#14), with fixes #16 and #17.
+
+**What it does.** Creates the durable, task-scoped **workspace** that later
+research reads and writes, from the validated request and the PB-009 manifest.
+
+- Everything is validated before anything is written: the request, the
+  manifest, and that both describe the same task and the same documents.
+- It saves the request exactly as received, the manifest, a snapshot of the
+  catalog (to detect catalog changes later), the initial research state, and
+  empty planning files. `workspace.json` is written last, so a half-written
+  workspace is never marked ready.
+- The task folder name is a hash of the task ID, so caller text never becomes
+  a file path. An existing workspace is never overwritten.
+- `inspectStakeholderWorkspace` checks an existing workspace: required files,
+  the saved request, catalog drift, and consistent task identity.
+
+**Where.** `src/orchestration/stakeholder-workspace.ts`, `src/orchestration/research-workspace.ts`.
+**Tests.** `tests/workspace/stakeholder-workspace.test.ts`.
+**Docs.** [stakeholder-workspace.md](stakeholder-workspace.md).
 
 ## PB-012 and PB-013: harness adapter (Kamal)
 
-_To be written by Kamal._
+**Status.** PB-012: open, draft (#23). PB-013: open, draft (#30), stacked on #28.
+
+**PB-012: harness boundary.** An ESLint rule forbids importing the DeepSeek
+Harness packages (`@deepseek-ai/*`) anywhere outside `src/harness/` and
+`tests/harness/`, so the rest of the engine can't depend on the harness
+directly. A shared runtime contract test (`tests/harness/runtime-contract.test.ts`)
+runs the same assertions against the mock runtime and the real adapter, which
+shows a test adapter can replace the live one.
+
+**PB-013: adapter completion.** Adds tests for the adapter's error paths
+(`credential-missing`, `harness-unavailable`, `subagent-failed`). The planned
+remaining stages make a subagent's time-limit overrun visible in its reported
+usage, and let a subagent return validated structured output.
 
 ## PB-015: role permissions (Olivia)
 
-_To be written by Olivia._
+**Status.** Open (#28). It includes #23's commit (PB-012).
+
+**What it does.** Gives every agent role an explicit, **default-deny** list of
+the tools it may use, enforced by application code rather than prompts.
+
+- Permission is re-checked immediately before each tool runs. A denied call
+  never reaches the tool, and unknown roles get no tools.
+- Every tool is classified by what it can change (read-only, task-scoped write,
+  canonical write, and so on). Canonical writes can't be granted to any role,
+  including the Workspace Lead.
+- Raw file-editing and shell tools are removed from every default policy.
+  Agents write through typed tools limited to their own workspace area (for
+  example, research packets only under `research/packets/`), with no overwrites.
+- Each denial is recorded (role, tool, reason, time; never contents) to
+  `audit/denials.jsonl`. If recording fails, the call stays denied.
+- Adds read-only `audit` and `verification` roles, and the `permission-denied`
+  failure kind.
+
+**Known gap.** Inside a live model session, the harness's own tools can't be
+checked call by call on the pinned harness version. No default policy grants a
+harness tool that can change files.
+**Docs.** `docs/tool-permissions.md` (in #28).
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
-_To be written by Rishi._
+**Status.** PB-016: open, draft (#25). PB-017: part B merged (#27), part A
+open, draft (#26). PB-018: open, draft (#31). They merge in order #25 → #26 → #31.
 
-## PB-019 – PB-021 (Ian)
+**PB-016: Workspace Lead.** The supervisor for one research task. Each call to
+`runLeadStep(workspace, runtime)` loads everything from disk, plans or revises,
+delegates **one** requested field to a specialist, validates the research
+packet that comes back for that field, and saves before returning. Calling it
+repeatedly is the research loop.
 
-_To be written by Ian._
+- The plan has one step per requested field, routed by catalog domain to a
+  specialist role, and never schedules an unrequested field.
+- The Lead's own decisions are code, not model calls, so its tests are
+  reproducible and need no credentials.
+- It uses PB-014's budget across calls (`resumeFrom`) and PB-011's coverage:
+  when a limit is reached or the work is done, unfinished fields become
+  `remaining`. A lock file stops two calls from running at once.
+- 46 new tests, including a mocked research loop that runs to completion.
 
-## PB-022 – PB-024 (Olivia)
+**PB-017: only the Lead delegates, one level deep.**
 
-_To be written by Olivia._
+- Part B (merged): the harness starts with every agent-starting tool disabled,
+  and `pnpm verify:harness` checks that configuration.
+- Part A: every launch goes through one guard. Only the Workspace Lead may
+  launch an agent, exactly one level below itself; it may not launch another
+  Lead; a child is offered no delegation tool; and a child that started agents
+  of its own is rejected after the fact. Each refusal is recorded in the plan.
+
+**PB-018: retry and resume.**
+
+- Resuming is calling `runLeadStep` again. It recovers a lock left by a crashed
+  process, a half-finished delegation, and a call interrupted between saves.
+  Completed fields are never redone.
+- `inspectLeadProgress` reports each field as completed, incomplete or failed.
+- `retryField` reopens **one** failed field (using PB-011's `reopenFields`)
+  without touching any other field's results, within the remaining budget.
+
+**Docs.** `docs/workspace-lead.md`, `docs/delegation-depth.md`,
+`docs/retry-resume.md` (in #25, #26 and #31).
+
+## PB-019 – PB-021: results, extraction, evidence (Ian)
+
+**Status.** On branch `integration/pb019-021-review`, not yet in a PR to `main`.
+
+- **PB-019: research results.** Builds the sponsor's output format from
+  prepared findings and PB-011 coverage. It checks scope, task, catalog,
+  statuses and citations, keeps every candidate of a conflict, and saves
+  immutable snapshots.
+- **PB-020: document text extraction.** Re-verifies each document's hash, then
+  extracts text from PDFs (pinned PDF.js) and strict UTF-8 text, Markdown, CSV
+  and JSON, with page and line provenance. Failures, empty documents and
+  OCR-needed pages are recorded explicitly. Originals are never replaced.
+- **PB-021: evidence store.** Saves proposed evidence in immutable, task-scoped
+  transactions, with stable IDs, duplicate handling, cross-reference checks,
+  and conflicts kept. Proposals are never promoted to verified facts
+  automatically.
+
+**Docs.** `docs/research-result-export.md`, `docs/document-extraction.md`,
+`docs/evidence-store.md`, and `docs/pb019-021-handoff.md` (on that branch).
+
+## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
+
+**Status.** Open (#29), into `integration/pb019-021-review`, so it reaches
+`main` together with PB-019 – PB-021.
+
+- **PB-022: document dispatch.** Turns the PB-009 manifest into an explicit work
+  decision for each document. Unsafe or empty files are never dispatched, and
+  no OCR is planned before a page is confirmed to need it.
+- **PB-023: bounded OCR.** Runs OCR only on confirmed OCR-needed pages, through
+  an injected OCR engine (none is bundled), with limits on time, pages, image
+  size and text.
+- **PB-024: subject location.** Normalizes the subject address without
+  inventing anything, and resolves city, county and permitting jurisdiction
+  only through supplied authoritative sources. Conflicts and ambiguity are
+  kept, not resolved by guessing.
+
+All results remain proposals: nothing is verified, coverage is untouched, and
+nothing is exported automatically. **Docs.** `docs/document-dispatch.md`,
+`docs/document-ocr.md`, `docs/subject-location.md` (in #29).
 
 ## Known limitations
 
