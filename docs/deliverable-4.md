@@ -118,11 +118,100 @@ records which limit stopped it.
 
 ## PB-009: document manifest (Olivia)
 
-_To be written by Olivia._
+**What it does.** Turns the request's document references into an internal
+manifest later stages consume without re-deciding path safety or re-hashing
+bytes. The builder is read-only over the caller's input bundle: entries are
+produced by resolving, opening, and hashing the referenced files; nothing is
+copied or extracted, and no byte outside the input-bundle root is ever read —
+a reference that resolves outside the root (through a symlink, for example)
+becomes a visible `outside-root` entry instead.
+
+**How it works.**
+
+- One entry per reference, in the supplied order: `documentId`, `displayName`,
+  `originalPath` (byte-for-byte as PB-008 validated it), a canonical
+  `normalizedPath`, and a status.
+- Statuses: `available`, `missing`, `unreadable`, `outside-root`, `unsupported`,
+  `corrupt`, `encrypted`. Availability problems are visible entries, not
+  errors; unsafe path text is rejected outright, mirroring PB-008's
+  all-or-nothing intake rule.
+- An `available` entry records size, SHA-256, and the detected format,
+  verified against the bytes that were read (a `%PDF-` header, parseable JSON,
+  no NUL bytes in text). A contradiction is recorded as `corrupt` — never
+  silently accepted as the declared format — and an entry whose bytes were not
+  read must not claim a size or hash at all.
+- The builder never throws for validation or filesystem conditions: every
+  issue comes back with its field path, like PB-008's structured intake
+  result.
+
+**Key decisions.**
+
+- **The manifest never records the caller's absolute root.** `pathBase` is the
+  literal `caller-input-bundle`, so the saved workspace stays portable.
+- **`encrypted` is declared but never assigned by the builder.** Detecting it
+  needs format parsing; a later stage extends the manifest instead of
+  inventing a parallel vocabulary.
+- **Follow-up fixes** (#18, #19, #20): document reads are bounded, with an
+  oversize file recorded as `unreadable` rather than loaded; a failed
+  descriptor close cannot escape the builder; and Windows-reserved and
+  trailing dot/space names are rejected like any other unsafe path.
+
+**Where.** `src/schemas/document-manifest.ts`,
+`src/orchestration/document-manifest.ts`.
+
+**Tests.** `tests/schemas/document-manifest.test.ts` (14),
+`tests/orchestration/document-manifest.test.ts` (35).
 
 ## PB-010: stakeholder workspace (Olivia)
 
-_To be written by Olivia._
+**What it does.** Initializes the durable task-scoped research workspace for a
+stakeholder task from a PB-008-validated request and its PB-009 manifest: the
+initial state later phases read, extend, and are audited against.
+Initialization and integrity inspection only — no resume, no research
+execution, no delegation.
+
+**How it works.**
+
+- Both inputs are re-validated on entry and must describe the same `taskId`.
+  The manifest must also correspond exactly to the request's documents (same
+  IDs, display names, and paths, in the same order) — a manifest from an
+  earlier revision of the same task is rejected before anything is written,
+  because it would otherwise become the workspace's permanent document
+  baseline without matching the request beside it.
+- Layout `stakeholder-research-1`: `inputs/` (the request stored
+  byte-for-byte, the manifest, task-scoped site context),
+  `coverage/field-lookup.json` (catalog identity snapshot for drift
+  detection), `plan/` scaffolds, and empty `evidence/`, `research/`,
+  `verification/`, and `output/` phase directories. `workspace.json` is
+  written last, so an incomplete write never receives a ready marker.
+- The task directory is `task-<sha256(taskId)>` — caller text is never a
+  path — and every created file name is a literal from the layout.
+- The directory is reserved with a non-recursive `mkdir` that refuses existing
+  directories, files, and symlinks (including simultaneous initialization of
+  the same task). Write failures leave the incomplete directory for
+  inspection and return a structured error; nothing is ever overwritten, and
+  no resume path exists yet.
+- `inspectStakeholderWorkspace` mirrors the intake inspectors: required files
+  present, the saved request re-validated against the loaded catalog, the
+  catalog snapshot checked for drift, and task identity consistent across
+  every saved artifact.
+- Follow-ups: #16 pairs the manifest's canonical path to the request's
+  documents; #17 keeps the inspectors from throwing on a stat race.
+
+**Key decisions.**
+
+- **All validation happens before any filesystem write.** An invalid request,
+  a mismatched manifest, or an unusable root leaves the root directory
+  untouched.
+- **The two layouts never read each other.** `stakeholder-research-1` is
+  deliberately incompatible with `research-engine-1` — enforced by the
+  inspectors, not just documented — because this layout persists the manifest
+  and the verification scaffold.
+
+**Where.** `src/orchestration/stakeholder-workspace.ts` (shared
+reserve-and-write mechanism in `src/orchestration/research-workspace.ts`).
+
+**Tests.** `tests/workspace/stakeholder-workspace.test.ts` (26).
 
 ## PB-012 and PB-013: harness adapter (Kamal)
 
@@ -130,7 +219,68 @@ _To be written by Kamal._
 
 ## PB-015: role permissions (Olivia)
 
-_To be written by Olivia._
+**What it does.** Gives every agent role an explicit tool allowlist. Anything
+unlisted is denied by default, recorded, and never executed. Enforcement is
+application-owned code at the actual tool-execution boundary — not prompts or
+documentation.
+
+**How it works.**
+
+- Three layers, all application-owned: policy validation
+  (`parseRoleToolPolicies`), a default-deny decision engine
+  (`PermissionPolicy.check`), and the execution boundary in both runtimes —
+  `run()`/`launchSubagent()` are session gates (an unknown or policy-less
+  role never starts a session; a child's allowlist may narrow, never exceed,
+  its role policy), and `callTool()` re-checks permission immediately before
+  a tool's `execute` runs, so a denied call never reaches the handler. The
+  mock and the DeepSeek adapter share one controller, and one test suite
+  proves identical behavior on both without credentials.
+- Every check fails closed in order: `role-unknown`, `policy-missing`,
+  `tool-unknown`, canonical-write refusal, `tool-not-allowlisted`,
+  `read-only-role`, `delegation-not-permitted`. Every denial produces a
+  structured record — timestamp, task, session, role, tool, mutability
+  category, reason, outcome; never credentials, document contents, prompts,
+  or tool arguments — kept in memory and mirrored to an injectable recorder
+  (`audit/denials.jsonl`, parent directory created on first record). A
+  failing recorder keeps the call denied and raises `recorder-unavailable`.
+- Every tool carries a mutability class (`read-only`, `task-scoped-write`,
+  `canonical-write`, `planning-write`, `control`, `administrative`);
+  unclassified tools fail registration. Canonical-write tools are grantable
+  to no role at all.
+
+**Key decisions.**
+
+- **Raw filesystem and shell tools (`write`, `edit`, `str_replace_editor`,
+  `bash`) are granted to no role, the Lead included.** The harness sandbox is
+  workspace-wide — it cannot distinguish an allowed write to `research/` from
+  a forbidden write to `evidence/` — so every agent-facing write goes through
+  typed, area-constrained tools instead: `write_research_packet`
+  (`research/packets/`), `write_scout_findings` (`research/scouts/`),
+  `write_verification_record` (`verification/`), plus read-only
+  `inspect_workspace`. The writers validate their record schema before
+  touching disk, accept only single safe filename segments, and never
+  overwrite (`wx`).
+- **"Specialist" and "Case Scout" are categories, not role IDs.** Concrete
+  roles (`analyst`, `zoning-scout`, `document-scout`, `audit`,
+  `verification`) map into categories via `ROLE_CATEGORY`; unknown roles
+  receive no tools.
+- **Audit is fully read-only**, enforced even against hand-built policy
+  tables. Verification's only write is its own non-canonical assessment under
+  `verification/`; its verdicts carry no adopted facts, and deterministic
+  compilation owns anything downstream.
+- **The role × tool matrix is pinned by table-driven tests**, so a policy
+  edit that drifts from [the documented matrix](tool-permissions.md) fails
+  CI. Delegation stays Lead-only at depth 1 alongside PB-017's guard.
+
+**Where.** `src/harness/tool-permissions.ts`,
+`src/harness/denial-recorder.ts`, `src/harness/types.ts`, the adapters,
+`src/tools/`, and the `scout-findings`/`verification` schemas.
+
+**Tests.** `tests/harness/tool-permissions.test.ts` (19),
+`tests/harness/tool-authorization.test.ts` (29, run identically against the
+mock and the live adapter with a fake client),
+`tests/tools/typed-writers.test.ts` (30),
+`tests/schemas/verification-records.test.ts` (11).
 
 ## PB-016 – PB-018: Workspace Lead, delegation, retry and resume (Rishi)
 
@@ -286,7 +436,53 @@ _To be written by Ian._
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 
-_To be written by Olivia._
+**What it does.** Phase 3 turns confirmed documents into per-subject research
+inputs: conditional document safety and dispatch (PB-022), OCR only where
+extraction proved insufficient (PB-023), and subject-location normalization
+with jurisdiction resolution (PB-024).
+
+**How it works.**
+
+- **PB-022 dispatch** (`src/documents/dispatch.ts`): `planDocumentWork` is a
+  pure planner that returns one explicit decision per manifest entry. Work is
+  created only for entries PB-009 confirmed `available` — every other status
+  becomes a `no-work` decision carrying PB-009's own status and reason, so
+  `missing`, `unreadable`, `outside-root`, `unsupported`, `corrupt`, and
+  `encrypted` files never create extraction, OCR, or document-agent work. A
+  zero-byte confirmed file is refused as `empty-file`. The plan publishes as
+  an artifact that is read back only through a verified reader (content hash,
+  task binding, and saved-manifest binding all checked), and re-running the
+  stage detects repeats instead of duplicating work.
+- **PB-023 OCR** (`src/documents/ocr.ts`): OCR work exists only when three
+  confirmations line up — dispatch ran (the stage verifies the published
+  dispatch artifact and refuses the whole invocation otherwise), PB-020
+  classified the verified bytes `ocr-needed`, and the file is still present
+  with those same bytes (re-verified by hash and size before any engine
+  call). Only the flagged pages are submitted; digital-text pages keep their
+  extracted text and are never re-OCR'd. Everything else is a structured
+  `unavailable` or `source-changed` outcome that never reaches an engine.
+- **PB-024 subject location** (`src/orchestration/subject-location.ts`):
+  normalizes the saved PB-008 request subject (address-shape normalization,
+  deterministic "City of"/"Town of" stripping), resolves jurisdictions
+  through an injectable `JurisdictionResolver` adapter, and persists only
+  through PB-021's evidence store. `retrievedOn` is required and hashed into
+  source identities, so identical inputs and options reproduce identical
+  bytes; the stage refuses to default it to the wall clock.
+
+**Key decisions.**
+
+- **Safety is inherited, never re-decided.** Dispatch trusts only
+  PB-009-confirmed entries; OCR re-verifies bytes before any engine call;
+  subject location never writes evidence directly.
+- **Every artifact is read back through a verified reader** (content hash,
+  task binding, saved-input binding), and `repeated` detection makes
+  re-running stages idempotent rather than duplicating artifacts.
+
+**Where.** `src/documents/dispatch.ts`, `src/documents/ocr.ts`,
+`src/orchestration/subject-location.ts`.
+
+**Tests.** `tests/documents/dispatch.test.ts` (8), `tests/documents/ocr.test.ts`
+(9), `tests/orchestration/subject-location.test.ts` (17).
 
 ## Known limitations
 
