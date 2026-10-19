@@ -167,6 +167,8 @@ export interface UsageSnapshot {
   outputTokens?: number;
   toolCalls: number;
   elapsedMs: number;
+  /** True when elapsedMs exceeded the SubagentLimits.maxElapsedMs bound for this run. */
+  elapsedLimitExceeded?: boolean;
   estimatedCostUsd?: number;
 }
 
