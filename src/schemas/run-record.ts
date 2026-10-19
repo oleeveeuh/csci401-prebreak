@@ -87,6 +87,7 @@ export type RunStatus = z.infer<typeof RunStatus>;
 export const RunFailure = z.strictObject({
   kind: z.enum([
     'harness-unavailable',
+    'permission-denied',
     'credential-missing',
     'budget-exceeded',
     'validation-failed',

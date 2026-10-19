@@ -16,6 +16,7 @@ describe('PrebreakToolRegistry', () => {
   const tool = {
     name: 'example_tool',
     description: 'An example tool.',
+    mutability: 'read-only' as const,
     inputSchema: z.object({ a: z.number() }),
     outputSchema: z.object({ b: z.number() }),
   };
@@ -31,6 +32,12 @@ describe('PrebreakToolRegistry', () => {
     const registry = new PrebreakToolRegistry();
     registry.register(tool);
     expect(() => registry.register(tool)).toThrow(/already registered/);
+  });
+
+  it('rejects a tool without a mutability classification', () => {
+    const registry = new PrebreakToolRegistry();
+    const unclassified = { ...tool, mutability: 'sometimes' } as unknown as typeof tool;
+    expect(() => registry.register(unclassified)).toThrow(/mutability classification/);
   });
 });
 
@@ -145,7 +152,7 @@ describe('DeepSeekHarnessRuntime', () => {
     const runtime = new DeepSeekHarnessRuntime(validConfig, () => fakeClient('s', '', []));
     await runtime.start();
     const request: SubagentRequest = {
-      role: 'scout',
+      role: 'zoning-scout',
       systemPrompt: 'sp',
       task: 't',
       delegationDepth: 2,
@@ -165,7 +172,7 @@ describe('DeepSeekHarnessRuntime', () => {
     );
     await runtime.start();
     const result = await runtime.launchSubagent({
-      role: 'scout',
+      role: 'zoning-scout',
       systemPrompt: 'sp',
       task: 't',
       delegationDepth: ONE_LEVEL_DELEGATION_DEPTH,
@@ -192,7 +199,7 @@ describe('MockHarnessRuntime', () => {
     await runtime.start();
     await expect(
       runtime.launchSubagent({
-        role: 'scout',
+        role: 'zoning-scout',
         systemPrompt: 'sp',
         task: 't',
         delegationDepth: 3,
@@ -201,7 +208,7 @@ describe('MockHarnessRuntime', () => {
       }),
     ).rejects.toThrow(DelegationError);
     const ok = await runtime.launchSubagent({
-      role: 'scout',
+      role: 'zoning-scout',
       systemPrompt: 'sp',
       task: 't',
       delegationDepth: 1,

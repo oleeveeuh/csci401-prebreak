@@ -9,8 +9,10 @@ import { isAbsolute, join, relative, resolve } from 'node:path';
 import type {
   HarnessRunResult,
   HarnessRuntime,
+  RuntimePermissionConfig,
   SubagentRequest,
   SubagentResult,
+  ToolDenialRecord,
   TypedTool,
 } from '../../src/harness/types.js';
 import { HARNESS_PACKAGE_NAME, HARNESS_PINNED_VERSION } from '../../src/harness/profile-config.js';
@@ -140,7 +142,14 @@ export function packetFor(
 
 /** What the scripted specialist does for one delegation. */
 export type ScriptedReply =
-  { packet: ResearchPacket; toolCalls?: number } | { text: string } | { error: string };
+  | {
+      packet: ResearchPacket;
+      toolCalls?: number;
+      /** Agents the specialist launched itself, as the harness would report them (PB-017). */
+      childSessionIds?: string[];
+    }
+  | { text: string }
+  | { error: string };
 
 /**
  * A HarnessRuntime whose subagent replies come from `reply`. It records each
@@ -170,6 +179,12 @@ export class ScriptedRuntime implements HarnessRuntime {
 
   registerTool(): void {}
 
+  configurePermissions(_config: RuntimePermissionConfig): void {}
+
+  get denials(): readonly ToolDenialRecord[] {
+    return [];
+  }
+
   async run(): Promise<HarnessRunResult> {
     throw new Error('the Lead does not call run()');
   }
@@ -185,9 +200,18 @@ export class ScriptedRuntime implements HarnessRuntime {
       finalText,
       structured: undefined,
       sessionId: `scripted-${this.delegations.length}`,
-      childSessionIds: [],
+      childSessionIds: 'packet' in scripted ? (scripted.childSessionIds ?? []) : [],
       usage: { toolCalls: 'packet' in scripted ? (scripted.toolCalls ?? 1) : 0, elapsedMs: 10 },
     };
+  }
+
+  async callTool(_request: {
+    role: string;
+    tool: string;
+    input: unknown;
+    sessionId?: string;
+  }): Promise<never> {
+    throw new Error('the Lead does not call callTool()');
   }
 
   async close(): Promise<void> {}

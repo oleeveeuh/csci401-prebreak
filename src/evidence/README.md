@@ -1,20 +1,20 @@
-# Evidence
+# Proposed evidence store
 
-Evidence storage for the research pipeline. The workspace's evidence ledger
-(`evidence/sources.jsonl`, `evidence-items.jsonl`, `claims.jsonl`,
-`conflicts.jsonl`) is append-only JSONL; the schemas live in
-`src/schemas/evidence.ts`.
+PB-021 implements task-scoped immutable transactions in `store.ts`, plus an
+explicit caller-supplied conversion in `prepare-output.ts`. See
+[API, atomicity, limitations and demo](../../docs/evidence-store.md).
+The existing contracts remain in `src/schemas/evidence.ts` and
+`src/schemas/research-packet.ts`.
 
 ## Ownership boundary (important)
 
-Agents **propose** evidence inside their Research Packets. The canonical
-ledger is controlled by deterministic evidence services (a future ticket):
-adoption, deduplication, and conflict recording are never an agent decision.
-This directory will hold those services and the ledger readers/writers.
+Agents **propose** evidence. Deterministic storage validates identities and
+references; it does not adopt proposals as verified facts. Explicit preparations
+retain their rationale and typed mappings. Research and verification services
+remain future work.
 
 ## Conventions
 
-- One JSON object per line, UTF-8, `\n`-terminated; append with a single
-  atomic write per batch.
-- Every record carries an id and an ISO timestamp.
+- PB-010 uses immutable transaction JSON, not the legacy format-2 JSONL plan.
+- Publication never replaces earlier evidence; see the documented lock policy.
 - Nothing in this directory may import DeepSeek Harness packages.

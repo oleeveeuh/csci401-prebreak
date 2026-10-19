@@ -12,6 +12,75 @@
  */
 import type { z } from 'zod';
 
+/**
+ * How a tool can affect workspace state. The classification drives the
+ * default-deny checks: read-only roles may hold only 'read-only' tools, and
+ * canonical writes belong to deterministic services, never to a role policy.
+ * Every tool must carry exactly one class; an unclassified tool fails
+ * registration (application tools) or is unknown to policy (harness tools)
+ * and is denied.
+ */
+export const TOOL_MUTABILITY_CLASSES = [
+  /** Inspects state; never writes. */
+  'read-only',
+  /** Writes inside one task-scoped area (e.g. research/, verification/). */
+  'task-scoped-write',
+  /** Writes the canonical evidence ledger or final output. Never role-facing. */
+  'canonical-write',
+  /** Mutates planning/workspace state the Workspace Lead owns. */
+  'planning-write',
+  /** Agent/session control (delegation, task tracking, messaging). */
+  'control',
+  /** Privileged operations (raw filesystem, shell, process/profile changes). */
+  'administrative',
+] as const;
+export type ToolMutabilityClass = (typeof TOOL_MUTABILITY_CLASSES)[number];
+
+/**
+ * Why an authorization check refused a tool call. Recorded verbatim in the
+ * denial record; the list is deliberately closed so callers can react to
+ * specific causes.
+ */
+export const DENIAL_REASONS = [
+  'role-unknown',
+  'policy-missing',
+  'tool-unknown',
+  'tool-not-allowlisted',
+  'area-outside-scope',
+  'read-only-role',
+  'delegation-not-permitted',
+  'recorder-unavailable',
+] as const;
+export type DenialReason = (typeof DENIAL_REASONS)[number];
+
+/**
+ * One refused tool call. Records who/what/why — never credentials, document
+ * contents, prompts, unrestricted arguments, or environment values.
+ */
+export interface ToolDenialRecord {
+  /** ISO-8601 timestamp of the denial. */
+  recordedAt: string;
+  /** Task the session was working on, when the runtime knows one. */
+  taskId: string | null;
+  /** Session that attempted the call, when one exists (a session-start denial has none). */
+  sessionId: string | null;
+  /** Role as presented, even when unknown to policy. */
+  role: string;
+  /** Tool identifier as presented, even when unknown to policy. */
+  tool: string;
+  /** The tool's mutability class, or 'unknown' when it has none. */
+  category: ToolMutabilityClass | 'unknown';
+  /** The structured denial reason. */
+  reason: DenialReason;
+  /** Every record in this file is a refusal; the field exists so records stay self-describing. */
+  outcome: 'denied';
+}
+
+/** Receives one record per denied tool call. Implementations must not swallow errors. */
+export interface DenialRecorder {
+  record(denial: ToolDenialRecord): void;
+}
+
 /** Metadata about the harness runtime backing a run. */
 export interface HarnessRuntimeInfo {
   /** Runtime package name, e.g. "@deepseek-ai/dsh". */
@@ -35,6 +104,8 @@ export interface TypedTool {
   name: string;
   /** One-paragraph description for the model. */
   description: string;
+  /** How the tool may affect workspace state; required so default-deny has data. */
+  mutability: ToolMutabilityClass;
   /** Validated input schema. */
   inputSchema: z.ZodType<unknown>;
   /** Validated output schema. */
@@ -67,6 +138,8 @@ export interface SubagentRequest {
   toolAllowlist: readonly string[];
   /** Hard bounds for this delegation. */
   limits: SubagentLimits;
+  /** When present, the adapter attempts to parse finalText as JSON and validate it. */
+  outputSchema?: z.ZodType<unknown>;
 }
 
 /** Per-delegation bounds. */
@@ -83,6 +156,8 @@ export interface SubagentResult<T = unknown> {
   finalText: string;
   /** Parsed structured payload when the caller can parse one. */
   structured: T | undefined;
+  /** Zod or JSON parse error when outputSchema was supplied but parsing failed. */
+  structuredParseError?: string;
   /** Session the child ran on. */
   sessionId: string;
   /** Observed child sessions spawned beneath this run, if any. */
@@ -96,6 +171,8 @@ export interface UsageSnapshot {
   outputTokens?: number;
   toolCalls: number;
   elapsedMs: number;
+  /** True when elapsedMs exceeded the SubagentLimits.maxElapsedMs bound for this run. */
+  elapsedLimitExceeded?: boolean;
   estimatedCostUsd?: number;
 }
 
@@ -117,10 +194,27 @@ export interface FailureMetadata {
     | 'validation-failed'
     | 'workspace-error'
     | 'subagent-failed'
+    | 'permission-denied'
     | 'internal-error';
   message: string;
   sessionId?: string;
   occurredAt: string;
+}
+
+/**
+ * Thrown when the permission layer refuses a role's tool call, session
+ * start, or delegation. The denial has already been recorded when this is
+ * thrown; the underlying tool implementation has not run.
+ */
+export class PermissionDeniedError extends Error {
+  constructor(
+    message: string,
+    readonly reason: DenialReason,
+    readonly denial: ToolDenialRecord,
+  ) {
+    super(message);
+    this.name = 'PermissionDeniedError';
+  }
 }
 
 /** The result of one completed run. */
@@ -131,6 +225,22 @@ export interface HarnessRunResult {
   childSessionIds: string[];
   usage: UsageSnapshot;
   metadata: SessionMetadata;
+}
+
+/** Runtime permission wiring. All fields optional; secure defaults apply. */
+export interface RuntimePermissionConfig {
+  /** Role policy table; defaults to the shipped table in tool-permissions.ts. */
+  roleToolPolicies?: unknown;
+  /**
+   * Mirror target for denial records. The runtime always keeps its own
+   * in-memory log (see `denials`); when a recorder is set here, every denial
+   * is forwarded to it too, and a recorder failure escalates to a
+   * PermissionDeniedError with reason 'recorder-unavailable' — the denied
+   * call never proceeds unrecorded.
+   */
+  denialRecorder?: DenialRecorder;
+  /** Task identity stamped on every denial record. */
+  taskId?: string;
 }
 
 /**
@@ -144,9 +254,18 @@ export interface HarnessRuntime {
 
   /**
    * Start (or attach to) the runtime for a project run pinned to the given
-   * workspace root. Must be called before run or launchSubagent.
+   * workspace root. Must be called before run, launchSubagent, or callTool.
+   * The optional task identity is stamped on permission-denial records.
    */
-  start(): Promise<void>;
+  start(options?: { taskId?: string }): Promise<void>;
+
+  /**
+   * Install the permission configuration. When called after start(), the
+   * given policy replaces the one the runtime was built with; tools already
+   * registered stay registered but keep their default-deny status until the
+   * new policy allows them.
+   */
+  configurePermissions(config: RuntimePermissionConfig): void;
 
   /** The workspace root the runtime is pinned to. */
   readonly workspaceRoot: string;
@@ -157,9 +276,15 @@ export interface HarnessRuntime {
   /** List registered tools. */
   readonly tools: readonly TypedTool[];
 
+  /** Every denial recorded by this runtime, in order. */
+  readonly denials: readonly ToolDenialRecord[];
+
   /**
    * Run one agent turn with the given system prompt and task, bounded by
    * the provided limits. Returns the collected structured result.
+   *
+   * The role must be known to the permission policy; an unknown role or a
+   * role without a policy is denied before any session starts.
    */
   run(request: {
     role: string;
@@ -170,9 +295,25 @@ export interface HarnessRuntime {
 
   /**
    * Launch one bounded subagent. Only the Workspace Lead may call this;
-   * implementations must enforce the one-level delegation limit.
+   * implementations must enforce the one-level delegation limit. The child's
+   * requested toolAllowlist is re-checked against the child role's policy and
+   * may narrow, never exceed, it.
    */
   launchSubagent(request: SubagentRequest): Promise<SubagentResult>;
+
+  /**
+   * Execute an application-owned typed tool on behalf of a role — the
+   * application-owned tool-execution boundary. Permission is re-checked
+   * immediately before the tool implementation runs; a denied call never
+   * reaches it. Harness-native tools (read, bash, …) are not executable
+   * here; they run inside sessions.
+   */
+  callTool(request: {
+    role: string;
+    tool: string;
+    input: unknown;
+    sessionId?: string;
+  }): Promise<unknown>;
 
   /** Shut the runtime down. Idempotent. */
   close(): Promise<void>;
