@@ -36,8 +36,9 @@ Out of scope:
   are proposals; the Evidence Merger adopts them later.
 - **Output compilation.** Nothing here produces sponsor output, so internal
   coverage states cannot leak into finding statuses.
-- **Resume across runs (PB-018).** `completed` and `remaining` are final within
-  a run, as PB-011 defines.
+- **Retrying failed fields (PB-018).** `completed` and `remaining` are final
+  within a run, as PB-011 defines; [retry and resume](retry-resume.md)
+  reopens one failed field at a time.
 
 The Lead's planning and revision are **deterministic code, not model calls.**
 Only specialists use the model. Tests stay credential-free and reproducible,

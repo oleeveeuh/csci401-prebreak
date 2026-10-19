@@ -10,7 +10,7 @@
  * proposals in research/packets/ for the Evidence Merger.
  */
 import { createHash } from 'node:crypto';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
@@ -24,9 +24,11 @@ import {
   type LeadStep,
   SPECIALIST_ROLES,
   type SpecialistRole,
+  stepMaxAttempts,
 } from '../schemas/workspace-lead.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import { acquireLeadLock, LEAD_LOCK_FILE } from './lead-lock.js';
 import { markUnfinishedRemaining, saveFieldCoverage, transitionField } from './field-coverage.js';
 import { buildInitialPlan, saveLeadPlan } from './lead-plan.js';
 import {
@@ -36,8 +38,8 @@ import {
   loadLeadState,
 } from './lead-state.js';
 
-/** Created exclusively for the length of one call, so two calls cannot interleave. */
-export const LEAD_LOCK_FILE = 'plan/lead.lock';
+/** The workspace lock file; see lead-lock.ts (re-exported for existing callers). */
+export { LEAD_LOCK_FILE } from './lead-lock.js';
 
 /** Statuses that finish a field on the first acceptable packet. */
 const FINAL_STATUSES: ReadonlySet<string> = new Set([
@@ -173,85 +175,23 @@ function acceptPacket(
 
 class WriteError extends Error {}
 
-/** Run one Lead step against an initialized PB-010 workspace. The runtime must already be started. */
-export async function runLeadStep(
-  workspacePath: string,
-  runtime: HarnessRuntime,
-  options: LeadStepOptions = {},
-): Promise<LeadStepResult> {
-  const lockPath = join(workspacePath, LEAD_LOCK_FILE);
-  try {
-    writeFileSync(
-      lockPath,
-      `${JSON.stringify({ pid: process.pid, at: new Date().toISOString() })}\n`,
-      {
-        flag: 'wx',
-      },
-    );
-  } catch (cause) {
-    const code = (cause as NodeJS.ErrnoException).code === 'EEXIST' ? 'locked' : 'write-failed';
-    return {
-      ok: false,
-      errors: [
-        {
-          code,
-          path: [LEAD_LOCK_FILE],
-          message:
-            code === 'locked'
-              ? 'another Lead call holds the workspace lock; if no call is running, a crashed call left it behind and it can be removed'
-              : `cannot create the lock: ${describeCause(cause)}`,
-        },
-      ],
-    };
-  }
-  try {
-    return await runLocked(workspacePath, runtime, options);
-  } catch (cause) {
-    if (cause instanceof WriteError) {
-      return {
-        ok: false,
-        errors: [{ code: 'write-failed', path: ['(workspace)'], message: cause.message }],
-      };
-    }
-    throw cause;
-  } finally {
-    rmSync(lockPath, { force: true });
-  }
-}
-
-async function runLocked(
-  workspacePath: string,
-  runtime: HarnessRuntime,
-  options: LeadStepOptions,
-): Promise<LeadStepResult> {
-  const now = options.now ?? (() => new Date());
-  const loaded = loadLeadState(workspacePath);
-  if (!loaded.ok) return loaded;
-  const state = loaded.state;
-  let coverage = state.coverage;
-  let openQuestions = state.openQuestions;
-  const changes: string[] = [];
-  /** Refused delegations from this call, appended to the plan when it is saved. */
-  const rejections: DelegationRejection[] = [];
-
-  let plan: LeadPlan =
-    state.plan ??
-    buildInitialPlan(state, {
-      now,
-      ...(options.limits !== undefined ? { limits: options.limits } : {}),
-      ...(options.maxAttemptsPerField !== undefined
-        ? { maxAttemptsPerField: options.maxAttemptsPerField }
-        : {}),
-    });
+/**
+ * Reconcile a saved plan with coverage after an interrupted call. A call
+ * saves coverage first and the plan last, so if it stopped in between,
+ * coverage is the newer record: a field it shows completed or remaining is
+ * final, whatever the plan says. A step still 'delegated' means a call
+ * stopped during or after delegation; its attempt still counts. Returns new
+ * steps and coverage, and what changed; changes nothing on disk.
+ */
+export function reconcileWithCoverage(
+  plan: LeadPlan,
+  coverage: FieldCoverage,
+): { steps: LeadStep[]; coverage: FieldCoverage; changes: string[] } {
   const steps = plan.steps.map((step) => ({ ...step }));
-
-  // Reconcile the plan with coverage after an interrupted call. A call saves
-  // coverage first and the plan last, so if it stopped in between, coverage
-  // is the newer record: a field it shows completed or remaining is final,
-  // whatever the plan says. A step still 'delegated' means the call stopped
-  // during or after delegation; its attempt still counts.
+  const changes: string[] = [];
+  let next = coverage;
   for (const step of steps) {
-    const covered = stateOf(coverage, step.fieldId);
+    const covered = stateOf(next, step.fieldId);
     if (covered === 'completed' && step.status !== 'done') {
       step.status = 'done';
       step.note = 'an earlier call finished this field but stopped before saving the plan';
@@ -265,13 +205,81 @@ async function runLocked(
       continue;
     }
     if (step.status !== 'delegated') continue;
-    step.status = step.attempts < plan.maxAttemptsPerField ? 'planned' : 'dropped';
+    step.status = step.attempts < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     step.note = 'an earlier call stopped during delegation';
     if (covered === 'assigned') {
-      coverage = transitionField(coverage, step.fieldId, 'pending');
+      next = transitionField(next, step.fieldId, 'pending');
     }
     changes.push(`${step.fieldId}: recovered an interrupted delegation (${step.status})`);
   }
+  return { steps, coverage: next, changes };
+}
+
+/** Run one Lead step against an initialized PB-010 workspace. The runtime must already be started. */
+export async function runLeadStep(
+  workspacePath: string,
+  runtime: HarnessRuntime,
+  options: LeadStepOptions = {},
+): Promise<LeadStepResult> {
+  const lock = acquireLeadLock(workspacePath, options.now);
+  if (!lock.ok) {
+    return {
+      ok: false,
+      errors: [{ code: lock.code, path: [LEAD_LOCK_FILE], message: lock.message }],
+    };
+  }
+  try {
+    const reclaimed =
+      lock.reclaimed === undefined
+        ? []
+        : [
+            `reclaimed a stale lock left by process ${lock.reclaimed.pid} ` +
+              `(since ${lock.reclaimed.at}), which no longer exists`,
+          ];
+    return await runLocked(workspacePath, runtime, options, reclaimed);
+  } catch (cause) {
+    if (cause instanceof WriteError) {
+      return {
+        ok: false,
+        errors: [{ code: 'write-failed', path: ['(workspace)'], message: cause.message }],
+      };
+    }
+    throw cause;
+  } finally {
+    lock.release();
+  }
+}
+
+async function runLocked(
+  workspacePath: string,
+  runtime: HarnessRuntime,
+  options: LeadStepOptions,
+  /** Changes made before the plan was loaded, such as reclaiming a stale lock. */
+  earlier: readonly string[],
+): Promise<LeadStepResult> {
+  const now = options.now ?? (() => new Date());
+  const loaded = loadLeadState(workspacePath);
+  if (!loaded.ok) return loaded;
+  const state = loaded.state;
+  let coverage = state.coverage;
+  let openQuestions = state.openQuestions;
+  const changes: string[] = [...earlier];
+  /** Refused delegations from this call, appended to the plan when it is saved. */
+  const rejections: DelegationRejection[] = [];
+
+  let plan: LeadPlan =
+    state.plan ??
+    buildInitialPlan(state, {
+      now,
+      ...(options.limits !== undefined ? { limits: options.limits } : {}),
+      ...(options.maxAttemptsPerField !== undefined
+        ? { maxAttemptsPerField: options.maxAttemptsPerField }
+        : {}),
+    });
+  const reconciled = reconcileWithCoverage(plan, coverage);
+  const steps = reconciled.steps;
+  coverage = reconciled.coverage;
+  changes.push(...reconciled.changes);
 
   const { totals, exhaustion } = plan.budget;
   const budget = new BudgetController(plan.limits, {
@@ -432,7 +440,7 @@ async function runLocked(
     });
   } catch (cause) {
     coverage = transitionField(coverage, fieldId, 'pending');
-    step.status = attempt < plan.maxAttemptsPerField ? 'planned' : 'dropped';
+    step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     if (cause instanceof DelegationRejectedError) {
       if (cause.result !== undefined) recordUsage(cause.result);
       rejections.push({ ...cause.rejection, fieldId, at: now().toISOString() });
@@ -452,7 +460,7 @@ async function runLocked(
   const accepted = acceptPacket(reply, fieldId);
   if (!accepted.ok) {
     coverage = transitionField(coverage, fieldId, 'pending');
-    step.status = attempt < plan.maxAttemptsPerField ? 'planned' : 'dropped';
+    step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     step.note = `rejected: ${accepted.reason}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
     return save('rejected', `rejected the reply for ${fieldId}`, fieldId);
@@ -481,7 +489,7 @@ async function runLocked(
 
   // Revise the plan from what came back.
   const status = packet.resolutionStatus;
-  const attemptsLeft = attempt < plan.maxAttemptsPerField;
+  const attemptsLeft = attempt < stepMaxAttempts(step, plan);
   if (FINAL_STATUSES.has(status)) {
     coverage = transitionField(coverage, fieldId, 'completed', status as FindingStatus);
     step.status = 'done';
