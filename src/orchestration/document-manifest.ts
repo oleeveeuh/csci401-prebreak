@@ -39,6 +39,9 @@ import {
   ResearchRequest,
   zodIssuesToErrors,
 } from '../schemas/research-request.js';
+// One shared error renderer for artifact-bound reasons; aliased to keep the
+// historical call sites readable.
+import { describeError as describe } from './task-artifacts.js';
 
 /**
  * Structured manifest outcome. Like validateResearchRequest, this API never
@@ -86,9 +89,6 @@ const DocumentInputs = z
       seen.add(document.id);
     });
   });
-
-const describe = (cause: unknown): string =>
-  cause instanceof Error ? cause.message : String(cause);
 
 /** The same root rule as workspace intake: absolute, no textual .. segments. */
 function resolveInputBundleRoot(root: string): { realRoot: string } | { error: string } {

@@ -185,10 +185,15 @@ export async function runConditionalOcr(
   );
   // Confirmation #1: PB-022 dispatch must have run for this task. The
   // published, manifest-bound plan artifact is the receipt; without it,
-  // OCR exists for no document at all.
+  // OCR exists for no document at all. Deriving the receipt path requires
+  // the deterministic plan hash, so the in-memory manifest is re-planned
+  // (cheap, bounded by the per-invocation document cap) rather than
+  // re-reading the artifact chain. A missing plan is a structured refusal;
+  // any other read error fails loudly instead of masking a real fault.
   try {
     readArtifactBytes(root, dispatchPlanPath(planDocumentWork(taskId, manifest)));
-  } catch {
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     return {
       results: extractions.map((extraction) => ({
         baseline: extraction.baseline,

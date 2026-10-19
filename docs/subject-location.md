@@ -34,12 +34,12 @@ The recognized shape is the common US line
 - Whitespace is collapsed; the original subject is preserved verbatim beside
   the normalized form.
 - The line's tail is consumed greedily from the end while tokens keep
-  matching anchor shapes — `ST 99999` in one token, then a lone ZIP or a
-  lone state name/code before it — so the canonical comma forms `City, ST
-99999`, `City, ST, ZIP`, `City, ZIP, ST`, and full state names
-  (`Riverside, California, 92501`) all anchor with the city still in the
-  city position; unanchorable remainders are caveated, never guessed into a
-  component.
+  matching anchor shapes — `ST 99999` in one token, then a lone ZIP, a
+  state code, or (only when a city token would remain) a full state name —
+  so the canonical comma forms `City, ST 99999`, `City, ST, ZIP`,
+  `City, ZIP, ST`, and `Riverside, California, 92501` all anchor with the
+  city still in the city position; unanchorable remainders are caveated,
+  never guessed into a component.
 - A single pre-anchor token without a house number (`West Hollywood, CA
 90069`) is a place, not a street: it becomes the city with an explicit
   caveat, rather than an invented (and directional-mangled) street line.

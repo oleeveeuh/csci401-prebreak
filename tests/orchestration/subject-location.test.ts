@@ -302,13 +302,24 @@ describe('PB-024 subject-location normalization', () => {
       state: 'CA',
       postalCode: '90000',
     });
-    // A full state name anchors too, and never masquerades as a city.
+    // A full state name anchors too, and never masquerades as a city —
+    // but a lone trailing state-named token stays the city ("100 Main St,
+    // New York" is the city form, never silently consumed as a state).
     const namedState = normalizeAddressLine('100 North Main Street, Riverside, California, 92501');
     expect(namedState.components).toMatchObject({
       city: 'Riverside',
       state: 'CA',
       postalCode: '92501',
     });
+    const loneName = normalizeAddressLine('100 Main St, New York');
+    expect(loneName.components).toMatchObject({
+      streetLine: '100 Main St',
+      city: null,
+      state: null,
+    });
+    // Without any anchor the state-named token degrades to an explicit
+    // caveat — never silently consumed as a state, never guessed a city.
+    expect(loneName.caveats.join(' ')).toContain('New York');
     // A city-only anchored line ("West Hollywood, CA 90069") puts the place
     // in the city slot — unmutated — instead of inventing a street line.
     const cityOnly = normalizeAddressLine('West Hollywood, CA 90069');

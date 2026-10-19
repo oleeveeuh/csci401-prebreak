@@ -37,6 +37,7 @@ import { RequestId, type ResearchRequest } from '../schemas/research-request.js'
 import {
   artifactHash,
   canonicalJson,
+  describeError,
   publishArtifactOnce,
   readArtifactBytes,
   readTaskContext,
@@ -230,7 +231,11 @@ export function normalizeAddressLine(address: string): NormalizedAddress {
       return true;
     }
     const nameCode = US_STATE_NAMES[token.toLowerCase()];
-    if (nameCode !== undefined && state === null) {
+    // A full state name anchors only when something could remain as the
+    // city: "100 Main St, Riverside, California, 92501" anchors, but the
+    // common city-name form "100 Main St, New York" keeps "New York" as the
+    // city instead of silently consuming it as the state.
+    if (nameCode !== undefined && state === null && rest.length >= 3) {
       state = nameCode;
       appliedRules.push(`trailing token "${token}" parsed as state ${state}`);
       return true;
@@ -520,6 +525,20 @@ export interface SubjectLocationOptions {
 }
 
 /**
+ * True when two supplied state values are genuinely different US states: a
+ * full name equals its code ("California" is "CA"), and unmapped values
+ * fall back to prefix-stripped, case-insensitive text comparison. Shared by
+ * the address-vs-declared and resolver-vs-declared checks so the rule
+ * cannot drift apart.
+ */
+function statesDiffer(a: string, b: string): boolean {
+  const codeA = toStateCode(a);
+  const codeB = toStateCode(b);
+  if (codeA !== null && codeB !== null) return codeA !== codeB;
+  return stripPlacePrefix(a).toLowerCase() !== stripPlacePrefix(b).toLowerCase();
+}
+
+/**
  * Normalize the saved subject and resolve jurisdictions, publishing a
  * deterministic artifact under research/subject-location/. Never performs
  * network access; never modifies the request, coverage, or any other state.
@@ -543,32 +562,29 @@ export async function normalizeSubjectLocation(
     appliedRules.push(...components.appliedRules);
     caveats.push(...components.caveats);
   }
-  if (components?.components.state && subject.state) {
-    // A full state name is the same state as its USPS code ("California" is
-    // "CA"); only genuinely different states conflict.
-    const declaredCode = toStateCode(subject.state);
-    const addressCode = toStateCode(components.components.state);
-    const sameState = declaredCode !== null && addressCode !== null && declaredCode === addressCode;
-    if (
-      !sameState &&
-      stripPlacePrefix(subject.state).toLowerCase() !== components.components.state.toLowerCase()
-    ) {
-      conflicts.push({
-        aspect: 'state',
-        values: [components.components.state, subject.state],
-        description: `The address line's state (${components.components.state}) differs from the subject's declared state (${subject.state}); both are preserved and no state proposal was made.`,
-      });
-    }
+  if (
+    components?.components.state &&
+    subject.state &&
+    statesDiffer(subject.state, components.components.state)
+  ) {
+    conflicts.push({
+      aspect: 'state',
+      values: [components.components.state, subject.state],
+      description: `The address line's state (${components.components.state}) differs from the subject's declared state (${subject.state}); both are preserved and no state proposal was made.`,
+    });
   }
   const jurisdictionName = subject.jurisdiction ? stripPlacePrefix(subject.jurisdiction) : null;
-  if (components?.components.city && jurisdictionName) {
-    if (components.components.city.toLowerCase() !== jurisdictionName.toLowerCase()) {
-      conflicts.push({
-        aspect: 'city',
-        values: [components.components.city, subject.jurisdiction!],
-        description: `The address line's city (${components.components.city}) differs from the supplied jurisdiction (${subject.jurisdiction}); both are preserved as candidates.`,
-      });
-    }
+  const addressCity = components?.components.city ?? null;
+  const suppliedCityConflict =
+    addressCity !== null &&
+    jurisdictionName !== null &&
+    addressCity.toLowerCase() !== jurisdictionName.toLowerCase();
+  if (suppliedCityConflict) {
+    conflicts.push({
+      aspect: 'city',
+      values: [components!.components.city!, subject.jurisdiction!],
+      description: `The address line's city (${components!.components.city}) differs from the supplied jurisdiction (${subject.jurisdiction}); both are preserved as candidates.`,
+    });
   }
   // A supplied jurisdiction identical to the supplied county is the one
   // deterministic county-level rule available without an authoritative source.
@@ -587,17 +603,20 @@ export async function normalizeSubjectLocation(
     try {
       resolverOutcome = ResolverOutcome.parse(
         await options.resolver.resolve({
-          apn: subject.apn ?? null,
-          city: components?.components.city ?? jurisdictionName,
-          county: subject.county ?? null,
-          state: subject.state ?? null,
+          // Every query value is whitespace-collapsed (and prefix-stripped
+          // for the city), so adapters can exact-match their gazetteers
+          // without re-normalizing supplied text.
+          apn: subject.apn ? collapse(subject.apn) : null,
+          city: addressCity ?? jurisdictionName,
+          county: subject.county ? collapse(subject.county) : null,
+          state: subject.state ? collapse(subject.state) : null,
           coordinates: subject.coordinates ?? null,
         }),
       );
     } catch (error) {
       resolverOutcome = {
         status: 'unavailable',
-        reason: `The resolver adapter threw: ${error instanceof Error ? error.message : String(error)}`,
+        reason: `The resolver adapter threw: ${describeError(error)}`,
       };
     }
   }
@@ -663,14 +682,7 @@ export async function normalizeSubjectLocation(
   // rather than a silently discarded answer.
   if (resolverValues?.state) {
     if (subject.state) {
-      const declaredCode = toStateCode(subject.state);
-      const resolvedCode = toStateCode(resolverValues.state);
-      const sameState =
-        declaredCode !== null && resolvedCode !== null && declaredCode === resolvedCode;
-      if (
-        !sameState &&
-        stripPlacePrefix(subject.state).toLowerCase() !== resolverValues.state.toLowerCase()
-      ) {
+      if (statesDiffer(subject.state, resolverValues.state)) {
         conflicts.push({
           aspect: 'state',
           values: [subject.state, resolverValues.state],
@@ -771,11 +783,6 @@ export async function normalizeSubjectLocation(
   // answer, conflicting supplied inputs are preserved as unresolved
   // candidates instead of silently selecting one.
   const resolverCity = resolvedBy('city');
-  const addressCity = components?.components.city ?? null;
-  const suppliedCityConflict =
-    addressCity !== null &&
-    jurisdictionName !== null &&
-    addressCity.toLowerCase() !== jurisdictionName.toLowerCase();
   if (resolverCity)
     pushAspect({
       aspect: 'city',
