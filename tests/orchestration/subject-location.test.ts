@@ -257,6 +257,58 @@ describe('PB-024 subject-location normalization', () => {
     expect(stateItem!.confidence).toBe('medium');
   });
 
+  it('never cites a resolver source that declared no support for an aspect', async () => {
+    const ws = locationWorkspace('loc-aspect-support', {
+      address: '100 Main Street, Example, CA 90000',
+      county: 'Example County',
+      state: 'CA',
+    });
+    const run = await normalizeSubjectLocation(ws, 'loc-aspect-support', {
+      resolver: {
+        name: 'city-only-resolver',
+        version: '1',
+        resolve: async () => ({
+          status: 'resolved',
+          city: 'Example',
+          // Resolved, but the only source below declares city/permitting
+          // support — so the county value has no provenance and must not be
+          // proposed from it.
+          county: 'Somewhere Else County',
+          state: 'CA',
+          permittingJurisdiction: { name: 'Example', level: 'city' },
+          confidence: 'high',
+          caveat: null,
+          conflicts: [],
+          sources: [
+            {
+              citation: 'Synthetic city-only gazetteer record (fictional)',
+              publisher: 'Prebreak synthetic fixtures',
+              authority: 'agency-database',
+              asOf: '2026-01-01',
+              outputSource: {
+                sourceType: 'gis',
+                title: 'Synthetic city-only record (fictional)',
+                locator: 'fixture://city-only',
+                primary: false,
+              },
+              aspects: ['city', 'permittingJurisdiction'],
+            },
+          ],
+        }),
+      },
+      ...CLOCK,
+    });
+    const county = run.result.aspects.find((a) => a.aspect === 'county')!;
+    expect(county).toMatchObject({ basis: 'supplied-data-rule', value: 'Example County' });
+    expect(run.result.caveats.join(' ')).toContain('none of its sources declared support');
+    // City and permitting proposals still cite the declaring source.
+    const cityItem = run.proposals.evidence.find((i) => i.subjectId === 'parcel.city')!;
+    expect(cityItem.fact.sourceId).toBe(run.proposals.sources[1]!.sourceId);
+    expect(run.proposals.evidence.find((i) => i.subjectId === 'parcel.county')!.fact.sourceId).toBe(
+      run.proposals.sources[0]!.sourceId,
+    );
+  });
+
   it('records an authoritative state disagreement instead of discarding it', async () => {
     // The fixture gazetteer resolves the fictional Example place to CA; the
     // subject declares NY. The resolver's answer has no state aspect, so the

@@ -241,10 +241,8 @@ export function readDocumentDispatch(
   relativePath: string,
 ): DocumentDispatchPlan {
   const { root, manifest } = readTaskContext(workspacePath, taskId);
-  const match = /^research\/document-work\/dispatch-([a-f0-9]{64})\.json$/.exec(relativePath);
-  if (!match) throw new Error('invalid dispatch plan path');
-  // Hash the stored bytes themselves, like every other derived-artifact
-  // reader: a whitespace/key-order rewrite is a different artifact.
+  // Path shape, stored-byte hash, and schema are one shared verified read,
+  // so every stage rejects a malformed artifact with the same message.
   const plan = readHashBoundArtifact(
     root,
     relativePath,

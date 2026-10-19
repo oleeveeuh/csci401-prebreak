@@ -242,8 +242,9 @@ describe('PB-023 conditional OCR', () => {
         engine,
       });
       expect(run.results[0]!.status, `${name} OCR`).toBe('unavailable');
-      // The refusal names the precondition that failed, never a leaked null.
-      if (name === 'absent.pdf') expect(run.results[0]!.reason).toContain('status missing');
+      // The refusal names the precondition that failed, never a leaked null:
+      // a missing file was never dispatched, and text is not OCR-eligible.
+      if (name === 'absent.pdf') expect(run.results[0]!.reason).toContain('did not dispatch');
       if (name === 'notes.txt') expect(run.results[0]!.reason).toContain('format text');
       expect(run.results[0]!.pages).toEqual([]);
       expect(run.relativePath).toBeNull();
@@ -358,6 +359,39 @@ describe('PB-023 conditional OCR', () => {
     ]);
     expect(budgetStopped.results[0]!.pages[1]!.reason).toContain('Not attempted');
     expect(budgetEngine.calls).toHaveLength(1);
+
+    // Whitespace-only recognition stores nothing and charges nothing, so it
+    // cannot starve a later real page of character budget.
+    const whitespace = scannedWorkspace('ocr-whitespace', syntheticPdf('image', 2));
+    const whitespaceExtraction = await extractScanned(
+      whitespace.taskId,
+      whitespace.ws,
+      whitespace.bundle,
+    );
+    const whitespaceRun = await runConditionalOcr(
+      whitespace.ws,
+      whitespace.taskId,
+      whitespace.bundle,
+      {
+        extractionPath: whitespaceExtraction.relativePath,
+        engine: {
+          name: 'synthetic-ocr',
+          version: '1',
+          async recognizePage({ pageNumber }: { pageNumber: number }) {
+            return pageNumber === 1
+              ? { text: '   ', confidence: 0.9 }
+              : { text: 'REAL', confidence: 0.9 };
+          },
+        },
+        limits: { maxCharacters: 5 },
+      },
+    );
+    expect(
+      whitespaceRun.results[0]!.pages.map((page) => [page.outcome, page.text ?? null]),
+    ).toEqual([
+      ['empty', null],
+      ['success', 'REAL'],
+    ]);
 
     const twoPages = scannedWorkspace('ocr-pages', syntheticPdf('image', 2));
     const twoPagesExtraction = await extractScanned(twoPages.taskId, twoPages.ws, twoPages.bundle);

@@ -184,14 +184,15 @@ export async function runConditionalOcr(
     taskId,
     input.extractionPath,
   );
-  // Confirmation #1: PB-022 dispatch must have run for this task. The
-  // published, manifest-bound plan artifact is the receipt; without it,
-  // OCR exists for no document at all. Deriving the receipt path requires
-  // the deterministic plan hash, so the in-memory manifest is re-planned
-  // (cheap, bounded by the per-invocation document cap) rather than
-  // re-reading the artifact chain. A missing plan is a structured refusal;
-  // any other path failure fails loudly inside artifactExists.
-  if (!artifactExists(root, dispatchPlanPath(planDocumentWork(taskId, manifest)))) {
+  // Confirmation #1: PB-022 dispatch must have run for this task, and the
+  // document must be one dispatch dispatched. The published, manifest-bound
+  // plan artifact is the receipt; deriving its path requires the
+  // deterministic plan hash, so the in-memory manifest is re-planned (cheap,
+  // bounded by the per-invocation document cap) rather than re-reading the
+  // artifact chain. A missing plan is a structured refusal; any other path
+  // failure fails loudly inside artifactExists.
+  const dispatchPlan = planDocumentWork(taskId, manifest);
+  if (!artifactExists(root, dispatchPlanPath(dispatchPlan))) {
     return {
       results: extractions.map((extraction) => ({
         baseline: extraction.baseline,
@@ -204,6 +205,11 @@ export async function runConditionalOcr(
       repeated: false,
     };
   }
+  const dispatchedDocumentIds = new Set(
+    dispatchPlan.decisions
+      .filter((decision) => decision.outcome === 'dispatched')
+      .map((decision) => decision.documentId),
+  );
   const manifestSha256 = artifactHash(canonicalJson(manifest));
   const results: OcrResult[] = [];
   let charactersUsed = 0;
@@ -212,6 +218,7 @@ export async function runConditionalOcr(
 
   for (const extraction of extractions) {
     const record = await processDocument(extraction, {
+      dispatchedDocumentIds,
       inputBundleRoot,
       limits,
       engine: input.engine,
@@ -250,6 +257,7 @@ export async function runConditionalOcr(
 async function processDocument(
   extraction: DocumentExtraction,
   context: {
+    dispatchedDocumentIds: Set<string>;
     inputBundleRoot: string;
     limits: z.output<typeof OcrLimits>;
     engine: OcrEngine;
@@ -266,8 +274,13 @@ async function processDocument(
     pages: [],
   });
   // Conditional rule: PB-020 must have confirmed OCR-needed for a present,
-  // verified, supported file. Everything else never reaches an engine, and
-  // each refusal says which precondition failed.
+  // verified, supported file that PB-022 dispatched. Everything else never
+  // reaches an engine, and each refusal says which precondition failed.
+  if (!context.dispatchedDocumentIds.has(baseline.documentId))
+    return unavailable(
+      'unavailable',
+      'PB-022 did not dispatch this document; OCR never runs for an undispatched document.',
+    );
   if (baseline.status !== 'available')
     return unavailable(
       'unavailable',
@@ -379,6 +392,21 @@ async function recognizePage(
   ]);
   try {
     const page = await guarded;
+    const trimmed = page.text.trim();
+    const limitations: string[] = [];
+    if (page.confidence === null)
+      limitations.push('The engine provided no confidence value; it was not invented.');
+    const confidence = page.confidence ?? undefined;
+    // Whitespace-only recognition stores nothing, so it charges nothing:
+    // an empty page must not starve later real pages of character budget.
+    if (!trimmed)
+      return {
+        page: pageNumber,
+        outcome: 'empty',
+        confidence: page.confidence,
+        limitations,
+        reason: null,
+      };
     if (page.text.length > charactersLeft) {
       // Exhaust the character budget: no later page could store text either,
       // so the stage must not keep paying for engine calls it will drop.
@@ -390,21 +418,8 @@ async function recognizePage(
         reason: `Recognized text (${page.text.length} characters) exceeds the remaining ${charactersLeft}-character budget; nothing was stored and later pages were not attempted.`,
       };
     }
-    const trimmed = page.text.trim();
-    const limitations: string[] = [];
-    if (page.confidence === null)
-      limitations.push('The engine provided no confidence value; it was not invented.');
-    const confidence = page.confidence ?? undefined;
     const lowConfidence = page.confidence !== null && page.confidence < limits.minConfidence;
     context.charge(page.text.length, 0);
-    if (!trimmed)
-      return {
-        page: pageNumber,
-        outcome: 'empty',
-        confidence: page.confidence,
-        limitations,
-        reason: null,
-      };
     return {
       page: pageNumber,
       outcome: lowConfidence ? 'low-confidence' : 'success',

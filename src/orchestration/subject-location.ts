@@ -567,6 +567,14 @@ export async function normalizeSubjectLocation(
   taskId: string,
   options: SubjectLocationOptions,
 ): Promise<SubjectLocationOutcome> {
+  // TypeScript callers get this from the signature; a plain-JS caller
+  // omitting options gets a structured message instead of a TypeError on
+  // the first property dereference.
+  if (!options || typeof options.retrievedOn !== 'string' || options.retrievedOn.trim() === '') {
+    throw new Error(
+      'normalizeSubjectLocation requires options with a retrievedOn ISO date: proposals need an explicit retrieval date so identical inputs reproduce identical, repeat-safe artifacts.',
+    );
+  }
   const { root, request } = readTaskContext(workspacePath, taskId);
   const recordedAt = options.now ? options.now().toISOString() : options.retrievedOn;
   const retrievedOn = options.retrievedOn;
@@ -654,11 +662,19 @@ export async function normalizeSubjectLocation(
   const resolverSourceIds = new Map<ResolverSource, string>();
   if (resolverOutcome && resolverOutcome.status !== 'unavailable') {
     for (const source of resolverOutcome.sources) {
+      // The source identity covers every declared field, so two sources that
+      // differ in asOf, authority, jurisdiction, URL, or public metadata can
+      // never collapse onto one sourceId and collide in the evidence store.
       const sourceId = evidenceRecordId('source', taskId, {
         kind: 'jurisdiction-resolver',
         resolver: `${options.resolver!.name}@${options.resolver!.version}`,
         citation: source.citation,
         publisher: source.publisher,
+        url: source.url ?? null,
+        authority: source.authority,
+        jurisdiction: source.jurisdiction ?? null,
+        asOf: source.asOf ?? null,
+        outputSource: source.outputSource,
         retrievedOn,
       });
       resolverSourceIds.set(source, sourceId);
@@ -685,8 +701,13 @@ export async function normalizeSubjectLocation(
           permittingJurisdiction: resolverOutcome.permittingJurisdiction,
         }
       : null;
-  // Per-aspect provenance: an aspect cites a source that declared support for
-  // it (every source when none declares aspects), never blindly the first.
+  // Per-aspect provenance: an aspect cites a source that declared support
+  // for it. A source that declares no aspects supports every aspect; one
+  // that declares aspects never supports an aspect it omitted, so the
+  // fallback below cites only the undeclared sources.
+  const undeclaredResolverSourceIds = [...resolverSourceIds.entries()]
+    .filter(([source]) => source.aspects === undefined)
+    .map(([, id]) => id);
   const resolverSourceForAspect = new Map<string, string>();
   for (const [source, id] of resolverSourceIds) {
     for (const aspect of source.aspects ?? ['city', 'county', 'permittingJurisdiction'])
@@ -751,7 +772,16 @@ export async function normalizeSubjectLocation(
           ? 'city'
           : 'county';
     const supporting = resolverSourceForAspect.get(aspect);
-    const sourceIds = supporting ? [supporting] : [...resolverSourceIds.values()];
+    const sourceIds = supporting ? [supporting] : undeclaredResolverSourceIds;
+    if (!supporting && undeclaredResolverSourceIds.length === 0) {
+      // Every source explicitly declared it does not support this aspect; the
+      // resolver's value has no provenance, so the supplied-data rules own
+      // the aspect and the dropped answer is recorded.
+      caveats.push(
+        `The authoritative resolver resolved the ${aspect === 'permittingJurisdiction' ? 'permitting jurisdiction' : aspect} as "${value}", but none of its sources declared support for that aspect; the value was not used.`,
+      );
+      return null;
+    }
     return { value, level, basis: 'resolver', sourceIds, confidenceBasis: 'resolver' };
   };
 

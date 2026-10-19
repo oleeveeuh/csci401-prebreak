@@ -90,7 +90,13 @@ values are proposed with derivation `customer-provided` from a
 `Stakeholder request` source; resolver values with derivation
 `source-extracted-value` from the adapter's linked sources. A resolver
 source may declare which aspects it supports (`ResolverSource.aspects`);
-each aspect then cites a supporting source instead of the first one. The
+each aspect then cites a supporting source instead of the first one. A
+source that declares no aspects supports every aspect; an aspect that no
+resolver source supports falls back to the supplied-data rule, and the
+dropped resolver answer is recorded as a caveat. Source identities hash
+every declared field (citation, publisher, URL, authority, jurisdiction,
+asOf, public metadata) plus the retrieval date, so distinct sources can
+never collide in the evidence store. The
 adapters' declared `outputSource.sourceType` and `primary` flag are carried
 into `exportSources` verbatim — the stage never relabels an adapter's
 public metadata. Each proposal carries an explicit confidence rationale
