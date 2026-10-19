@@ -33,12 +33,20 @@ pnpm typecheck && pnpm lint && pnpm build && pnpm test
 pnpm workspace:example
 ```
 
-On `main` at `4d6b0ef` (October 19, 2026), GitHub CI passes and every check
-passes locally. On Windows, one harness test
-(`tests/harness/verify-installation.test.ts`, "passes an explicit child
-environment through…") fails because it expects `/` in a home path; it passes
-on CI's Linux runner. `pnpm workspace:example` runs the Workspace Lead skeleton
-end to end against the credential-free mock runtime.
+On `main` at `4d6b0ef` (October 19, 2026), GitHub CI passes every check on
+Linux. Locally, typecheck, lint, build and formatting pass, and
+`pnpm workspace:example` runs the Workspace Lead skeleton end to end against
+the credential-free mock runtime.
+
+On Windows, three tests fail for platform reasons only; all three pass on CI:
+
+- `tests/harness/verify-installation.test.ts` ("passes an explicit child
+  environment through…") expects `/` in a home path.
+- `tests/orchestration/lead-resume.test.ts` ("retries one remaining field…")
+  skips files by `/`-separated name, but builds the names with Windows `\`.
+- `tests/tools/typed-writers.test.ts` ("never overwrites through a symlinked
+  file name") can't create a symlink without Windows admin rights or Developer
+  Mode (`EPERM`).
 
 ## PB-011: requested-field coverage (Jin)
 
