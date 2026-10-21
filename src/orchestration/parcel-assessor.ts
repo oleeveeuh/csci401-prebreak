@@ -34,6 +34,7 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { getField } from '../schemas/field-catalog.js';
 import {
   artifactHash,
   canonicalJson,
@@ -366,6 +367,28 @@ function buildFactAndEvidence(
 }
 
 /**
+ * Canonical form used only to decide whether two source values truly disagree.
+ * Raw values are still stored in facts/evidence; this is comparison-only.
+ *
+ * - number fields: compare numerically (parseFloat) so "2.30" == "2.3"
+ * - date fields:   compare exact strings — assessor dates must be identical
+ * - all others:    trim whitespace and lowercase (catches "Smith" vs "SMITH ")
+ *
+ * For field IDs not in the catalog the fallback is trim+lowercase, which is
+ * conservative: it avoids false conflicts from whitespace/case but still
+ * detects genuine value differences.
+ */
+function canonicalizeForConflict(fieldId: string, value: string): string {
+  const field = getField(fieldId);
+  if (field?.valueKind === 'number') {
+    const n = parseFloat(value);
+    return Number.isFinite(n) ? String(n) : value;
+  }
+  if (field?.valueKind === 'date') return value;
+  return value.trim().toLowerCase();
+}
+
+/**
  * Process all candidates for one field.
  * Returns one fact+evidence per candidate plus a ConflictRecord when values disagree.
  */
@@ -393,7 +416,7 @@ function processField(
     facts.push(fact);
     evidence.push(evidenceItem);
   }
-  const uniqueValues = new Set(candidates.map((c) => c.value));
+  const uniqueValues = new Set(candidates.map((c) => canonicalizeForConflict(fieldId, c.value)));
   if (uniqueValues.size > 1) {
     const sortedIds = evidence.map((e) => e.evidenceId).sort();
     const conflictId = evidenceRecordId('conflict', taskId, { fieldId, evidenceIds: sortedIds });

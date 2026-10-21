@@ -6,6 +6,7 @@ import {
   ACRES_CONFLICT_THRESHOLD,
   lookupParcelAssessor,
   readParcelAssessor,
+  type AssessorQuery,
   type AssessorResolver,
 } from '../../src/orchestration/parcel-assessor.js';
 import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
@@ -194,6 +195,29 @@ describe('lookupParcelAssessor — APN/address variants', () => {
     });
     expect(outcome.result.kind).toBe('unavailable');
     expect(outcome.proposals.evidence).toEqual([]);
+  });
+
+  it('address-only subject: adapter receives normalized address and null APN', async () => {
+    const taskId = 'pa-addr-only';
+    let capturedQuery: AssessorQuery | undefined;
+    const capturingResolver: AssessorResolver = {
+      name: 'capturing-resolver',
+      version: '1',
+      resolve: async (q) => {
+        capturedQuery = q;
+        return fixtureAssessorResolver('found').resolve(q);
+      },
+    };
+    const ws = buildWorkspace(taskId, { apn: undefined });
+    const locationPath = await runLocation(ws, taskId);
+    await lookupParcelAssessor(ws, taskId, {
+      resolver: capturingResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    expect(capturedQuery).toBeDefined();
+    expect(capturedQuery!.apn).toBeNull();
+    expect(capturedQuery!.address).not.toBeNull();
   });
 });
 
@@ -666,5 +690,108 @@ describe('lookupParcelAssessor — options validation', () => {
         retrievedOn: '' as never,
       }),
     ).rejects.toThrow(/retrievedOn/);
+  });
+});
+
+// ─── Conflict value normalization ─────────────────────────────────────────────
+
+describe('lookupParcelAssessor — conflict value normalization', () => {
+  function twoSourceResolver(fieldId: string, valueA: string, valueB: string): AssessorResolver {
+    return {
+      name: 'two-source-norm-resolver',
+      version: '1',
+      resolve: async (_q) => ({
+        kind: 'found',
+        sources: [
+          {
+            citation: 'Source A (fictional)',
+            publisher: 'Source A',
+            outputSource: {
+              sourceType: 'county-assessor',
+              title: 'Source A',
+              locator: 'fixture://norm/a',
+              primary: true,
+            },
+          },
+          {
+            citation: 'Source B (fictional)',
+            publisher: 'Source B',
+            outputSource: {
+              sourceType: 'county-assessor',
+              title: 'Source B',
+              locator: 'fixture://norm/b',
+              primary: false,
+            },
+          },
+        ],
+        fields: {
+          'parcel.assessor_id': [{ value: 'APN-0123-456-789', sourceIndex: 0 }],
+          [fieldId]: [
+            { value: valueA, sourceIndex: 0 },
+            { value: valueB, sourceIndex: 1 },
+          ],
+        },
+      }),
+    };
+  }
+
+  it('number field: "2.30" vs "2.3" — numerically equal, no ConflictRecord', async () => {
+    const taskId = 'pa-norm-num-equal';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver('assessment.land_value', '2.30', '2.3'),
+      locationPath,
+      ...CLOCK,
+    });
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'assessment.land_value',
+    );
+    expect(conflict).toBeUndefined();
+  });
+
+  it('number field: "2.0" vs "3.0" — different, ConflictRecord written', async () => {
+    const taskId = 'pa-norm-num-diff';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver('assessment.land_value', '2.0', '3.0'),
+      locationPath,
+      ...CLOCK,
+    });
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'assessment.land_value',
+    );
+    expect(conflict).toBeDefined();
+  });
+
+  it('text field: "Smith" vs "SMITH " — case-insensitive trimmed equal, no ConflictRecord', async () => {
+    const taskId = 'pa-norm-text-equal';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver('ownership.vesting_owner', 'Smith', 'SMITH '),
+      locationPath,
+      ...CLOCK,
+    });
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'ownership.vesting_owner',
+    );
+    expect(conflict).toBeUndefined();
+  });
+
+  it('text field: "Smith" vs "Jones" — different, ConflictRecord written', async () => {
+    const taskId = 'pa-norm-text-diff';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver('ownership.vesting_owner', 'Smith', 'Jones'),
+      locationPath,
+      ...CLOCK,
+    });
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'ownership.vesting_owner',
+    );
+    expect(conflict).toBeDefined();
   });
 });
