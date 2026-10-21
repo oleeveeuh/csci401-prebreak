@@ -6,6 +6,7 @@ import { dispatchDocumentWork } from '../../src/documents/dispatch.js';
 import { extractWorkspaceDocuments } from '../../src/documents/extraction.js';
 import { ocrPageLocator, runConditionalOcr, type OcrEngine } from '../../src/documents/ocr.js';
 import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
+import { lookupParcelAssessor } from '../../src/orchestration/parcel-assessor.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import {
@@ -18,6 +19,8 @@ import { prepareEvidenceOutput } from '../../src/evidence/prepare-output.js';
 import { syntheticPdf } from '../../scripts/synthetic-pdf.mjs';
 // @ts-expect-error The fixture gazetteer is plain ESM with no type declarations.
 import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
+// @ts-expect-error plain ESM
+import { fixtureAssessorResolver } from '../../scripts/fixture-assessor.mjs';
 
 const roots: string[] = [];
 const root = () => {
@@ -253,6 +256,138 @@ describe('Phase 3 integration: dispatch, extraction, OCR, evidence, subject loca
       status: 'evidenced',
     });
     // Preparation still did not export a research result or complete coverage.
+    expect(readdirSync(join(ws, 'output'))).toEqual([]);
+    expect(existsSync(join(ws, 'coverage/field-coverage.json'))).toBe(false);
+  });
+});
+
+const PB025_FIELDS = [
+  'parcel.apn',
+  'parcel.situs_address',
+  'parcel.city',
+  'parcel.county',
+  'parcel.state',
+  'parcel.location',
+  'jurisdiction.planning_agency',
+  'land_use.base_zoning_code',
+  'parcel.assessor_id',
+  'parcel.gross_acres',
+  'parcel.net_acres',
+  'parcel.current_use',
+  'ownership.vesting_owner',
+  'ownership.owner_type',
+  'ownership.mail_address',
+  'ownership.title_vesting',
+  'assessment.land_value',
+  'assessment.improvement_value',
+  'assessment.total_value',
+  'assessment.year',
+  'assessment.tax_amount',
+  'assessment.tax_status',
+  'transfer.last_date',
+  'transfer.last_price',
+];
+
+describe('Phase 3 integration: PB-025 parcel assessor lookup', () => {
+  it('runs PB-024 then PB-025 (conflict mode): conflict exports as ConflictingFinding', async () => {
+    const bundle = root();
+    const request = {
+      version: 1,
+      taskId: 'phase3-pb025-conflict',
+      objective: 'Phase 3 PB-025 integration',
+      subject: {
+        apn: '0123-456-789',
+        address: '100 North Main Street, Example, CA 90000',
+        jurisdiction: 'City of Example',
+        county: 'Example County',
+        state: 'CA',
+      },
+      projectContext: {},
+      requestedFieldIds: PB025_FIELDS,
+      existingFindings: [],
+      documents: [],
+    };
+    const built = buildDocumentManifestFromDocuments(
+      { taskId: request.taskId, documents: [] },
+      bundle,
+    );
+    if (!built.ok) throw new Error(JSON.stringify(built));
+    const wsResult = initializeStakeholderWorkspace(request, built.manifest, root());
+    if (!wsResult.ok) throw new Error(JSON.stringify(wsResult));
+    const ws = wsResult.workspacePath;
+
+    // PB-024: normalize subject; store proposals so PB-025 cross-check can find them.
+    const location = await normalizeSubjectLocation(ws, request.taskId, {
+      resolver: fixtureJurisdictionResolver(),
+      ...CLOCK,
+    });
+    appendEvidence(ws, location.proposals);
+
+    // PB-025 conflict mode: two sources disagree on gross_acres.
+    const assessor = await lookupParcelAssessor(ws, request.taskId, {
+      resolver: fixtureAssessorResolver('conflict'),
+      locationPath: location.relativePath,
+      ...CLOCK,
+    });
+    expect(assessor.result.kind).toBe('found');
+
+    // Store assessor proposals including the ConflictRecord.
+    appendEvidence(ws, assessor.proposals);
+
+    const state = readEvidenceStore(ws, request.taskId);
+
+    // Both evidence families are in the store.
+    const subjects = new Set(state.evidence.map((e) => e.subjectId));
+    expect(subjects).toContain('parcel.city');
+    expect(subjects).toContain('parcel.gross_acres');
+
+    // ConflictRecord for gross_acres is in the store.
+    const acresConflict = state.conflicts.find((c) => c.subjectId === 'parcel.gross_acres');
+    expect(acresConflict).toBeDefined();
+    expect(acresConflict!.evidenceIds.length).toBeGreaterThanOrEqual(2);
+
+    // PB-019 explicit preparation: the conflict exports as a ConflictingFinding.
+    const prepared = prepareEvidenceOutput(ws, request.taskId, {
+      patchId: 'phase3-pb025-conflict-patch',
+      decisions: [
+        {
+          finding: {
+            fieldId: 'parcel.gross_acres',
+            status: 'conflicting',
+            sourceIds: assessor.proposals.sources.map((s) => s.sourceId),
+            inputFactIds: [],
+            documentTypes: [],
+            candidates: [
+              {
+                value: { kind: 'number' as const, value: 0.25 },
+                sourceIds: [assessor.proposals.sources[0]!.sourceId],
+              },
+              {
+                value: { kind: 'number' as const, value: 0.32 },
+                sourceIds: [assessor.proposals.sources[1]!.sourceId],
+              },
+            ],
+          },
+          evidenceIds: acresConflict!.evidenceIds,
+          packetIds: [],
+          valueMappings: acresConflict!.evidenceIds.map((id) => {
+            const ev = state.evidence.find((e) => e.evidenceId === id)!;
+            return {
+              evidenceId: id,
+              value: { kind: 'number' as const, value: parseFloat(ev.fact.value) },
+            };
+          }),
+          rationale:
+            'Two official sources disagree on parcel gross acreage; both candidates preserved.',
+        },
+      ],
+    });
+    expect(prepared.dossierPatches[0]!.facts[0]).toMatchObject({
+      fieldId: 'parcel.gross_acres',
+      status: 'conflicting',
+    });
+    expect(prepared.dossierPatches[0]!.facts[0]!.candidates).toHaveLength(2);
+    // No research result yet — proposals still require human review.
     expect(readdirSync(join(ws, 'output'))).toEqual([]);
     expect(existsSync(join(ws, 'coverage/field-coverage.json'))).toBe(false);
   });
