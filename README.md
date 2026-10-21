@@ -17,8 +17,9 @@ PB-019 through PB-021 add validated
 [evidence store](docs/evidence-store.md). The Phase 3 stage set adds
 conditional [document dispatch](docs/document-dispatch.md),
 [conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
-and deterministic
-[subject-location normalization and jurisdiction proposals](docs/subject-location.md).
+deterministic
+[subject-location normalization and jurisdiction proposals](docs/subject-location.md), and
+[parcel assessor lookup](docs/parcel-assessor.md).
 Research execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
