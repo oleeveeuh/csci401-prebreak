@@ -797,14 +797,6 @@ function publish(
   result: ParcelAssessorResult,
   proposals?: ParcelAssessorProposals,
 ): ParcelAssessorOutcome {
-  const runKey = canonicalJson({
-    requestSha256,
-    locationPath: options.locationPath,
-    resolverName: options.resolver.name,
-    resolverVersion: options.resolver.version,
-    retrievedOn: options.retrievedOn,
-  });
-  const relativePath = `research/parcel-assessor/assessor-${artifactHash(runKey)}.json`;
   const bytes = canonicalJson({
     formatVersion: 'parcel-assessor-1',
     taskId,
@@ -814,6 +806,7 @@ function publish(
     resolverVersion: options.resolver.version,
     result,
   });
+  const relativePath = `research/parcel-assessor/assessor-${artifactHash(bytes)}.json`;
   const { path, repeated } = publishArtifactOnce(root, relativePath, bytes);
   return {
     relativePath,
