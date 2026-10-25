@@ -43,6 +43,9 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
   analyst: new Set(['read', 'write_research_packet']),
   'zoning-scout': new Set(['read', 'web_search', 'web_fetch', 'write_scout_findings']),
   'document-scout': new Set(['read', 'web_search', 'web_fetch', 'write_scout_findings']),
+  // PB-035: reads its assignment's artifacts; every write path stays with the
+  // orchestration around it.
+  'document-researcher': new Set(['read']),
   audit: new Set(['read', 'inspect_workspace']),
   verification: new Set(['read', 'inspect_workspace', 'write_verification_record']),
 };
@@ -214,6 +217,7 @@ describe('role categories', () => {
   it('maps every concrete role into its functional category', () => {
     expect(ROLE_CATEGORY['workspace-lead']).toBe('workspace-lead');
     expect(ROLE_CATEGORY.analyst).toBe('specialist');
+    expect(ROLE_CATEGORY['document-researcher']).toBe('specialist');
     expect(ROLE_CATEGORY['zoning-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY['document-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY.audit).toBe('audit');

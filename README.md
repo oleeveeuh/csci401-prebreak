@@ -19,7 +19,10 @@ conditional [document dispatch](docs/document-dispatch.md),
 [conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
 and deterministic
 [subject-location normalization and jurisdiction proposals](docs/subject-location.md).
-Research execution, resume, and producing/exporting completed results remain
+PB-035 adds the [Documents and Title Research Agent](docs/document-research.md):
+a bounded read-only specialist that interprets confirmed documents through the
+Workspace Lead's delegation model and returns validated proposals. Research
+execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
 publication.
