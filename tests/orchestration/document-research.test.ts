@@ -313,9 +313,65 @@ describe('PB-035: document-researcher orchestration', () => {
       /^research\/document-research\/research-[a-f0-9]{64}\.json$/,
     );
     expect(existsSync(run.resultPath)).toBe(true);
-    // The measured usage replaced the model's placeholder.
-    expect(run.result.packets[0]!.usage).toEqual({ toolCalls: 0, elapsedMs: 10 });
+    // Packets carry only the placeholder; measured usage is on the run.
+    expect(run.result.packets[0]!.usage).toEqual({ toolCalls: 0, elapsedMs: 0 });
+    expect(run.usage).toEqual({ toolCalls: 0, elapsedMs: 10 });
     expect(run.budgetExhaustedBy).toBeNull();
+  });
+
+  it('is repeat-safe on a real runtime: varying measured usage never changes packet identity', async () => {
+    const task = buildTask(TASK_ID, { 'deed.pdf': syntheticPdf('image') }, [
+      { id: 'doc-deed', name: 'Deed scan', path: 'deed.pdf' },
+    ]);
+    const processed = await process(task);
+    const options = researchOptions(task, processed);
+    const sha = shaOf(task, 'doc-deed');
+    const deedSource = canonicalSource('doc-deed', sha);
+    const packet = buildPacket('parcel.apn', {
+      status: 'evidenced',
+      value: '0123-456-789',
+      facts: [
+        factFor(
+          'fact-deed-apn',
+          '0123-456-789',
+          DEED_TEXT,
+          locator('doc-deed', sha, 'ocr-page', 1),
+          deedSource.sourceId,
+        ),
+      ],
+      sources: [deedSource],
+    });
+    const reply = (request: SubagentRequest, elapsedMs: number): ScriptedReply => ({
+      // ScriptedRuntime stringifies "packet" verbatim; here it carries the
+      // whole result object, and each "run" measures a different elapsed time.
+      packet: {
+        formatVersion: 'document-research-1',
+        taskId: TASK_ID,
+        assignmentSha256: assignmentShaFrom(request),
+        packets: [packet],
+      } as unknown as ResearchPacket,
+      toolCalls: 3,
+      elapsedMs,
+    });
+    const first = new ScriptedRuntime(task.ws, (request) => reply(request, 10));
+    await first.start();
+    const run1 = await runDocumentResearch(task.ws, first, options);
+    expect(run1.status).toBe('completed');
+    if (run1.status !== 'completed') return;
+    const second = new ScriptedRuntime(task.ws, (request) => reply(request, 5000));
+    await second.start();
+    const run2 = await runDocumentResearch(task.ws, second, options);
+    expect(run2.status).toBe('completed');
+    if (run2.status !== 'completed') return;
+    // Measured usage lives on the run, so identical findings publish the
+    // identical artifact and collapse onto the same evidence transaction.
+    expect(run1.usage.elapsedMs).toBe(10);
+    expect(run2.usage.elapsedMs).toBe(5000);
+    expect(run2.repeated).toBe(true);
+    expect(run2.resultRelativePath).toBe(run1.resultRelativePath);
+    expect(appendEvidence(task.ws, run1.proposals).repeated).toBe(false);
+    expect(appendEvidence(task.ws, run2.proposals).repeated).toBe(true);
+    expect(readEvidenceStore(task.ws, TASK_ID).packets).toHaveLength(1);
   });
 
   it('resolves every finding to a stakeholder document ID and an exact passage locator', async () => {
@@ -713,6 +769,7 @@ describe('PB-035: document-researcher orchestration', () => {
       // ScriptedRuntime stringifies whatever "packet" carries; the shape does
       // not matter because the child-agent rule refuses the result whole.
       packet: { note: 'whatever the child came back with' } as unknown as ResearchPacket,
+      toolCalls: 7,
       childSessionIds: ['grandchild-1'],
     }));
     await rogue.start();
@@ -720,8 +777,11 @@ describe('PB-035: document-researcher orchestration', () => {
     expect(run.status).toBe('delegation-failed');
     if (run.status !== 'delegation-failed') return;
     expect(run.reason).toMatch(/child-agent/);
-    expect(rogue.delegations[0]!.toolAllowlist).toEqual(['read']);
+    // The rogue run still burned budget: its measured usage is reported and
+    // recorded even though its result was refused whole.
+    expect(run.usage).toEqual({ toolCalls: 7, elapsedMs: 10 });
     expect(existsSync(join(task.ws, 'research/document-research'))).toBe(false);
+    expect(rogue.delegations[0]!.toolAllowlist).toEqual(['read']);
   });
 
   it('keeps conflicting document-derived values separate end to end', async () => {
@@ -820,9 +880,9 @@ describe('PB-035: document-researcher orchestration', () => {
         ),
       ],
       sources: [deedSource],
-      inputLimitations: [
-        'OCR page 1 was recognized below the confidence threshold; the quoted value is provisional.',
-      ],
+      // Deliberately vague: the deterministic disclosure below must name the
+      // flagged page regardless of what the specialist wrote here.
+      inputLimitations: ['customer file was blurry'],
     });
     const zoningPacket = buildPacket('land_use.base_zoning_code', {
       status: 'requires-document',
@@ -873,6 +933,15 @@ describe('PB-035: document-researcher orchestration', () => {
     const low = run.proposals.evidence.find((item) => item.evidenceId === 'fact-deed-apn');
     expect(low?.confidence).toBe('low');
     expect(low?.confidenceRationale).toMatch(/low-confidence/);
+    // The orchestrator appends a precise disclosure naming the flagged page,
+    // even though the specialist's own limitation never mentioned confidence.
+    const apn = run.result.packets.find((p) => p.catalogRowId === 'parcel.apn');
+    expect(apn?.limitations.inputLimitations).toContain('customer file was blurry');
+    expect(
+      apn?.limitations.inputLimitations.some((entry) =>
+        /fact-deed-apn quotes OCR page 1 of doc-deed.*PB-023 flagged low-confidence/.test(entry),
+      ),
+    ).toBe(true);
     // The requires-document packet is stored with its open question intact.
     const zoning = run.result.packets.find((p) => p.catalogRowId === 'land_use.base_zoning_code');
     expect(zoning?.openQuestions).toHaveLength(1);
@@ -1081,8 +1150,10 @@ describe('PB-035: document-researcher orchestration', () => {
     expect(run.status).toBe('completed');
     if (run.status !== 'completed') return;
     // The work was already done: the valid result is kept, and the crossing
-    // is recorded so no further document-research delegation starts.
+    // is recorded so no further document-research delegation starts. The
+    // packet keeps its placeholder; the measured usage is on the run.
     expect(run.budgetExhaustedBy).toBe('maxToolCalls');
-    expect(run.result.packets[0]!.usage).toEqual({ toolCalls: 5, elapsedMs: 10 });
+    expect(run.usage).toEqual({ toolCalls: 5, elapsedMs: 10 });
+    expect(run.result.packets[0]!.usage).toEqual({ toolCalls: 0, elapsedMs: 0 });
   });
 });

@@ -145,6 +145,8 @@ export type ScriptedReply =
   | {
       packet: ResearchPacket;
       toolCalls?: number;
+      /** Measured elapsed time; defaults to 10ms (PB-035 uses it to prove usage never enters packet identity). */
+      elapsedMs?: number;
       /** Agents the specialist launched itself, as the harness would report them (PB-017). */
       childSessionIds?: string[];
     }
@@ -201,7 +203,10 @@ export class ScriptedRuntime implements HarnessRuntime {
       structured: undefined,
       sessionId: `scripted-${this.delegations.length}`,
       childSessionIds: 'packet' in scripted ? (scripted.childSessionIds ?? []) : [],
-      usage: { toolCalls: 'packet' in scripted ? (scripted.toolCalls ?? 1) : 0, elapsedMs: 10 },
+      usage: {
+        toolCalls: 'packet' in scripted ? (scripted.toolCalls ?? 1) : 0,
+        elapsedMs: 'packet' in scripted ? (scripted.elapsedMs ?? 10) : 10,
+      },
     };
   }
 

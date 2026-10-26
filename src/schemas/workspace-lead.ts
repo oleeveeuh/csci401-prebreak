@@ -18,7 +18,13 @@ export const OpenQuestionsFile = z.strictObject({
 });
 export type OpenQuestionsFile = z.infer<typeof OpenQuestionsFile>;
 
-/** Roles the Lead delegates to; the specialist roles in the harness tool policy. */
+/**
+ * Roles the Lead delegates to; the specialist roles in the harness tool
+ * policy that the Lead's per-field plan routes to. PB-035's
+ * `document-researcher` is a specialist in the harness tool policy but is
+ * launched by its own orchestration path (src/orchestration/document-research.ts)
+ * until the Lead's loop routes fields to it.
+ */
 export const SPECIALIST_ROLES = ['zoning-scout', 'document-scout', 'analyst'] as const;
 export const SpecialistRole = z.enum(SPECIALIST_ROLES);
 export type SpecialistRole = z.infer<typeof SpecialistRole>;

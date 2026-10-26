@@ -199,6 +199,18 @@ function matchLocator(
 
 const locatorKey = (kind: string, position: number): string => `${kind}:${position}`;
 
+/**
+ * The locator-index key for a full provenance locator, or undefined when the
+ * locator does not name this document with the expected shape. The single
+ * parser both the validator and the orchestration handoff share, so quotation
+ * checking and evidence-confidence assignment can never disagree about what a
+ * locator means.
+ */
+export function locatorKeyFor(locator: string, document: AssignedDocument): string | undefined {
+  const matched = matchLocator(locator, document);
+  return matched === undefined ? undefined : locatorKey(matched.kind, matched.position);
+}
+
 /** The exact document-reference token every citation and locator must carry. */
 export const documentRef = (document: { documentId: string; sha256: string }): string =>
   `document:${document.documentId};sha256:${document.sha256}`;
@@ -234,21 +246,26 @@ export const documentSourceId = (taskId: string, documentId: string): string =>
  *
  * The invariants:
  *  1. one packet per assigned field it addressed, named by catalogRowId;
- *  2. each packet echoes the assignment's canonical task, packet ID, and usage placeholder;
+ *  2. each packet echoes the assignment's canonical task, packet ID, producedAt,
+ *     and usage placeholder — measured session usage lives on the run, never in
+ *     a packet, so packet identity never varies with the wall clock;
  *  3. every source IS an assigned stakeholder document, in canonical form;
  *  4. a packet that resolves a value anchors it in proposed facts
  *     (requires-document / not-found / unavailable may carry none);
  *  5. every fact quotes the reused artifacts: its locator resolves to an
  *     assigned document's page/line/OCR page, the passage is a verbatim quote
  *     of the text stored there, and the fact value is quoted from the passage;
- *  6. supporting passages mirror the facts exactly (PB-021's provenance rule);
+ *  6. supporting passages mirror the facts exactly one-to-one (PB-021's
+ *     provenance rule);
  *  7. conflicts stay conflicts: they cite this packet's facts, which carry
  *     genuinely different values, on the packet's own field;
  *  8. not-found / unavailable / requires-document say what is missing —
  *     absence in the supplied documents is never proof of absence;
  *  9. low-confidence OCR quotations are flagged as limitations;
  * 10. a resolved value is one of the packet's own quoted fact values;
- * 11. fact and source IDs stay unique across the result.
+ * 11. fact IDs stay unique across the result; sources are unique per packet,
+ *     and because each is the canonical record of one assigned document,
+ *     the same document cited by two packets is byte-identical in both.
  */
 export function validateDocumentResearchResult(
   candidate: DocumentResearchResult,
@@ -265,7 +282,6 @@ export function validateDocumentResearchResult(
   );
 
   const factIds = new Set<string>();
-  const sourceIds = new Set<string>();
 
   candidate.packets.forEach((packet, index) => {
     const where = `packet ${index} (${packet.packetId})`;
@@ -297,6 +313,21 @@ export function validateDocumentResearchResult(
         `${where}: producedAt must be the assignment createdAt (${assignment.createdAt})`,
       );
     }
+    // Packet identity must never vary with the wall clock, so usage in a
+    // packet is exactly the instructed placeholder; the runtime's measured
+    // usage is reported on the run, not inside the proposal.
+    if (
+      packet.usage.toolCalls !== 0 ||
+      packet.usage.elapsedMs !== 0 ||
+      packet.usage.inputTokens !== undefined ||
+      packet.usage.outputTokens !== undefined ||
+      packet.usage.estimatedCostUsd !== undefined
+    ) {
+      issues.push(
+        `${where}: usage must be the {"toolCalls":0,"elapsedMs":0} placeholder; ` +
+          'measured session usage is recorded on the run, not the packet',
+      );
+    }
 
     // Every source IS an assigned document, embedded exactly as the assignment derives it.
     if (new Set(packet.sources.map((source) => source.sourceId)).size !== packet.sources.length) {
@@ -320,7 +351,6 @@ export function validateDocumentResearchResult(
         continue;
       }
       documentBySourceId.set(source.sourceId, assigned);
-      sourceIds.add(source.sourceId);
     }
 
     // A packet that resolves a value must anchor it in quoted document facts.
@@ -365,10 +395,9 @@ export function validateDocumentResearchResult(
         issues.push(`fact ${fact.factId} must carry an exact document locator`);
         continue;
       }
-      const matched = matchLocator(fact.supportingLocator, assigned);
-      const stored = matched
-        ? locators.get(assigned.documentId)?.get(locatorKey(matched.kind, matched.position))
-        : undefined;
+      const locatorKey = locatorKeyFor(fact.supportingLocator, assigned);
+      const stored =
+        locatorKey === undefined ? undefined : locators.get(assigned.documentId)?.get(locatorKey);
       if (stored === undefined) {
         issues.push(
           `fact ${fact.factId}: locator does not resolve into the reused artifacts of ${assigned.documentId}`,
@@ -381,9 +410,9 @@ export function validateDocumentResearchResult(
         issues.push(
           `fact ${fact.factId}: supporting passage is not a verbatim quote of ${fact.supportingLocator}`,
         );
-      } else if (!storedText.includes(normalizeQuoted(fact.value))) {
+      } else if (!quoted.includes(normalizeQuoted(fact.value))) {
         issues.push(
-          `fact ${fact.factId}: value is not quoted from the passage at ${fact.supportingLocator}`,
+          `fact ${fact.factId}: value is not quoted from the fact's own supporting passage`,
         );
       }
       if (stored.lowConfidence && packet.limitations.inputLimitations.length === 0) {
@@ -393,11 +422,15 @@ export function validateDocumentResearchResult(
       }
     }
 
-    // Supporting passages must mirror the facts one-to-one (PB-021 checks this too).
+    // Supporting passages must mirror the facts exactly one-to-one: every
+    // fact carries exactly one passage, no fact is duplicated or skipped
+    // (PB-021 checks the same provenance agreement for every passage present).
     if (packet.supportingPassages.length !== packet.proposedFacts.length) {
       issues.push(`${where}: supporting passages must mirror the proposed facts one-to-one`);
     } else {
+      const passageCount = new Map<string, number>();
       for (const passage of packet.supportingPassages) {
+        passageCount.set(passage.factId, (passageCount.get(passage.factId) ?? 0) + 1);
         const fact = packet.proposedFacts.find((f) => f.factId === passage.factId);
         if (
           fact === undefined ||
@@ -406,6 +439,11 @@ export function validateDocumentResearchResult(
           fact.supportingLocator !== passage.locator
         ) {
           issues.push(`${where}: supporting passage disagrees with fact ${passage.factId}`);
+        }
+      }
+      for (const fact of packet.proposedFacts) {
+        if ((passageCount.get(fact.factId) ?? 0) !== 1) {
+          issues.push(`${where}: fact ${fact.factId} must have exactly one supporting passage`);
         }
       }
     }

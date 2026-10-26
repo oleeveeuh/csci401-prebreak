@@ -106,7 +106,8 @@ built from the reused artifacts:
   text stored at that locator (whitespace-normalized, because PDF text order
   is not visual layout), and the fact value must be quoted from the passage.
 - **Extracted text and interpretation stay separate.** Facts are
-  `document-extract` claims with quotation derivations; a packet's resolved
+  `document-extract` claims with quotation derivations; a fact's `value` must
+  be quoted from the fact's own supporting passage, and a packet's resolved
   `value` must be one of its own quoted fact values.
 - **Conflicts stay conflicts.** A conflict record cites fact IDs of the same
   packet whose values genuinely differ; no winner is selected.
@@ -115,10 +116,15 @@ built from the reused artifacts:
   `inputLimitations`; absence in the supplied documents is never treated as
   proof a condition does not exist.
 - **Low-confidence OCR stays flagged.** A fact quoting a page PB-023 marked
-  `low-confidence` forces a limitation on the packet, and the deterministic
-  handoff stores the evidence item at confidence `low` (everything else is
-  `medium`). Confidence is assigned by orchestration from the artifacts,
-  never self-reported.
+  `low-confidence` forces a limitation on the packet, and the orchestration
+  deterministically appends a precise disclosure naming the fact and the
+  flagged page, whatever the specialist wrote. The handoff stores such
+  evidence at confidence `low` (everything else `medium`); confidence is
+  assigned from the artifacts, never self-reported.
+- **Usage never varies a packet.** A packet carries exactly the instructed
+  `{"toolCalls":0,"elapsedMs":0}` placeholder; the runtime's measured usage
+  is reported on the run (`run.usage`), so packet identity — and therefore
+  artifact and transaction identity — is independent of the wall clock.
 - Packets also obey the shared `ResearchPacket` invariants (status/value
   agreement, every fact citing a known source, passages mirroring facts), and
   `packet.task`/`packetId`/`producedAt` must echo the assignment exactly.
@@ -145,13 +151,18 @@ documents the residual harness-native-tool risk, unchanged by this ticket.
   saved request.
 - Returns `rejected` / `delegation-failed` for everything the agent did.
 - The delegation is bounded by the budget's remaining `maxElapsedMs` (plus an
-  optional `maxOutputTokens`); usage is recorded through `BudgetController`
-  after the reply. Per PB-016's precedent, a reply that crosses a limit is
-  still judged — the work was done — and `budgetExhaustedBy` records the
-  crossing so no further document-research delegation starts.
-- Repeated execution is safe: identical inputs and replies produce identical
-  artifact bytes (`repeated: true`) and identical proposal batches, and
-  `appendEvidence` collapses exact repeats onto the original transaction.
+  optional `maxOutputTokens`); measured usage is recorded through
+  `BudgetController` after the reply. Per PB-016's precedent, a reply that
+  crosses a limit is still judged — the work was done — and
+  `budgetExhaustedBy` records the crossing so no further document-research
+  delegation starts. A refused `child-agent` launch still reports and records
+  its measured usage even though its result is refused whole.
+- Repeated execution is safe: identical assignments and replies produce
+  identical artifact bytes (`repeated: true`) and identical proposal batches,
+  and `appendEvidence` collapses exact repeats onto the original transaction.
+  This holds on a real runtime because measured usage never enters a packet
+  (see the provenance rules), so two runs that agree on the findings publish
+  the same bytes however long each took.
 
 ## Verification
 

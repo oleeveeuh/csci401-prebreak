@@ -259,6 +259,13 @@ describe('validateDocumentResearchResult provenance rules', () => {
     expect(() => validateDocumentResearchResult(result([reordered]), support())).not.toThrow();
   });
 
+  it('rejects fabricated usage measurements; a packet carries only the placeholder', () => {
+    const measured = packet({ usage: { toolCalls: 999_999, elapsedMs: 123_456 } });
+    expect(() => validateDocumentResearchResult(result([measured]), support())).toThrow(
+      /usage must be/,
+    );
+  });
+
   it('rejects sources that are not the assigned documents in canonical form', () => {
     // The packet is internally consistent (the fact cites its own source) so
     // the shared packet invariants pass and the PB-035 source rule fires.
@@ -331,7 +338,45 @@ describe('validateDocumentResearchResult provenance rules', () => {
       proposedFacts: [fact({ value: '0123-456-789 (reformatted)' })],
     });
     expect(() => validateDocumentResearchResult(result([interpreted]), support())).toThrow(
-      /not quoted from the passage/,
+      /not quoted from the fact's own supporting passage/,
+    );
+    // The value may exist elsewhere in the SAME stored locator text and still
+    // be rejected: it must come from the passage the fact actually cites.
+    const elsewhere = packet({
+      proposedFacts: [
+        fact({ supportingPassage: 'per the recorded deed', value: 'The APN is 0123-456-789' }),
+      ],
+    });
+    expect(() => validateDocumentResearchResult(result([elsewhere]), support())).toThrow(
+      /not quoted from the fact's own supporting passage/,
+    );
+  });
+
+  it('requires exactly one supporting passage per fact, with no duplicates or gaps', () => {
+    const factA = fact({ factId: 'fact-a' });
+    const factB = fact({
+      factId: 'fact-b',
+      value: '987-654-321',
+      supportingPassage: RECORDER_LINE,
+      supportingLocator: `document:doc-deed;sha256:${SHA};line:2`,
+    });
+    const duplicated = packet({ proposedFacts: [factA, factB], value: '0123-456-789' });
+    duplicated.supportingPassages = [
+      {
+        factId: 'fact-a',
+        sourceId: factA.sourceId,
+        passage: factA.supportingPassage,
+        locator: factA.supportingLocator!,
+      },
+      {
+        factId: 'fact-a',
+        sourceId: factA.sourceId,
+        passage: factA.supportingPassage,
+        locator: factA.supportingLocator!,
+      },
+    ];
+    expect(() => validateDocumentResearchResult(result([duplicated]), support())).toThrow(
+      /exactly one supporting passage/,
     );
   });
 
