@@ -10,7 +10,7 @@ use with teammates. No real API key was read or used during implementation.
 | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `feat/pb-038-claude-integration`   | `358aa46` (`origin/main`); text-only Claude adapter, model configuration, usage/cost checks, persistent one-attempt smoke test, documentation and 34 offline tests. Feature commit `2ffa6cb`. |
 | `feat/pb-032-land-use-preparation` | Same main; role, prompt, one-field assignments, source/conflict/uncertainty validation, dependency notes and 12 tests. Feature commit `0f845f2`.                                              |
-| `integration/status-report-8`      | Combines both topic branches without changing local main; adds two tests exercising land-use requests through the Claude adapter with fake HTTP. Current review checkout.                     |
+| `integration/claude-land-use`      | Combines both topic branches without changing local main; adds two tests exercising land-use requests through the Claude adapter with fake HTTP. Current review checkout.                     |
 
 All branches are local. No fetch, push, PR, remote merge, Trello completion,
 or teammate message was performed. The two topic branches can be reviewed
