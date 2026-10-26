@@ -124,6 +124,7 @@ export const KnownRoles = z.enum([
   'zoning-scout',
   'document-scout',
   'analyst',
+  'land-use-researcher',
   'audit',
   'verification',
 ]);
@@ -133,6 +134,7 @@ export type KnownRole = z.infer<typeof KnownRoles>;
 export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   [LEAD_ROLE]: 'workspace-lead',
   analyst: 'specialist',
+  'land-use-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
   audit: 'audit',
@@ -226,6 +228,10 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     {
       role: 'analyst',
       tools: ['read', 'write_research_packet'],
+    },
+    {
+      role: 'land-use-researcher',
+      tools: ['read'],
     },
     {
       role: 'audit',

@@ -29,6 +29,10 @@ and "Case Scout" are categories, not role IDs — a session never runs as
 Unknown roles receive no tools: the gate denies them with reason
 `role-unknown` before any session starts.
 
+PB-032 adds `land-use-researcher` in the specialist category. Its default policy
+grants `read` only, with no write or delegation tool. The initial inline-evidence
+request narrows that policy to no tools; see [the agent contract](land-use-agent.md).
+
 ## Tool mutability classes
 
 Every tool carries exactly one class
