@@ -21,7 +21,11 @@ and deterministic
 [subject-location normalization and jurisdiction proposals](docs/subject-location.md).
 PB-035 adds the [Documents and Title Research Agent](docs/document-research.md):
 a bounded read-only specialist that interprets confirmed documents through the
-Workspace Lead's delegation model and returns validated proposals. Research
+Workspace Lead's delegation model and returns validated proposals. PB-037 adds
+configurable [Case Scout agents](docs/case-scouts.md): the Lead launches
+narrowly scoped discovery scouts — per-assignment question, field IDs, tool
+allowlist, and budget — that return validated `ScoutFindings` proposals for
+review. Research
 execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
