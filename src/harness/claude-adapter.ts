@@ -1,0 +1,335 @@
+/** PB-038: one text-only Messages API turn behind HarnessRuntime.
+ * No SDK retry loop, tool execution, web search, filesystem access, or subprocess.
+ * Tools requested by a specialist fail before sending; model-driven tool loops
+ * must be implemented separately before using PB-035/PB-037 live workflows.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { PrebreakToolRegistry, RuntimePermissionController } from './deepseek-adapter.js';
+import {
+  ClaudeConfig,
+  claudeConfigFromEnv,
+  claudeCostUsd,
+  claudeRequestEstimate,
+} from './claude-config.js';
+import type { ClaudeModel } from './claude-config.js';
+import {
+  DelegationError,
+  HarnessRuntimeError,
+  type HarnessRuntime,
+  type HarnessRunResult,
+  type RuntimePermissionConfig,
+  type SubagentRequest,
+  type SubagentResult,
+  type SubagentLimits,
+  type TypedTool,
+  type UsageSnapshot,
+} from './types.js';
+
+const TokenCount = z.number().int().nonnegative();
+const MessageUsage = z.object({
+  input_tokens: TokenCount,
+  output_tokens: TokenCount,
+  cache_creation_input_tokens: TokenCount.default(0),
+  cache_read_input_tokens: TokenCount.default(0),
+  server_tool_use: z.record(z.string(), TokenCount).optional(),
+});
+const Message = z.object({
+  id: z.string().min(1),
+  type: z.literal('message'),
+  role: z.literal('assistant'),
+  model: z.string().min(1),
+  stop_reason: z.string(),
+  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  usage: MessageUsage,
+});
+
+/** Usage remains available on rejected responses; unknown usage is never zero. */
+export class ClaudeRequestError extends HarnessRuntimeError {
+  constructor(
+    message: string,
+    readonly reservedCostUsd: number,
+    readonly usage?: UsageSnapshot,
+  ) {
+    super(message, 'subagent-failed');
+    this.name = 'ClaudeRequestError';
+  }
+}
+
+export interface ClaudeAttempt {
+  model: ClaudeModel;
+  requestSha256: string;
+  reservedCostUsd: number;
+  maxOutputTokens: number;
+}
+
+/** Opt-in provider selection; existing DeepSeek entry points stay unchanged. */
+export function createClaudeRuntimeFromEnv(
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+): ClaudeHarnessRuntime {
+  return new ClaudeHarnessRuntime(workspaceRoot, {
+    apiKey: env['ANTHROPIC_API_KEY'] ?? '',
+    config: claudeConfigFromEnv(env),
+  });
+}
+
+export class ClaudeHarnessRuntime implements HarnessRuntime {
+  readonly info = {
+    packageName: 'anthropic-messages-api',
+    packageVersion: '2026-10-21',
+    profile: 'text-only',
+  };
+  private readonly registry = new PrebreakToolRegistry();
+  private readonly permissions: RuntimePermissionController;
+  private readonly config: ClaudeConfig;
+  private started = false;
+  private closed = false;
+  private requests = 0;
+  private reservedUsd = 0;
+  private readonly active = new Set<AbortController>();
+
+  constructor(
+    readonly workspaceRoot: string,
+    private readonly options: {
+      apiKey?: string;
+      config?: z.input<typeof ClaudeConfig>;
+      permissions?: RuntimePermissionConfig;
+      /** Tests MUST inject a fake transport. No network happens in start(). */
+      fetch?: typeof globalThis.fetch;
+      /** Called synchronously before any network; failure prevents the call. */
+      beforeRequest?: (attempt: ClaudeAttempt) => void;
+    } = {},
+  ) {
+    this.config = ClaudeConfig.parse(options.config ?? {});
+    this.permissions = new RuntimePermissionController(options.permissions?.roleToolPolicies);
+    this.permissions.configure(options.permissions ?? {});
+  }
+
+  get tools() {
+    return this.registry.list();
+  }
+  get denials() {
+    return this.permissions.denials;
+  }
+  get spending() {
+    return { requests: this.requests, reservedCostUsd: this.reservedUsd };
+  }
+  configurePermissions(config: RuntimePermissionConfig): void {
+    this.permissions.configure(config);
+  }
+  registerTool(tool: TypedTool): void {
+    this.registry.register(tool);
+    this.permissions.registerApplicationTool(tool);
+  }
+  async start(options?: { taskId?: string }): Promise<void> {
+    if (this.closed)
+      throw new HarnessRuntimeError('Claude runtime is closed', 'harness-unavailable');
+    if (!this.options.apiKey?.trim() || this.options.apiKey.includes('example-replace-me')) {
+      throw new HarnessRuntimeError(
+        'Set ANTHROPIC_API_KEY in local configuration',
+        'credential-missing',
+      );
+    }
+    if (options?.taskId !== undefined) this.permissions.configure({ taskId: options.taskId });
+    this.started = true;
+  }
+  private requireStarted(): void {
+    if (!this.started || this.closed) {
+      throw new HarnessRuntimeError('Claude runtime is not started', 'harness-unavailable');
+    }
+  }
+  async run(request: {
+    role: string;
+    systemPrompt: string;
+    task: string;
+    limits: SubagentLimits;
+  }): Promise<HarnessRunResult> {
+    this.requireStarted();
+    this.permissions.authorizeSession(request.role);
+    return this.execute(request, 0);
+  }
+  async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+    this.requireStarted();
+    if (request.delegationDepth !== 1)
+      throw new DelegationError('Claude subagents must run at depth 1');
+    this.permissions.authorizeDelegation(request);
+    if (request.toolAllowlist.length > 0) {
+      throw new HarnessRuntimeError(
+        'Claude text-only adapter requires an empty toolAllowlist',
+        'validation-failed',
+      );
+    }
+    const result = await this.execute(request, 1);
+    let structured: unknown;
+    let structuredParseError: string | undefined;
+    if (request.outputSchema !== undefined) {
+      try {
+        structured = request.outputSchema.parse(JSON.parse(result.finalText) as unknown);
+      } catch {
+        // Do not log model output or a validator's unrestricted error text.
+        structuredParseError = 'Claude response failed JSON/schema validation';
+      }
+    }
+    return { ...result, structured, ...(structuredParseError ? { structuredParseError } : {}) };
+  }
+  async callTool(request: {
+    role: string;
+    tool: string;
+    input: unknown;
+    sessionId?: string;
+  }): Promise<unknown> {
+    this.requireStarted();
+    // This is explicit application invocation, never execution of model output.
+    return this.permissions.executeAuthorized(this.registry, request);
+  }
+  async close(): Promise<void> {
+    this.closed = true;
+    for (const controller of this.active) controller.abort();
+    this.active.clear();
+  }
+
+  private async execute(
+    request: { role: string; systemPrompt: string; task: string; limits: SubagentLimits },
+    delegationDepth: number,
+  ): Promise<HarnessRunResult> {
+    const limits = z
+      .strictObject({
+        maxOutputTokens: z.number().int().positive().optional(),
+        maxElapsedMs: z.number().int().positive(),
+      })
+      .parse(request.limits);
+    const model = this.config.roleModels[request.role] ?? this.config.defaultModel;
+    const maxTokens = Math.min(
+      limits.maxOutputTokens ?? this.config.maxOutputTokens,
+      this.config.maxOutputTokens,
+    );
+    const elapsedLimit = Math.min(limits.maxElapsedMs, this.config.maxElapsedMs);
+    if (
+      Buffer.byteLength(request.systemPrompt + request.task, 'utf8') > this.config.maxInputBytes
+    ) {
+      throw new HarnessRuntimeError('Claude input exceeds maxInputBytes', 'budget-exceeded');
+    }
+    const reserve = claudeRequestEstimate(model, request.systemPrompt, request.task, maxTokens);
+    if (
+      this.requests >= this.config.maxRequests ||
+      reserve > this.config.maxRequestCostUsd ||
+      this.reservedUsd + reserve > this.config.maxTotalCostUsd
+    ) {
+      throw new HarnessRuntimeError(
+        'Claude request exceeds configured request/cost budget',
+        'budget-exceeded',
+      );
+    }
+    const body = JSON.stringify({
+      model,
+      max_tokens: maxTokens,
+      system: request.systemPrompt,
+      messages: [{ role: 'user', content: request.task }],
+      stream: false,
+    });
+    // Synchronous reservation prevents concurrent callers spending the same allowance.
+    this.options.beforeRequest?.({
+      model,
+      requestSha256: createHash('sha256').update(body).digest('hex'),
+      reservedCostUsd: reserve,
+      maxOutputTokens: maxTokens,
+    });
+    this.requests += 1;
+    this.reservedUsd += reserve;
+    const startedAt = Date.now();
+    const controller = new AbortController();
+    this.active.add(controller);
+    const timeout = setTimeout(() => controller.abort(), elapsedLimit);
+    let usage: UsageSnapshot | undefined;
+    try {
+      const response = await (this.options.fetch ?? globalThis.fetch)(
+        'https://api.anthropic.com/v1/messages',
+        {
+          method: 'POST',
+          redirect: 'error',
+          signal: controller.signal,
+          headers: {
+            'content-type': 'application/json',
+            'anthropic-version': '2026-10-21',
+            'x-api-key': this.options.apiKey!,
+          },
+          body,
+        },
+      );
+      if (!response.ok) throw new Error('http');
+      const raw: unknown = await response.json();
+      // Read usage independently: an invalid content envelope can still incur cost.
+      const reported = z.object({ usage: MessageUsage }).safeParse(raw);
+      if (reported.success) {
+        const measured = reported.data.usage;
+        const inputTokens =
+          measured.input_tokens +
+          measured.cache_creation_input_tokens +
+          measured.cache_read_input_tokens;
+        usage = {
+          inputTokens,
+          outputTokens: measured.output_tokens,
+          toolCalls: 0,
+          elapsedMs: Math.max(0, Date.now() - startedAt),
+          // Conservatively cost unexpected cache writes at the 1h rate, reads at base rate.
+          estimatedCostUsd: claudeCostUsd(
+            model,
+            inputTokens + measured.cache_creation_input_tokens,
+            measured.output_tokens,
+          ),
+        };
+        if (usage.estimatedCostUsd! > reserve)
+          this.reservedUsd += usage.estimatedCostUsd! - reserve;
+      }
+      const parsed = Message.safeParse(raw);
+      if (!parsed.success) throw new Error('envelope');
+      const message = parsed.data;
+      if (
+        message.model !== model ||
+        message.stop_reason !== 'end_turn' ||
+        controller.signal.aborted ||
+        Date.now() - startedAt > elapsedLimit ||
+        message.usage.output_tokens > maxTokens ||
+        Object.values(message.usage.server_tool_use ?? {}).some((count) => count !== 0) ||
+        message.content.some(
+          (block) => !['text', 'thinking', 'redacted_thinking'].includes(block.type),
+        )
+      ) {
+        throw new Error('incomplete-or-unexpected');
+      }
+      const finalText = message.content
+        .filter((block) => block.type === 'text')
+        .map((block) => block.text ?? '')
+        .join('');
+      if (!finalText.trim() || usage === undefined || usage.estimatedCostUsd! > reserve)
+        throw new Error('output');
+      const sessionId = `claude-${randomUUID()}`;
+      return {
+        finalText,
+        sessionId,
+        childSessionIds: [],
+        usage,
+        metadata: {
+          sessionId,
+          role: request.role,
+          delegationDepth,
+          startedAt: new Date(startedAt).toISOString(),
+          finishedAt: new Date().toISOString(),
+        },
+      };
+    } catch {
+      // No retry, no refund of an uncertain reservation, no credentials/body in errors.
+      throw new ClaudeRequestError(
+        controller.signal.aborted
+          ? 'Claude request timed out or was closed; reservation retained'
+          : 'Claude request failed or returned an incomplete/invalid response; no retry; reservation retained',
+        reserve,
+        usage,
+      );
+    } finally {
+      clearTimeout(timeout);
+      this.active.delete(controller);
+    }
+  }
+}

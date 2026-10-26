@@ -24,6 +24,10 @@ separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
+
+PB-038 adds an opt-in [Claude text-only runtime and connection-test preparation](docs/claude-integration.md).
+`pnpm claude:smoke` prints a dry-run plan without contacting Claude. The live test
+is deferred; model-driven file/web tools and full property runs are not enabled.
 The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).

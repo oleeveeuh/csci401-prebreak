@@ -7,6 +7,7 @@ export default defineConfig({
     // Tests must never require live model credentials.
     env: {
       DEEPSEEK_API_KEY: '',
+      ANTHROPIC_API_KEY: '',
     },
   },
 });
