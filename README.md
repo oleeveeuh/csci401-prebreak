@@ -18,7 +18,8 @@ PB-019 through PB-021 add validated
 conditional [document dispatch](docs/document-dispatch.md),
 [conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
 and deterministic
-[subject-location normalization and jurisdiction proposals](docs/subject-location.md).
+[subject-location normalization and jurisdiction proposals](docs/subject-location.md),
+and [parcel assessor lookup](docs/parcel-assessor.md).
 PB-035 adds the [Documents and Title Research Agent](docs/document-research.md):
 a bounded read-only specialist that interprets confirmed documents through the
 Workspace Lead's delegation model and returns validated proposals. PB-037 adds
