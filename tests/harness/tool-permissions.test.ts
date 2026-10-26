@@ -41,6 +41,7 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
     'subagent',
   ]),
   analyst: new Set(['read', 'write_research_packet']),
+  'land-use-researcher': new Set(['read']),
   'zoning-scout': new Set(['read', 'web_search', 'web_fetch', 'write_scout_findings']),
   'document-scout': new Set(['read', 'web_search', 'web_fetch', 'write_scout_findings']),
   audit: new Set(['read', 'inspect_workspace']),
