@@ -467,6 +467,25 @@ function gisContextFrom(result: SiteGisResult, artifactPath: string): GisProposa
 }
 
 /**
+ * The entry text a quotation may come from. The value rule requires a fact's
+ * value to be quoted from its passage, so the entry must contain the recorded
+ * value: the resolver's own supporting passage when it already carries the
+ * serialized value verbatim, that passage with the value appended when it is
+ * prose (a human-language description of a JSON-encoded number, range, list,
+ * or location would otherwise be unquotable), and a deterministic rendering
+ * carrying the value when the resolver supplied no passage at all.
+ */
+function quotablePassage(
+  fieldId: string,
+  value: string,
+  passage: string | undefined,
+  suffix = '',
+): string {
+  if (passage === undefined) return `${fieldId} value "${value}"${suffix}`;
+  return passage.includes(value) ? passage : `${passage} — recorded value: ${value}`;
+}
+
+/**
  * Build the validation support from the verified inputs: canonical tasks and
  * sources per field/source, and the provenance index of every quotation the
  * saved request and the verified PB-024/PB-025/PB-026 artifacts actually
@@ -491,7 +510,7 @@ export function buildSiteParcelResearchSupport(
   );
   const sources = new Map<string, SourceRecord>();
   const entries = new Map<string, SiteParcelProvenanceEntry[]>();
-  const addEntry = (sourceId: string, locator: string, passage: string): void => {
+  const addEntry = (sourceId: string, locator: string, passage: string, fieldId?: string): void => {
     const list = entries.get(sourceId) ?? [];
     // Keep locators unique per source: two candidates that carry the same
     // resolver locator get a deterministic suffix, so a fact's
@@ -500,7 +519,7 @@ export function buildSiteParcelResearchSupport(
     for (let suffix = 2; list.some((entry) => entry.locator === finalLocator); suffix += 1) {
       finalLocator = `${locator}#${suffix}`;
     }
-    list.push({ locator: finalLocator, passage });
+    list.push({ locator: finalLocator, passage, ...(fieldId !== undefined ? { fieldId } : {}) });
     entries.set(sourceId, list);
   };
 
@@ -590,13 +609,13 @@ export function buildSiteParcelResearchSupport(
           candidate.supportingLocator !== undefined
             ? `${artifactBase}#${candidate.supportingLocator}`
             : `${artifactBase}#fields.${fieldId}[${index}]`,
-          // The entry is the exact text a quotation may come from: the
-          // resolver's own supporting passage when it supplied one, otherwise
-          // a deterministic rendering that carries the recorded value (the
-          // value rule requires a fact's value to be quoted from its
-          // passage, so the entry must contain it).
-          candidate.supportingPassage ??
-            `${fieldId} value "${candidate.value}" from ${source.publisher}`,
+          quotablePassage(
+            fieldId,
+            candidate.value,
+            candidate.supportingPassage,
+            ` from ${source.publisher}`,
+          ),
+          fieldId,
         );
       });
     }
@@ -644,12 +663,13 @@ export function buildSiteParcelResearchSupport(
         entry.value.supportingLocator !== undefined
           ? `${artifactBase}#${entry.value.supportingLocator}`
           : `${artifactBase}#layers.${entry.layer}.values.${entry.fieldId}`,
-        // Same rule as the assessor context: the resolver's own supporting
-        // passage when it supplied one, otherwise a deterministic rendering
-        // that carries the recorded value (the value rule requires a fact's
-        // value to be quoted from its passage, so the entry must contain it).
-        entry.value.supportingPassage ??
-          `${entry.fieldId} value "${entry.value.value}" from the ${entry.layer} layer (${source.publisher})`,
+        quotablePassage(
+          entry.fieldId,
+          entry.value.value,
+          entry.value.supportingPassage,
+          ` from the ${entry.layer} layer (${source.publisher})`,
+        ),
+        entry.fieldId,
       );
     }
   }
@@ -751,9 +771,10 @@ export function siteParcelTaskLetter(
 
   if (assignment.gisProposals === null) {
     lines.push(
-      'PB-026 GIS proposals: NOT AVAILABLE this run. GIS-scoped fields (boundary, frontage,',
+      'PB-026 GIS proposals: NOT AVAILABLE this run. The GIS-only fields (boundary, frontage,',
       'terrain, hazards, and every other PB-026 layer field) must be "unavailable" with a',
-      'limitation naming PB-026 — never inferred, sketched, or approximated.',
+      'limitation naming PB-026 — never inferred, sketched, or approximated. parcel.location and',
+      'parcel.gross_acres may still be answered from the assessor context when it carries them.',
       '',
     );
   } else {
@@ -1166,7 +1187,7 @@ function discloseGisStanding(
   assignment: SiteParcelAssignment,
 ) {
   if (packet.catalogRowId === undefined) return packet;
-  if (!GIS_FIELDS.has(packet.catalogRowId)) return packet;
+  if (!GIS_EXCLUSIVE_FIELDS.has(packet.catalogRowId)) return packet;
   let disclosure: string;
   const gis = assignment.gisProposals;
   if (gis === null) {

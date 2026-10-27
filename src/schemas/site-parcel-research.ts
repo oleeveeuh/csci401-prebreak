@@ -371,11 +371,14 @@ export const siteParcelLocationSourceId = (taskId: string, locationHash: string)
  * One canonical provenance entry: the exact text a verified input contains
  * at one locator. Built by the orchestration from verified reads; the
  * validation below treats these entries as the only place quotations can
- * come from.
+ * come from. When the entry belongs to one specific field (assessor and GIS
+ * entries do), `fieldId` binds it, so a packet for one field cannot quote
+ * another field's value from the same source.
  */
 export interface SiteParcelProvenanceEntry {
   locator: string;
   passage: string;
+  fieldId?: string;
 }
 
 /** Everything the result validator checks against, all derived from verified inputs. */
@@ -619,6 +622,13 @@ export function validateSiteParcelResearchResult(
         );
         continue;
       }
+      if (locatorEntry.fieldId !== undefined && locatorEntry.fieldId !== fieldId) {
+        issues.push(
+          `fact ${fact.factId}: the quoted entry belongs to field ${locatorEntry.fieldId}, ` +
+            `not ${fieldId}; a packet may not carry another field's value`,
+        );
+        continue;
+      }
       const quoted = normalizeQuoted(fact.supportingPassage);
       const storedText = normalizeQuoted(locatorEntry.passage);
       if (quoted === '' || !storedText.includes(quoted)) {
@@ -692,10 +702,12 @@ export function validateSiteParcelResearchResult(
       }
     }
 
-    // The PB-026 boundary: GIS-scoped fields carry values only when PB-026
-    // has run, and only from the GIS sources that survived its parcel-match
-    // and coverage rules.
-    if (support.gisFields.has(fieldId) && assignment.gisProposals === null) {
+    // The PB-026 boundary: GIS-EXCLUSIVE fields (the layer answers only
+    // PB-026 may give) carry values only when PB-026 has run. The two
+    // dual-scope fields an assessor record can also legitimately carry
+    // (parcel.location, parcel.gross_acres) are deliberately outside this
+    // mandate — a PB-025-only run must still be able to evidence them.
+    if (support.gisExclusiveFields.has(fieldId) && assignment.gisProposals === null) {
       if (packet.resolutionStatus !== 'unavailable') {
         issues.push(
           `${where}: field ${fieldId} belongs to PB-026 GIS, which has not run for this task; the ` +

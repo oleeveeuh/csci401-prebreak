@@ -232,6 +232,7 @@ function makeSupport(assignment: SiteParcelAssignment): SiteParcelResearchSuppor
           {
             locator: `${PARCEL_BASE}#fields.parcel.gross_acres[0]`,
             passage: 'parcel.gross_acres value "2.5" from Example County Assessor',
+            fieldId: 'parcel.gross_acres',
           },
         ],
       ],
@@ -241,6 +242,7 @@ function makeSupport(assignment: SiteParcelAssignment): SiteParcelResearchSuppor
           {
             locator: `${GIS_BASE}#layers.parcel-geometry.values.parcel.boundary`,
             passage: `parcel.boundary value "${BOUNDARY_VALUE}" from the parcel-geometry layer (Example County GIS)`,
+            fieldId: 'parcel.boundary',
           },
         ],
       ],
@@ -834,6 +836,52 @@ describe('result validation', () => {
       }),
     ];
     expect(() => parseSiteParcelResearchResult(honest, support)).not.toThrow();
+  });
+
+  it('without PB-026, dual-scope fields are still answerable from the assessor context', () => {
+    // parcel.gross_acres is a GIS field but NOT GIS-exclusive: a PB-025-only
+    // run must be able to evidence it from the assessor record.
+    const pending = buildAssignment({ gisProposals: null });
+    const acresFact = ACRES_FACT();
+    const result = validResult();
+    result.packets = [
+      basePacket(pending, 'parcel.gross_acres', {
+        resolutionStatus: 'evidenced',
+        value: '2.5',
+        sources: [assessorSource],
+        proposedFacts: [acresFact],
+        supportingPassages: mirror([acresFact]),
+        limitations: { toolLimitations: [], inputLimitations: [] },
+      }),
+    ];
+    expect(() => parseSiteParcelResearchResult(result, { ...makeSupport(pending) })).not.toThrow();
+  });
+
+  it('binds field-carried entries: a packet may not quote another field’s value', () => {
+    // The assessor entry for gross_acres is bound to its field, so a boundary
+    // packet quoting it is rejected even though source, locator, and passage
+    // all resolve.
+    const stolen = fact({
+      factId: 'fact-stolen',
+      sourceId: assessorSource.sourceId,
+      locator: `${PARCEL_BASE}#fields.parcel.gross_acres[0]`,
+      passage: 'parcel.gross_acres value "2.5" from Example County Assessor',
+      value: '2.5',
+    });
+    const result = validResult();
+    result.packets = [
+      basePacket(assignment, 'parcel.boundary', {
+        resolutionStatus: 'evidenced',
+        value: '2.5',
+        sources: [assessorSource],
+        proposedFacts: [stolen],
+        supportingPassages: mirror([stolen]),
+        limitations: { toolLimitations: [], inputLimitations: [] },
+      }),
+    ];
+    expect(() => parseSiteParcelResearchResult(result, support)).toThrow(
+      /belongs to field parcel.gross_acres, not parcel.boundary/,
+    );
   });
 
   it('requires explicit limitations on not-found, unavailable, and requires-document packets', () => {

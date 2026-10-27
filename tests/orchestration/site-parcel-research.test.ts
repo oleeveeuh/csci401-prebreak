@@ -18,6 +18,7 @@ import {
 import { lookupParcelAssessor } from '../../src/orchestration/parcel-assessor.js';
 import { lookupSiteGis } from '../../src/orchestration/site-gis.js';
 import {
+  buildSiteParcelResearchSupport,
   SITE_PARCEL_RESEARCH_TOOLS,
   SiteParcelConfigError,
   runSiteParcelResearch,
@@ -731,6 +732,45 @@ describe('runSiteParcelResearch — rejection and failure', () => {
     expect(run.issues.join(' ')).toMatch(/belongs to PB-026 GIS, which has not run/);
   });
 
+  it('evidences assessor gross_acres on a PB-025-only run without a pending-PB-026 disclosure', async () => {
+    const chain = await buildChain('pb031-dual-scope', { runGis: false });
+    const acresFact = quotedFact({
+      factId: 'fact-acres',
+      sourceId: assessorSource(chain.taskId).sourceId,
+      locator: `${chain.parcelPath!.replace(/\.json$/, '')}#fields.parcel.gross_acres[0]`,
+      passage: 'Lot size: 0.25 acres',
+      value: '0.25',
+    });
+    const runtime = scripted(chain, () => ({
+      packets: [
+        packetFor(chain.taskId, 'parcel.gross_acres', {
+          resolutionStatus: 'evidenced',
+          value: '0.25',
+          sources: [assessorSource(chain.taskId)],
+          proposedFacts: [acresFact],
+          supportingPassages: mirror([acresFact]),
+          limitations: { toolLimitations: [], inputLimitations: [] },
+        }),
+      ],
+    }));
+    await runtime.start();
+    const run = await runSiteParcelResearch(chain.workspacePath, runtime, {
+      taskId: chain.taskId,
+      fieldIds: ['parcel.gross_acres'],
+      locationPath: chain.locationPath,
+      parcelPath: chain.parcelPath,
+      retrievedOn: RETRIEVED_ON,
+    });
+    expect(run.status).toBe('completed');
+    if (run.status !== 'completed') return;
+    expect(run.assignment.gisProposals).toBeNull();
+    const packet = run.result.packets[0]!;
+    expect(packet.resolutionStatus).toBe('evidenced');
+    // The pending-PB-026 disclosure never lands on a dual-scope field the
+    // assessor context legitimately answered.
+    expect(packet.limitations.inputLimitations.join(' ')).not.toMatch(/PB-026/);
+  });
+
   it('reports an unavailable GIS field with the deterministic pending-PB-026 disclosure', async () => {
     const chain = await buildChain('pb031-gis-pending', { runGis: false });
     const runtime = scripted(chain, () => ({
@@ -956,5 +996,164 @@ describe('PB-031 role policy', () => {
     expect(delegation.toolAllowlist).toEqual([...SITE_PARCEL_RESEARCH_TOOLS]);
     expect(delegation.task).toMatch(/SITE AND PARCEL RESEARCH ASSIGNMENT/);
     expect(delegation.task).toMatch(/PB-026/);
+  });
+});
+
+describe('canonical provenance construction', () => {
+  const assignmentBase = {
+    formatVersion: 'site-parcel-research-assignment-1' as const,
+    taskId: 'pb031-builder-task',
+    role: 'site-parcel-researcher',
+    fieldIds: ['parcel.gross_acres'],
+    objective: 'Builder test',
+    subject: {
+      apn: '0123-456-789',
+      address: null,
+      jurisdiction: null,
+      county: null,
+      state: null,
+      coordinates: null,
+    },
+    tools: ['read'],
+    expectedResult: 'site-parcel-research-1' as const,
+    budget: {
+      maxResearchRounds: 4,
+      maxDelegationDepth: 1,
+      maxTokens: 100000,
+      maxToolCalls: 200,
+      maxElapsedMs: 600000,
+      maxEstimatedCostUsd: 0,
+    },
+    jurisdictions: ['Example County'],
+    jurisdictionProposals: null,
+    parcelProposals: null,
+    gisProposals: null,
+    existingEvidence: [],
+    retrievedOn: RETRIEVED_ON,
+    createdAt: AT,
+  };
+
+  it('makes a resolver passage without the serialized value quotable', () => {
+    const assignment = {
+      ...assignmentBase,
+      parcelProposals: {
+        outcome: 'found' as const,
+        artifactPath:
+          'research/parcel-assessor/assessor-b'.padEnd(
+            'research/parcel-assessor/assessor-'.length + 64,
+            'b',
+          ) + '.json',
+        sources: [
+          {
+            sourceIndex: 0,
+            citation: 'Synthetic assessor (fictional)',
+            publisher: 'Example County Assessor',
+          },
+        ],
+        fields: {
+          'parcel.gross_acres': [
+            {
+              value: '12,30',
+              sourceIndex: 0,
+              supportingPassage: 'The parcel borders a regulated waterway.',
+            },
+          ],
+        },
+        conflicts: [],
+        outOfScope: [],
+      },
+    };
+    const parcelArtifact = {
+      resolverName: 'fixture-assessor',
+      retrievedOn: RETRIEVED_ON,
+      result: {
+        kind: 'found' as const,
+        sources: [
+          {
+            citation: 'Synthetic assessor (fictional)',
+            publisher: 'Example County Assessor',
+            outputSource: {
+              sourceType: 'county-assessor',
+              title: 'Synthetic assessor record (fictional)',
+              locator: 'fixture://assessor/prose',
+              primary: true,
+            },
+          },
+        ],
+        fields: assignment.parcelProposals.fields,
+        conflicts: [],
+        outOfScope: [],
+      },
+    };
+    const support = buildSiteParcelResearchSupport(assignment, null, parcelArtifact, null);
+    const source = [...support.sources.values()].find(
+      (candidate) => candidate.publisher === 'Example County Assessor',
+    )!;
+    const entry = support.entries.get(source.sourceId)![0]!;
+    // The prose alone does not carry the serialized value; the entry must.
+    expect(entry.passage).toContain('The parcel borders a regulated waterway.');
+    expect(entry.passage).toContain('recorded value: 12,30');
+    // And the entry is bound to its field.
+    expect(entry.fieldId).toBe('parcel.gross_acres');
+  });
+
+  it('keeps a resolver passage that already carries the serialized value verbatim', () => {
+    const assignment = {
+      ...assignmentBase,
+      parcelProposals: {
+        outcome: 'found' as const,
+        artifactPath:
+          'research/parcel-assessor/assessor-c'.padEnd(
+            'research/parcel-assessor/assessor-'.length + 64,
+            'c',
+          ) + '.json',
+        sources: [
+          {
+            sourceIndex: 0,
+            citation: 'Synthetic assessor (fictional)',
+            publisher: 'Example County Assessor',
+          },
+        ],
+        fields: {
+          'parcel.gross_acres': [
+            {
+              value: '0.25',
+              sourceIndex: 0,
+              supportingPassage: 'Lot size: 0.25 acres',
+            },
+          ],
+        },
+        conflicts: [],
+        outOfScope: [],
+      },
+    };
+    const parcelArtifact = {
+      resolverName: 'fixture-assessor',
+      retrievedOn: RETRIEVED_ON,
+      result: {
+        kind: 'found' as const,
+        sources: [
+          {
+            citation: 'Synthetic assessor (fictional)',
+            publisher: 'Example County Assessor',
+            outputSource: {
+              sourceType: 'county-assessor',
+              title: 'Synthetic assessor record (fictional)',
+              locator: 'fixture://assessor/verbatim',
+              primary: true,
+            },
+          },
+        ],
+        fields: assignment.parcelProposals.fields,
+        conflicts: [],
+        outOfScope: [],
+      },
+    };
+    const support = buildSiteParcelResearchSupport(assignment, null, parcelArtifact, null);
+    const source = [...support.sources.values()].find(
+      (candidate) => candidate.publisher === 'Example County Assessor',
+    )!;
+    const entry = support.entries.get(source.sourceId)![0]!;
+    expect(entry.passage).toBe('Lot size: 0.25 acres');
   });
 });
