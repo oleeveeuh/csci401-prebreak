@@ -165,11 +165,12 @@ export class DocumentResearchValidationError extends Error {
 const normalizeQuoted = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
- * Key-order-insensitive JSON comparison. The canonical task and source
+ * Key-order-insensitive JSON comparison, shared with the site-parcel
+ * researcher's validator (PB-031). The canonical task and source
  * records are echoed by the model, which may emit keys in any order; equality
  * is about content, never serialization order.
  */
-function stableStringify(value: unknown): string {
+export function stableStringify(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`;
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;

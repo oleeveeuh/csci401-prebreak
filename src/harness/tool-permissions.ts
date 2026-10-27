@@ -125,6 +125,7 @@ export const KnownRoles = z.enum([
   'document-scout',
   'analyst',
   'document-researcher',
+  'site-parcel-researcher',
   'audit',
   'verification',
 ]);
@@ -135,6 +136,7 @@ export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   [LEAD_ROLE]: 'workspace-lead',
   analyst: 'specialist',
   'document-researcher': 'specialist',
+  'site-parcel-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
   audit: 'audit',
@@ -213,6 +215,9 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  *   assignment's verified artifacts inside the workspace and returns its
  *   result as the structured session reply; every write path (packets,
  *   evidence, export) belongs to the orchestration around it.
+ * - The PB-031 site-parcel-researcher holds exactly `read`, for the same
+ *   reason: it interprets the verified PB-024/PB-025 artifacts and returns
+ *   its result as the structured session reply.
  * - subagent_fork, send_message, and ask_user_question are granted nowhere.
  */
 export function defaultRoleToolPolicies(): RoleToolPolicies {
@@ -235,6 +240,10 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     },
     {
       role: 'document-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'site-parcel-researcher',
       tools: ['read'],
     },
     {

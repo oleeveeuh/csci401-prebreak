@@ -847,7 +847,14 @@ export function readParcelAssessor(
   workspacePath: string,
   taskId: string,
   relativePath: string,
-): { taskId: string; result: ParcelAssessorResult } {
+): {
+  taskId: string;
+  result: ParcelAssessorResult;
+  /** The resolver identity and retrieval date the verified artifact records. */
+  resolverName: string;
+  resolverVersion: string;
+  retrievedOn: IsoDate;
+} {
   const { root, request } = readTaskContext(workspacePath, taskId);
   const snapshot = readHashBoundArtifact(
     root,
@@ -857,5 +864,11 @@ export function readParcelAssessor(
   );
   if (snapshot.taskId !== taskId || snapshot.requestSha256 !== artifactHash(canonicalJson(request)))
     throw new Error('parcel-assessor artifact request mismatch');
-  return { taskId: snapshot.taskId, result: snapshot.result };
+  return {
+    taskId: snapshot.taskId,
+    result: snapshot.result,
+    resolverName: snapshot.resolverName,
+    resolverVersion: snapshot.resolverVersion,
+    retrievedOn: snapshot.retrievedOn,
+  };
 }

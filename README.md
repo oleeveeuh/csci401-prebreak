@@ -26,7 +26,11 @@ Workspace Lead's delegation model and returns validated proposals. PB-037 adds
 configurable [Case Scout agents](docs/case-scouts.md): the Lead launches
 narrowly scoped discovery scouts — per-assignment question, field IDs, tool
 allowlist, and budget — that return validated `ScoutFindings` proposals for
-review. Research
+review. PB-031 adds the [Site and Parcel Research Agent](docs/site-parcel-research.md):
+a bounded read-only specialist that interprets the saved subject, PB-024
+jurisdiction proposals, and PB-025 parcel-assessor proposals into validated
+parcel, ownership, and jurisdiction packets — with GIS-derived site facts
+staying explicitly unavailable pending PB-026. Research
 execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
