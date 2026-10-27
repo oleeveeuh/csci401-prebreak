@@ -25,9 +25,7 @@ describe('artifactExists', () => {
     // This is the shape of every second publish into a stage directory: the
     // directory exists, the content-addressed file does not. The probe must
     // not misreport it as an existing repeat.
-    expect(artifactExists(root, 'research/site-parcel-research/site-parcel-abc.json')).toBe(
-      false,
-    );
+    expect(artifactExists(root, 'research/site-parcel-research/site-parcel-abc.json')).toBe(false);
   });
 
   it('reports true for an existing file and false for a missing parent directory', () => {
