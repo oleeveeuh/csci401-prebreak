@@ -1,10 +1,12 @@
 /**
  * PB-031 orchestration tests: the bounded delegation over the completed
- * dependencies (PB-024 subject location + PB-025 parcel assessor), the
- * provenance validation against the canonical sources, the PB-026 boundary,
- * budget gating, and the deterministic PB-021 handoff. Credential-free: the
- * specialist is a scripted runtime whose reply each test chooses, and the
- * upstream stages run against the repository's synthetic fixture resolvers.
+ * dependencies (PB-024 subject location + PB-025 parcel assessor + PB-026
+ * site GIS), the provenance validation against the canonical sources, the
+ * PB-026 boundary (parcel-matched GIS values only; explicitly unavailable
+ * pending PB-026), budget gating, and the deterministic PB-021 handoff.
+ * Credential-free: the specialist is a scripted runtime whose reply each test
+ * chooses, and the upstream stages run against the repository's synthetic
+ * fixture resolvers.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
@@ -14,6 +16,7 @@ import {
   readSubjectLocation,
 } from '../../src/orchestration/subject-location.js';
 import { lookupParcelAssessor } from '../../src/orchestration/parcel-assessor.js';
+import { lookupSiteGis } from '../../src/orchestration/site-gis.js';
 import {
   SITE_PARCEL_RESEARCH_TOOLS,
   SiteParcelConfigError,
@@ -33,6 +36,8 @@ import { ScriptedRuntime, tempRoots } from '../helpers/lead-fixtures.js';
 import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
 // @ts-expect-error plain ESM
 import { fixtureAssessorResolver } from '../../scripts/fixture-assessor.mjs';
+// @ts-expect-error plain ESM
+import { fixtureGisResolver } from '../../scripts/fixture-gis.mjs';
 
 const roots = tempRoots('pb031-orch-');
 const newRoot = roots.newRoot;
@@ -48,6 +53,7 @@ const FIELDS = [
   'parcel.county',
   'parcel.boundary',
   'parcel.net_acres',
+  'physical.flood_zone',
 ];
 
 interface Chain {
@@ -55,12 +61,18 @@ interface Chain {
   taskId: string;
   locationPath: string;
   parcelPath?: string | undefined;
+  gisPath?: string | undefined;
 }
 
-/** A real PB-010 workspace with the established PB-024 -> PB-025 chain run over it. */
+/** A real PB-010 workspace with the established PB-024 -> PB-025 -> PB-026 chain run over it. */
 async function buildChain(
   taskId: string,
-  opts: { assessorMode?: string; runParcel?: boolean } = {},
+  opts: {
+    assessorMode?: string;
+    runParcel?: boolean;
+    gisMode?: string;
+    runGis?: boolean;
+  } = {},
 ): Promise<Chain> {
   const bundle = newRoot();
   const ws = newRoot();
@@ -99,7 +111,16 @@ async function buildChain(
     });
     parcelPath = parcel.relativePath;
   }
-  return { workspacePath, taskId, locationPath: location.relativePath, parcelPath };
+  let gisPath: string | undefined;
+  if (opts.runGis !== false) {
+    const gis = await lookupSiteGis(workspacePath, taskId, {
+      resolver: fixtureGisResolver({ mode: opts.gisMode ?? 'found' }),
+      locationPath: location.relativePath,
+      retrievedOn: RETRIEVED_ON,
+    });
+    gisPath = gis.relativePath;
+  }
+  return { workspacePath, taskId, locationPath: location.relativePath, parcelPath, gisPath };
 }
 
 // ─── Canonical echo material, derived the same way the runner derives it ────
@@ -139,6 +160,44 @@ const locationSource = (taskId: string, locationPath: string): SourceRecord => (
   authority: 'secondary-source',
   retrievedOn: RETRIEVED_ON,
 });
+
+const gisSource = (taskId: string, sourceIndex: number): SourceRecord => {
+  const specs = [
+    {
+      citation: 'Synthetic Example County parcel layer (fictional), fixture layer "parcels"',
+      publisher: 'Example County GIS',
+      service: 'parcels/FeatureServer/0',
+    },
+    {
+      citation: 'Synthetic Elevation and slope model (fictional), fixture layer "elevation"',
+      publisher: 'Synthetic elevation program',
+      service: 'elevation/ImageServer',
+    },
+    {
+      citation: 'Synthetic Flood hazard layer (fictional), fixture layer "flood"',
+      publisher: 'Synthetic flood mapping program',
+      service: 'flood-hazard/MapServer/28',
+    },
+  ];
+  const spec = specs[sourceIndex]!;
+  return {
+    sourceId: evidenceRecordId('source', taskId, {
+      resolver: 'fixture-gis',
+      index: sourceIndex,
+      citation: spec.citation,
+      service: spec.service,
+      retrievedOn: RETRIEVED_ON,
+    }),
+    citation: spec.citation,
+    publisher: spec.publisher,
+    authority: 'agency-database',
+    retrievedOn: RETRIEVED_ON,
+    asOf: '2026-01-01',
+  };
+};
+
+const gisLocator = (gisPath: string, locator: string): string =>
+  `${gisPath.replace(/\.json$/, '')}#${locator}`;
 
 const taskFor = (taskId: string, fieldId: string): ResearchTask => ({
   taskId: siteParcelResearchTaskId(taskId, fieldId),
@@ -201,8 +260,9 @@ const mirror = (facts: ProposedFact[]) =>
 
 /**
  * The honest full reply for the fixture chain: subject APN from the saved
- * request, assessor facts from the verified PB-025 artifact, and explicit
- * walls for the PB-026 and customer-document boundaries.
+ * request, assessor facts from the verified PB-025 artifact, parcel-matched
+ * GIS values from the verified PB-026 artifact, and explicit walls for the
+ * customer-document boundary.
  */
 function honestPackets(chain: Chain): ResearchPacket[] {
   const taskId = chain.taskId;
@@ -227,6 +287,22 @@ function honestPackets(chain: Chain): ResearchPacket[] {
     locator: `${parcelBase}#fields.parcel.assessor_id[0]`,
     passage: 'Parcel ID: APN-0123-456-789',
     value: 'APN-0123-456-789',
+  });
+  const BOUNDARY_VALUE = 'Polygon reference fixture://gis/parcels/0123456789 (4 vertices)';
+  const boundaryFact = quotedFact({
+    factId: 'fact-boundary',
+    sourceId: gisSource(taskId, 0).sourceId,
+    locator: gisLocator(chain.gisPath!, 'layers.parcel-geometry.values.parcel.boundary'),
+    passage: `parcel.boundary value "${BOUNDARY_VALUE}" from the parcel-geometry layer (Example County GIS)`,
+    value: BOUNDARY_VALUE,
+  });
+  const FLOOD_VALUE = 'Zone X (area of minimal flood hazard)';
+  const floodFact = quotedFact({
+    factId: 'fact-flood',
+    sourceId: gisSource(taskId, 2).sourceId,
+    locator: gisLocator(chain.gisPath!, 'layers.flood-hazard.values.physical.flood_zone'),
+    passage: `physical.flood_zone value "${FLOOD_VALUE}" from the flood-hazard layer (Synthetic flood mapping program)`,
+    value: FLOOD_VALUE,
   });
   return [
     packetFor(taskId, 'parcel.apn', {
@@ -254,10 +330,20 @@ function honestPackets(chain: Chain): ResearchPacket[] {
       limitations: { toolLimitations: [], inputLimitations: [] },
     }),
     packetFor(taskId, 'parcel.boundary', {
-      limitations: {
-        toolLimitations: [],
-        inputLimitations: ['PB-026 GIS has not run; boundary geometry is unavailable.'],
-      },
+      resolutionStatus: 'evidenced',
+      value: BOUNDARY_VALUE,
+      sources: [gisSource(taskId, 0)],
+      proposedFacts: [boundaryFact],
+      supportingPassages: mirror([boundaryFact]),
+      limitations: { toolLimitations: [], inputLimitations: [] },
+    }),
+    packetFor(taskId, 'physical.flood_zone', {
+      resolutionStatus: 'evidenced',
+      value: FLOOD_VALUE,
+      sources: [gisSource(taskId, 2)],
+      proposedFacts: [floodFact],
+      supportingPassages: mirror([floodFact]),
+      limitations: { toolLimitations: [], inputLimitations: [] },
     }),
     packetFor(taskId, 'parcel.net_acres', {
       resolutionStatus: 'requires-document',
@@ -310,7 +396,7 @@ const COUNTY_PASSAGE = (chain: Chain): string => {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('runSiteParcelResearch — completed', () => {
-  it('runs the bounded delegation over PB-024 + PB-025 and hands validated proposals to the caller', async () => {
+  it('runs the bounded delegation over PB-024 + PB-025 + PB-026 and hands validated proposals to the caller', async () => {
     const chain = await buildChain('pb031-happy');
     const runtime = scripted(chain, () => ({ packets: honestPackets(chain) }));
     await runtime.start();
@@ -320,6 +406,7 @@ describe('runSiteParcelResearch — completed', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
 
@@ -330,14 +417,16 @@ describe('runSiteParcelResearch — completed', () => {
     expect(run.assignment.tools).toEqual(['read']);
     expect(run.assignment.jurisdictionProposals?.artifactPath).toBe(chain.locationPath);
     expect(run.assignment.parcelProposals?.outcome).toBe('found');
-    expect(run.result.packets).toHaveLength(5);
-    // The GIS packet stays explicitly unavailable, with the deterministic
-    // PB-026 disclosure appended by the orchestration.
+    expect(run.assignment.gisProposals?.outcome).toBe('found');
+    expect(run.result.packets).toHaveLength(6);
+    // The boundary now carries a PB-026 parcel-matched layer value, cited
+    // from the PB-026 source the verified artifact derives.
     const boundary = run.result.packets.find(
       (packet) => packet.catalogRowId === 'parcel.boundary',
     )!;
-    expect(boundary.resolutionStatus).toBe('unavailable');
-    expect(boundary.limitations.inputLimitations.join(' ')).toMatch(/PB-026/);
+    expect(boundary.resolutionStatus).toBe('evidenced');
+    expect(boundary.proposedFacts[0]!.sourceId).toBe(gisSource(chain.taskId, 0).sourceId);
+    expect(boundary.value).toBe('Polygon reference fixture://gis/parcels/0123456789 (4 vertices)');
     // Usage is measured on the run, never inside a packet.
     expect(run.usage).toMatchObject({ toolCalls: 3, elapsedMs: 4500 });
     for (const packet of run.result.packets) {
@@ -351,12 +440,17 @@ describe('runSiteParcelResearch — completed', () => {
     const stored = appendEvidence(chain.workspacePath, run.proposals);
     const store = readEvidenceStore(chain.workspacePath, chain.taskId);
     expect(stored.repeated).toBe(false);
-    expect(store.packets).toHaveLength(5);
-    expect(store.evidence.length).toBe(3); // apn + acres + assessor_id
+    expect(store.packets).toHaveLength(6);
+    expect(store.evidence.length).toBe(5); // apn + acres + assessor_id + boundary + flood
     expect(store.conflicts).toHaveLength(0);
-    // Sources collapse onto the canonical identities (request + one assessor source).
+    // Sources collapse onto the canonical identities (request + assessor + two GIS sources).
     expect(store.sources.map((source) => source.sourceId).sort()).toEqual(
-      [requestSource(chain.taskId).sourceId, assessorSource(chain.taskId).sourceId].sort(),
+      [
+        requestSource(chain.taskId).sourceId,
+        assessorSource(chain.taskId).sourceId,
+        gisSource(chain.taskId, 0).sourceId,
+        gisSource(chain.taskId, 2).sourceId,
+      ].sort(),
     );
   });
 
@@ -369,6 +463,7 @@ describe('runSiteParcelResearch — completed', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run.status).toBe('completed');
@@ -378,6 +473,7 @@ describe('runSiteParcelResearch — completed', () => {
     expect(bySubject.get('parcel.apn')!.confidenceRationale).toMatch(/Customer-supplied/);
     expect(bySubject.get('parcel.gross_acres')!.confidence).toBe('medium');
     expect(bySubject.get('parcel.gross_acres')!.confidenceRationale).toMatch(/unverified proposal/);
+    expect(bySubject.get('parcel.boundary')!.confidenceRationale).toMatch(/parcel-matched layer/);
   });
 
   it('reproduces identical bytes on identical inputs and collapses identical findings in the store', async () => {
@@ -387,6 +483,7 @@ describe('runSiteParcelResearch — completed', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     };
 
@@ -413,7 +510,7 @@ describe('runSiteParcelResearch — completed', () => {
     const stored = appendEvidence(chain.workspacePath, run2.proposals);
     expect(stored.repeated).toBe(true);
     const store = readEvidenceStore(chain.workspacePath, chain.taskId);
-    expect(store.evidence).toHaveLength(3);
+    expect(store.evidence).toHaveLength(5);
 
     // After the store grew, a new run is a DIFFERENT assignment (it carries
     // the saved records as context), so its result artifact differs — but
@@ -427,7 +524,7 @@ describe('runSiteParcelResearch — completed', () => {
     expect(run3.repeated).toBe(false);
     const storedAgain = appendEvidence(chain.workspacePath, run3.proposals);
     expect(storedAgain.repeated).toBe(true);
-    expect(readEvidenceStore(chain.workspacePath, chain.taskId).evidence).toHaveLength(3);
+    expect(readEvidenceStore(chain.workspacePath, chain.taskId).evidence).toHaveLength(5);
   });
 
   it('records a conflicting packet against existing PB-021 evidence and stores the conflict', async () => {
@@ -502,6 +599,7 @@ describe('runSiteParcelResearch — completed', () => {
       fieldIds: ['parcel.gross_acres'],
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run.status).toBe('completed');
@@ -543,6 +641,7 @@ describe('runSiteParcelResearch — completed', () => {
       fieldIds: ['parcel.county'],
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run.status).toBe('completed');
@@ -556,7 +655,7 @@ describe('runSiteParcelResearch — completed', () => {
     const chain = await buildChain('pb031-no-parcel', { runParcel: false });
     const runtime = scripted(chain, () => ({
       packets: [
-        packetFor(chain.taskId, 'parcel.gross_acres', {
+        packetFor(chain.taskId, 'parcel.assessor_id', {
           limitations: {
             toolLimitations: [],
             inputLimitations: ['PB-025 parcel-assessor proposals are not available this run.'],
@@ -567,7 +666,7 @@ describe('runSiteParcelResearch — completed', () => {
     await runtime.start();
     const run = await runSiteParcelResearch(chain.workspacePath, runtime, {
       taskId: chain.taskId,
-      fieldIds: ['parcel.gross_acres'],
+      fieldIds: ['parcel.assessor_id'],
       locationPath: chain.locationPath,
       retrievedOn: RETRIEVED_ON,
     });
@@ -600,6 +699,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run.status).toBe('rejected');
@@ -607,8 +707,8 @@ describe('runSiteParcelResearch — rejection and failure', () => {
     expect(run.reason).toMatch(/names assignment/);
   });
 
-  it('rejects a packet that claims a PB-026 GIS value instead of staying unavailable', async () => {
-    const chain = await buildChain('pb031-gis-claim');
+  it('rejects a packet that claims a PB-026 GIS value when PB-026 has not run', async () => {
+    const chain = await buildChain('pb031-gis-claim', { runGis: false });
     const runtime = scripted(chain, () => ({
       packets: [
         packetFor(chain.taskId, 'parcel.boundary', {
@@ -628,7 +728,69 @@ describe('runSiteParcelResearch — rejection and failure', () => {
     });
     expect(run.status).toBe('rejected');
     if (run.status !== 'rejected') return;
-    expect(run.issues.join(' ')).toMatch(/belongs to PB-026 GIS/);
+    expect(run.issues.join(' ')).toMatch(/belongs to PB-026 GIS, which has not run/);
+  });
+
+  it('reports an unavailable GIS field with the deterministic pending-PB-026 disclosure', async () => {
+    const chain = await buildChain('pb031-gis-pending', { runGis: false });
+    const runtime = scripted(chain, () => ({
+      packets: [
+        packetFor(chain.taskId, 'parcel.boundary', {
+          limitations: {
+            toolLimitations: [],
+            inputLimitations: ['PB-026 GIS has not run for this task.'],
+          },
+        }),
+      ],
+    }));
+    await runtime.start();
+    const run = await runSiteParcelResearch(chain.workspacePath, runtime, {
+      taskId: chain.taskId,
+      fieldIds: ['parcel.boundary'],
+      locationPath: chain.locationPath,
+      parcelPath: chain.parcelPath,
+      retrievedOn: RETRIEVED_ON,
+    });
+    expect(run.status).toBe('completed');
+    if (run.status !== 'completed') return;
+    expect(run.assignment.gisProposals).toBeNull();
+    const boundary = run.result.packets[0]!;
+    expect(boundary.resolutionStatus).toBe('unavailable');
+    expect(boundary.limitations.inputLimitations.join(' ')).toMatch(
+      /requires PB-026 GIS results, which are not available for this task/,
+    );
+  });
+
+  it('appends the deterministic coverage-gap disclosure, never a clear condition', async () => {
+    const chain = await buildChain('pb031-gis-gap', { gisMode: 'not-covered' });
+    const runtime = scripted(chain, () => ({
+      packets: [
+        packetFor(chain.taskId, 'physical.flood_zone', {
+          limitations: {
+            toolLimitations: [],
+            inputLimitations: ['The flood layer had no data for this parcel.'],
+          },
+        }),
+      ],
+    }));
+    await runtime.start();
+    const run = await runSiteParcelResearch(chain.workspacePath, runtime, {
+      taskId: chain.taskId,
+      fieldIds: ['physical.flood_zone'],
+      locationPath: chain.locationPath,
+      parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
+      retrievedOn: RETRIEVED_ON,
+    });
+    expect(run.status).toBe('completed');
+    if (run.status !== 'completed') return;
+    expect(run.assignment.gisProposals?.outcome).toBe('found');
+    const flood = run.result.packets[0]!;
+    expect(flood.resolutionStatus).toBe('unavailable');
+    expect(flood.limitations.inputLimitations.join(' ')).toMatch(
+      /flood-hazard layer is not-covered for this parcel/,
+    );
+    expect(flood.limitations.inputLimitations.join(' ')).toMatch(/never a clear condition/);
   });
 
   it('rejects a non-JSON reply', async () => {
@@ -640,6 +802,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run).toMatchObject({ status: 'rejected', reason: 'reply is not JSON' });
@@ -666,6 +829,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(run.status).toBe('delegation-failed');
@@ -718,6 +882,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       limits,
       resumeFrom: exhausted,
       retrievedOn: RETRIEVED_ON,
@@ -741,6 +906,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
         tools: ['read', 'bash'],
         locationPath: chain.locationPath,
         parcelPath: chain.parcelPath,
+        gisPath: chain.gisPath,
         retrievedOn: RETRIEVED_ON,
       }),
     ).rejects.toBeInstanceOf(SiteParcelConfigError);
@@ -751,6 +917,7 @@ describe('runSiteParcelResearch — rejection and failure', () => {
         fieldIds: FIELDS,
         locationPath: chain.locationPath,
         parcelPath: chain.parcelPath,
+        gisPath: chain.gisPath,
         retrievedOn: '2026-10-25T10:00:00',
       }),
     ).rejects.toThrow(/offset-bearing/);
@@ -758,9 +925,10 @@ describe('runSiteParcelResearch — rejection and failure', () => {
     await expect(
       runSiteParcelResearch(chain.workspacePath, runtime, {
         taskId: chain.taskId,
-        fieldIds: ['physical.flood_zone'],
+        fieldIds: ['physical.topography'],
         locationPath: chain.locationPath,
         parcelPath: chain.parcelPath,
+        gisPath: chain.gisPath,
         retrievedOn: RETRIEVED_ON,
       }),
     ).rejects.toThrow(/must be requested fields/);
@@ -778,6 +946,7 @@ describe('PB-031 role policy', () => {
       fieldIds: FIELDS,
       locationPath: chain.locationPath,
       parcelPath: chain.parcelPath,
+      gisPath: chain.gisPath,
       retrievedOn: RETRIEVED_ON,
     });
     expect(runtime.delegations).toHaveLength(1);

@@ -1,38 +1,42 @@
 # PB-031: the Site and Parcel Research Agent
 
-PB-031 is the bounded specialist for the parcel, ownership, and jurisdiction
-portions of the site dossier. It **interprets what the completed dependencies
-made available** — the saved request's subject, the published
+PB-031 is the bounded specialist for the parcel, ownership, jurisdiction, and
+GIS-layer portions of the site dossier. It **interprets what the completed
+dependencies made available** — the saved request's subject, the published
 [PB-024](subject-location.md) subject-location artifact, the published
-[PB-025](parcel-assessor.md) parcel-assessor artifact, and the existing
+[PB-025](parcel-assessor.md) parcel-assessor artifact, the published
+[PB-026](site-gis.md) site-GIS artifact, and the existing
 [PB-021](evidence-store.md) evidence records for its fields — for specific
 requested field IDs, and returns typed, validated Research Packets as
 **proposals**.
 
-**PB-026 has not been implemented, and this ticket does not implement it.**
-Physical-site research that needs GIS — parcel boundary geometry, frontage,
-and every other GIS-derived fact — is **explicitly unavailable** here. A
-packet that claims such a value is rejected whole; an honest packet says
-`unavailable` and names PB-026 as the pending dependency, and the
-orchestration deterministically appends that disclosure even if the
-specialist was vague. Nothing imitates a GIS result, and PB-031 does not
-fully support physical-site research without PB-026.
+**The PB-026 boundary is enforced, not imitated.** GIS-scoped fields (boundary
+geometry, frontage, terrain, hazards — [PB-026](site-gis.md)'s own field set)
+carry values only when the assignment carries available PB-026 proposals
+backing them, cited only from the PB-026 sources that survived the stage's
+parcel-match and coverage rules. When PB-026 has not run for the task, a
+packet for a GIS-scoped field must say `unavailable` and name PB-026 as the
+pending dependency, and the orchestration deterministically appends a precise
+disclosure — pending dependency, whole-lookup outcome, or coverage gap (a gap
+is never a clear condition). Nothing imitates a GIS result, and PB-031 does
+not fully support physical-site research without a PB-026 artifact.
 
 It adds no agent framework, no evidence store, no workspace format, no
 permission layer, and no budget system. Everything reuses what is already
 merged:
 
-| Dependency | What PB-031 reuses                                                                                                                                                               |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PB-012     | Everything programs against `HarnessRuntime`; the delegation is an ordinary `launchSubagent`.                                                                                    |
-| PB-014     | A `BudgetController` bounds the run; `BudgetResumeState` continues it across calls; an exhausted budget means the specialist is never launched.                                  |
-| PB-015     | The concrete role `site-parcel-researcher` (category `specialist`) whose allowlist is exactly `['read']`; the same fail-closed gate on both runtimes.                            |
-| PB-016/017 | Delegation through `launchSpecialist` **as the Workspace Lead role**, depth exactly 1; refused child-spawned agents; nothing else may launch the specialist.                     |
-| PB-018     | Repeat/resume behavior comes from deterministic identities plus `resumeFrom`; nothing here re-decides retry policy.                                                              |
-| PB-021     | `appendEvidence` stores the validated proposals; the deterministic handoff never writes the ledger itself. Existing store records are carried as assignment context.             |
-| PB-024     | The published subject-location artifact, re-verified by `readSubjectLocation`: the available jurisdiction proposals.                                                             |
-| PB-025     | The published parcel-assessor artifact, re-verified by `readParcelAssessor`: the available parcel, ownership, assessment, and transfer proposals.                                |
-| PB-035/037 | The established pattern: verified-metadata assignment → hash echo → structured reply → cross-validation → reject-whole → deterministic proposals batch → explicit caller append. |
+| Dependency | What PB-031 reuses                                                                                                                                                                       |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PB-012     | Everything programs against `HarnessRuntime`; the delegation is an ordinary `launchSubagent`.                                                                                            |
+| PB-014     | A `BudgetController` bounds the run; `BudgetResumeState` continues it across calls; an exhausted budget means the specialist is never launched.                                          |
+| PB-015     | The concrete role `site-parcel-researcher` (category `specialist`) whose allowlist is exactly `['read']`; the same fail-closed gate on both runtimes.                                    |
+| PB-016/017 | Delegation through `launchSpecialist` **as the Workspace Lead role**, depth exactly 1; refused child-spawned agents; nothing else may launch the specialist.                             |
+| PB-018     | Repeat/resume behavior comes from deterministic identities plus `resumeFrom`; nothing here re-decides retry policy.                                                                      |
+| PB-021     | `appendEvidence` stores the validated proposals; the deterministic handoff never writes the ledger itself. Existing store records are carried as assignment context.                     |
+| PB-024     | The published subject-location artifact, re-verified by `readSubjectLocation`: the available jurisdiction proposals.                                                                     |
+| PB-025     | The published parcel-assessor artifact, re-verified by `readParcelAssessor`: the available parcel, ownership, assessment, and transfer proposals.                                        |
+| PB-026     | The published site-GIS artifact, re-verified by `readSiteGis`: the parcel-matched layer proposals, filtered through `proposedGisValues` so values the stage declined are never quotable. |
+| PB-035/037 | The established pattern: verified-metadata assignment → hash echo → structured reply → cross-validation → reject-whole → deterministic proposals batch → explicit caller append.         |
 
 ## API
 
@@ -44,10 +48,11 @@ const run = await runSiteParcelResearch(workspacePath, runtime, {
   fieldIds: ['parcel.apn', 'parcel.gross_acres', 'parcel.boundary'], // ⊆ requestedFieldIds
   locationPath,        // published PB-024 artifact; omit exactly when PB-024 has not run
   parcelPath,          // published PB-025 artifact; omit exactly when PB-025 has not run
+  gisPath,             // published PB-026 artifact; omit exactly when PB-026 has not run
   tools?,              // must narrow the role policy; default exactly ['read']
   limits?,             // BudgetLimits; PB-014 defaults otherwise
   resumeFrom?,         // continue this run's budget across calls
-  retrievedOn: '2026-10-26', // REQUIRED — never defaulted to the wall clock
+  retrievedOn: '2026-10-27', // REQUIRED — never defaulted to the wall clock
   now?,                // optional deterministic clock (defaults to retrievedOn)
 });
 ```
@@ -92,6 +97,13 @@ is built **only from verified metadata**:
   carried too, because the assessor saying "no" is context the specialist must
   report honestly rather than paper over. `null` exactly when PB-025 has not
   run.
+- `gisProposals` — the available PB-026 outcome, distilled from the verified
+  artifact. A `found` outcome carries the GIS sources and exactly the values
+  the stage proposed (`proposedGisValues`: covered layers, parcel-confirmed,
+  requested, valid — the values it declined, unconfirmed or invalid, are not
+  carried and can never be quoted), plus every coverage gap and recorded
+  conflict. Non-`found` outcomes are carried too. `null` exactly when PB-026
+  has not run.
 - `existingEvidence` — the PB-021 evidence records already in the store for
   the assignment's fields (evidence ID, value, confidence, recordedAt), so
   the specialist can state disagreements instead of silently contradicting a
@@ -122,6 +134,13 @@ quotations can come from:
   and retrieval date, so PB-031 citations collapse onto PB-025's stored
   records. Their entries carry the resolver's supporting passage when it
   supplied one, otherwise a deterministic rendering of the recorded value.
+  Fields only PB-026 may answer (`GIS_EXCLUSIVE_FIELDS` — the GIS set minus
+  `parcel.location` and `parcel.gross_acres`) get no assessor entries.
+- **The published PB-026 artifact's sources** are canonical
+  `agency-database` sources too (PB-026's own identity: resolver, index,
+  citation, service, and the artifact's retrieval date). Their entries are
+  the proposed layer values, so a fact for a GIS-exclusive field can cite
+  only a source that survived PB-026's parcel-match and coverage rules.
 - **Every source IS a canonical record**, echoed exactly; an invented or
   mutated source is rejected.
 - **Every fact quotes an exact provenance entry**: its `(source, locator)`
@@ -138,11 +157,14 @@ quotations can come from:
   `unavailable`, and `requires-document` packets must carry explicit
   `inputLimitations`; absence among the available proposals is never proof a
   condition does not exist.
-- **The PB-026 boundary is enforced, not imitated.** A packet for
-  `parcel.boundary` or `parcel.frontage` (PB-025's GIS exclusion set, reused
-  as `PB_026_GIS_FIELDS`) must be `unavailable` and must name PB-026 in its
-  limitations; anything else rejects the result whole. The orchestration
-  additionally appends a precise deterministic disclosure. Likewise
+- **The PB-026 boundary is enforced, not imitated.** When PB-026 has not run,
+  a packet for any GIS-scoped field must be `unavailable` and must name PB-026
+  in its limitations; anything else rejects the result whole. When PB-026 has
+  run, a fact for a `GIS_EXCLUSIVE_FIELDS` field must cite a PB-026 source —
+  an assessor, jurisdiction, or subject value never proves geometry or a
+  hazard layer. The orchestration additionally appends a precise
+  deterministic disclosure: pending dependency, whole-lookup outcome, or
+  coverage gap ("a coverage gap is never a clear condition"). Likewise
   `parcel.net_acres` and `ownership.title_vesting` (PB-025's
   customer-document set) may not carry a resolved value: they are
   `requires-document` or `unavailable`.
@@ -208,30 +230,33 @@ pnpm site-parcel:example
 Tests are credential-free:
 
 - `tests/schemas/site-parcel-research.test.ts` — the assignment schema,
-  deterministic identities, and every cross-check, including the PB-026 and
-  customer-document boundaries;
+  deterministic identities, and every cross-check, including the PB-026
+  boundary in both states (pending when PB-026 has not run; PB-026-source-only
+  when it has) and the customer-document boundary;
 - `tests/orchestration/site-parcel-research.test.ts` — the full chain over
-  the synthetic fixture resolvers (PB-024 → PB-025 → one bounded delegation),
-  the PB-021 handoff and store collapse, existing-evidence conflicts,
-  budget gating, child-agent refusal, and the rejection paths;
+  the synthetic fixture resolvers (PB-024 → PB-025 → PB-026 → one bounded
+  delegation), parcel-matched GIS citations, the pending and coverage-gap
+  disclosures, the PB-021 handoff and store collapse, existing-evidence
+  conflicts, budget gating, child-agent refusal, and the rejection paths;
 - `tests/orchestration/task-artifacts.test.ts` — the existence probe behind
   repeat detection, which PB-031's repeat test exposed as misreporting a
   missing file under an existing directory;
 - `scripts/demo-site-parcel-research.mjs` — the end-to-end demonstration,
-  including the rejected GIS claim.
+  including the rejected GIS claim without a PB-026 artifact.
 
 ## Known limitations
 
-- **PB-026 is not implemented.** Boundary, frontage, and all other
-  GIS-derived physical-site facts stay explicitly `unavailable` pending
-  PB-026; when it lands, its results enter through this assignment's
-  proposal context, not around it.
+- **GIS context is only as good as its artifact.** PB-031 re-verifies the
+  artifact's integrity and quotes only values PB-026 proposed, but it does
+  not re-run PB-026; a stale artifact is cited as published, and PB-026's own
+  fixture-resolver limitation applies to everything downstream of it.
 - **The specialist's `read` is workspace-wide** (the documented PB-015
   residual). Assignment bounding is enforced on what the letter carries and
   on what may be stored, not by a per-file read filter.
-- **Jurisdiction and assessor context is only as good as its stage.** PB-031
-  re-verifies the artifacts' integrity and binds the specialist to them, but
-  it does not re-run PB-024/PB-025; a stale artifact is cited as published.
+- **Jurisdiction, assessor, and GIS context is only as good as its stage.**
+  PB-031 re-verifies the artifacts' integrity and binds the specialist to
+  them, but it does not re-run PB-024/PB-025/PB-026; a stale artifact is
+  cited as published.
 - **A run's assignment includes the store context it was built from**, so a
   run made after the store grew publishes a new result artifact even for
   identical findings; the evidence batch still collapses onto the original

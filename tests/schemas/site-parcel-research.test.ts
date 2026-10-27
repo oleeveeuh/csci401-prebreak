@@ -1,14 +1,14 @@
 /**
  * PB-031 schema tests: the assignment contract, the deterministic
  * identities, and every cross-check the result validator enforces —
- * including the PB-026 boundary (GIS-scoped fields stay explicitly
- * `unavailable`) and the customer-document boundary PB-025 established.
+ * including the PB-026 boundary (GIS-scoped fields carry values only from
+ * parcel-matched PB-026 sources, and stay explicitly `unavailable` when
+ * PB-026 has not run) and the customer-document boundary PB-025 established.
  * Credential-free and filesystem-free: the support index is built by hand.
  */
 import { describe, expect, it } from 'vitest';
 import {
   CUSTOMER_DOCUMENT_FIELDS,
-  PB_026_GIS_FIELDS,
   SITE_PARCEL_EXPECTED_RESULT,
   SiteParcelAssignment,
   SiteParcelResearchResult,
@@ -27,9 +27,22 @@ const CREATED_AT = '2026-10-25T00:00:00.000Z';
 const RETRIEVED_ON = '2026-10-25';
 const LOCATION_HASH = 'a'.repeat(64);
 const PARCEL_HASH = 'b'.repeat(64);
+const GIS_HASH = 'c'.repeat(64);
 const LOCATION_PATH = `research/subject-location/location-${LOCATION_HASH}.json`;
 const PARCEL_PATH = `research/parcel-assessor/assessor-${PARCEL_HASH}.json`;
 const PARCEL_BASE = PARCEL_PATH.replace(/\.json$/, '');
+const GIS_PATH = `research/site-gis/gis-${GIS_HASH}.json`;
+const GIS_BASE = GIS_PATH.replace(/\.json$/, '');
+const BOUNDARY_VALUE = 'Polygon reference fixture://gis/parcels/0123456789 (4 vertices)';
+
+/** A representative subset of PB-026's GIS field set, as the support carries it. */
+const GIS_FIELDS = new Set([
+  'parcel.boundary',
+  'parcel.frontage',
+  'parcel.location',
+  'parcel.gross_acres',
+  'physical.flood_zone',
+]);
 
 const BUDGET = {
   maxResearchRounds: 4,
@@ -94,6 +107,36 @@ function buildAssignment(over: Partial<SiteParcelAssignment> = {}): SiteParcelAs
         { fieldId: 'parcel.net_acres', reason: 'requires a customer document' },
       ],
     },
+    gisProposals: {
+      outcome: 'found',
+      artifactPath: GIS_PATH,
+      sources: [
+        {
+          sourceIndex: 0,
+          citation: 'Synthetic Example County parcel layer (fictional), fixture layer "parcels"',
+          publisher: 'Example County GIS',
+          service: 'parcels/FeatureServer/0',
+          asOf: '2026-01-01',
+        },
+      ],
+      values: [
+        {
+          layer: 'parcel-geometry',
+          sourceIndex: 0,
+          fieldId: 'parcel.boundary',
+          value: BOUNDARY_VALUE,
+        },
+      ],
+      coverageGaps: [
+        {
+          layer: 'flood-hazard',
+          fieldIds: ['physical.flood_zone'],
+          coverage: 'not-covered',
+          note: 'outside the mapped panels',
+        },
+      ],
+      conflicts: [],
+    },
     existingEvidence: [
       {
         evidenceId: 'ev-acres',
@@ -133,6 +176,14 @@ const assessorSource: SourceRecord = {
   retrievedOn: RETRIEVED_ON,
   url: 'https://assessor.example.gov/parcel/0123-456-789',
 };
+const gisSource: SourceRecord = {
+  sourceId: 'source-gis',
+  citation: 'Synthetic Example County parcel layer (fictional), fixture layer "parcels"',
+  publisher: 'Example County GIS',
+  authority: 'agency-database',
+  retrievedOn: RETRIEVED_ON,
+  asOf: '2026-01-01',
+};
 
 const taskFor = (assignment: SiteParcelAssignment, fieldId: string): ResearchTask => ({
   taskId: siteParcelResearchTaskId(TASK_ID, fieldId),
@@ -148,7 +199,10 @@ function makeSupport(assignment: SiteParcelAssignment): SiteParcelResearchSuppor
     assignment,
     tasks: new Map(assignment.fieldIds.map((fieldId) => [fieldId, taskFor(assignment, fieldId)])),
     sources: new Map(
-      [requestSource, locationSource, assessorSource].map((source) => [source.sourceId, source]),
+      [requestSource, locationSource, assessorSource, gisSource].map((source) => [
+        source.sourceId,
+        source,
+      ]),
     ),
     entries: new Map([
       [
@@ -181,8 +235,22 @@ function makeSupport(assignment: SiteParcelAssignment): SiteParcelResearchSuppor
           },
         ],
       ],
+      [
+        gisSource.sourceId,
+        [
+          {
+            locator: `${GIS_BASE}#layers.parcel-geometry.values.parcel.boundary`,
+            passage: `parcel.boundary value "${BOUNDARY_VALUE}" from the parcel-geometry layer (Example County GIS)`,
+          },
+        ],
+      ],
     ]),
     existing: new Map(assignment.existingEvidence.map((record) => [record.evidenceId, record])),
+    gisFields: GIS_FIELDS,
+    gisExclusiveFields: new Set(
+      [...GIS_FIELDS].filter((f) => f !== 'parcel.location' && f !== 'parcel.gross_acres'),
+    ),
+    gisSourceIds: new Set([gisSource.sourceId]),
   };
 }
 
@@ -653,56 +721,86 @@ describe('result validation', () => {
     );
   });
 
-  it('enforces the PB-026 boundary: GIS fields are unavailable and name the dependency', () => {
-    expect(PB_026_GIS_FIELDS).toEqual(['parcel.boundary', 'parcel.frontage']);
+  it('without PB-026 proposals, GIS fields are unavailable and name the dependency', () => {
+    const pending = buildAssignment({ gisProposals: null });
+    const pendingSupport = makeSupport(pending);
 
     const claimed = validResult();
     claimed.packets = [
-      basePacket(assignment, 'parcel.boundary', {
-        resolutionStatus: 'evidenced',
+      basePacket(pending, 'parcel.boundary', {
+        resolutionStatus: 'derived',
         value: 'a rectangle',
-        sources: [requestSource],
-        proposedFacts: [
-          fact({
-            factId: 'fact-boundary',
-            sourceId: requestSource.sourceId,
-            locator: 'subject.apn',
-            passage: 'Supplied subject APN: 0123-456-789',
-            value: '0123-456-789',
-          }),
-        ],
-        supportingPassages: mirror([
-          fact({
-            factId: 'fact-boundary',
-            sourceId: requestSource.sourceId,
-            locator: 'subject.apn',
-            passage: 'Supplied subject APN: 0123-456-789',
-            value: '0123-456-789',
-          }),
-        ]),
         limitations: { toolLimitations: [], inputLimitations: [] },
       }),
     ];
-    expect(() => parseSiteParcelResearchResult(claimed, support)).toThrow(/belongs to PB-026 GIS/);
+    expect(() => parseSiteParcelResearchResult(claimed, pendingSupport)).toThrow(
+      /belongs to PB-026 GIS, which has not run/,
+    );
 
     const vague = validResult();
     vague.packets = [
-      basePacket(assignment, 'parcel.boundary', {
+      basePacket(pending, 'parcel.boundary', {
         limitations: { toolLimitations: [], inputLimitations: ['Data was hard to find.'] },
       }),
     ];
-    expect(() => parseSiteParcelResearchResult(vague, support)).toThrow(/must name PB-026/);
+    expect(() => parseSiteParcelResearchResult(vague, pendingSupport)).toThrow(/must name PB-026/);
 
     const honest = validResult();
     honest.packets = [
-      basePacket(assignment, 'parcel.boundary', {
+      basePacket(pending, 'parcel.boundary', {
         limitations: {
           toolLimitations: [],
           inputLimitations: ['PB-026 GIS has not run; no boundary geometry is available.'],
         },
       }),
     ];
+    expect(() => parseSiteParcelResearchResult(honest, pendingSupport)).not.toThrow();
+  });
+
+  it('with PB-026 proposals, a GIS-exclusive field carries values only from PB-026 sources', () => {
+    const boundaryFact = fact({
+      factId: 'fact-boundary',
+      sourceId: gisSource.sourceId,
+      locator: `${GIS_BASE}#layers.parcel-geometry.values.parcel.boundary`,
+      passage: `parcel.boundary value "${BOUNDARY_VALUE}" from the parcel-geometry layer (Example County GIS)`,
+      value: BOUNDARY_VALUE,
+    });
+    const honest = validResult();
+    honest.packets = [
+      basePacket(assignment, 'parcel.boundary', {
+        resolutionStatus: 'evidenced',
+        value: BOUNDARY_VALUE,
+        sources: [gisSource],
+        proposedFacts: [boundaryFact],
+        supportingPassages: mirror([boundaryFact]),
+        limitations: { toolLimitations: [], inputLimitations: [] },
+      }),
+    ];
     expect(() => parseSiteParcelResearchResult(honest, support)).not.toThrow();
+
+    // A well-formed quotation from a non-GIS source still cannot carry the
+    // field: geometry never comes from the subject or an assessor record.
+    const impostor = fact({
+      factId: 'fact-boundary-impostor',
+      sourceId: requestSource.sourceId,
+      locator: 'subject.apn',
+      passage: 'Supplied subject APN: 0123-456-789',
+      value: '0123-456-789',
+    });
+    const claimed = validResult();
+    claimed.packets = [
+      basePacket(assignment, 'parcel.boundary', {
+        resolutionStatus: 'evidenced',
+        value: '0123-456-789',
+        sources: [requestSource],
+        proposedFacts: [impostor],
+        supportingPassages: mirror([impostor]),
+        limitations: { toolLimitations: [], inputLimitations: [] },
+      }),
+    ];
+    expect(() => parseSiteParcelResearchResult(claimed, support)).toThrow(
+      /only PB-026 sources may carry it/,
+    );
   });
 
   it('enforces the customer-document boundary PB-025 established', () => {
@@ -769,14 +867,15 @@ describe('result validation', () => {
   });
 
   it('reports every violated rule and never mutates the candidate', () => {
+    const pending = buildAssignment({ gisProposals: null });
     const result = validResult();
     result.packets = [
-      basePacket(assignment, 'parcel.apn', { packetId: 'packet-wrong' }),
-      basePacket(assignment, 'parcel.boundary', {}),
+      basePacket(pending, 'parcel.apn', { packetId: 'packet-wrong' }),
+      basePacket(pending, 'parcel.boundary', {}),
     ];
     let caught: unknown;
     try {
-      parseSiteParcelResearchResult(result, support);
+      parseSiteParcelResearchResult(result, makeSupport(pending));
     } catch (cause) {
       caught = cause;
     }

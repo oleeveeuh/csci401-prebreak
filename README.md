@@ -19,7 +19,8 @@ conditional [document dispatch](docs/document-dispatch.md),
 [conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
 and deterministic
 [subject-location normalization and jurisdiction proposals](docs/subject-location.md),
-and [parcel assessor lookup](docs/parcel-assessor.md).
+and [parcel assessor lookup](docs/parcel-assessor.md), and
+[GIS and physical site lookup](docs/site-gis.md) over parcel-matched layers.
 PB-035 adds the [Documents and Title Research Agent](docs/document-research.md):
 a bounded read-only specialist that interprets confirmed documents through the
 Workspace Lead's delegation model and returns validated proposals. PB-037 adds
@@ -28,9 +29,11 @@ narrowly scoped discovery scouts — per-assignment question, field IDs, tool
 allowlist, and budget — that return validated `ScoutFindings` proposals for
 review. PB-031 adds the [Site and Parcel Research Agent](docs/site-parcel-research.md):
 a bounded read-only specialist that interprets the saved subject, PB-024
-jurisdiction proposals, and PB-025 parcel-assessor proposals into validated
-parcel, ownership, and jurisdiction packets — with GIS-derived site facts
-staying explicitly unavailable pending PB-026. Research
+jurisdiction proposals, PB-025 parcel-assessor proposals, and PB-026
+parcel-matched GIS layers into validated parcel, ownership, jurisdiction, and
+physical-site packets — with GIS-scoped fields carrying values only from
+parcel-matched PB-026 sources, and staying explicitly unavailable when
+PB-026 has not run. Research
 execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and

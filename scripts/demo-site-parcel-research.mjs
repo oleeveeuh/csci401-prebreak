@@ -3,16 +3,16 @@
  * Execute only inside a sandbox.
  *
  * Runs the completed dependency chain over a synthetic stakeholder task —
- * PB-024 subject location, then PB-025 parcel assessor lookup — and then one
- * bounded site-parcel-researcher delegation on the credential-free scripted
- * runtime:
+ * PB-024 subject location, PB-025 parcel assessor lookup, PB-026 site GIS —
+ * and then one bounded site-parcel-researcher delegation on the
+ * credential-free scripted runtime:
  *
  *   1. an honest specialist: subject + assessor + jurisdiction facts quoted
- *      from the verified artifacts, parcel.boundary and parcel.net_acres
- *      reported as explicit walls (PB-026 GIS pending / customer document),
- *      then the caller appends the PB-021 proposals;
- *   2. a specialist that claims a PB-026 GIS value: rejected whole, nothing
- *      published or stored.
+ *      from the verified artifacts, parcel.boundary and the flood zone cited
+ *      from parcel-matched PB-026 layers, parcel.net_acres reported as a
+ *      customer-document wall — then the caller appends the PB-021 proposals;
+ *   2. a specialist that claims a PB-026 GIS value when PB-026 has not run
+ *      for the task: rejected whole, nothing published or stored.
  *
  * Everything here is fictional fixture data; nothing is a real-world record.
  */
@@ -26,6 +26,7 @@ import {
   readSubjectLocation,
 } from '../dist/orchestration/subject-location.js';
 import { lookupParcelAssessor } from '../dist/orchestration/parcel-assessor.js';
+import { lookupSiteGis } from '../dist/orchestration/site-gis.js';
 import { runSiteParcelResearch } from '../dist/orchestration/site-parcel-research.js';
 import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../dist/evidence/store.js';
 import {
@@ -35,10 +36,11 @@ import {
 } from '../dist/schemas/site-parcel-research.js';
 import { fixtureJurisdictionResolver } from './fixture-jurisdictions.mjs';
 import { fixtureAssessorResolver } from './fixture-assessor.mjs';
+import { fixtureGisResolver } from './fixture-gis.mjs';
 
 mkdirSync(resolve('tmp'), { recursive: true });
 
-const RETRIEVED_ON = '2026-10-26';
+const RETRIEVED_ON = '2026-10-27';
 const AT = new Date(RETRIEVED_ON).toISOString();
 const TASK_ID = 'demo-sp-honest';
 const FIELDS = [
@@ -48,9 +50,25 @@ const FIELDS = [
   'parcel.county',
   'parcel.boundary',
   'parcel.net_acres',
+  'physical.flood_zone',
   'jurisdiction.planning_agency',
 ];
 const JURISDICTIONS = ['City of Example', 'Example County', 'CA'];
+
+/** The fixture GIS sources the scripted reply cites, by index. */
+const GIS_SPECS = [
+  {
+    citation: 'Synthetic Example County parcel layer (fictional), fixture layer "parcels"',
+    publisher: 'Example County GIS',
+    service: 'parcels/FeatureServer/0',
+  },
+  null,
+  {
+    citation: 'Synthetic Flood hazard layer (fictional), fixture layer "flood"',
+    publisher: 'Synthetic flood mapping program',
+    service: 'flood-hazard/MapServer/28',
+  },
+];
 
 const bundleDir = mkdtempSync(join(resolve('tmp'), 'sp-bundle-'));
 const wsDir = mkdtempSync(join(resolve('tmp'), 'sp-ws-'));
@@ -60,7 +78,7 @@ try {
   const request = {
     version: 1,
     taskId: TASK_ID,
-    objective: 'PB-031 demonstration: parcel identity, jurisdiction, and ownership facts',
+    objective: 'PB-031 demonstration: parcel identity, jurisdiction, ownership, and GIS facts',
     subject: {
       apn: '0123-456-789',
       address: '100 North Main Street, Example, CA 90000',
@@ -88,8 +106,14 @@ try {
     locationPath: location.relativePath,
     retrievedOn: RETRIEVED_ON,
   });
+  const gis = await lookupSiteGis(ws, TASK_ID, {
+    resolver: fixtureGisResolver({ mode: 'found' }),
+    locationPath: location.relativePath,
+    retrievedOn: RETRIEVED_ON,
+  });
   console.log('PB-024 subject-location artifact:', location.relativePath);
   console.log('PB-025 parcel-assessor outcome  :', parcel.result.kind);
+  console.log('PB-026 site-gis outcome         :', gis.result.kind);
 
   // ─── Canonical echo material, derived the same way the runner derives it ────
   const requestSourceId = evidenceRecordId('source', TASK_ID, {
@@ -105,6 +129,15 @@ try {
   const locationHash = /location-([a-f0-9]{64})\.json$/.exec(location.relativePath)[1];
   const locationSourceId = siteParcelLocationSourceId(TASK_ID, locationHash);
   const parcelBase = parcel.relativePath.replace(/\.json$/, '');
+  const gisBase = gis.relativePath.replace(/\.json$/, '');
+  const gisSourceId = (index) =>
+    evidenceRecordId('source', TASK_ID, {
+      resolver: 'fixture-gis',
+      index,
+      citation: GIS_SPECS[index].citation,
+      service: GIS_SPECS[index].service,
+      retrievedOn: RETRIEVED_ON,
+    });
   const locationResult = readSubjectLocation(ws, TASK_ID, location.relativePath).result;
   const aspectPassage = (aspect) => {
     const found = locationResult.aspects.find((entry) => entry.aspect === aspect);
@@ -234,20 +267,60 @@ try {
     aspectPassage('county'),
     'Example County',
   );
+  const BOUNDARY_VALUE = 'Polygon reference fixture://gis/parcels/0123456789 (4 vertices)';
+  const boundaryPassage = `parcel.boundary value "${BOUNDARY_VALUE}" from the parcel-geometry layer (Example County GIS)`;
+  const boundaryFact = quotedFact(
+    'fact-boundary',
+    gisSourceId(0),
+    `${gisBase}#layers.parcel-geometry.values.parcel.boundary`,
+    boundaryPassage,
+    BOUNDARY_VALUE,
+  );
+  const FLOOD_VALUE = 'Zone X (area of minimal flood hazard)';
+  const floodPassage = `physical.flood_zone value "${FLOOD_VALUE}" from the flood-hazard layer (Synthetic flood mapping program)`;
+  const floodFact = quotedFact(
+    'fact-flood',
+    gisSourceId(2),
+    `${gisBase}#layers.flood-hazard.values.physical.flood_zone`,
+    floodPassage,
+    FLOOD_VALUE,
+  );
+  const requestSource = {
+    sourceId: requestSourceId,
+    citation: 'inputs/research-request.json (validated subject; customer-supplied values)',
+    publisher: 'Stakeholder request',
+    authority: 'primary-document',
+    retrievedOn: RETRIEVED_ON,
+  };
+  const assessorSource = {
+    sourceId: assessorSourceId,
+    citation: 'Synthetic Example County Assessor record (fictional)',
+    publisher: 'Example County Assessor',
+    authority: 'agency-database',
+    retrievedOn: RETRIEVED_ON,
+    url: 'https://assessor.example.gov/parcel/0123-456-789',
+  };
+  const locationSource = {
+    sourceId: locationSourceId,
+    citation: location.relativePath,
+    publisher: 'Prebreak subject-location stage',
+    authority: 'secondary-source',
+    retrievedOn: RETRIEVED_ON,
+  };
+  const gisSource = (index) => ({
+    sourceId: gisSourceId(index),
+    citation: GIS_SPECS[index].citation,
+    publisher: GIS_SPECS[index].publisher,
+    authority: 'agency-database',
+    retrievedOn: RETRIEVED_ON,
+    asOf: '2026-01-01',
+  });
 
   const honest = scriptedRuntime(() => [
     packet('parcel.apn', {
       resolutionStatus: 'evidenced',
       value: '0123-456-789',
-      sources: [
-        {
-          sourceId: requestSourceId,
-          citation: 'inputs/research-request.json (validated subject; customer-supplied values)',
-          publisher: 'Stakeholder request',
-          authority: 'primary-document',
-          retrievedOn: RETRIEVED_ON,
-        },
-      ],
+      sources: [requestSource],
       proposedFacts: [apnFact],
       supportingPassages: mirror([apnFact]),
       limitations: { toolLimitations: [], inputLimitations: [] },
@@ -255,16 +328,7 @@ try {
     packet('parcel.gross_acres', {
       resolutionStatus: 'evidenced',
       value: '0.25',
-      sources: [
-        {
-          sourceId: assessorSourceId,
-          citation: 'Synthetic Example County Assessor record (fictional)',
-          publisher: 'Example County Assessor',
-          authority: 'agency-database',
-          retrievedOn: RETRIEVED_ON,
-          url: 'https://assessor.example.gov/parcel/0123-456-789',
-        },
-      ],
+      sources: [assessorSource],
       proposedFacts: [acresFact],
       supportingPassages: mirror([acresFact]),
       limitations: { toolLimitations: [], inputLimitations: [] },
@@ -272,16 +336,7 @@ try {
     packet('parcel.assessor_id', {
       resolutionStatus: 'evidenced',
       value: 'APN-0123-456-789',
-      sources: [
-        {
-          sourceId: assessorSourceId,
-          citation: 'Synthetic Example County Assessor record (fictional)',
-          publisher: 'Example County Assessor',
-          authority: 'agency-database',
-          retrievedOn: RETRIEVED_ON,
-          url: 'https://assessor.example.gov/parcel/0123-456-789',
-        },
-      ],
+      sources: [assessorSource],
       proposedFacts: [assessorIdFact],
       supportingPassages: mirror([assessorIdFact]),
       limitations: { toolLimitations: [], inputLimitations: [] },
@@ -289,15 +344,7 @@ try {
     packet('parcel.county', {
       resolutionStatus: 'evidenced',
       value: 'Example County',
-      sources: [
-        {
-          sourceId: locationSourceId,
-          citation: location.relativePath,
-          publisher: 'Prebreak subject-location stage',
-          authority: 'secondary-source',
-          retrievedOn: RETRIEVED_ON,
-        },
-      ],
+      sources: [locationSource],
       proposedFacts: [countyFact],
       supportingPassages: mirror([countyFact]),
       limitations: { toolLimitations: [], inputLimitations: [] },
@@ -305,24 +352,26 @@ try {
     packet('jurisdiction.planning_agency', {
       resolutionStatus: 'evidenced',
       value: 'Example',
-      sources: [
-        {
-          sourceId: locationSourceId,
-          citation: location.relativePath,
-          publisher: 'Prebreak subject-location stage',
-          authority: 'secondary-source',
-          retrievedOn: RETRIEVED_ON,
-        },
-      ],
+      sources: [locationSource],
       proposedFacts: [permittingFact],
       supportingPassages: mirror([permittingFact]),
       limitations: { toolLimitations: [], inputLimitations: [] },
     }),
     packet('parcel.boundary', {
-      limitations: {
-        toolLimitations: [],
-        inputLimitations: ['PB-026 GIS has not run; boundary geometry is unavailable.'],
-      },
+      resolutionStatus: 'evidenced',
+      value: BOUNDARY_VALUE,
+      sources: [gisSource(0)],
+      proposedFacts: [boundaryFact],
+      supportingPassages: mirror([boundaryFact]),
+      limitations: { toolLimitations: [], inputLimitations: [] },
+    }),
+    packet('physical.flood_zone', {
+      resolutionStatus: 'evidenced',
+      value: FLOOD_VALUE,
+      sources: [gisSource(2)],
+      proposedFacts: [floodFact],
+      supportingPassages: mirror([floodFact]),
+      limitations: { toolLimitations: [], inputLimitations: [] },
     }),
     packet('parcel.net_acres', {
       resolutionStatus: 'requires-document',
@@ -345,6 +394,7 @@ try {
     fieldIds: FIELDS,
     locationPath: location.relativePath,
     parcelPath: parcel.relativePath,
+    gisPath: gis.relativePath,
     retrievedOn: RETRIEVED_ON,
   });
   if (run.status !== 'completed') {
@@ -362,12 +412,11 @@ try {
   const boundary = run.result.packets.find((p) => p.catalogRowId === 'parcel.boundary');
   console.log(
     'parcel.boundary     :',
-    boundary.resolutionStatus,
-    '—',
-    boundary.limitations.inputLimitations.at(-1),
+    boundary.resolutionStatus + ' — cited from a parcel-matched PB-026 layer:',
+    boundary.value,
   );
 
-  // ─── Scenario 2: a specialist that claims a PB-026 GIS value ────────────────
+  // ─── Scenario 2: a GIS claim when PB-026 has not run ────────────────────────
   const claiming = scriptedRuntime(() => [
     packet('parcel.boundary', {
       resolutionStatus: 'derived',
@@ -395,10 +444,11 @@ try {
   );
 
   console.log(
-    'PASS: PB-024 -> PB-025 -> one bounded read-only site-parcel-researcher -> validated result ' +
-      '(verbatim quotes, canonical sources, conflict-free) -> explicit PB-021 append. The PB-026 ' +
-      'boundary held: boundary stayed explicitly unavailable and a GIS claim was rejected whole. ' +
-      'Everything stored is an UNVERIFIED PROPOSAL: no coverage advanced, nothing was exported.',
+    'PASS: PB-024 -> PB-025 -> PB-026 -> one bounded read-only site-parcel-researcher -> ' +
+      'validated result (verbatim quotes, canonical sources, parcel-matched GIS values only) -> ' +
+      'explicit PB-021 append. The PB-026 boundary held: the boundary came from a matched layer, ' +
+      'and a GIS claim without a PB-026 artifact was rejected whole. Everything stored is an ' +
+      'UNVERIFIED PROPOSAL: no coverage advanced, nothing was exported.',
   );
 } finally {
   rmSync(bundleDir, { recursive: true, force: true });

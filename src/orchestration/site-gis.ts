@@ -649,6 +649,38 @@ function processFound(
   return [result, proposals];
 }
 
+/**
+ * The values the stage actually proposed, as a published artifact records
+ * them: covered layers only, parcel-confirmed, requested, and valid. The
+ * artifact keeps every layer's raw values (including unconfirmed layers'),
+ * so consumers that quote GIS values must go through this filter — quoting
+ * a layer value the stage itself declined would launder unconfirmed data
+ * into a new proposal.
+ */
+export function proposedGisValues(
+  result: SiteGisResult,
+): { layer: string; fieldId: string; value: GisFieldValue; sourceIndex: number }[] {
+  if (result.kind !== 'found') return [];
+  const proposed = new Set(result.proposedFieldIds);
+  const values: { layer: string; fieldId: string; value: GisFieldValue; sourceIndex: number }[] =
+    [];
+  for (const layer of result.layers) {
+    if (layer.coverage !== 'covered') continue;
+    const unconfirmedFieldIds = new Set(
+      result.unconfirmed.filter((entry) => entry.layer === layer.layer).flatMap((e) => e.fieldIds),
+    );
+    const invalidHere = new Set(
+      result.invalidValues.filter((entry) => entry.layer === layer.layer).map((e) => e.fieldId),
+    );
+    for (const [fieldId, value] of Object.entries(layer.values)) {
+      if (!proposed.has(fieldId)) continue;
+      if (unconfirmedFieldIds.has(fieldId) || invalidHere.has(fieldId)) continue;
+      values.push({ layer: layer.layer, fieldId, value, sourceIndex: layer.sourceIndex });
+    }
+  }
+  return values;
+}
+
 function publish(
   root: string,
   taskId: string,
@@ -690,7 +722,14 @@ export function readSiteGis(
   workspacePath: string,
   taskId: string,
   relativePath: string,
-): { taskId: string; result: SiteGisResult } {
+): {
+  taskId: string;
+  result: SiteGisResult;
+  /** The resolver identity and retrieval date the verified artifact records. */
+  resolverName: string;
+  resolverVersion: string;
+  retrievedOn: IsoDate;
+} {
   const { root, request } = readTaskContext(workspacePath, taskId);
   const snapshot = readHashBoundArtifact(
     root,
@@ -704,5 +743,11 @@ export function readSiteGis(
   ) {
     throw new Error('site-gis artifact request mismatch');
   }
-  return { taskId: snapshot.taskId, result: snapshot.result };
+  return {
+    taskId: snapshot.taskId,
+    result: snapshot.result,
+    resolverName: snapshot.resolverName,
+    resolverVersion: snapshot.resolverVersion,
+    retrievedOn: snapshot.retrievedOn,
+  };
 }

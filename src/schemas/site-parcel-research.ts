@@ -1,20 +1,23 @@
 /**
  * PB-031: the Site and Parcel Research Agent contracts.
  *
- * The agent interprets the AVAILABLE jurisdiction and parcel-assessor
- * proposals — the published PB-024 subject-location artifact and the
- * published PB-025 parcel-assessor artifact, plus the saved request's own
- * subject and any existing PB-021 evidence records — for specific requested
- * field IDs, and returns one ResearchPacket per field it addressed. These
- * schemas define the assignment it is bound to and the cross-checks its
- * result must pass before the orchestration will store anything.
+ * The agent interprets the AVAILABLE jurisdiction, parcel-assessor, and GIS
+ * proposals — the published PB-024 subject-location artifact, the published
+ * PB-025 parcel-assessor artifact, the published PB-026 site-GIS artifact,
+ * plus the saved request's own subject and any existing PB-021 evidence
+ * records — for specific requested field IDs, and returns one ResearchPacket
+ * per field it addressed. These schemas define the assignment it is bound to
+ * and the cross-checks its result must pass before the orchestration will
+ * store anything.
  *
- * The PB-026 boundary, in contract form: physical-site research that needs
- * GIS results (parcel boundary geometry and frontage) is NOT available in
- * this repository yet. The assignment never carries GIS data, a packet that
- * claims a value for a GIS-scoped field is rejected, and an honest packet
- * for such a field says `unavailable` with an explicit limitation naming
- * PB-026 as the pending dependency. Nothing here imitates a GIS result.
+ * The PB-026 boundary, in contract form: GIS-scoped fields (boundary,
+ * frontage, terrain, hazards — PB-026's own field set) carry values only
+ * when the assignment carries available PB-026 proposals backing them, and
+ * only from the GIS sources that survived PB-026's parcel-matching and
+ * coverage rules. When PB-026 has not run for the task, a packet for a
+ * GIS-scoped field must say `unavailable` with an explicit limitation
+ * naming PB-026 as the pending dependency. Nothing here imitates a GIS
+ * result, and coverage gaps never become clear conditions.
  *
  * Trust boundary: every source a packet cites must be one of the canonical
  * records derived from the verified artifacts and the saved request, and
@@ -50,16 +53,7 @@ export const SubjectLocationArtifactPath = z
 export const ParcelAssessorArtifactPath = z
   .string()
   .regex(/^research\/parcel-assessor\/assessor-[a-f0-9]{64}\.json$/);
-
-/**
- * Fields whose research belongs to PB-026 GIS. PB-025 already refuses to
- * propose them ("belongs to PB-026 GIS"); PB-031 inherits that boundary and
- * pins it: a packet for one of these fields may only say `unavailable`,
- * with a limitation that names the pending dependency. Reuse, not a new
- * convention — when PB-026 lands, its results enter through this
- * assignment's `parcelProposals` context, not around it.
- */
-export const PB_026_GIS_FIELDS: readonly string[] = ['parcel.boundary', 'parcel.frontage'];
+export const SiteGisArtifactPath = z.string().regex(/^research\/site-gis\/gis-[a-f0-9]{64}\.json$/);
 
 /**
  * Fields PB-025 defers to a customer document (net acreage and title vesting
@@ -174,6 +168,89 @@ export const ParcelProposals = z.discriminatedUnion('outcome', [
 ]);
 export type ParcelProposals = z.infer<typeof ParcelProposals>;
 
+/** One source behind the available PB-026 proposals, with the layer queried. */
+export const GisSourceContext = z.strictObject({
+  sourceIndex: z.number().int().min(0),
+  citation: z.string().trim().min(1).max(2048),
+  publisher: z.string().trim().min(1).max(256),
+  /** The service or layer endpoint the source backs, per PB-026's contract. */
+  service: z.string().trim().min(1).max(512),
+  asOf: IsoDate.optional(),
+  url: z.string().url().optional(),
+});
+export type GisSourceContext = z.infer<typeof GisSourceContext>;
+
+/**
+ * One value PB-026 actually proposed: it survived the stage's own rules —
+ * covered layer, parcel-confirmed match, requested field, valid value shape.
+ * The artifact keeps declined values too (unconfirmed layers, invalid
+ * shapes); they are NOT carried here and can never be quoted.
+ */
+export const GisValueContext = z.strictObject({
+  layer: z.string().min(1),
+  sourceIndex: z.number().int().min(0),
+  fieldId: z.string().min(1),
+  value: z.string().trim().min(1).max(4096),
+  unit: z.string().trim().min(1).max(64).optional(),
+  supportingPassage: z.string().trim().min(1).max(8192).optional(),
+  supportingLocator: z.string().trim().max(512).optional(),
+});
+export type GisValueContext = z.infer<typeof GisValueContext>;
+
+/** One GIS layer that had no data for this parcel, with the fields it would have informed. */
+export const GisCoverageGapContext = z.strictObject({
+  layer: z.string().min(1),
+  fieldIds: z.array(z.string().min(1)),
+  coverage: z.enum(['not-covered', 'unavailable']),
+  note: z.string().nullable(),
+});
+export type GisCoverageGapContext = z.infer<typeof GisCoverageGapContext>;
+
+/** One recorded disagreement between GIS values (or with stored evidence). */
+export const GisConflictContext = z.strictObject({
+  fieldId: z.string().min(1),
+  values: z.array(z.string()),
+  description: z.string().min(1),
+});
+export type GisConflictContext = z.infer<typeof GisConflictContext>;
+
+/**
+ * The available PB-026 GIS proposals, distilled from the verified artifact.
+ * Only `proposedGisValues`-filtered values are carried, so a packet can
+ * never quote a layer value PB-026 itself declined. A non-`found` outcome —
+ * or a `found` outcome whose layers left coverage gaps — is carried too: a
+ * gap is context the specialist must report honestly, never a clear
+ * condition.
+ */
+export const GisProposals = z.discriminatedUnion('outcome', [
+  z.strictObject({
+    outcome: z.literal('found'),
+    artifactPath: SiteGisArtifactPath,
+    sources: z.array(GisSourceContext).min(1),
+    values: z.array(GisValueContext),
+    coverageGaps: z.array(GisCoverageGapContext),
+    conflicts: z.array(GisConflictContext),
+  }),
+  z.strictObject({
+    outcome: z.literal('ambiguous'),
+    artifactPath: SiteGisArtifactPath,
+    candidates: z
+      .array(z.strictObject({ id: z.string().min(1), description: z.string().min(1) }))
+      .min(2),
+  }),
+  z.strictObject({
+    outcome: z.literal('not-found'),
+    artifactPath: SiteGisArtifactPath,
+    searchNote: z.string().min(1),
+  }),
+  z.strictObject({
+    outcome: z.literal('unavailable'),
+    artifactPath: SiteGisArtifactPath,
+    reason: z.string().min(1),
+  }),
+]);
+export type GisProposals = z.infer<typeof GisProposals>;
+
 /** One existing PB-021 evidence record the assignment carries as context. */
 export const ExistingEvidenceContext = z.strictObject({
   evidenceId: Id,
@@ -226,6 +303,8 @@ export const SiteParcelAssignment = z
     jurisdictionProposals: JurisdictionProposals.nullable(),
     /** Available PB-025 parcel and assessor proposals; null exactly when PB-025 has not run. */
     parcelProposals: ParcelProposals.nullable(),
+    /** Available PB-026 GIS proposals; null exactly when PB-026 has not run. */
+    gisProposals: GisProposals.nullable(),
     /** Existing PB-021 evidence records for the assignment's fields, as saved in the store. */
     existingEvidence: z.array(ExistingEvidenceContext),
     /** Retrieval date recorded on generated sources; never defaulted to the wall clock. */
@@ -310,6 +389,20 @@ export interface SiteParcelResearchSupport {
   entries: ReadonlyMap<string, SiteParcelProvenanceEntry[]>;
   /** Existing PB-021 evidence records a conflict may cite (keyed by evidenceId). */
   existing: ReadonlyMap<string, ExistingEvidenceContext>;
+  /**
+   * The PB-026 GIS field set (the stage's own `GIS_FIELDS`). The schema
+   * module never imports the stage, so the orchestration carries the set in.
+   */
+  gisFields: ReadonlySet<string>;
+  /**
+   * The GIS-scoped fields ONLY PB-026 may answer — the GIS set minus the two
+   * fields an assessor record can also legitimately carry
+   * (`parcel.location`, `parcel.gross_acres`). A fact for one of these must
+   * cite a PB-026 source.
+   */
+  gisExclusiveFields: ReadonlySet<string>;
+  /** The sourceIds of the canonical PB-026 sources (empty when PB-026 has not run). */
+  gisSourceIds: ReadonlySet<string>;
 }
 
 /** One violated assignment or provenance rule among the issues a rejected result reports. */
@@ -383,9 +476,11 @@ export type SiteParcelResearchResult = z.infer<typeof SiteParcelResearchResult>;
  *     genuinely differ; no winner is selected;
  *  8. not-found / unavailable / requires-document say what is missing —
  *     absence among the available proposals is never proof of absence;
- *  9. a packet for a PB-026 GIS field says `unavailable` and names the
- *     pending dependency in its limitations — PB-031 never claims a boundary,
- *     frontage, or any other GIS-derived value;
+ *  9. the PB-026 boundary: when PB-026 has not run, a packet for a
+ *     GIS-scoped field says `unavailable` and names the pending dependency
+ *     in its limitations; when PB-026 has run, a GIS-exclusive field's facts
+ *     cite only PB-026 sources that survived its parcel-match and coverage
+ *     rules — never an assessor or subject value standing in for geometry;
  * 10. a packet for a customer-document field does not claim a resolved value;
  * 11. a resolved value is one of the packet's own quoted fact values;
  * 12. fact IDs stay unique across the result; sources are unique per packet,
@@ -597,12 +692,14 @@ export function validateSiteParcelResearchResult(
       }
     }
 
-    // The PB-026 boundary: GIS-scoped fields stay explicitly unavailable.
-    if (PB_026_GIS_FIELDS.includes(fieldId)) {
+    // The PB-026 boundary: GIS-scoped fields carry values only when PB-026
+    // has run, and only from the GIS sources that survived its parcel-match
+    // and coverage rules.
+    if (support.gisFields.has(fieldId) && assignment.gisProposals === null) {
       if (packet.resolutionStatus !== 'unavailable') {
         issues.push(
-          `${where}: field ${fieldId} belongs to PB-026 GIS, which has not run; the packet must be ` +
-            '"unavailable", never a claimed value or an inferred boundary',
+          `${where}: field ${fieldId} belongs to PB-026 GIS, which has not run for this task; the ` +
+            'packet must be "unavailable", never a claimed value or an inferred boundary',
         );
       }
       const disclosed = packet.limitations.inputLimitations.some((limitation) =>
@@ -613,6 +710,17 @@ export function validateSiteParcelResearchResult(
           `${where}: a packet for PB-026-scoped field ${fieldId} must name PB-026 in its ` +
             'limitations as the pending dependency',
         );
+      }
+    }
+    if (support.gisExclusiveFields.has(fieldId)) {
+      for (const fact of packet.proposedFacts) {
+        if (!support.gisSourceIds.has(fact.sourceId)) {
+          issues.push(
+            `fact ${fact.factId}: field ${fieldId} is a GIS-layer answer, and only PB-026 ` +
+              'sources may carry it — assessor, jurisdiction, and subject values never prove ' +
+              'geometry or a hazard layer',
+          );
+        }
       }
     }
 
