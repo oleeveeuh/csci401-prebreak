@@ -58,6 +58,7 @@ import {
   type HarnessProfileConfigInput,
 } from './profile-config.js';
 import { type NoDelegationPatchFile, writeNoDelegationPatch } from './no-delegation-patch.js';
+import { type AnthropicRoutePatchFile, writeAnthropicRoutePatch } from './anthropic-route-patch.js';
 
 /** Delegation is capped at one level beneath the Workspace Lead. */
 export const ONE_LEVEL_DELEGATION_DEPTH = 1;
@@ -359,6 +360,8 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
   private closed = false;
   /** The no-delegation profile patch this runtime launched with (PB-017). */
   private delegationPatch: NoDelegationPatchFile | undefined;
+  /** The Anthropic llm-pi-ai route patch; config-only, inert unless selected. */
+  private anthropicRoutePatch: AnthropicRoutePatchFile | undefined;
 
   constructor(
     config: HarnessProfileConfigInput,
@@ -380,9 +383,15 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     // The Workspace Lead launches each specialist as its own session, so
     // nothing here needs them; see no-delegation-patch.ts.
     this.delegationPatch ??= writeNoDelegationPatch();
+    // The Anthropic route for the multi-provider adapter: config-only and
+    // inert unless a caller selects provider 'anthropic' (the default
+    // DeepSeek route is untouched). It names ANTHROPIC_API_KEY as a credential
+    // reference — the secret itself reaches the child only through the
+    // profile-config env allowlist, never through this file.
+    this.anthropicRoutePatch ??= writeAnthropicRoutePatch();
     return new DeepSeekHarness({
       profile: HARNESS_PROFILE,
-      patches: [this.delegationPatch.path],
+      patches: [this.delegationPatch.path, this.anthropicRoutePatch.path],
       ...(config.dshHome !== undefined ? { dshHome: config.dshHome } : {}),
       cwd: config.workspaceRoot,
       // The runtime process runs IN the workspace so the harness sandbox
@@ -587,6 +596,8 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     } finally {
       this.delegationPatch?.remove();
       this.delegationPatch = undefined;
+      this.anthropicRoutePatch?.remove();
+      this.anthropicRoutePatch = undefined;
     }
   }
 

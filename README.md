@@ -114,6 +114,19 @@ the demonstration subagent. Without a key it exits with a clear error;
 without `--live` nothing calls the model. The example workspace is
 disposable scaffolding — delete `tmp/` whenever you like.
 
+**Anthropic models instead of DeepSeek:** the harness's multi-provider
+adapter is wired for an `anthropic` route
+([src/harness/anthropic-route-patch.ts](src/harness/anthropic-route-patch.ts)),
+so a live run can select a Claude model with your `ANTHROPIC_API_KEY`:
+
+```sh
+pnpm workspace:example -- --live --provider anthropic --model claude-haiku-4-5-20251001
+```
+
+Any Anthropic catalog model id works (`--model` is required for the route).
+Web search stays on the DeepSeek route regardless, so with only an Anthropic
+key the demo's model call runs but web tools do not.
+
 ### 6. Daily development loop
 
 ```sh
@@ -178,6 +191,7 @@ cp .env.example .env
 | ------------------------ | -------------------------------------------------------------------------- | ------------------- |
 | `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                  | No                  |
 | `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                  | No                  |
+| `ANTHROPIC_API_KEY`      | Claude models via the harness `anthropic` route (`--provider anthropic`)   | No                  |
 | `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself            | No                  |
 | `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one | No                  |
 

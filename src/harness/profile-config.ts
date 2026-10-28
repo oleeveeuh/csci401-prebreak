@@ -62,6 +62,11 @@ const CHILD_ENV_ALLOWLIST = [
   // DeepSeek model credential and endpoint override.
   'DEEPSEEK_API_KEY',
   'DEEPSEEK_BASE_URL',
+  // Anthropic credential for the llm-pi-ai 'anthropic' route (see
+  // anthropic-route-patch.ts). The route is only selected when a caller
+  // overrides provider/model; absent from the parent env it is simply not
+  // passed on.
+  'ANTHROPIC_API_KEY',
 ] as const;
 
 /**
