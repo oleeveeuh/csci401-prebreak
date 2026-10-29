@@ -36,7 +36,13 @@ import {
   readTaskContext,
 } from './task-artifacts.js';
 import { readSubjectLocation } from './subject-location.js';
-import { GIS_FIELDS, invalidValueReason, ParcelMatch, parcelMatchProblem } from './site-gis.js';
+import {
+  GIS_FIELDS,
+  GIS_NUMBER_TOLERANCE,
+  invalidValueReason,
+  ParcelMatch,
+  parcelMatchProblem,
+} from './site-gis.js';
 
 // ─── Scope ───────────────────────────────────────────────────────────────────
 
@@ -138,8 +144,10 @@ function defaultOutcome(group: ServicesFieldGroup): {
   return { outcome: 'unknown', reason: 'no source answered this field' };
 }
 
-/** Within this relative difference, two numbers agree (rounding is not a conflict). */
-const NUMBER_TOLERANCE = 0.01;
+// The agreement tolerance is PB-026's: one number, so the GIS and services
+// stages can never disagree about whether two values conflict for the same
+// evidence store.
+const NUMBER_TOLERANCE = GIS_NUMBER_TOLERANCE;
 
 // ─── Resolver contract ───────────────────────────────────────────────────────
 
@@ -283,11 +291,24 @@ const ServicesConflict = z.strictObject({
   description: z.string().min(1),
 });
 
+const ProposedServiceValue = z.strictObject({
+  fieldId: z.string().min(1),
+  value: z.string().min(1),
+  evidenceId: z.string().min(1),
+});
+
 const SiteServicesResultZ = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('found'),
     sources: z.array(ServicesSourceSpec),
+    /**
+     * The resolver's raw answers, including ones this stage declined (a
+     * capacity-from-map, a point-only match, an invalid value). Keep for
+     * provenance; never quote them.
+     */
     findings: z.array(ServicesFinding),
+    /** The answers this stage accepted — the only values a consumer may quote. */
+    proposedServicesValues: z.array(ProposedServiceValue),
     fields: z.array(FieldOutcome),
     conflicts: z.array(ServicesConflict),
     outOfScope: z.array(ScopeEntry),
@@ -345,7 +366,14 @@ function sameValue(kind: ValueKind, a: string, b: string): boolean {
     return scale === 0 ? x === y : Math.abs(x - y) / scale <= NUMBER_TOLERANCE;
   }
   if (kind === 'text') return a.trim().toLowerCase() === b.trim().toLowerCase();
-  return canonicalJson(JSON.parse(a) as unknown) === canonicalJson(JSON.parse(b) as unknown);
+  // Store evidence is never value-kind validated, so a JSON-kind comparison
+  // can meet a non-JSON value; compare by exact string instead of crashing
+  // the stage (identical malformed strings agree, everything else differs).
+  try {
+    return canonicalJson(JSON.parse(a) as unknown) === canonicalJson(JSON.parse(b) as unknown);
+  } catch {
+    return a === b;
+  }
 }
 
 // ─── Stage ───────────────────────────────────────────────────────────────────
@@ -467,6 +495,13 @@ export async function lookupSiteServices(
   const usedSources = new Set<number>();
   /** Per field: the evidence it gained, and the non-supported answers it got. */
   const supportedBy = new Map<string, string[]>();
+  /**
+   * One answer per (field, source, value): a resolver that repeats itself is
+   * one answer. Deduplicating before evidence creation keeps the store free
+   * of factId collisions from differing passage prose and the field's reason
+   * honest about how many sources supported it.
+   */
+  const seenSupported = new Set<string>();
   const otherAnswers = new Map<
     string,
     { outcome: FieldOutcomeStatus; reason: string; documents: string[] }[]
@@ -510,6 +545,9 @@ export async function lookupSiteServices(
       );
       continue;
     }
+    const dedupeKey = `${fieldId}|${finding.sourceIndex}|${finding.value}`;
+    if (seenSupported.has(dedupeKey)) continue;
+    seenSupported.add(dedupeKey);
     const spec = output.sources[finding.sourceIndex!]!;
     // Rule 1: a source that cannot confirm this group never fills it.
     if (!SUPPORTING_SOURCE_KINDS[group].includes(spec.kind)) {
@@ -588,7 +626,16 @@ export async function lookupSiteServices(
     }
     if (distinct.length < 2) continue;
     const evidenceIds = items.map((item) => item.evidenceId).sort();
-    const description = `${evidenceIds.length} sources disagree on ${fieldId}: ${distinct.join(' vs ')}`;
+    // Accurate wording (items sharing a value within tolerance are not extra
+    // dissenting sources) and truncated values, so the description can never
+    // overflow ConflictRecord.description's cap and crash the stage.
+    const renderValue = (value: string): string =>
+      value.length > 160 ? `${value.slice(0, 157)}…` : value;
+    const shown = distinct.slice(0, 4).map(renderValue);
+    const suffix = distinct.length > 4 ? ` (and ${distinct.length - 4} more distinct values)` : '';
+    const description =
+      `${items.length} evidence items carry ${distinct.length} distinct values ` +
+      `for ${fieldId}: ${shown.join(' vs ')}${suffix}`;
     conflicts.push(
       ConflictRecord.parse({
         conflictId: evidenceRecordId('conflict', taskId, { fieldId, evidenceIds }),
@@ -672,6 +719,11 @@ export async function lookupSiteServices(
       kind: 'found',
       sources: output.sources,
       findings: output.findings,
+      proposedServicesValues: evidence.map((item) => ({
+        fieldId: item.subjectId,
+        value: item.fact.value,
+        evidenceId: item.evidenceId,
+      })),
       fields,
       conflicts: artifactConflicts,
       outOfScope: [...outOfScope].map(([fieldId, reason]) => ({ fieldId, reason })),

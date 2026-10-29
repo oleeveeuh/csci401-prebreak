@@ -83,11 +83,21 @@ dataset), the issuing level (`authorityLevel`), and optional `url` and `asOf`.
 Every proposed value cites its source with `retrievedOn`. Facts from a site
 survey use `claimType: 'site-observation'`; others use `'document-extract'`.
 
+## Quotable answers
+
+A found artifact's `findings` array keeps the resolver's raw answers for
+provenance — including ones this stage declined (a capacity-from-map, a
+point-only match, an invalid value). The **only** values a consumer may quote
+are `proposedServicesValues` (and, per field, the `supported` entries in
+`fields`, whose `evidenceIds` point at the stored evidence).
+
 ## Conflicts
 
 Disagreeing supported values become a `ConflictRecord`, including a value that
 disagrees with evidence another stage already stored for the same field.
-Numbers within 1% count as agreeing.
+Numbers within 1% count as agreeing. The record's description states how many
+evidence items carry how many distinct values (values themselves are
+truncated), so agreeing items are never counted as extra dissenting sources.
 
 ## Limitations
 

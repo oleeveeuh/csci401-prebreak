@@ -440,3 +440,110 @@ describe('PB-027: conflicts and artifacts', () => {
     });
   });
 });
+
+describe('PB-027: review-fix regressions', () => {
+  it('deduplicates a repeated supported answer and exposes proposedServicesValues', async () => {
+    const { ws, locationPath } = await setup('svc-dedupe', [
+      'services.water_provider',
+      'services.telecom',
+    ]);
+    const base = fixtureServicesResolver() as ServicesResolver;
+    const doubled: ServicesResolver = {
+      ...base,
+      resolve: async (query) => {
+        const raw = (await base.resolve(query)) as {
+          kind: string;
+          findings?: { fieldId: string; sourceIndex: number; value?: string }[];
+        };
+        if (raw.kind === 'found' && raw.findings) {
+          const provider = raw.findings.find((f) => f.fieldId === 'services.water_provider');
+          if (provider !== undefined) raw.findings = [...raw.findings, { ...provider }];
+        }
+        return raw;
+      },
+    };
+    const outcome = await lookupSiteServices(ws, 'svc-dedupe', {
+      resolver: doubled,
+      locationPath,
+      ...CLOCK,
+    });
+    if (outcome.result.kind !== 'found') throw new Error('expected found');
+    const provider = outcome.result.fields.find((f) => f.fieldId === 'services.water_provider')!;
+    // The repeated answer is one answer: one evidence id, one source counted.
+    expect(provider.evidenceIds).toHaveLength(1);
+    expect(provider.reason).toContain('supported by 1 source');
+    // The accepted answers — not the raw findings — are what may be quoted.
+    expect(
+      outcome.result.proposedServicesValues.some((p) => p.fieldId === 'services.water_provider'),
+    ).toBe(true);
+    appendEvidence(ws, outcome.proposals);
+    expect(readEvidenceStore(ws, 'svc-dedupe').evidence.length).toBeGreaterThan(0);
+  });
+
+  it('keeps long disagreeing values under the conflict description cap', async () => {
+    const { ws, locationPath } = await setup('svc-long-conflict', ['services.water_provider']);
+    const pad = 'x'.repeat(2400);
+    const long = (name: string) => `${name} ${pad}`;
+    const inline: ServicesResolver = {
+      name: 'inline-services',
+      version: '1',
+      resolve: async () => ({
+        kind: 'found',
+        sources: [
+          {
+            citation: 'District A records',
+            publisher: 'District A',
+            kind: 'will-serve-letter',
+            authorityLevel: 'county',
+            outputSource: {
+              sourceType: 'letter',
+              title: 'Will-serve',
+              locator: 'letter:1',
+              primary: true,
+            },
+          },
+          {
+            citation: 'District B records',
+            publisher: 'District B',
+            kind: 'will-serve-letter',
+            authorityLevel: 'county',
+            outputSource: {
+              sourceType: 'letter',
+              title: 'Will-serve',
+              locator: 'letter:2',
+              primary: true,
+            },
+          },
+        ],
+        findings: [
+          {
+            fieldId: 'services.water_provider',
+            outcome: 'supported',
+            value: long('District A'),
+            sourceIndex: 0,
+            parcelMatch: { basis: 'apn', apn: '0123-456-789' },
+          },
+          {
+            fieldId: 'services.water_provider',
+            outcome: 'supported',
+            value: long('District B'),
+            sourceIndex: 1,
+            parcelMatch: { basis: 'apn', apn: '0123-456-789' },
+          },
+        ],
+      }),
+    };
+    const outcome = await lookupSiteServices(ws, 'svc-long-conflict', {
+      resolver: inline,
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    expect(outcome.proposals.conflicts).toHaveLength(1);
+    const description = outcome.proposals.conflicts[0]!.description;
+    expect(description.length).toBeLessThan(4096);
+    expect(description).toContain('…');
+    appendEvidence(ws, outcome.proposals);
+    expect(readEvidenceStore(ws, 'svc-long-conflict').conflicts).toHaveLength(1);
+  });
+});
