@@ -34,6 +34,7 @@ import { evidenceRecordId, readEvidenceStore, SourceExportMetadata } from '../ev
 import {
   artifactHash,
   canonicalJson,
+  describeError,
   publishArtifactOnce,
   readHashBoundArtifact,
   readTaskContext,
@@ -233,10 +234,13 @@ export interface SiteGisOptions {
   resolver: GisResolver;
   /** Relative path to the saved PB-024 artifact. */
   locationPath: string;
-  /** Required and never defaulted to the clock, so identical inputs give identical artifacts. */
+  /**
+   * Required and never defaulted to the clock, so identical inputs give
+   * identical artifacts. Also pinned as every EvidenceItem/ConflictRecord
+   * `recordedAt`, so a re-run of the same lookup re-appends cleanly instead
+   * of colliding with the earlier transaction.
+   */
   retrievedOn: IsoDate;
-  /** Injectable clock for EvidenceItem.recordedAt; `retrievedOn` when omitted. */
-  now?: () => Date;
 }
 
 // ─── Artifact and outcome ────────────────────────────────────────────────────
@@ -373,7 +377,16 @@ function sameValue(kind: ValueKind, a: string, b: string): boolean {
     return scale === 0 ? x === y : Math.abs(x - y) / scale <= GIS_NUMBER_TOLERANCE;
   }
   if (kind === 'text') return a.trim().toLowerCase() === b.trim().toLowerCase();
-  return canonicalJson(JSON.parse(a) as unknown) === canonicalJson(JSON.parse(b) as unknown);
+  // Evidence in the store is never value-kind validated, so a range/list/
+  // location comparison can meet a value that is not valid JSON at all.
+  // Fall back to exact string equality instead of crashing the stage; a
+  // malformed stored value then simply disagrees with everything (or agrees
+  // with its own byte-identical duplicate).
+  try {
+    return canonicalJson(JSON.parse(a) as unknown) === canonicalJson(JSON.parse(b) as unknown);
+  } catch {
+    return a === b;
+  }
 }
 
 /** The same parcel number, ignoring punctuation and case ("0123-456-789" = "0123456789"). */
@@ -396,7 +409,6 @@ export async function lookupSiteGis(
   const retrievedOn = IsoDate.parse(options?.retrievedOn);
   const { root, request } = readTaskContext(workspacePath, taskId);
   const requestSha256 = artifactHash(canonicalJson(request));
-  const recordedAt = options.now ? options.now().toISOString() : retrievedOn;
   const publishResult = (result: SiteGisResult, proposals?: SiteGisProposals) =>
     publish(root, taskId, requestSha256, options, retrievedOn, result, proposals);
 
@@ -430,10 +442,7 @@ export async function lookupSiteGis(
   try {
     raw = await options.resolver.resolve(query);
   } catch (error) {
-    return publishResult({
-      kind: 'unavailable',
-      reason: error instanceof Error ? error.message : String(error),
-    });
+    return publishResult({ kind: 'unavailable', reason: describeError(error) });
   }
   const parsed = GisResolverOutput.safeParse(raw);
   if (!parsed.success) {
@@ -447,7 +456,7 @@ export async function lookupSiteGis(
   if (output.kind !== 'found') return publishResult(output);
 
   return publishResult(
-    ...processFound(root, taskId, requested, location, output, options, retrievedOn, recordedAt),
+    ...processFound(root, taskId, requested, location, output, options, retrievedOn),
   );
 }
 
@@ -459,7 +468,6 @@ function processFound(
   output: Extract<GisResolverOutput, { kind: 'found' }>,
   options: SiteGisOptions,
   retrievedOn: string,
-  recordedAt: string,
 ): [SiteGisResult, SiteGisProposals] {
   const sources = output.sources.map((spec, index) =>
     SourceRecord.parse({
@@ -522,6 +530,23 @@ function processFound(
     }
 
     const source = sources[layer.sourceIndex]!;
+    // Rule 2, continued: a layer that reports coverage but gives no value for
+    // a requested field it informs is itself a coverage gap, never a silent
+    // absence.
+    const informedButValueless = layer.fieldIds.filter(
+      (id) =>
+        requested.has(id) &&
+        GIS_FIELDS.has(id) &&
+        !Object.prototype.hasOwnProperty.call(layer.values, id),
+    );
+    if (informedButValueless.length > 0) {
+      coverageGaps.push({
+        layer: layer.layer,
+        fieldIds: informedButValueless,
+        coverage: 'not-covered',
+        note: 'the layer reports coverage but gives no value for these fields',
+      });
+    }
     for (const [fieldId, value] of Object.entries(layer.values)) {
       // Rule 3: only requested GIS fields become evidence.
       if (!requested.has(fieldId)) {
@@ -571,7 +596,7 @@ function processFound(
           fact,
           confidence: 'medium',
           confidenceRationale: `GIS ${layer.layer} layer, matched to the parcel by ${match.basis}. Proposals are unverified.`,
-          recordedAt,
+          recordedAt: retrievedOn,
         }),
       );
       usedSources.add(layer.sourceIndex);
@@ -599,17 +624,51 @@ function processFound(
     }
     if (distinct.length < 2) continue;
     const evidenceIds = items.map((item) => item.evidenceId).sort();
-    const description = `${evidenceIds.length} sources disagree on ${fieldId}: ${distinct.join(' vs ')}`;
+    // Word the description accurately: every item participates in a disputed
+    // field, but only `distinct.length` distinct values actually disagree —
+    // items sharing a value within tolerance are not counted as additional
+    // dissenting sources. Values are truncated so long quoted values can
+    // never overflow ConflictRecord.description's 4096-character cap (which
+    // would otherwise throw out of the stage and publish no artifact).
+    const renderValue = (value: string): string =>
+      value.length > 160 ? `${value.slice(0, 157)}…` : value;
+    const shown = distinct.slice(0, 4).map(renderValue);
+    const suffix = distinct.length > 4 ? ` (and ${distinct.length - 4} more distinct values)` : '';
+    const description =
+      `${items.length} evidence items carry ${distinct.length} distinct values ` +
+      `for ${fieldId}: ${shown.join(' vs ')}${suffix}`;
     conflicts.push(
       ConflictRecord.parse({
         conflictId: evidenceRecordId('conflict', taskId, { fieldId, evidenceIds }),
         subjectId: fieldId,
         evidenceIds,
         description,
-        recordedAt,
+        recordedAt: retrievedOn,
       }),
     );
     artifactConflicts.push({ fieldId, values: distinct, description });
+  }
+
+  // Rule 2, completed: every requested GIS field is accounted for by the
+  // result — proposed, a recorded gap, an unconfirmed layer's fields, an
+  // invalid value, or out of scope. A field no returned layer informs is
+  // itself a coverage gap, never silently absent.
+  const accounted = new Set<string>();
+  for (const item of evidence) accounted.add(item.subjectId);
+  for (const gap of coverageGaps) for (const id of gap.fieldIds) accounted.add(id);
+  for (const entry of unconfirmed) for (const id of entry.fieldIds) accounted.add(id);
+  for (const invalid of invalidValues) accounted.add(invalid.fieldId);
+  for (const fieldId of outOfScope.keys()) accounted.add(fieldId);
+  const requestedGisFields = [...requested].filter((id) => GIS_FIELDS.has(id));
+  for (const fieldId of requestedGisFields) {
+    if (!accounted.has(fieldId)) {
+      coverageGaps.push({
+        layer: '(no layer)',
+        fieldIds: [fieldId],
+        coverage: 'not-covered',
+        note: 'no returned layer informs this field',
+      });
+    }
   }
 
   const usedIndexes = [...usedSources].sort((a, b) => a - b);
