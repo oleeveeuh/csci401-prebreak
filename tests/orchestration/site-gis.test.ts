@@ -29,7 +29,7 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const CLOCK = { now: () => new Date('2026-10-26T12:00:00Z'), retrievedOn: '2026-10-26' as const };
+const CLOCK = { retrievedOn: '2026-10-26' as const };
 const ALL_GIS = [...GIS_FIELDS];
 
 async function setup(
@@ -81,6 +81,17 @@ const subjects = (outcome: Awaited<ReturnType<typeof lookupSiteGis>>) => [
 ];
 const valueOf = (outcome: Awaited<ReturnType<typeof lookupSiteGis>>, fieldId: string) =>
   outcome.proposals.evidence.filter((e) => e.subjectId === fieldId).map((e) => e.fact.value);
+const expectAllFieldsAccounted = (outcome: Awaited<ReturnType<typeof lookupSiteGis>>) => {
+  if (outcome.result.kind !== 'found') throw new Error('expected a found result');
+  const accounted = new Set([
+    ...outcome.result.proposedFieldIds,
+    ...outcome.result.coverageGaps.flatMap((gap) => gap.fieldIds),
+    ...outcome.result.unconfirmed.flatMap((entry) => entry.fieldIds),
+    ...outcome.result.invalidValues.map((invalid) => invalid.fieldId),
+    ...outcome.result.outOfScope.map((entry) => entry.fieldId),
+  ]);
+  for (const fieldId of ALL_GIS) expect(accounted.has(fieldId), fieldId).toBe(true);
+};
 
 describe('PB-026: parcel geometry', () => {
   it('retrieves coordinates, boundary, lot dimensions, frontage, and acreage', async () => {
@@ -172,14 +183,16 @@ describe('PB-026: missing coverage is recorded and never a clear condition', () 
   it('records a layer with no data as a coverage gap and proposes no value for it', async () => {
     const { outcome } = await lookup('gis-not-covered', 'not-covered');
     if (outcome.result.kind !== 'found') throw new Error('expected found');
-    expect(outcome.result.coverageGaps).toEqual([
-      {
-        layer: 'flood-hazard',
-        fieldIds: ['physical.flood_zone'],
-        coverage: 'not-covered',
-        note: 'the fixture location falls outside the mapped flood panels',
-      },
-    ]);
+    expect(outcome.result.coverageGaps).toContainEqual({
+      layer: 'flood-hazard',
+      fieldIds: ['physical.flood_zone'],
+      coverage: 'not-covered',
+      note: 'the fixture location falls outside the mapped flood panels',
+    });
+    // Every requested GIS field is accounted for: the fixture's gap plus a
+    // '(no layer)' entry for each field no returned layer informs, and the
+    // fields the fixture's covered layers proposed.
+    expectAllFieldsAccounted(outcome);
     // No value at all: not "Zone X", not "no flood hazard".
     expect(valueOf(outcome, 'physical.flood_zone')).toEqual([]);
     expect(outcome.result.proposedFieldIds).not.toContain('physical.flood_zone');
@@ -188,14 +201,13 @@ describe('PB-026: missing coverage is recorded and never a clear condition', () 
   it('records an unreadable layer for every field it informs', async () => {
     const { outcome } = await lookup('gis-layer-down', 'layer-unavailable');
     if (outcome.result.kind !== 'found') throw new Error('expected found');
-    expect(outcome.result.coverageGaps).toEqual([
-      {
-        layer: 'seismic',
-        fieldIds: ['physical.fault_zone', 'physical.liquefaction', 'physical.landslide'],
-        coverage: 'unavailable',
-        note: 'fixture seismic service error',
-      },
-    ]);
+    expect(outcome.result.coverageGaps).toContainEqual({
+      layer: 'seismic',
+      fieldIds: ['physical.fault_zone', 'physical.liquefaction', 'physical.landslide'],
+      coverage: 'unavailable',
+      note: 'fixture seismic service error',
+    });
+    expectAllFieldsAccounted(outcome);
     expect(valueOf(outcome, 'physical.liquefaction')).toEqual([]);
   });
 
@@ -373,7 +385,7 @@ describe('PB-026: conflicts', () => {
     expect(outcome.proposals.conflicts).toHaveLength(1);
     expect(outcome.proposals.conflicts[0]).toMatchObject({
       subjectId: 'parcel.gross_acres',
-      description: '2 sources disagree on parcel.gross_acres: 0.52 vs 0.61',
+      description: '2 evidence items carry 2 distinct values for parcel.gross_acres: 0.52 vs 0.61',
     });
     appendEvidence(ws, outcome.proposals);
     expect(readEvidenceStore(ws, 'gis-conflict').conflicts).toHaveLength(1);
@@ -480,5 +492,196 @@ describe('PB-026: artifacts', () => {
         retrievedOn: '' as '2026-10-26',
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('PB-026: review-fix regressions', () => {
+  /** One valid GIS source spec, for inline resolvers. */
+  const sourceSpec = {
+    citation: 'Example County GIS',
+    publisher: 'Example County',
+    service: 'parcels/0',
+    authorityLevel: 'county' as const,
+    outputSource: { sourceType: 'gis-layer', title: 'Parcels', locator: 'layer:0', primary: false },
+  };
+  const apnLayer = (layer: string, fieldIds: string[], values: Record<string, unknown>) => ({
+    layer,
+    sourceIndex: 0,
+    fieldIds,
+    coverage: 'covered' as const,
+    parcelMatch: { basis: 'apn' as const, apn: '0123456789' },
+    values,
+  });
+  const inlineResolver = (layers: unknown[]): GisResolver => ({
+    name: 'inline-gis',
+    version: '1',
+    resolve: async () => ({ kind: 'found', sources: [sourceSpec], layers }),
+  });
+
+  it('does not crash when the store holds a non-JSON value for a JSON-kind field', async () => {
+    const taskId = 'gis-garbage-store';
+    const { ws, locationPath } = await setup(taskId, ['physical.slope']);
+    const sourceId = evidenceRecordId('source', taskId, 'old-report');
+    const fact = {
+      factId: evidenceRecordId('fact', taskId, 'old-slope'),
+      value: '1-4%',
+      supportingPassage: 'An old report words the slope as a plain range.',
+      sourceId,
+      claimType: 'document-extract' as const,
+      derivation: 'source-extracted-value' as const,
+    };
+    appendEvidence(ws, {
+      taskId,
+      sources: [
+        {
+          sourceId,
+          citation: 'Old report',
+          publisher: 'Someone',
+          authority: 'secondary-source',
+          retrievedOn: '2026-10-26',
+        },
+      ],
+      facts: [fact],
+      evidence: [
+        {
+          evidenceId: evidenceRecordId('evidence', taskId, 'old-slope'),
+          subjectId: 'physical.slope',
+          fact,
+          confidence: 'low',
+          confidenceRationale: 'old report',
+          recordedAt: '2026-10-26',
+        },
+      ],
+    });
+    // The stored value is not valid JSON for the range kind; the stage must
+    // still publish an artifact and record the disagreement.
+    const outcome = await lookupSiteGis(ws, taskId, {
+      resolver: fixtureGisResolver() as GisResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    expect(outcome.proposals.conflicts).toHaveLength(1);
+    expect(outcome.proposals.conflicts[0]!.description).toContain('distinct values');
+    appendEvidence(ws, outcome.proposals);
+    expect(readEvidenceStore(ws, taskId).conflicts).toHaveLength(1);
+  });
+
+  it('creates no phantom conflict between byte-identical malformed values', async () => {
+    const taskId = 'gis-garbage-identical';
+    const { ws, locationPath } = await setup(taskId, ['physical.slope']);
+    const poisoned = (n: string) => {
+      const sourceId = evidenceRecordId('source', taskId, `old-${n}`);
+      const fact = {
+        factId: evidenceRecordId('fact', taskId, `old-slope-${n}`),
+        value: '1-4%',
+        supportingPassage: `Report ${n} words the slope as a plain range.`,
+        sourceId,
+        claimType: 'document-extract' as const,
+        derivation: 'source-extracted-value' as const,
+      };
+      return {
+        sources: [
+          {
+            sourceId,
+            citation: `Old report ${n}`,
+            publisher: 'Someone',
+            authority: 'secondary-source' as const,
+            retrievedOn: '2026-10-26',
+          },
+        ],
+        facts: [fact],
+        evidence: [
+          {
+            evidenceId: evidenceRecordId('evidence', taskId, `old-slope-${n}`),
+            subjectId: 'physical.slope',
+            fact,
+            confidence: 'low' as const,
+            confidenceRationale: 'old report',
+            recordedAt: '2026-10-26',
+          },
+        ],
+      };
+    };
+    appendEvidence(ws, { taskId, ...poisoned('a') });
+    appendEvidence(ws, { taskId, ...poisoned('b') });
+    const outcome = await lookupSiteGis(ws, taskId, {
+      resolver: fixtureGisResolver() as GisResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    // Both stored values are the same malformed string; the proposed value is
+    // the only distinct one, so there is no "disagreement" among the store's
+    // own entries — but the stage's proposal does differ, so exactly one
+    // conflict remains.
+    expect(outcome.proposals.conflicts).toHaveLength(1);
+    expect(outcome.proposals.conflicts[0]!.description).toContain('3 evidence items');
+  });
+
+  it('reports a requested field no returned layer informs as a coverage gap', async () => {
+    const { ws, locationPath } = await setup('gis-no-layer', [
+      'parcel.gross_acres',
+      'physical.noise',
+    ]);
+    const outcome = await lookupSiteGis(ws, 'gis-no-layer', {
+      resolver: inlineResolver([
+        apnLayer('parcels', ['parcel.gross_acres'], { 'parcel.gross_acres': { value: '0.52' } }),
+      ]) as GisResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    expect(outcome.result.kind === 'found' ? outcome.result.proposedFieldIds : []).toEqual([
+      'parcel.gross_acres',
+    ]);
+    const noise =
+      outcome.result.kind === 'found'
+        ? outcome.result.coverageGaps.find((gap) => gap.fieldIds.includes('physical.noise'))
+        : undefined;
+    expect(noise).toBeDefined();
+    expect(noise!.layer).toBe('(no layer)');
+  });
+
+  it('reports a covered layer that gives no value for an informed field', async () => {
+    const { ws, locationPath } = await setup('gis-valueless', [
+      'parcel.gross_acres',
+      'physical.noise',
+    ]);
+    const outcome = await lookupSiteGis(ws, 'gis-valueless', {
+      resolver: inlineResolver([
+        apnLayer('parcels', ['parcel.gross_acres'], { 'parcel.gross_acres': { value: '0.52' } }),
+        apnLayer('noise', ['physical.noise'], {}),
+      ]) as GisResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    const gap =
+      outcome.result.kind === 'found'
+        ? outcome.result.coverageGaps.find((entry) => entry.layer === 'noise')
+        : undefined;
+    expect(gap).toBeDefined();
+    expect(gap!.fieldIds).toEqual(['physical.noise']);
+    expect(gap!.note).toContain('gives no value');
+  });
+
+  it('keeps long disagreeing values under the conflict description cap', async () => {
+    const pad = 'x'.repeat(2400);
+    const long = (lat: number) => JSON.stringify({ lat, lon: -117.18, pad });
+    const { ws, locationPath } = await setup('gis-long-conflict', ['parcel.location']);
+    const outcome = await lookupSiteGis(ws, 'gis-long-conflict', {
+      resolver: inlineResolver([
+        apnLayer('parcels-a', ['parcel.location'], { 'parcel.location': { value: long(34.05) } }),
+        apnLayer('parcels-b', ['parcel.location'], { 'parcel.location': { value: long(34.06) } }),
+      ]) as GisResolver,
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    expect(outcome.proposals.conflicts).toHaveLength(1);
+    const description = outcome.proposals.conflicts[0]!.description;
+    expect(description.length).toBeLessThan(4096);
+    expect(description).toContain('…');
+    appendEvidence(ws, outcome.proposals);
+    expect(readEvidenceStore(ws, 'gis-long-conflict').conflicts).toHaveLength(1);
   });
 });
