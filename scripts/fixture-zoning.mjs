@@ -199,7 +199,7 @@ function allFields(passage = 'Synthetic zoning record (fictional)') {
 }
 
 /** Returns a ZoningResolverOutput for the given APN mode. */
-export function fixtureZoningResolver() {
+export function fixtureZoningResolver({ addressEcho = 'faithful' } = {}) {
   return {
     name: 'fixture-zoning',
     version: '1.0.0-fixture',
@@ -207,6 +207,28 @@ export function fixtureZoningResolver() {
     /** @param {{ apn: string | null, address: string | null, jurisdiction: string }} query */
     async resolve(query) {
       const apn = query.apn ?? '';
+
+      // Address-only query: echo the queried address back (faithfully by
+      // default; `addressEcho: 'wrong'` echoes a different address so the
+      // stage's address comparison can be exercised).
+      if (query.apn === null) {
+        return {
+          kind: 'found',
+          echoApn: null,
+          echoAddress:
+            addressEcho === 'wrong' ? '300 Different Avenue, Example, CA 90000' : query.address,
+          sources: [citySrc()],
+          fields: {
+            'land_use.base_zoning_code': [
+              {
+                value: 'R-1',
+                sourceIndex: 0,
+                supportingPassage: 'Synthetic address-only fixture (fictional) — base code: R-1',
+              },
+            ],
+          },
+        };
+      }
 
       // found (default)
       if (apn === '0123-456-789') {

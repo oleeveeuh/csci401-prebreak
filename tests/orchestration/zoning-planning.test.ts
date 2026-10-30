@@ -57,6 +57,7 @@ function buildWorkspace(
   apn: string | null = '0123-456-789',
   addressOverride?: string,
   requestedFieldIds: string[] = ALL_ZONING_FIELDS,
+  subjectOverrides: Record<string, unknown> = {},
 ) {
   const bundle = root();
   const request = {
@@ -75,6 +76,12 @@ function buildWorkspace(
     existingFindings: [],
     documents: [],
   };
+  // An explicit `undefined` override deletes the key (e.g. omitting address);
+  // any other override is spread onto the subject.
+  for (const [key, value] of Object.entries(subjectOverrides)) {
+    if (value === undefined) delete (request.subject as Record<string, unknown>)[key];
+    else (request.subject as Record<string, unknown>)[key] = value;
+  }
   const built = buildDocumentManifestFromDocuments({ taskId, documents: [] }, bundle);
   if (!built.ok) throw new Error(JSON.stringify(built));
   const wsResult = initializeStakeholderWorkspace(request, built.manifest, bundle);
@@ -194,8 +201,16 @@ describe('PB-028 ② general plans, specific plans, overlays, planning areas', (
         ],
         fields: {
           'land_use.overlay_zones': [
-            { value: '["Flood Zone","Hillside"]', sourceIndex: 0 },
-            { value: '["Hillside","Flood Zone"]', sourceIndex: 1 },
+            {
+              value: '["Flood Zone","Hillside"]',
+              sourceIndex: 0,
+              supportingPassage: 'Source A overlay table',
+            },
+            {
+              value: '["Hillside","Flood Zone"]',
+              sourceIndex: 1,
+              supportingPassage: 'Source B overlay table',
+            },
           ],
         },
       }),
@@ -461,11 +476,40 @@ describe('PB-028 ⑤ tied to correct parcel and jurisdiction', () => {
   });
 
   it('rejects address-only when echoed address does not match', async () => {
-    // Build workspace without APN, using address-mismatch mode
-    const ws = buildWorkspace('z-addr-mismatch', 'zoning-address-mismatch');
-    const loc = await setupLocation(ws, 'z-addr-mismatch', 'zoning-address-mismatch');
-    const out = await lookupZoningPlanning(ws, 'z-addr-mismatch', defaultOptions(loc));
+    // Address-only workspace: query.apn is null, so the stage must verify the
+    // echoed address. The fixture echoes a different address.
+    const ws = buildWorkspace('z-addr-mismatch', null);
+    const loc = await setupLocation(ws, 'z-addr-mismatch', null);
+    const out = await lookupZoningPlanning(ws, 'z-addr-mismatch', {
+      ...defaultOptions(loc),
+      resolver: fixtureZoningResolver({ addressEcho: 'wrong' }) as ZoningPlanningResolver,
+    });
     expect(out.result.kind).toBe('wrong-jurisdiction');
+    if (out.result.kind !== 'wrong-jurisdiction') return;
+    expect(out.result.received).toBe('300 Different Avenue, Example, CA 90000');
+  });
+
+  it('accepts address-only when the echoed address matches after normalization', async () => {
+    const ws = buildWorkspace('z-addr-match', null);
+    const loc = await setupLocation(ws, 'z-addr-match', null);
+    const out = await lookupZoningPlanning(ws, 'z-addr-match', {
+      ...defaultOptions(loc),
+      resolver: fixtureZoningResolver({ addressEcho: 'faithful' }) as ZoningPlanningResolver,
+    });
+    expect(out.result.kind).toBe('found');
+    expect(out.proposals.evidence.map((e) => e.subjectId)).toContain('land_use.base_zoning_code');
+  });
+
+  it('publishes unavailable for a coordinates-only subject (no APN, no address)', async () => {
+    const ws = buildWorkspace('z-coords-only', null, undefined, ALL_ZONING_FIELDS, {
+      address: undefined,
+      coordinates: { lat: 34.05, lon: -117.18 },
+    });
+    const loc = await setupLocation(ws, 'z-coords-only', null);
+    const out = await lookupZoningPlanning(ws, 'z-coords-only', defaultOptions(loc));
+    expect(out.result).toMatchObject({ kind: 'unavailable' });
+    if (out.result.kind !== 'unavailable') return;
+    expect(out.result.reason).toContain('no APN and no normalized address');
   });
 
   it('accepts county-level source for assessor_zoning (amendment 2)', async () => {
@@ -745,6 +789,12 @@ describe('PB-028 out-of-scope fields', () => {
           'land_use.base_zoning_code': [
             { value: 'R-1', sourceIndex: 0, supportingPassage: 'base code' },
           ],
+          'land_use.airport_influence': [
+            { value: 'Outside influence area', sourceIndex: 0, supportingPassage: 'ALUC map' },
+          ],
+          'land_use.tribal_jurisdiction': [
+            { value: 'No listed tribe', sourceIndex: 0, supportingPassage: 'NAHC list' },
+          ],
           'land_use.growth_management_rule': [
             { value: 'No cap', sourceIndex: 0, supportingPassage: 'GMR text' },
           ],
@@ -758,9 +808,8 @@ describe('PB-028 out-of-scope fields', () => {
     if (out.result.kind !== 'found') throw new Error('expected found');
     for (const fieldId of deferredLandUse) {
       const entry = out.result.outOfScope.find((e) => e.fieldId === fieldId);
-      if (entry) {
-        expect(entry.reason).toBe('not in the PB-028 checklist; owner unconfirmed');
-      }
+      expect(entry, fieldId).toBeDefined();
+      expect(entry?.reason, fieldId).toBe('not in the PB-028 checklist; owner unconfirmed');
     }
   });
 

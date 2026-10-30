@@ -53,6 +53,7 @@ import type { AuthorityLevel } from '../schemas/field-catalog.js';
 import {
   normalizeAddressLine,
   readSubjectLocation,
+  stripPlacePrefix,
   type AspectResolution,
 } from './subject-location.js';
 
@@ -132,7 +133,8 @@ export const ZoningFieldCandidate = z.strictObject({
   value: z.string().trim().min(1).max(4096),
   /** Zero-based index into sources[] returned by the resolver. */
   sourceIndex: z.number().int().min(0),
-  supportingPassage: z.string().trim().min(1).max(8192).optional(),
+  /** The exact passage the value comes from; a candidate without one is refused. */
+  supportingPassage: z.string().trim().min(1).max(8192),
   supportingLocator: z.string().trim().max(512).optional(),
   /** The effective or data-as-of date this specific value is valid for, when
    *  the source explicitly states one.  Never invented. */
@@ -184,39 +186,54 @@ export type ZoningCandidate = z.infer<typeof ZoningCandidate>;
  * split-zoned: resolver knows the parcel straddles two zones; never resolved
  * to one — a human must decide.
  */
-export const ZoningResolverOutput = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('found'),
-    /** The APN the resolver actually queried.  Must equal query.apn (after
-     *  normalizing dashes/whitespace) when query.apn is non-null. */
-    echoApn: z.string().nullable(),
-    /** The address the resolver actually queried.  Required when query.apn
-     *  is null; must match query.address after normalizeAddressLine. */
-    echoAddress: z.string().nullable(),
-    sources: z.array(ZoningSourceSpec).min(1),
-    /** Each field maps to one or more candidates, one entry per source. */
-    fields: z.record(z.string(), z.array(ZoningFieldCandidate).min(1)),
-  }),
-  z.strictObject({
-    kind: z.literal('ambiguous'),
-    candidates: z.array(ZoningCandidate).min(2),
-    sources: z.array(ZoningSourceSpec).default([]),
-  }),
-  z.strictObject({
-    kind: z.literal('split-zoned'),
-    description: z.string().trim().min(1),
-    zones: z.array(z.string().trim().min(1)).min(2),
-    sources: z.array(ZoningSourceSpec).default([]),
-  }),
-  z.strictObject({
-    kind: z.literal('not-found'),
-    searchNote: z.string().trim().min(1),
-  }),
-  z.strictObject({
-    kind: z.literal('unavailable'),
-    reason: z.string().trim().min(1),
-  }),
-]);
+export const ZoningResolverOutput = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('found'),
+      /** The APN the resolver actually queried.  Must equal query.apn (after
+       *  normalizing dashes/whitespace) when query.apn is non-null. */
+      echoApn: z.string().nullable(),
+      /** The address the resolver actually queried.  Required when query.apn
+       *  is null; must match query.address after normalizeAddressLine. */
+      echoAddress: z.string().nullable(),
+      sources: z.array(ZoningSourceSpec).min(1),
+      /** Each field maps to one or more candidates, one entry per source. */
+      fields: z.record(z.string(), z.array(ZoningFieldCandidate).min(1)),
+    }),
+    z.strictObject({
+      kind: z.literal('ambiguous'),
+      candidates: z.array(ZoningCandidate).min(2),
+      sources: z.array(ZoningSourceSpec).default([]),
+    }),
+    z.strictObject({
+      kind: z.literal('split-zoned'),
+      description: z.string().trim().min(1),
+      zones: z.array(z.string().trim().min(1)).min(2),
+      sources: z.array(ZoningSourceSpec).default([]),
+    }),
+    z.strictObject({
+      kind: z.literal('not-found'),
+      searchNote: z.string().trim().min(1),
+    }),
+    z.strictObject({
+      kind: z.literal('unavailable'),
+      reason: z.string().trim().min(1),
+    }),
+  ])
+  .superRefine((output, ctx) => {
+    if (output.kind !== 'found') return;
+    for (const [fieldId, candidates] of Object.entries(output.fields)) {
+      candidates.forEach((candidate, index) => {
+        if (candidate.sourceIndex >= output.sources.length) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['fields', fieldId, index, 'sourceIndex'],
+            message: `candidate for ${fieldId} names source ${candidate.sourceIndex}, but there are only ${output.sources.length}`,
+          });
+        }
+      });
+    }
+  });
 export type ZoningResolverOutput = z.infer<typeof ZoningResolverOutput>;
 
 // ─── Adapter interface ────────────────────────────────────────────────────────
@@ -397,11 +414,7 @@ function normalizeApn(apn: string): string {
  * canonicalize names.
  */
 function normalizeJurisdictionName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/^(city|town)\s+of\s+/i, '');
+  return stripPlacePrefix(name.trim().toLowerCase().replace(/\s+/g, ' '));
 }
 
 /**
@@ -422,7 +435,8 @@ function jurisdictionLevelToAuthorityLevel(
  * Validate that a source's declared jurisdiction matches the aspect expected
  * for the given field.
  * - assessor_zoning: accept county-level sources whose name matches the county
- *   aspect (or permitting jurisdiction when county aspect is unavailable).
+ *   aspect; when that aspect is unresolved, county-level candidates are
+ *   refused (nothing to match against).
  * - All other fields: source jurisdiction name must match permittingJurisdiction.
  */
 function validateSourceJurisdiction(
@@ -456,8 +470,14 @@ function validateSourceJurisdiction(
           `"${permittingAspect.value ?? '(unresolved)'}"`,
       };
     }
-    // County aspect not resolved: accept county-level sources (cannot verify name).
-    return { valid: true, reason: '' };
+    // County aspect not resolved: the rule is "county-level sources matching
+    // the county aspect"; with no resolved aspect there is nothing to match,
+    // so the candidate is refused rather than accepted unverified.
+    return {
+      valid: false,
+      reason:
+        'PB-024 did not resolve the county aspect; a county-level source cannot be verified against it',
+    };
   }
 
   if (matchesPermitting) return { valid: true, reason: '' };
@@ -530,7 +550,7 @@ function buildFactAndEvidence(
   const fact = ProposedFact.parse({
     factId,
     value: candidate.value,
-    supportingPassage: candidate.supportingPassage ?? `${fieldId} from ${source.publisher}`,
+    supportingPassage: candidate.supportingPassage,
     ...(candidate.supportingLocator !== undefined
       ? { supportingLocator: candidate.supportingLocator }
       : {}),
@@ -575,8 +595,8 @@ function canonicalOverlayZones(value: string): string {
   try {
     const parsed: unknown = JSON.parse(value);
     if (!Array.isArray(parsed)) return value;
-    const strs = [...new Set(parsed.filter((x): x is string => typeof x === 'string'))].sort();
-    return JSON.stringify(strs);
+    if (!parsed.every((x) => typeof x === 'string')) return value;
+    return JSON.stringify([...new Set(parsed as string[])].sort());
   } catch {
     return value;
   }
@@ -662,8 +682,16 @@ function processZoningField(
     const authorityParts = candidates.map((c) => {
       const spec = specs[c.sourceIndex];
       const auth = spec?.authority ?? 'unknown';
-      return `${auth}: "${normalizeStoredValue(fieldId, c.value)}"`;
+      // Truncate each part: candidate values may be near their own 4096-char
+      // cap, and an overflowing description would throw out of the stage and
+      // publish no artifact.
+      const value = normalizeStoredValue(fieldId, c.value);
+      const rendered = value.length > 120 ? `${value.slice(0, 117)}…` : value;
+      return `${auth}: "${rendered}"`;
     });
+    const shown = authorityParts.slice(0, 4);
+    const suffix =
+      authorityParts.length > 4 ? ` (and ${authorityParts.length - 4} more sources)` : '';
     return {
       facts,
       evidence,
@@ -671,8 +699,7 @@ function processZoningField(
         conflictId,
         subjectId: fieldId,
         evidenceIds: sortedIds,
-        description:
-          `${candidates.length} sources disagree on ${fieldId}: ` + authorityParts.join(' vs '),
+        description: `${candidates.length} sources disagree on ${fieldId}: ${shown.join(' vs ')}${suffix}`,
         recordedAt,
       }),
     };
@@ -730,6 +757,18 @@ export async function lookupZoningPlanning(
     coordinates: location.result.coordinates,
     requestedFieldIds: [...requestedFieldIds],
   };
+
+  // Decision table: with neither an APN nor a normalized address there is no
+  // parcel identity to verify a found result against, so the stage publishes
+  // unavailable instead of querying — a coordinates-only hit could be a
+  // different parcel entirely.
+  if (query.apn === null && query.address === null) {
+    return publishZoning(root, taskId, requestSha256, options, {
+      kind: 'unavailable',
+      reason:
+        'PB-024 produced no APN and no normalized address; cannot verify parcel identity for a zoning lookup',
+    });
+  }
 
   // Call resolver.
   let rawOutput: unknown;
@@ -815,7 +854,8 @@ export async function lookupZoningPlanning(
       });
     }
   }
-  // If both apn and address are null we'd have returned unavailable above already.
+  // (Both-null never reaches here: unavailable was published before the
+  // resolver ran, so one of the two identity checks below always executes.)
 
   // Process found result.
   const { proposals, artifactConflicts, outOfScope, rejectedCandidates } = processFoundZoning(
@@ -833,7 +873,20 @@ export async function lookupZoningPlanning(
     echoApn: resolverOutput.echoApn,
     echoAddress: resolverOutput.echoAddress,
     sources: resolverOutput.sources,
-    fields: resolverOutput.fields,
+    // The artifact stores the same canonical values the facts carry (sorted,
+    // deduped overlay lists), so semantically identical results hash
+    // identically and repeat detection holds however the resolver ordered a
+    // list.
+    fields: Object.fromEntries(
+      Object.entries(resolverOutput.fields).map(([fieldId, candidates]) => [
+        fieldId,
+        candidates.map((candidate) =>
+          fieldId === 'land_use.overlay_zones'
+            ? { ...candidate, value: canonicalOverlayZones(candidate.value) }
+            : candidate,
+        ),
+      ]),
+    ),
     conflicts: artifactConflicts,
     outOfScope,
     rejectedCandidates,
