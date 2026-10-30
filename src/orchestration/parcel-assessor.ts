@@ -117,47 +117,49 @@ export type AssessorCandidate = z.infer<typeof AssessorCandidate>;
  * Validated shape the resolver must return. Parsed internally by the stage;
  * callers need not reference this type unless writing a custom resolver.
  */
-export const AssessorResolverOutput = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('found'),
-    sources: z.array(AssessorSourceSpec).min(1),
-    /**
-     * Each field maps to one or more candidates — one entry per source.
-     * When two candidates carry different values the stage writes a
-     * ConflictRecord so export produces a ConflictingFinding.
-     */
-    fields: z.record(z.string(), z.array(AssessorFieldCandidate).min(1)),
-  }),
-  z.strictObject({
-    kind: z.literal('ambiguous'),
-    /** Multiple distinct parcels matched the query; caller must narrow. */
-    candidates: z.array(AssessorCandidate).min(2),
-    sources: z.array(AssessorSourceSpec).default([]),
-  }),
-  z.strictObject({
-    kind: z.literal('not-found'),
-    searchNote: z.string().trim().min(1),
-  }),
-  z.strictObject({
-    kind: z.literal('unavailable'),
-    reason: z.string().trim().min(1),
-  }),
-]).superRefine((output, ctx) => {
-  // Matching PB-026: a candidate naming a source that does not exist is
-  // malformed output for the whole call, never a candidate to silently drop.
-  if (output.kind !== 'found') return;
-  for (const [fieldId, candidates] of Object.entries(output.fields)) {
-    candidates.forEach((candidate, index) => {
-      if (candidate.sourceIndex >= output.sources.length) {
-        ctx.addIssue({
-          code: 'custom',
-          path: ['fields', fieldId, index, 'sourceIndex'],
-          message: `candidate for ${fieldId} names source ${candidate.sourceIndex}, but there are only ${output.sources.length}`,
-        });
-      }
-    });
-  }
-});
+export const AssessorResolverOutput = z
+  .discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('found'),
+      sources: z.array(AssessorSourceSpec).min(1),
+      /**
+       * Each field maps to one or more candidates — one entry per source.
+       * When two candidates carry different values the stage writes a
+       * ConflictRecord so export produces a ConflictingFinding.
+       */
+      fields: z.record(z.string(), z.array(AssessorFieldCandidate).min(1)),
+    }),
+    z.strictObject({
+      kind: z.literal('ambiguous'),
+      /** Multiple distinct parcels matched the query; caller must narrow. */
+      candidates: z.array(AssessorCandidate).min(2),
+      sources: z.array(AssessorSourceSpec).default([]),
+    }),
+    z.strictObject({
+      kind: z.literal('not-found'),
+      searchNote: z.string().trim().min(1),
+    }),
+    z.strictObject({
+      kind: z.literal('unavailable'),
+      reason: z.string().trim().min(1),
+    }),
+  ])
+  .superRefine((output, ctx) => {
+    // Matching PB-026: a candidate naming a source that does not exist is
+    // malformed output for the whole call, never a candidate to silently drop.
+    if (output.kind !== 'found') return;
+    for (const [fieldId, candidates] of Object.entries(output.fields)) {
+      candidates.forEach((candidate, index) => {
+        if (candidate.sourceIndex >= output.sources.length) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['fields', fieldId, index, 'sourceIndex'],
+            message: `candidate for ${fieldId} names source ${candidate.sourceIndex}, but there are only ${output.sources.length}`,
+          });
+        }
+      });
+    }
+  });
 export type AssessorResolverOutput = z.infer<typeof AssessorResolverOutput>;
 
 // ─── Adapter interface ────────────────────────────────────────────────────────
