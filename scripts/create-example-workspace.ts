@@ -41,13 +41,11 @@ if (existsSync('.env')) {
 
 const args = process.argv.slice(2);
 const live = args.includes('--live');
-const idFlag = args.indexOf('--project-id');
-const projectId =
-  idFlag >= 0 && args[idFlag + 1] !== undefined ? (args[idFlag + 1] as string) : 'example-project';
 const flagValue = (name: string): string | undefined => {
   const index = args.indexOf(name);
   return index >= 0 && args[index + 1] !== undefined ? (args[index + 1] as string) : undefined;
 };
+const projectId = flagValue('--project-id') ?? 'example-project';
 const provider = flagValue('--provider') ?? 'deepseek-official';
 const model =
   flagValue('--model') ?? (provider === 'deepseek-official' ? 'deepseek-v4-flash' : undefined);
@@ -126,6 +124,11 @@ if (live) {
   });
 } else {
   console.log('runtime:           mock (credential-free; pass --live for a real model call)');
+  if (flagValue('--provider') !== undefined || flagValue('--model') !== undefined) {
+    console.log(
+      'note:              --provider/--model apply to --live runs only and were ignored.',
+    );
+  }
   runtime = new MockHarnessRuntime(result.workspacePath);
 }
 

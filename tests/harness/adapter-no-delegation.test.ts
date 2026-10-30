@@ -25,7 +25,7 @@ const { noDelegationPatchYaml } = await import('../../src/harness/no-delegation-
 const { anthropicRoutePatchYaml } = await import('../../src/harness/anthropic-route-patch.js');
 
 describe('DeepSeekHarnessRuntime and the no-delegation patch', () => {
-  it('launches with both patches and removes them on close', async () => {
+  it('launches a DeepSeek-route run with only the no-delegation patch', async () => {
     const runtime = new DeepSeekHarnessRuntime({
       workspaceRoot: '/tmp/prebreak-adapter-no-delegation',
       permissionMode: 'workspace-write',
@@ -35,8 +35,25 @@ describe('DeepSeekHarnessRuntime and the no-delegation patch', () => {
 
     expect(constructed).toHaveLength(1);
     const patches = constructed[0]!.patches ?? [];
-    // The no-delegation patch first; the Anthropic route patch second — it is
-    // config-only and inert unless a caller selects provider 'anthropic'.
+    expect(patches).toHaveLength(1);
+    expect(readFileSync(patches[0]!, 'utf8')).toBe(noDelegationPatchYaml());
+
+    await runtime.close();
+    expect(existsSync(dirname(patches[0]!))).toBe(false);
+  });
+
+  it('adds the Anthropic route patch only when the run selects provider anthropic', async () => {
+    const runtime = new DeepSeekHarnessRuntime({
+      workspaceRoot: '/tmp/prebreak-adapter-no-delegation',
+      permissionMode: 'workspace-write',
+      initializeTimeoutMs: 1000,
+      provider: 'anthropic',
+      model: 'claude-haiku-4-5-20251001',
+    });
+    await runtime.start();
+
+    // `constructed` is module-level and already holds the previous test's run.
+    const patches = constructed[constructed.length - 1]!.patches ?? [];
     expect(patches).toHaveLength(2);
     expect(readFileSync(patches[0]!, 'utf8')).toBe(noDelegationPatchYaml());
     expect(readFileSync(patches[1]!, 'utf8')).toBe(anthropicRoutePatchYaml());

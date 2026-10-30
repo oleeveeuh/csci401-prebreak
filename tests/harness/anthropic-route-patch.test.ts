@@ -120,18 +120,44 @@ describe('the pinned sdk profile with and without the route patch', () => {
   }, 240_000);
 });
 
-describe('the child environment carries the anthropic credential only when present', () => {
-  const config = parseProfileConfig({ workspaceRoot: '/tmp/nonexistent-workspace' });
+describe('the child environment carries the anthropic credential only for the route', () => {
   const env = { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-ant-test' };
 
-  it('passes ANTHROPIC_API_KEY through when the parent env has it', () => {
-    const child = buildChildEnv(config, env);
-    expect(child['ANTHROPIC_API_KEY']).toBe('sk-ant-test');
+  it('passes ANTHROPIC_API_KEY through only for anthropic-route runs', () => {
+    const anthropic = parseProfileConfig({
+      workspaceRoot: '/tmp/nonexistent-workspace',
+      provider: 'anthropic',
+      model: 'claude-haiku-4-5-20251001',
+    });
+    expect(buildChildEnv(anthropic, env)['ANTHROPIC_API_KEY']).toBe('sk-ant-test');
+    // A default DeepSeek-route run never sees the Anthropic credential.
+    const deepseek = parseProfileConfig({ workspaceRoot: '/tmp/nonexistent-workspace' });
+    expect(buildChildEnv(deepseek, env)['ANTHROPIC_API_KEY']).toBeUndefined();
   });
 
-  it('leaves it out when the parent env lacks it, and never logs it', () => {
-    const child = buildChildEnv(config, { PATH: '/usr/bin' });
-    expect(child['ANTHROPIC_API_KEY']).toBeUndefined();
+  it('routes a programmatic credential to the selected provider slot', () => {
+    const anthropic = parseProfileConfig({
+      workspaceRoot: '/tmp/nonexistent-workspace',
+      provider: 'anthropic',
+      model: 'claude-haiku-4-5-20251001',
+      apiKey: 'sk-ant-programmatic',
+    });
+    const child = buildChildEnv(anthropic, {});
+    expect(child['ANTHROPIC_API_KEY']).toBe('sk-ant-programmatic');
+    // The DeepSeek slot is untouched, so web search keeps its own key when
+    // the ambient environment has one.
+    expect(child['DEEPSEEK_API_KEY']).toBeUndefined();
+  });
+
+  it('keeps DeepSeek-route semantics unchanged', () => {
+    const deepseek = parseProfileConfig({
+      workspaceRoot: '/tmp/nonexistent-workspace',
+      apiKey: 'sk-deepseek',
+    });
+    const child = buildChildEnv(deepseek, { DEEPSEEK_API_KEY: 'ambient' });
+    expect(child['DEEPSEEK_API_KEY']).toBe('sk-deepseek');
+    const keyless = buildChildEnv(parseProfileConfig({ workspaceRoot: '/tmp/x' }), {});
+    expect(keyless['DEEPSEEK_API_KEY']).toBeUndefined();
     expect(JSON.stringify(child)).not.toContain('sk-ant-test');
   });
 });
@@ -144,7 +170,7 @@ describe('the adapter boots through its own factory with each route', () => {
     initializeTimeoutMs: 20_000,
   };
 
-  it('initializes the default DeepSeek route with the route patch applied', async () => {
+  it('initializes the default DeepSeek route without the route patch', async () => {
     const runtime = new DeepSeekHarnessRuntime(liveConfig);
     await runtime.start();
     expect(runtime.info.profile).toBe('sdk');

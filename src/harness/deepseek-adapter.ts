@@ -383,15 +383,19 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     // The Workspace Lead launches each specialist as its own session, so
     // nothing here needs them; see no-delegation-patch.ts.
     this.delegationPatch ??= writeNoDelegationPatch();
-    // The Anthropic route for the multi-provider adapter: config-only and
-    // inert unless a caller selects provider 'anthropic' (the default
-    // DeepSeek route is untouched). It names ANTHROPIC_API_KEY as a credential
-    // reference — the secret itself reaches the child only through the
-    // profile-config env allowlist, never through this file.
-    this.anthropicRoutePatch ??= writeAnthropicRoutePatch();
+    // The Anthropic route for the multi-provider adapter is mounted only when
+    // this run selects provider 'anthropic': config-only, and it names
+    // ANTHROPIC_API_KEY as a credential reference — the secret itself reaches
+    // the child only through the profile-config env allowlist, never through
+    // this file. DeepSeek-route runs carry only the delegation patch.
+    const patches: string[] = [this.delegationPatch.path];
+    if (config.provider === 'anthropic') {
+      this.anthropicRoutePatch ??= writeAnthropicRoutePatch();
+      patches.push(this.anthropicRoutePatch.path);
+    }
     return new DeepSeekHarness({
       profile: HARNESS_PROFILE,
-      patches: [this.delegationPatch.path, this.anthropicRoutePatch.path],
+      patches,
       ...(config.dshHome !== undefined ? { dshHome: config.dshHome } : {}),
       cwd: config.workspaceRoot,
       // The runtime process runs IN the workspace so the harness sandbox
@@ -450,9 +454,13 @@ export class DeepSeekHarnessRuntime implements HarnessRuntime {
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : String(cause);
       if (!this.startedOnce && /credential|api[_ ]?key|unauthorized|401/i.test(message)) {
+        const keyHint =
+          this.config.provider === 'anthropic'
+            ? `an ANTHROPIC_API_KEY for the selected provider 'anthropic'`
+            : 'a DeepSeek API key';
         throw new HarnessRuntimeError(
           `harness runtime failed to initialize: ${message}. ` +
-            'Live runs need a DeepSeek API key (see .env.example). Tests use the mock runtime instead.',
+            `Live runs need ${keyHint} (see .env.example). Tests use the mock runtime instead.`,
           'credential-missing',
         );
       }
