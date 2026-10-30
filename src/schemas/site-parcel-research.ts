@@ -359,9 +359,16 @@ export type SiteParcelAssignment = z.infer<typeof SiteParcelAssignment>;
 export const siteParcelResearchTaskId = (taskId: string, fieldId: string): string =>
   `site-parcel-${identityHash({ taskId, fieldId })}`;
 
-/** Deterministic per-field packet ID, for the same repeat-safety reason. */
+/**
+ * Deterministic per-field packet ID, for the same repeat-safety reason. The
+ * stage discriminator keeps this namespace disjoint from PB-035's
+ * document-research packets (whose formula this once mirrored byte for
+ * byte): a task that runs both stages for the same field must never mint
+ * the same packetId for two different packets, or the evidence store's
+ * identity check would refuse the second handoff outright.
+ */
 export const siteParcelResearchPacketId = (taskId: string, fieldId: string): string =>
-  `packet-${identityHash({ taskId, fieldId })}`;
+  `packet-${identityHash({ stage: 'site-parcel', taskId, fieldId })}`;
 
 /** Deterministic source ID for the published PB-024 artifact, as PB-031 cites it. */
 export const siteParcelLocationSourceId = (taskId: string, locationHash: string): string =>
@@ -736,17 +743,29 @@ export function validateSiteParcelResearchResult(
       }
     }
 
-    // The customer-document boundary PB-025 established.
-    if (
-      CUSTOMER_DOCUMENT_FIELDS.includes(fieldId) &&
-      (packet.resolutionStatus === 'evidenced' ||
+    // The customer-document boundary PB-025 established — enforced for every
+    // status: PB-025 refuses to propose these fields, so no proposal context
+    // this stage hands the agent contains them, and an `unavailable` or
+    // `requires-document` packet is equally forbidden from sneaking the
+    // assessor's or a layer's value in as a proposed fact.
+    if (CUSTOMER_DOCUMENT_FIELDS.includes(fieldId)) {
+      if (
+        packet.resolutionStatus === 'evidenced' ||
         packet.resolutionStatus === 'derived' ||
-        packet.resolutionStatus === 'conflicting')
-    ) {
-      issues.push(
-        `${where}: field ${fieldId} requires a customer document (title work), not assessor or ` +
-          'jurisdiction data; the packet must be "requires-document" or "unavailable"',
-      );
+        packet.resolutionStatus === 'conflicting'
+      ) {
+        issues.push(
+          `${where}: field ${fieldId} requires a customer document (title work), not assessor or ` +
+            'jurisdiction data; the packet must be "requires-document" or "unavailable"',
+        );
+      }
+      for (const fact of packet.proposedFacts) {
+        issues.push(
+          `fact ${fact.factId}: field ${fieldId} requires a customer document (title work); ` +
+            'no proposal context this stage provides may support it, so it must never carry a ' +
+            'proposed fact in any status',
+        );
+      }
     }
 
     // Missing support must be said out loud, never dressed up as a finding.

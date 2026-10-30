@@ -142,7 +142,22 @@ export const AssessorResolverOutput = z.discriminatedUnion('kind', [
     kind: z.literal('unavailable'),
     reason: z.string().trim().min(1),
   }),
-]);
+]).superRefine((output, ctx) => {
+  // Matching PB-026: a candidate naming a source that does not exist is
+  // malformed output for the whole call, never a candidate to silently drop.
+  if (output.kind !== 'found') return;
+  for (const [fieldId, candidates] of Object.entries(output.fields)) {
+    candidates.forEach((candidate, index) => {
+      if (candidate.sourceIndex >= output.sources.length) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['fields', fieldId, index, 'sourceIndex'],
+          message: `candidate for ${fieldId} names source ${candidate.sourceIndex}, but there are only ${output.sources.length}`,
+        });
+      }
+    });
+  }
+});
 export type AssessorResolverOutput = z.infer<typeof AssessorResolverOutput>;
 
 // ─── Adapter interface ────────────────────────────────────────────────────────
@@ -756,27 +771,38 @@ function processFound(
     const pb024Value = getPb024Value(fieldId, locationResult);
     if (pb024Value === null) continue; // PB-024 has no value; no cross-check needed.
 
-    const assessorFirst = candidates[0]!.value;
-    if (matchesPb024(fieldId, assessorFirst, pb024Value)) continue;
+    // Every candidate is checked: a second candidate that disagrees while
+    // the first agrees is exactly the conflict this cross-check exists to
+    // record.
+    const disagreeing = candidates.filter((c) => !matchesPb024(fieldId, c.value, pb024Value));
+    if (disagreeing.length === 0) continue;
+    const disagreeingEvidence = result.evidence.filter((e) =>
+      disagreeing.some((c) => e.fact.value === c.value),
+    );
 
     // Disagreement found.
     const pb024Item = store.evidence.find((e) => e.subjectId === fieldId);
     if (pb024Item !== undefined) {
-      // Both sides are in the store; write a ConflictRecord.
-      const allIds = [pb024Item.evidenceId, ...result.evidence.map((e) => e.evidenceId)].sort();
+      // Both sides are in the store; write a ConflictRecord covering the
+      // PB-024 evidence and the disagreeing candidates (candidates that agree
+      // with PB-024 are not attributed as dissenting sources).
+      const allIds = [pb024Item.evidenceId, ...disagreeingEvidence.map((e) => e.evidenceId)].sort();
       const conflictId = evidenceRecordId('conflict', taskId, { fieldId, evidenceIds: allIds });
       const xConflict = ConflictRecord.parse({
         conflictId,
         subjectId: fieldId,
         evidenceIds: allIds,
-        description: `Assessor ${fieldId} (${assessorFirst}) disagrees with PB-024 normalized value (${pb024Value}).`,
+        description:
+          `Assessor ${fieldId} candidates disagree with PB-024 normalized value (${pb024Value}): ` +
+          `${disagreeing.map((c) => c.value).join(', ')} (${disagreeing.length} of ` +
+          `${candidates.length} candidates).`,
         recordedAt: options.retrievedOn,
       });
       allConflicts.push(xConflict);
       artifactConflicts.push({
         fieldId,
-        sourceIds: [pb024Item.fact.sourceId, ...result.facts.map((f) => f.sourceId)],
-        values: [pb024Value, assessorFirst],
+        sourceIds: [pb024Item.fact.sourceId, ...disagreeingEvidence.map((e) => e.fact.sourceId)],
+        values: [pb024Value, ...disagreeing.map((c) => c.value)],
         description: xConflict.description,
         inStore: true,
       });
@@ -785,10 +811,12 @@ function processFound(
       // Record in artifact only; no ConflictRecord is written.
       artifactConflicts.push({
         fieldId,
-        sourceIds: result.facts.map((f) => f.sourceId),
-        values: [pb024Value, assessorFirst],
+        sourceIds: disagreeingEvidence.map((e) => e.fact.sourceId),
+        values: [pb024Value, ...disagreeing.map((c) => c.value)],
         description:
-          `Assessor ${fieldId} (${assessorFirst}) disagrees with PB-024 value (${pb024Value}). ` +
+          `Assessor ${fieldId} candidates disagree with PB-024 value (${pb024Value}): ` +
+          `${disagreeing.map((c) => c.value).join(', ')} (${disagreeing.length} of ` +
+          `${candidates.length} candidates). ` +
           `PB-024 evidence not found in store; conflict recorded in artifact only. ` +
           `Call appendEvidence with PB-024 proposals before lookupParcelAssessor to enable full ConflictRecord.`,
         inStore: false,
