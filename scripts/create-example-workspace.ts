@@ -4,12 +4,18 @@
  * Workspace Lead skeleton against it.
  *
  * Usage: pnpm workspace:example [--project-id <id>] [--live]
+ *                               [--provider <name>] [--model <id>]
  *
  *  - default: the demonstration subagent is the credential-free mock
  *    runtime — no API key, no model call.
  *  - --live: launch the DeepSeek Harness runtime and make ONE small real
- *    model call for the demonstration subagent. Requires DEEPSEEK_API_KEY
- *    in the environment or in a `.env` file, and costs a few cents at most.
+ *    model call for the demonstration subagent. Costs a few cents at most.
+ *    The model route selects the credential:
+ *      - default (deepseek-official / deepseek-v4-flash): DEEPSEEK_API_KEY
+ *      - --provider anthropic --model <id>: ANTHROPIC_API_KEY — the adapter
+ *        configures the harness's multi-provider route for this (see
+ *        src/harness/anthropic-route-patch.ts); any Anthropic catalog model
+ *        id works, e.g. claude-haiku-4-5-20251001.
  *
  * The generated workspace is disposable test scaffolding, not committed.
  */
@@ -35,9 +41,14 @@ if (existsSync('.env')) {
 
 const args = process.argv.slice(2);
 const live = args.includes('--live');
-const idFlag = args.indexOf('--project-id');
-const projectId =
-  idFlag >= 0 && args[idFlag + 1] !== undefined ? (args[idFlag + 1] as string) : 'example-project';
+const flagValue = (name: string): string | undefined => {
+  const index = args.indexOf(name);
+  return index >= 0 && args[index + 1] !== undefined ? (args[index + 1] as string) : undefined;
+};
+const projectId = flagValue('--project-id') ?? 'example-project';
+const provider = flagValue('--provider') ?? 'deepseek-official';
+const model =
+  flagValue('--model') ?? (provider === 'deepseek-official' ? 'deepseek-v4-flash' : undefined);
 
 const exampleInput: ProjectInput = {
   projectId,
@@ -76,25 +87,48 @@ for (const file of result.files) {
 const inspection = inspectWorkspace(result.workspacePath);
 console.log(`inspection valid:  ${inspection.valid}`);
 
-// Choose the runtime: real harness (needs DEEPSEEK_API_KEY) or the mock.
+// Choose the runtime: real harness (needs a model credential) or the mock.
 let runtime: HarnessRuntime;
 if (live) {
-  const apiKey = process.env['DEEPSEEK_API_KEY'];
+  const fail = (message: string): never => {
+    console.error(`ERROR: ${message}`);
+    process.exit(1);
+  };
+  // Only the two routes this repository configures are supported; anything
+  // else would boot and then fail the harness's own route validation.
+  if (provider !== 'deepseek-official' && provider !== 'anthropic') {
+    fail(
+      `provider "${provider}" has no configured route. Supported: deepseek-official ` +
+        '(default) and anthropic (the adapter configures it; see src/harness/anthropic-route-patch.ts).',
+    );
+  }
+  if (provider !== 'deepseek-official' && model === undefined) {
+    fail(`--provider ${provider} needs an explicit --model <id> (e.g. claude-haiku-4-5-20251001).`);
+  }
+  const apiKeyEnv = provider === 'anthropic' ? 'ANTHROPIC_API_KEY' : 'DEEPSEEK_API_KEY';
+  const apiKey = process.env[apiKeyEnv];
   if (apiKey === undefined || apiKey.length === 0) {
-    console.error(
-      'ERROR: --live needs DEEPSEEK_API_KEY. Add it to your environment or a ' +
+    fail(
+      `--live with provider ${provider} needs ${apiKeyEnv}. Add it to your environment or a ` +
         'local .env file (see .env.example), or drop --live to use the mock runtime.',
     );
-    process.exit(1);
   }
-  console.log('runtime:           DeepSeek Harness (live — one small model call)');
+  console.log(`runtime:           DeepSeek Harness (live — one small model call)`);
+  console.log(`model route:       ${provider} / ${model}`);
   runtime = new DeepSeekHarnessRuntime({
     workspaceRoot: result.workspacePath,
-    apiKey,
+    provider,
+    ...(model !== undefined ? { model } : {}),
+    apiKey: provider === 'deepseek-official' ? apiKey : undefined,
     permissionMode: 'workspace-write',
   });
 } else {
   console.log('runtime:           mock (credential-free; pass --live for a real model call)');
+  if (flagValue('--provider') !== undefined || flagValue('--model') !== undefined) {
+    console.log(
+      'note:              --provider/--model apply to --live runs only and were ignored.',
+    );
+  }
   runtime = new MockHarnessRuntime(result.workspacePath);
 }
 
