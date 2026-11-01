@@ -1,0 +1,1032 @@
+/**
+ * PB-038: deterministic research-claim verification.
+ *
+ * A proposed fact is not true because its schema is valid, its source has an
+ * ID, its value appears somewhere in a document, its packet was stored, or
+ * an agent called its work complete. This service is the separate
+ * verification layer: it reads PB-021 proposals and the PB-020/PB-023
+ * artifacts they cite, and returns one internal verdict per claim —
+ * `verified`, `unsupported`, `contradicted`, or `unverifiable` (see
+ * src/schemas/verification.ts).
+ *
+ * Boundaries, by construction:
+ *
+ * - It never mutates what it verifies. `appendEvidence`, PB-019 exports, the
+ *   manifest, and the extraction/OCR snapshots are only ever read. The only
+ *   write is the record itself, published once under the repository's
+ *   immutable, content-addressed artifact pattern.
+ * - Retrieval is re-proven, never trusted: every document locator must
+ *   resolve through the hash-bound PB-020/PB-023 readers against the saved
+ *   manifest, the passage must be a verbatim quote of the stored text, and
+ *   the value must sit inside the cited passage — not merely somewhere in
+ *   the document.
+ * - Support is not containment. Textual checks alone never verify; the
+ *   question "does this passage support THIS catalog field" is posed to an
+ *   injected, bounded support reviewer (the PB-023 engine pattern). Without
+ *   a reviewer the service refuses to assert support: such claims come back
+ *   `unverifiable`. No model provider is coupled to the core service, and
+ *   the reviewer sees only the passage, the field metadata, and the proposed
+ *   value — never tools, the filesystem, or the network.
+ * - Source retrieval and authority validation for sources OUTSIDE the saved
+ *   manifest (agency databases, commercial lookups, scout-proposed URLs)
+ *   belong to PB-039. Claims citing such sources are `unverifiable` here,
+ *   with the source named in the record.
+ * - Negative statuses (`not-found`, `unavailable`, `not-applicable`,
+ *   `requires-document`) are never converted into verified absences. Their
+ *   required support form is checked; the substantive claim itself stays
+ *   unverifiable, because supplied records cannot prove a negative about the
+ *   world.
+ * - Conflicting candidates are verified independently and contradictions are
+ *   preserved: one verified candidate never deletes, overwrites, or resolves
+ *   another.
+ *
+ * Determinism: identities and record bytes exclude wall-clock duration, token
+ * usage, and every other runtime measurement. `verifiedOn` is a required,
+ * caller-supplied date (PB-024's rule), so repeated verification of unchanged
+ * inputs reproduces the same `verificationId`, the same record bytes, and the
+ * same artifact path instead of accumulating duplicates.
+ */
+import type { DocumentManifest, DocumentManifestEntry } from '../schemas/document-manifest.js';
+import {
+  documentRef,
+  locatorKeyFor,
+  normalizeQuoted,
+  stableStringify,
+  type AssignedDocument,
+} from '../schemas/document-research.js';
+import type { ProposedFact, ResolutionStatus, SourceRecord } from '../schemas/evidence.js';
+import { getField, type CatalogField, type ValueKind } from '../schemas/field-catalog.js';
+import type { ResearchPacket } from '../schemas/research-packet.js';
+import type { ResearchRequest } from '../schemas/research-request.js';
+import type { FindingValue } from '../schemas/finding.js';
+import type { IsoDate } from '../schemas/project-input.js';
+import {
+  assessmentForSubject,
+  claimVerificationId,
+  parseClaimVerificationRecord,
+  type ClaimVerdict,
+  type ClaimVerificationCounts,
+  type ClaimVerificationRecord,
+  type CandidateVerification,
+  type ConflictVerification,
+  type SubjectVerification,
+  type SupportReviewerIdentity,
+  type TypedValueMapping,
+  type VerificationAssessment,
+  type VerificationCheck,
+  type VerificationMethod,
+} from '../schemas/verification.js';
+import { readEvidenceStoreFromContext, type EvidenceState } from './store.js';
+import {
+  readDocumentExtractionsFromContext,
+  type DocumentExtraction,
+} from '../documents/extraction.js';
+import { readDocumentOcrFromContext } from '../documents/ocr.js';
+import {
+  artifactHash,
+  canonicalJson,
+  publishArtifactOnce,
+  readTaskContext,
+} from '../orchestration/task-artifacts.js';
+
+/** Where the record is published, content-addressed like every other artifact. */
+export const CLAIM_VERIFICATION_DIR = 'verification';
+
+/**
+ * The semantic-support question, posed to an injected reviewer once every
+ * deterministic check has passed. Bounded by shape: the reviewer receives
+ * the field metadata, the cited passage, and the proposed value — never a
+ * runtime, tools, or document bytes beyond the passage itself.
+ */
+export interface PassageSupportRequest {
+  fieldId: string;
+  fieldLabel: string;
+  valueKind: ValueKind;
+  /** The packet task's question, when a packet carries the field. */
+  question: string | null;
+  resolutionStatus: ResolutionStatus | null;
+  /** The proposed fact's exact supporting passage. */
+  passage: string;
+  /** The proposed fact's exact value. */
+  proposedValue: string;
+  /** The caller's typed value for this evidence, when one was supplied. */
+  typedValue: FindingValue | null;
+}
+
+/** What the reviewer concluded, always with a stated reason. */
+export interface PassageSupportReview {
+  outcome: 'supports' | 'contradicts' | 'insufficient';
+  rationale: string;
+}
+
+/**
+ * The injected semantic-support boundary (the PB-023 engine pattern). No
+ * reviewer ships with this repository; tests and demonstrations provide
+ * deterministic ones, and a future model-backed adapter implements the same
+ * interface without touching this module.
+ */
+export interface PassageSupportReviewer {
+  name: string;
+  version: string;
+  reviewSupport(request: PassageSupportRequest): PassageSupportReview;
+}
+
+/** Options for one verification run. `verifiedOn` is deliberately required. */
+export interface ClaimVerificationOptions {
+  taskId: string;
+  /** Published PB-020 extraction snapshot (verified reader, manifest-bound). */
+  extractionPath: string;
+  /** Published PB-023 OCR snapshot, exactly when OCR ran for this task. */
+  ocrPath?: string;
+  /** Explicit typed values to check against their cited evidence. */
+  typedValueMappings?: TypedValueMapping[];
+  /** Injected support reviewer; without one, support is never asserted. */
+  reviewer?: PassageSupportReviewer;
+  /**
+   * Required run date hashed into the verification identity — never defaulted
+   * to the wall clock, so identical inputs reproduce identical artifacts.
+   */
+  verifiedOn: IsoDate;
+}
+
+/** One completed verification run. */
+export type ClaimVerificationRun = {
+  status: 'completed';
+  record: ClaimVerificationRecord;
+  /** Absolute path of the published record artifact. */
+  recordPath: string;
+  recordRelativePath: string;
+  /** True when an identical record artifact already existed (repeat/resume). */
+  repeated: boolean;
+  /** Advisory assessments bridged onto the existing verification contract. */
+  assessments: VerificationAssessment[];
+};
+
+/** Everything the pure verifier checks against, all from verified reads. */
+export interface ClaimVerificationSupport {
+  request: ResearchRequest;
+  manifest: DocumentManifest;
+  state: EvidenceState;
+  /** Manifest entries that confirmed their bytes, shaped for the PB-035 locator parser. */
+  documents: ReadonlyMap<string, AssignedDocument>;
+  /** Per document: the exact stored text at every `page:N` / `line:N` / `ocr-page:N`. */
+  locators: ReadonlyMap<string, ReadonlyMap<string, { text: string; lowConfidence: boolean }>>;
+}
+
+/**
+ * Build the verification support from already-verified reads: the saved
+ * request and manifest, and a locator index of every passage the reused
+ * PB-020/PB-023 artifacts actually contain, with PB-023's low-confidence
+ * flags carried through. Throws when a named artifact fails its hash-bound
+ * read or is not bound to this task.
+ */
+export function buildClaimVerificationSupport(
+  context: { root: string; request: ResearchRequest; manifest: DocumentManifest },
+  taskId: string,
+  extractionPath: string,
+  ocrPath: string | null,
+): Pick<ClaimVerificationSupport, 'documents' | 'locators'> {
+  const extractions = readDocumentExtractionsFromContext(context, taskId, extractionPath);
+  const ocr = ocrPath === null ? null : readDocumentOcrFromContext(context, taskId, ocrPath);
+  if (ocr !== null && ocr.extractionPath !== extractionPath) {
+    throw new Error('OCR artifact was not produced from this extraction snapshot');
+  }
+  const documents = new Map<string, AssignedDocument>();
+  const locators = new Map<string, Map<string, { text: string; lowConfidence: boolean }>>();
+  const indexFor = (
+    entry: DocumentManifestEntry,
+  ): Map<string, { text: string; lowConfidence: boolean }> | undefined => {
+    const assigned = assignedShape(entry);
+    if (assigned === undefined) return undefined;
+    documents.set(entry.documentId, assigned);
+    let index = locators.get(entry.documentId);
+    if (index === undefined) {
+      index = new Map();
+      locators.set(entry.documentId, index);
+    }
+    return index;
+  };
+  const indexSegments = (extraction: DocumentExtraction): void => {
+    const index = indexFor(extraction.baseline);
+    if (index === undefined) return;
+    for (const segment of extraction.segments) {
+      const key =
+        segment.page !== undefined
+          ? `page:${segment.page}`
+          : segment.line !== undefined
+            ? `line:${segment.line}`
+            : undefined;
+      if (key === undefined) continue;
+      index.set(key, { text: segment.text, lowConfidence: false });
+    }
+  };
+  extractions.forEach(indexSegments);
+  if (ocr !== null) {
+    for (const result of ocr.results) {
+      const index = indexFor(result.baseline);
+      if (index === undefined) continue;
+      for (const page of result.pages) {
+        if (
+          (page.outcome === 'success' || page.outcome === 'low-confidence') &&
+          page.text !== undefined
+        ) {
+          index.set(`ocr-page:${page.page}`, {
+            text: page.text,
+            lowConfidence: page.outcome === 'low-confidence',
+          });
+        }
+      }
+    }
+  }
+  return { documents, locators };
+}
+
+/** A manifest entry that confirmed its bytes, shaped for the PB-035 locator parser. */
+function assignedShape(entry: DocumentManifestEntry): AssignedDocument | undefined {
+  if (
+    entry.status !== 'available' ||
+    entry.sha256 === null ||
+    entry.sizeBytes === null ||
+    entry.format === null
+  ) {
+    return undefined;
+  }
+  return {
+    documentId: entry.documentId,
+    displayName: entry.displayName,
+    originalPath: entry.originalPath,
+    normalizedPath: entry.normalizedPath,
+    format: entry.format,
+    sizeBytes: entry.sizeBytes,
+    sha256: entry.sha256,
+  };
+}
+
+/**
+ * Check IDs pair the claim ID with a fixed short suffix. Long claim IDs are
+ * truncated WITH a digest of the full ID, so two distinct IDs sharing a
+ * prefix can never produce the same check ID (the record validator would
+ * rightly reject that).
+ */
+const checkId = (claim: string, check: string): string => {
+  const body = `${claim}#${check}`;
+  if (body.length <= 128) return body;
+  const digest = artifactHash(claim).slice(0, 16);
+  return `${claim.slice(0, 128 - digest.length - 1 - check.length - 1)}-${digest}#${check}`;
+};
+
+/** Severity order for folding several verdicts into one subject verdict. */
+const VERDICT_SEVERITY: Readonly<Record<ClaimVerdict, number>> = {
+  verified: 0,
+  unverifiable: 1,
+  unsupported: 2,
+  contradicted: 3,
+};
+
+const worstVerdict = (verdicts: ClaimVerdict[]): ClaimVerdict =>
+  verdicts.reduce<ClaimVerdict>(
+    (worst, verdict) => (VERDICT_SEVERITY[verdict] > VERDICT_SEVERITY[worst] ? verdict : worst),
+    'verified',
+  );
+
+/** One candidate under verification: the fact, its optional evidence wrapper, its verdict. */
+interface CandidateOutcome {
+  evidenceId?: string;
+  fact: ProposedFact;
+  result: CandidateVerification;
+}
+
+/**
+ * Verify one requested field's stored claims against the support. Pure: the
+ * same inputs produce the same subject record, with no clock, no I/O, and no
+ * mutation of the state it reads. Exported for focused tests of identities
+ * the store itself refuses to persist (wrong task, unrequested fields).
+ */
+export function verifySubjectClaims(
+  subjectId: string,
+  support: ClaimVerificationSupport,
+  options: {
+    typedValueMappings: TypedValueMapping[];
+    reviewer: PassageSupportReviewer | null;
+  },
+): SubjectVerification {
+  const { state } = support;
+  const checks: VerificationCheck[] = [];
+  const notes: string[] = [];
+  // Packet-level failures that do not come from verifyPacketClaims carry
+  // their own verdict signal here.
+  const earlySignals: ClaimVerdict[] = [];
+
+  // More than one packet proposing for one field is an ambiguity verification
+  // will not paper over: the subject cannot be verified while it stands.
+  const packets = state.packets
+    .filter((entry) => entry.catalogRowId === subjectId)
+    .sort((a, b) => (a.packetId < b.packetId ? -1 : a.packetId > b.packetId ? 1 : 0));
+  if (packets.length > 1) {
+    checks.push(
+      makeCheck(
+        checkId(subjectId, 'single-proposal'),
+        'source-consistency',
+        false,
+        `${packets.length} stored packets propose for ${subjectId}; verification refuses to choose between them.`,
+      ),
+    );
+    earlySignals.push('unverifiable');
+  }
+  const packet = packets[0];
+  const field = getField(subjectId) ?? undefined;
+
+  // Every stored evidence item and every packet-proposed fact is a claim.
+  // The store may legally hold the SAME fact under two evidence IDs; one fact
+  // is one candidate, with its additional evidence IDs named in a note.
+  const evidenceItems = state.evidence
+    .filter((item) => item.subjectId === subjectId)
+    .sort((a, b) => (a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0));
+  const claims = new Map<string, { fact: ProposedFact; evidenceIds: string[] }>();
+  for (const item of evidenceItems) {
+    const known = claims.get(item.fact.factId);
+    if (known !== undefined) {
+      known.evidenceIds.push(item.evidenceId);
+      continue;
+    }
+    claims.set(item.fact.factId, { fact: item.fact, evidenceIds: [item.evidenceId] });
+  }
+  const coveredFactIds = new Set(claims.keys());
+  const bareFacts = packet
+    ? packet.proposedFacts.filter((fact) => !coveredFactIds.has(fact.factId))
+    : [];
+  for (const claim of claims.values()) {
+    if (claim.evidenceIds.length > 1) {
+      notes.push(
+        `Fact ${claim.fact.factId} is stored under ${claim.evidenceIds.length} evidence items (${claim.evidenceIds.join(', ')}); it is checked once, as one claim.`,
+      );
+    }
+  }
+  for (const fact of bareFacts) {
+    notes.push(
+      `Fact ${fact.factId} is proposed in packet ${packet!.packetId} without a stored evidence item; it is checked as proposed, not as stored evidence.`,
+    );
+  }
+
+  const typedByFact = new Map<string, FindingValue>();
+  for (const mapping of options.typedValueMappings) {
+    const item = evidenceItems.find((candidate) => candidate.evidenceId === mapping.evidenceId);
+    if (item !== undefined) typedByFact.set(item.fact.factId, mapping.value);
+  }
+
+  const candidates: CandidateOutcome[] = [];
+  for (const claim of claims.values()) {
+    candidates.push(
+      verifyCandidate(
+        subjectId,
+        claim.evidenceIds[0]!,
+        claim.fact,
+        field,
+        typedByFact.get(claim.fact.factId),
+        support,
+        packet,
+        options.reviewer,
+      ),
+    );
+  }
+  for (const fact of bareFacts) {
+    candidates.push(
+      verifyCandidate(
+        subjectId,
+        undefined,
+        fact,
+        field,
+        typedByFact.get(fact.factId),
+        support,
+        packet,
+        options.reviewer,
+      ),
+    );
+  }
+  candidates.sort((a, b) =>
+    a.fact.factId < b.fact.factId ? -1 : a.fact.factId > b.fact.factId ? 1 : 0,
+  );
+
+  // Conflicts are verified independently; candidates keep their own verdicts.
+  const candidateByEvidence = new Map(
+    candidates
+      .filter(
+        (entry): entry is CandidateOutcome & { evidenceId: string } =>
+          entry.evidenceId !== undefined,
+      )
+      .map((entry) => [entry.evidenceId, entry]),
+  );
+  const storedConflicts = [
+    ...state.conflicts.filter((conflict) => conflict.subjectId === subjectId),
+    ...(packet !== undefined
+      ? packet.conflicts.filter((conflict) => conflict.subjectId === subjectId)
+      : []),
+  ];
+  const seenConflicts = new Set<string>();
+  const conflicts: ConflictVerification[] = storedConflicts
+    .sort((a, b) => (a.conflictId < b.conflictId ? -1 : 1))
+    .filter((conflict) => {
+      if (seenConflicts.has(conflict.conflictId)) return false;
+      seenConflicts.add(conflict.conflictId);
+      return true;
+    })
+    .map((conflict) => verifyConflict(conflict, candidateByEvidence));
+
+  // Packet-level claims: status form, the substantive limit of negative
+  // statuses, and — for value-bearing statuses — that the packet value is
+  // anchored in a VERIFIED candidate carrying that exact value.
+  const signals: ClaimVerdict[] = candidates.map((entry) => entry.result.verdict);
+  signals.push(...earlySignals);
+  signals.push(...conflicts.map((conflict) => conflict.verdict));
+  if (packet !== undefined) {
+    const packetOutcome = verifyPacketClaims(packet, field, candidates, state);
+    checks.push(...packetOutcome.checks);
+    // Failed packet checks carry their own verdicts, as do the anchored facts
+    // of a value-bearing packet.
+    signals.push(...packetOutcome.failureSignals);
+    signals.push(...packetOutcome.anchorSignals);
+  }
+  if (signals.length === 0) {
+    // No packet and no candidate produced a signal; the conflict checks or
+    // scope checks that built this subject always leave at least one.
+    signals.push('unverifiable');
+  }
+
+  return {
+    subjectId,
+    packetIds: packets.map((entry) => entry.packetId),
+    ...(packet !== undefined ? { resolutionStatus: packet.resolutionStatus } : {}),
+    verdict: worstVerdict(signals),
+    candidates: candidates.map((entry) => entry.result),
+    conflicts,
+    checks,
+    notes,
+  };
+}
+
+/** Status-form, substantive-negative, and value-anchor checks for one packet. */
+function verifyPacketClaims(
+  packet: ResearchPacket,
+  field: CatalogField | undefined,
+  candidates: readonly CandidateOutcome[],
+  state: EvidenceState,
+): { checks: VerificationCheck[]; anchorSignals: ClaimVerdict[]; failureSignals: ClaimVerdict[] } {
+  // Task identity, re-proven on read: the packet must echo a registered
+  // assignment exactly. The store enforces this on write; a record that lost
+  // its assignment (or a tampered one) can never verify here.
+  const assignment = state.assignments.find((entry) => entry.taskId === packet.task.taskId);
+  if (assignment === undefined || stableStringify(assignment) !== stableStringify(packet.task)) {
+    return {
+      checks: [
+        makeCheck(
+          checkId(packet.packetId, 'task-identity'),
+          'source-consistency',
+          false,
+          'the packet does not echo any registered assignment of this task exactly.',
+        ),
+      ],
+      anchorSignals: [],
+      failureSignals: ['unverifiable'],
+    };
+  }
+  const result: VerificationCheck[] = [];
+  const anchorSignals: ClaimVerdict[] = [];
+  // Every failed check states its own verdict structurally, next to the
+  // check itself — the verdict never rides on re-parsing the note prose.
+  const failureSignals: ClaimVerdict[] = [];
+  const add = (
+    suffix: string,
+    passed: boolean,
+    note: string,
+    method: VerificationMethod = 'catalog-rule',
+    verdictIfFailed: ClaimVerdict = 'unsupported',
+  ): void => {
+    result.push(makeCheck(checkId(packet.packetId, suffix), method, passed, note));
+    if (!passed) failureSignals.push(verdictIfFailed);
+  };
+  const hasLimitation = packet.limitations.inputLimitations.length > 0;
+  switch (packet.resolutionStatus) {
+    case 'not-found':
+      add(
+        'status-form',
+        hasLimitation && (packet.authoritiesSearched.length > 0 || packet.sources.length > 0),
+        'a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.',
+      );
+      add(
+        'substantive',
+        false,
+        'a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.',
+        'passage-support',
+        'unverifiable',
+      );
+      break;
+    case 'unavailable':
+      add(
+        'status-form',
+        packet.sources.length > 0 && hasLimitation,
+        'an unavailable record must name the holding source and say why it could not be read.',
+      );
+      add(
+        'substantive',
+        false,
+        'an unavailable claim cannot be verified here; reading the holding source belongs to source retrieval (PB-039).',
+        'passage-support',
+        'unverifiable',
+      );
+      break;
+    case 'not-applicable':
+      add(
+        'status-form',
+        packet.sources.length > 0 || (packet.proposedFacts.length > 0 && hasLimitation),
+        'a not-applicable record must rest on sources or on explained facts.',
+      );
+      add(
+        'substantive',
+        false,
+        'a not-applicable claim cannot be verified from supplied records without a support review of its reasons.',
+        'passage-support',
+        'unverifiable',
+      );
+      break;
+    case 'requires-document':
+      add(
+        'status-form',
+        packet.openQuestions.length > 0 && hasLimitation,
+        'a requires-document record must say which document would answer and what blocked the search.',
+      );
+      add(
+        'substantive',
+        false,
+        'a requires-document claim cannot be verified; it defers the answer to a document that is not here.',
+        'passage-support',
+        'unverifiable',
+      );
+      break;
+    case 'not-researched':
+      add(
+        'status-form',
+        false,
+        'not-researched is internal workspace state, not a claim; there is nothing to verify.',
+        'catalog-rule',
+        'unverifiable',
+      );
+      break;
+    case 'evidenced':
+    case 'derived': {
+      if (field === undefined) {
+        add('status-form', false, `field ${String(packet.catalogRowId)} is not in the catalog.`);
+      }
+      const value = packet.value;
+      if (value === undefined) {
+        add(
+          'value-anchor',
+          false,
+          `packet ${packet.packetId} claims ${packet.resolutionStatus} without a value.`,
+        );
+        break;
+      }
+      const carrying = candidates.filter(
+        (entry) => normalizeQuoted(entry.fact.value) === normalizeQuoted(value),
+      );
+      if (carrying.length === 0) {
+        add(
+          'value-anchor',
+          false,
+          'the packet value is not carried by any proposed fact; nothing verifies it.',
+        );
+        break;
+      }
+      // Anchoring and verdict are separate questions: the anchor check proves
+      // the packet value restates one of its own facts, and the subject
+      // verdict then follows THAT fact's verification outcome — never ahead
+      // of it, and never upgraded by the anchoring alone.
+      add(
+        'value-anchor',
+        true,
+        `the packet value restates ${carrying.length === 1 ? 'proposed fact' : 'proposed facts'} ${carrying.map((entry) => entry.fact.factId).join(', ')}; its verdict follows their verification.`,
+      );
+      anchorSignals.push(...carrying.map((entry) => entry.result.verdict));
+      break;
+    }
+    case 'conflicting': {
+      if (field === undefined) {
+        add('status-form', false, `field ${String(packet.catalogRowId)} is not in the catalog.`);
+      }
+      if (packet.conflicts.length === 0) {
+        add(
+          'status-form',
+          false,
+          `packet ${packet.packetId} claims conflicting without a conflict record.`,
+        );
+      }
+      break;
+    }
+  }
+  return { checks: result, anchorSignals, failureSignals };
+}
+
+/** Verify one conflict record: both sides verified AND genuinely different. */
+function verifyConflict(
+  conflict: { conflictId: string; evidenceIds: readonly string[] },
+  candidateByEvidence: ReadonlyMap<string, CandidateOutcome>,
+): ConflictVerification {
+  const cited = conflict.evidenceIds.map((evidenceId) => candidateByEvidence.get(evidenceId));
+  const resolved = cited.every((entry) => entry !== undefined);
+  const allVerified = resolved && cited.every((entry) => entry!.result.verdict === 'verified');
+  const values = cited.map((entry) =>
+    entry === undefined ? '' : normalizeQuoted(entry.fact.value),
+  );
+  const distinct = new Set(values).size >= 2;
+  const passed = allVerified && distinct;
+  return {
+    conflictId: conflict.conflictId,
+    verdict: passed ? 'verified' : allVerified ? 'unsupported' : 'unverifiable',
+    checks: [
+      makeCheck(
+        checkId(conflict.conflictId, 'conflict-support'),
+        'passage-support',
+        passed,
+        passed
+          ? `all ${conflict.evidenceIds.length} cited candidates verified independently and their values genuinely differ; the conflict is preserved, not resolved.`
+          : allVerified
+            ? 'the cited candidates verify to the same value, so the recorded disagreement is not supported.'
+            : 'not every cited candidate verified; the conflict record cannot be confirmed.',
+      ),
+    ],
+  };
+}
+
+/** Verify one proposed fact against its cited source, locator, passage, and field. */
+function verifyCandidate(
+  subjectId: string,
+  evidenceId: string | undefined,
+  fact: ProposedFact,
+  field: CatalogField | undefined,
+  typedValue: FindingValue | undefined,
+  support: ClaimVerificationSupport,
+  packet: ResearchPacket | undefined,
+  reviewer: PassageSupportReviewer | null,
+): CandidateOutcome {
+  const checks: VerificationCheck[] = [];
+  const add = (suffix: string, method: VerificationMethod, passed: boolean, note: string): void => {
+    checks.push(makeCheck(checkId(fact.factId, suffix), method, passed, note));
+  };
+  const candidate = (verdict: ClaimVerdict, lowConfidenceOcr: boolean): CandidateOutcome => ({
+    ...(evidenceId !== undefined ? { evidenceId } : {}),
+    fact,
+    result: {
+      ...(evidenceId !== undefined ? { evidenceId } : {}),
+      factId: fact.factId,
+      sourceId: fact.sourceId,
+      ...(fact.supportingLocator !== undefined ? { locator: fact.supportingLocator } : {}),
+      lowConfidenceOcr,
+      verdict,
+      checks,
+    },
+  });
+
+  // Scope: the subject must be a requested field of this task (the store
+  // enforces this on write; verification re-proves it on read).
+  if (!support.request.requestedFieldIds.includes(subjectId)) {
+    add('scope', 'source-consistency', false, `${subjectId} is outside the requested scope`);
+    return candidate('unverifiable', false);
+  }
+
+  // Source identity: the fact's source must exist and be exactly the cited document.
+  const source = support.state.sources.find((entry) => entry.sourceId === fact.sourceId);
+  const locator = fact.supportingLocator;
+  let assigned: AssignedDocument | undefined;
+  let locatorKey: string | undefined;
+  if (locator !== undefined) {
+    for (const document of support.documents.values()) {
+      const key = locatorKeyFor(locator, document);
+      if (key !== undefined) {
+        assigned = document;
+        locatorKey = key;
+        break;
+      }
+    }
+  }
+  if (source === undefined) {
+    add(
+      'source',
+      'source-consistency',
+      false,
+      `source ${fact.sourceId} cannot be retrieved from the store`,
+    );
+    return candidate('unverifiable', false);
+  }
+  if (locator === undefined || locator.trim() === '') {
+    add(
+      'locator',
+      'source-consistency',
+      false,
+      'the fact cites no locator, so its passage cannot be retrieved',
+    );
+    return candidate('unverifiable', false);
+  }
+  const resolvedRef = assigned !== undefined ? documentRef(assigned) : undefined;
+  if (assigned === undefined || resolvedRef === undefined || source.citation !== resolvedRef) {
+    add(
+      'source',
+      'source-consistency',
+      false,
+      assigned === undefined || resolvedRef === undefined
+        ? `the cited locator ${locator} does not resolve to any confirmed document of this task`
+        : `the fact's source ${fact.sourceId} is not the cited document ${resolvedRef}`,
+    );
+    return candidate('unverifiable', false);
+  }
+  add(
+    'source',
+    'source-consistency',
+    true,
+    `source ${fact.sourceId} is the manifest-confirmed document ${resolvedRef}.`,
+  );
+
+  // Retrieval through the hash-bound artifacts.
+  const stored = support.locators.get(assigned.documentId)?.get(locatorKey!);
+  if (stored === undefined) {
+    add(
+      'locator',
+      'source-consistency',
+      false,
+      `the cited locator ${locator} does not resolve in the verified artifacts`,
+    );
+    return candidate('unverifiable', false);
+  }
+  if (stored.lowConfidence) {
+    add(
+      'ocr',
+      'passage-support',
+      false,
+      'the cited text comes from a low-confidence OCR page and cannot be retrieved reliably',
+    );
+    return candidate('unverifiable', true);
+  }
+
+  // Verbatim quotation, then value containment within the cited passage only.
+  const passage = normalizeQuoted(fact.supportingPassage);
+  const storedText = normalizeQuoted(stored.text);
+  if (passage === '' || !storedText.includes(passage)) {
+    add(
+      'verbatim',
+      'passage-support',
+      false,
+      `the supporting passage is not a verbatim quote of ${locator}`,
+    );
+    return candidate('unsupported', false);
+  }
+  add('verbatim', 'passage-support', true, `the passage is a verbatim quote of ${locator}.`);
+  if (!passage.includes(normalizeQuoted(fact.value))) {
+    add(
+      'value',
+      'passage-support',
+      false,
+      'the proposed value does not appear inside the cited passage; appearing elsewhere in the document does not support the claim',
+    );
+    return candidate('unsupported', false);
+  }
+  add('value', 'passage-support', true, 'the proposed value is contained in the cited passage.');
+
+  // Computed derivations cannot be re-run yet; never verify unproven arithmetic.
+  if (
+    fact.derivation === 'arithmetic-from-cited-inputs' ||
+    fact.derivation === 'computed-by-tool'
+  ) {
+    add(
+      'derivation',
+      'derivation-recomputed',
+      false,
+      `derivation ${fact.derivation} is not re-runnable by this service, so the claim cannot be verified`,
+    );
+    return candidate('unverifiable', false);
+  }
+
+  // Explicit typed value, when the caller supplied one for this evidence.
+  if (typedValue !== undefined) {
+    const typed = checkTypedValue(typedValue, field, passage, reviewer !== null);
+    add('typed', 'catalog-rule', typed.passed, typed.note);
+    if (!typed.passed) return candidate(typed.verdictIfFailed, false);
+  }
+
+  // Support is not containment: the field question goes to the reviewer.
+  if (reviewer === null) {
+    add(
+      'review',
+      'passage-support',
+      false,
+      'support review is not configured; containment alone never verifies a claim',
+    );
+    return candidate('unverifiable', false);
+  }
+  const review = reviewer.reviewSupport({
+    fieldId: subjectId,
+    fieldLabel: field?.label ?? subjectId,
+    valueKind: field?.valueKind ?? 'text',
+    question: packet?.task.question ?? null,
+    resolutionStatus: packet?.resolutionStatus ?? null,
+    passage: fact.supportingPassage,
+    proposedValue: fact.value,
+    typedValue: typedValue ?? null,
+  });
+  if (review.outcome === 'supports') {
+    add('review', 'passage-support', true, `support review: ${trimNote(review.rationale)}`);
+    return candidate('verified', false);
+  }
+  if (review.outcome === 'contradicts') {
+    add(
+      'review',
+      'passage-support',
+      false,
+      `the passage supports an incompatible value; contradiction preserved: ${trimNote(review.rationale)}`,
+    );
+    return candidate('contradicted', false);
+  }
+  add(
+    'review',
+    'passage-support',
+    false,
+    `support review found the passage insufficient: ${trimNote(review.rationale)}`,
+  );
+  return candidate('unsupported', false);
+}
+
+const trimNote = (text: string): string => {
+  const trimmed = text.trim();
+  if (trimmed === '') return '(no rationale given)';
+  return trimmed.length > 1024 ? `${trimmed.slice(0, 1021)}...` : trimmed;
+};
+
+const makeCheck = (
+  checkIdValue: string,
+  method: VerificationMethod,
+  passed: boolean,
+  note: string,
+): VerificationCheck => ({ checkId: checkIdValue, method, passed, note });
+
+/**
+ * Deterministic typed-value rules: the mapping's kind must be the catalog
+ * field's kind, and its plain text form must sit inside the cited passage.
+ * Kinds with no text form are not deterministically checkable; they pass
+ * only under an explicit support review, never on containment.
+ */
+function checkTypedValue(
+  value: FindingValue,
+  field: CatalogField | undefined,
+  passage: string,
+  reviewed: boolean,
+): { passed: boolean; verdictIfFailed: ClaimVerdict; note: string } {
+  if (field === undefined) {
+    return {
+      passed: false,
+      verdictIfFailed: 'unverifiable',
+      note: 'no catalog field exists for this subject; the typed value cannot be checked',
+    };
+  }
+  if (value.kind !== field.valueKind) {
+    return {
+      passed: false,
+      verdictIfFailed: 'unsupported',
+      note: `typed value kind ${value.kind} does not match the catalog kind ${field.valueKind} for ${field.id}`,
+    };
+  }
+  const textForm =
+    value.kind === 'text'
+      ? value.value
+      : value.kind === 'number'
+        ? String(value.value)
+        : value.kind === 'date'
+          ? value.value
+          : null;
+  if (textForm === null) {
+    return {
+      passed: reviewed,
+      verdictIfFailed: 'unverifiable',
+      note: reviewed
+        ? `typed value kind ${value.kind} has no deterministic text form; its consistency stands on the support review.`
+        : `typed value kind ${value.kind} has no deterministic text form; a support review is required before it can pass.`,
+    };
+  }
+  const contained = passage.includes(normalizeQuoted(textForm));
+  return {
+    passed: contained,
+    verdictIfFailed: 'unsupported',
+    note: contained
+      ? `typed ${value.kind} value appears in the cited passage.`
+      : `typed ${value.kind} value does not appear in the cited passage.`,
+  };
+}
+
+/** Stored source IDs that no confirmed workspace document backs. */
+function unresolvedSourceRecords(support: ClaimVerificationSupport): Set<string> {
+  const unresolved = new Set<string>();
+  const isDocumentSource = (source: SourceRecord): boolean => {
+    for (const document of support.documents.values()) {
+      if (source.citation === documentRef(document)) return true;
+    }
+    return false;
+  };
+  for (const source of support.state.sources) {
+    if (!isDocumentSource(source)) unresolved.add(source.sourceId);
+  }
+  return unresolved;
+}
+
+/** Run deterministic claim verification for one saved stakeholder task. */
+export function verifyTaskClaims(
+  workspacePath: string,
+  options: ClaimVerificationOptions,
+): ClaimVerificationRun {
+  const context = readTaskContext(workspacePath, options.taskId);
+  // One validated workspace read; the store loads against the same context.
+  const state = readEvidenceStoreFromContext(context, options.taskId);
+  const support: ClaimVerificationSupport = {
+    request: context.request,
+    manifest: context.manifest,
+    state,
+    ...buildClaimVerificationSupport(
+      context,
+      options.taskId,
+      options.extractionPath,
+      options.ocrPath ?? null,
+    ),
+  };
+  const typedValueMappings = [...(options.typedValueMappings ?? [])].sort((a, b) =>
+    a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0,
+  );
+  const reviewerIdentity: SupportReviewerIdentity | null = options.reviewer
+    ? { name: options.reviewer.name, version: options.reviewer.version }
+    : null;
+
+  // Subjects: every field with any stored claim (evidence, conflict, or packet).
+  const subjectIds = new Set<string>();
+  for (const item of state.evidence) subjectIds.add(item.subjectId);
+  for (const conflict of state.conflicts) subjectIds.add(conflict.subjectId);
+  for (const entry of state.packets) {
+    if (entry.catalogRowId !== undefined) subjectIds.add(entry.catalogRowId);
+  }
+  const verifierOptions = { typedValueMappings, reviewer: options.reviewer ?? null };
+  const subjects = [...subjectIds]
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    .map((subjectId) => verifySubjectClaims(subjectId, support, verifierOptions));
+
+  const counts: ClaimVerificationCounts = {
+    subjects: subjects.length,
+    verified: 0,
+    unsupported: 0,
+    contradicted: 0,
+    unverifiable: 0,
+  };
+  for (const subject of subjects) counts[subject.verdict] += 1;
+
+  const limitations: string[] = [];
+  if (options.reviewer === undefined) {
+    limitations.push(
+      'No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.',
+    );
+  }
+  limitations.push(
+    'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.',
+  );
+
+  const stateSha256 = artifactHash(canonicalJson(state));
+  const record = parseClaimVerificationRecord({
+    formatVersion: 'claim-verification-1',
+    recordVersion: 1,
+    verificationId: claimVerificationId({
+      taskId: options.taskId,
+      stateSha256,
+      extractionPath: options.extractionPath,
+      ocrPath: options.ocrPath ?? null,
+      typedValueMappings,
+      reviewer: reviewerIdentity,
+      verifiedOn: options.verifiedOn,
+    }),
+    taskId: options.taskId,
+    stateSha256,
+    extractionPath: options.extractionPath,
+    ocrPath: options.ocrPath ?? null,
+    typedValueMappings,
+    reviewer: reviewerIdentity,
+    verifiedOn: options.verifiedOn,
+    subjects,
+    counts,
+    unresolvedSourceIds: [...unresolvedSourceRecords(support)].sort(),
+    limitations,
+  });
+  const bytes = canonicalJson(record);
+  const recordRelativePath = `${CLAIM_VERIFICATION_DIR}/claim-${artifactHash(bytes)}.json`;
+  const { path, repeated } = publishArtifactOnce(context.root, recordRelativePath, bytes);
+  const assessments = subjects
+    .map((subject) => assessmentForSubject(record, subject))
+    .filter((assessment): assessment is VerificationAssessment => assessment !== undefined);
+  return {
+    status: 'completed',
+    record,
+    recordPath: path,
+    recordRelativePath,
+    repeated,
+    assessments,
+  };
+}

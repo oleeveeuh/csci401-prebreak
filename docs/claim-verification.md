@@ -1,0 +1,280 @@
+# PB-038: research-claim verification
+
+PB-038 is the repository's explicit verification stage — the one the README
+points at when it says every stored proposal "stays a proposal until an
+explicit verification stage exists". Schema validity (PB-019), extraction
+provenance (PB-020/PB-023), and storage (PB-021) never prove that a research
+claim is TRUE. This service is the separate layer that decides whether a
+proposed factual value is supported by the evidence it cites. It reads
+proposals and artifacts; it never rewrites, deletes, or upgrades either.
+
+It is a deterministic service, not another research agent, not an evidence
+store, and not an export step.
+
+## What it reads and what it writes
+
+Reads (through the existing verified readers, never raw file access):
+
+| Input                                                                       | Source                                        |
+| --------------------------------------------------------------------------- | --------------------------------------------- |
+| Saved workspace, request, manifest                                          | `readTaskContext` (PB-010/PB-009)             |
+| Stored proposals: evidence, facts, sources, packets, conflicts, assignments | `readEvidenceStore` (PB-021)                  |
+| Extraction snapshot (the only place `page:N`/`line:N` text can come from)   | `readDocumentExtractionsFromContext` (PB-020) |
+| OCR snapshot, exactly when OCR ran (the only place `ocr-page:N` comes from) | `readDocumentOcrFromContext` (PB-023)         |
+| Optional typed values to check                                              | caller-supplied `{ evidenceId, value }[]`     |
+| Optional support reviewer                                                   | caller-injected `PassageSupportReviewer`      |
+
+Writes exactly one thing: the record,
+`verification/claim-<sha256>.json`, content-addressed and published once
+(`publishArtifactOnce`), like every other derived artifact.
+
+```ts
+import { verifyTaskClaims } from '../src/evidence/verify-claims.js';
+
+const run = verifyTaskClaims(workspacePath, {
+  taskId,
+  extractionPath, // published PB-020 snapshot (required)
+  ocrPath, // published PB-023 snapshot; omit exactly when OCR did not run
+  typedValueMappings, // optional explicit typed values to check
+  reviewer, // optional injected support reviewer (see below)
+  verifiedOn: '2026-11-01', // REQUIRED — never defaulted to the wall clock
+});
+// run.record: ClaimVerificationRecord
+// run.recordRelativePath / run.recordPath / run.repeated
+// run.assessments: the advisory bridge (below)
+```
+
+Anything it reads is re-proven, not trusted: a wrong `taskId`, an artifact
+that fails its hash-bound read, or an OCR snapshot not produced from the
+named extraction throws, exactly like the PB-022/PB-023 stages.
+
+## Verdicts
+
+The service returns one **internal** verdict per claim. The repository's
+existing advisory contract (`VerificationAssessment`,
+`verified | rejected | needs-review`) cannot say WHY a claim failed, so the
+internal vocabulary is finer-grained and bridges onto the advisory one at the
+boundary; the stakeholder finding-status enum is deliberately untouched.
+
+| Internal verdict | Meaning                                                                                                                                                                                                                                               | Advisory bridge |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field.                                                                        | `verified`      |
+| `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                            | `rejected`      |
+| `contradicted`   | The evidence supports an incompatible value (per the support review). Always preserved, never resolved into a winner.                                                                                                                                 | `rejected`      |
+| `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, or the claim's derivation cannot be re-run. | `needs-review`  |
+
+A claim is never verified merely because it has a source ID, because its
+value appears somewhere in a document, because it passed a schema, because
+it was stored, or because an agent called its work complete.
+
+## The unit of the record
+
+The record's subjects are **requested catalog fields**. Each
+`SubjectVerification` carries:
+
+- every stored evidence item proposed for the field, plus packet facts that
+  were never stored as evidence (checked as proposed, noted as such) — each
+  with its own `CandidateVerification` (verdict + itemized `checks`);
+- every stored conflict on the field, with its own verdict;
+- packet-level checks (task identity, status form, value anchoring) and
+  notes.
+
+Pre-PB-038 records — evidence items citing non-document sources, packets
+from any stage — parse and verify unchanged; their claims are honestly
+`unverifiable` here and their sources are listed in `unresolvedSourceIds`.
+
+## Per-candidate checks, in order
+
+Each check is a `VerificationCheck` (the existing advisory schema) with a
+deterministic `checkId` (`<factId>#<suffix>`), a `method`, `passed`, and a
+stated `note`. The first failure decides the candidate's verdict; later
+checks do not run.
+
+1. **Scope** (`source-consistency`): the subject is a requested field of
+   this task. Failure → `unverifiable`.
+2. **Source identity** (`source-consistency`): the fact's source exists in
+   the store AND is exactly the cited document — the locator's embedded
+   `document:<id>;sha256:<hash>` must match a manifest-confirmed entry and
+   the source's citation must equal that `documentRef`. Unknown source,
+   unresolvable locator, or source/citation mismatch → `unverifiable`.
+3. **Locator retrieval** (`source-consistency`): the cited `page:N`,
+   `line:N`, or `ocr-page:N` resolves in the hash-bound PB-020/PB-023
+   snapshots. Failure → `unverifiable`.
+4. **OCR confidence** (`passage-support`): text from a page PB-023 flagged
+   low-confidence cannot be retrieved reliably → `unverifiable`
+   (`lowConfidenceOcr: true` is recorded). The flag decides, not the text.
+5. **Verbatim quotation** (`passage-support`): the fact's
+   `supportingPassage` must be a verbatim quote of the text stored at the
+   locator (whitespace-normalized, the same `normalizeQuoted` rule PB-035
+   uses). Failure → `unsupported`.
+6. **Value containment** (`passage-support`): the proposed value must appear
+   INSIDE the cited passage. Appearing elsewhere in the document does not
+   support the claim → `unsupported`.
+7. **Derivation** (`derivation-recomputed`): `arithmetic-from-cited-inputs`
+   and `computed-by-tool` derivations are not re-runnable by this service →
+   `unverifiable` (a named limitation; recomputation is future work).
+8. **Typed value** (`catalog-rule`): when a mapping is supplied — see the
+   rules below.
+9. **Support review** (`passage-support`): the semantic question goes to the
+   injected reviewer. `supports` → `verified`; `contradicts` →
+   `contradicted`; `insufficient` → `unsupported`; no reviewer configured →
+   `unverifiable`. **Containment alone never verifies.**
+
+### Support reviewer (the injected semantic boundary)
+
+Textual checks prove that the document SAYS the value at the cited place.
+They cannot prove the passage answers the FIELD (a passage listing several
+districts' setbacks "contains" a zoning value without asserting it for this
+parcel). That judgment is the `PassageSupportReviewer`, an injected, bounded
+interface in the PB-023 engine pattern:
+
+```ts
+interface PassageSupportReviewer {
+  name: string;
+  version: string;
+  reviewSupport(request: PassageSupportRequest): PassageSupportReview;
+}
+```
+
+The reviewer receives the field metadata (id, label, value kind), the
+packet's question and status, the cited passage, the proposed value, the
+typed value, and the OCR flag — never a runtime, tools, the filesystem, or
+the network. The core service is coupled to no model provider; tests and
+demos inject deterministic reviewers, and a future model-backed adapter
+implements the same interface. The reviewer's `name`/`version` are hashed
+into the verification identity and every verdict cites its rationale. With
+no reviewer, nothing is ever `verified` — the run's limitations say so.
+
+## Typed-value comparison rules
+
+`typedValueMappings` are the explicit typed values a caller asks the service
+to confirm (the same shape `prepareEvidenceOutput` requires). Rules:
+
+- The mapping must target evidence of the subject field.
+- The `value.kind` must equal the catalog field's `valueKind`; a mismatch →
+  failed check → `unsupported`.
+- `text` must appear in the cited passage; `number` must appear as its plain
+  decimal form (`25` matches `25 feet`); `date` must appear in ISO form.
+  Anything else → `unsupported`.
+- `boolean`, `list`, `range`, and `location` have no deterministic text
+  form: the check passes only under an explicit support review, never on
+  containment; without a reviewer → `unverifiable`.
+
+There is no string-to-typed-value guessing anywhere; the sponsor's Q2
+provisional value shapes are honored exactly.
+
+## Packet-level checks
+
+- **Task identity** (`source-consistency`): the packet must echo a
+  registered assignment exactly (key-order-insensitive). Failure →
+  `unverifiable`. The store enforces this on write; verification re-proves
+  it on read.
+- **Single proposal** (`source-consistency`): more than one packet proposing
+  for one field is an ambiguity verification refuses to paper over →
+  `unverifiable`.
+- **Status form** (`catalog-rule`): each status must carry its required
+  support, re-checked independently of packet validation — `not-found` names
+  what was searched and admits the limit; `unavailable` names the holding
+  source and the reason; `not-applicable` rests on sources or explained
+  facts; `requires-document` says which document would answer. Missing form
+  → `unsupported` (the record cannot stand as stated).
+- **Negative substantive limit** (`passage-support`): `not-found`,
+  `unavailable`, `not-applicable`, `requires-document`, and `not-researched`
+  are NEVER verified as claims — supplied records cannot prove a negative
+  about the world, and reading holding sources is PB-039's job. Their
+  subjects stay `unverifiable` even when every form check passes.
+- **Value anchor** (`catalog-rule`): an `evidenced`/`derived` packet's value
+  must restate one of its own proposed facts (else `unsupported`); the
+  subject's verdict then follows THAT fact's verification outcome — never
+  ahead of it, never upgraded by anchoring alone.
+
+The subject verdict is the **worst** outcome among its candidates, its
+conflicts, and its packet's anchored facts (severity: `verified` <
+`unverifiable` < `unsupported` < `contradicted`), so one bad claim on a
+field can never be papered over by a verified sibling.
+
+## Conflicts
+
+Each conflict record is verified independently: it is `verified` only when
+every cited candidate verified on its own AND their values genuinely differ
+(then the record says "the conflict is preserved, not resolved"); candidates
+that verify to the same value make the record `unsupported` (the recorded
+disagreement is not real); otherwise it is `unverifiable`. Contradictions
+are always preserved: one candidate's verdict never deletes, overwrites,
+downgrades, or resolves another's.
+
+## Provenance and hash checks
+
+- Every locator's embedded document SHA-256 must match the saved manifest's
+  confirmed bytes (`document:<id>;sha256:<hash>;page|line|ocr-page:<n>`, the
+  PB-035 locator grammar).
+- The extraction and OCR snapshots are re-read through their hash-bound
+  readers, so any tamper, swap, or task mismatch fails the run loudly.
+- The record carries `stateSha256` — the hash of the canonical PB-021 state
+  it verified — so a record is bound to exactly the proposals it judged.
+
+## Deterministic identity
+
+`verificationId` is `claim-verify-<16 hex>` derived only from: task, store
+state hash, extraction path, OCR path, sorted typed mappings, reviewer
+identity, and `verifiedOn` (a required caller date — the PB-024 rule). The
+artifact path is the SHA-256 of the record bytes themselves. Wall-clock
+duration, token usage, and cost appear nowhere in a record. Consequences:
+
+- Repeated verification of unchanged inputs reproduces the same bytes, the
+  same ID, and the same path — the publication is a no-op (`repeated: true`),
+  never a duplicate artifact.
+- New evidence, a different reviewer, or a different run date produces a new
+  record published beside the old one; history is never overwritten.
+- Two runs that differ only in the reviewer still compare: same claims,
+  different judgment, different identity.
+
+## Boundaries
+
+| Stage           | Boundary                                                                                                                                                                                                                                                                   |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PB-021          | Verification only READS the store. It never calls `appendEvidence`, never rewrites transactions, never upgrades evidence confidence, and leaves conflicts stored. `stateSha256` binds each record to the exact state it judged.                                            |
+| PB-019          | Export stays an explicit `prepareEvidenceOutput` decision. Verification writes nothing under `output/` and consumes nothing from it. Preparation without verification is exactly what the PB-021 docs warned: "schema validation is not independent factual verification." |
+| PB-035 / PB-037 | Valid PB-035 packets (and PB-037 scout sources, through the PB-021 handoff) enter the service as ordinary stored proposals. Scout-proposed sources carry no claims to verify; they are listed in `unresolvedSourceIds` for the next stage.                                 |
+| PB-039          | Source retrieval and authority validation OUTSIDE the saved manifest — agency databases, commercial lookups, scout URLs — belong to PB-039. Claims citing such sources are `unverifiable` here, never invented into findings, and the sources are named in the record.     |
+| PB-048          | Verification records are verdicts, not adopted facts. Output compilation (PB-048) is a future consumer that should treat `verified` as the only claim worth carrying into a dossier patch, with the record as its provenance.                                              |
+
+The advisory bridge (`assessmentForSubject`) also emits one existing-shape
+`VerificationAssessment` per packet-backed subject, so the Workspace Lead can
+consume PB-038 output through the contract it already reads.
+
+## Known limitations
+
+- **No support reviewer ships with the repository.** Until a reviewer is
+  injected (a future model-backed adapter), every claim verifies to at most
+  `unverifiable`: retrieval, quotation, typed, and form checks run, but
+  support is never asserted.
+- **Contradiction needs a reviewer.** The deterministic layer sees only
+  containment; "the passage supports an incompatible value" is a reviewer
+  judgment. A fact whose value appears in a passage that asserts something
+  else comes back `unverifiable` without a reviewer and `contradicted` only
+  under one.
+- **Derivations are not recomputed.** `arithmetic-from-cited-inputs` and
+  `computed-by-tool` claims are `unverifiable` with a named limitation;
+  `derivation-recomputed` is reserved for that future work.
+- **Absence is never verified.** Negative statuses keep their substantive
+  `unverifiable` verdict even with perfect form: the pipeline cannot prove
+  that the world lacks something the supplied records lack.
+- **Per-field single packet.** Two packets proposing for one field make the
+  whole subject `unverifiable` until the ambiguity is resolved; verification
+  does not choose.
+- **Number matching is textual.** A typed number matches only its plain
+  decimal form in the passage ("twenty-five" or "25.0 ft" will not match
+  `25`); without a match it is `unsupported`, conservatively.
+- **Hashes detect corruption, not a hostile rewrite of the entire workspace**
+  — the same boundary the evidence store documents; controlled workspace
+  ownership and OS isolation remain required.
+
+## Where things live
+
+- Contracts: `src/schemas/verification.ts` (`ClaimVerdict`,
+  `ClaimVerificationRecord`, validation, advisory bridge).
+- Service: `src/evidence/verify-claims.ts` (pure verifier + `verifyTaskClaims`).
+- Tests: `tests/evidence/verify-claims.test.ts` (service),
+  `tests/schemas/verification-records.test.ts` (contracts).
+- Demonstration: `pnpm claim-verification:example` (after `pnpm build`).
