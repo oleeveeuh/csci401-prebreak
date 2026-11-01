@@ -500,31 +500,150 @@ way was strengthened.
 
 ## PB-019 – PB-021: results, extraction, evidence (Ian)
 
-**Status.** Merged into `main` with #29, which was built on Ian's
-`integration/pb019-021-review` branch.
+### PB-019: research-result assembly and export
 
-- **PB-019: research results.** Builds the sponsor's output format from
-  prepared findings and PB-011 coverage. It checks scope, task, catalog,
-  statuses and citations, keeps every candidate of a conflict, and saves
-  immutable snapshots.
-- **PB-020: document text extraction.** Re-verifies each document's hash, then
-  extracts text from PDFs (pinned PDF.js) and strict UTF-8 text, Markdown, CSV
-  and JSON, with page and line provenance. Failures, empty documents and
-  OCR-needed pages are recorded explicitly. Originals are never replaced.
-- **PB-021: evidence store.** Saves proposed evidence in immutable, task-scoped
-  transactions, with stable IDs, duplicate handling, cross-reference checks,
-  and conflicts kept. Proposals are never promoted to verified facts
-  automatically.
+**What it does.** Builds the engine's `ResearchOutput` from prepared findings
+and PB-011 coverage, using the PB-004 finding/output schemas and PB-005
+catalog. The response contains findings, their sources, attempted and
+remaining field IDs, and supporting artifact paths. Prebreak still owns
+final dossier assembly and publication.
 
-**Where.** `src/output/research-result.ts`, `src/documents/extraction.ts`,
-`src/evidence/store.ts`, `src/evidence/prepare-output.ts`.
+**How it works.**
 
-**Tests.** `tests/output/research-result.test.ts`, `tests/documents/extraction.test.ts`,
-`tests/evidence/store.test.ts`.
+- `buildResearchResult(request, coverage, prepared)` is a pure builder. Task
+  IDs must agree, and coverage must match the request's selected fields and
+  catalog metadata. Every completed field needs a finding with the same
+  status; unfinished fields cannot carry exported findings.
+- PB-011's mapping determines the public field lists: completed fields go
+  into `attemptedFieldIds`, and all others go into `remainingFieldIds`.
+  A finished outcome can be a conflict or limitation such as
+  `requires-document`; completion does not require a single factual value.
+- Existing output validation checks value kinds and source references. The
+  builder also rejects duplicate patch IDs, inconsistent reuse of source
+  IDs, and conflicts whose overall citations omit a candidate's sources.
+- `saveResearchResult` reads the saved workspace and current coverage,
+  checks that supporting artifacts are readable, and publishes
+  `output/research-result-<sha256>.json`. The internal envelope records the
+  task, request hash, coverage snapshot, and public output.
+  `readResearchResult` validates the hash and saved coverage, so an earlier
+  export remains readable after current coverage advances.
 
-**Docs.** [research-result-export.md](research-result-export.md),
-[document-extraction.md](document-extraction.md), [evidence-store.md](evidence-store.md),
-and the handoff [pb019-021-handoff.md](pb019-021-handoff.md).
+**Key decisions.** Findings and the summary are explicitly supplied by the
+caller. The exporter validates consistency; it does not conduct research or
+independently verify claims. Identical saves reuse the same artifact, while
+changed results preserve earlier exports under different names.
+
+**Where.** `src/output/research-result.ts`; API and examples in
+[research-result-export.md](research-result-export.md).
+
+**Tests.** `tests/output/research-result.test.ts` (19): complete and partial
+fixtures, empty progress, conflicts, task/scope/coverage mismatches, citation
+failures, and immutable save/reload with the original inputs preserved.
+
+### PB-020: document text extraction and provenance
+
+**What it does.** Extracts text from supplied PDF, plain-text, Markdown, CSV,
+and JSON documents while preserving the PB-009 document identity, original
+byte hash, and page or line location. The extracted text is a separate
+derived artifact; originals and the intake manifest are unchanged.
+
+**How it works.**
+
+- `extractDocument` reuses PB-009's bounded `readReferencedDocument` reader.
+  It compares the bytes' SHA-256 and size with the saved manifest before
+  parsing that same buffer. Changed bytes produce `source-changed` with no
+  extracted text; a new document version needs a new intake baseline.
+- Strict UTF-8 decoding produces physical-line segments for text formats;
+  JSON must also parse. PDF.js (`pdfjs-dist@6.4.299`) runs in a terminable
+  worker and produces text segments by page. Each segment has a stable ID
+  based on the document identity, original hash, method/version, and location.
+- Results retain the baseline entry, observed hash, parser version, whether
+  parsing was attempted, segments, and explicit outcomes. Missing,
+  unreadable, unsupported, corrupt, encrypted, empty, changed, and
+  limit-exceeded documents stay visible. Textless PDF pages with recognized
+  raster-image operators are flagged `ocr-needed` for the later PB-023 stage.
+- `extractWorkspaceDocuments` validates the task and saves
+  `research/extractions/extraction-<sha256>.json`, bound to the saved manifest.
+  `readDocumentExtractions` verifies the artifact's hash, task, and baseline.
+
+**Key decisions.** Default bounds are 64 MiB per input, 100 PDF pages,
+1,000,000 characters, 10,000 segments, and a 10-second PDF deadline, with at
+most 100 documents per workspace invocation. Exceeding a bound is explicit;
+truncated output is not labelled successful. PDF text ordering follows the
+parser, and CSV/JSON extraction does not interpret fields as property facts.
+PB-020 does not perform OCR or support Office/CAD files. PDF worker heap
+limits do not fully bound native/image memory; parsing still requires an OS
+sandbox. Extracted text requires later interpretation and verification.
+
+**Where.** `src/documents/extraction.ts`, `src/documents/pdf-worker.mjs`,
+and the shared reader in `src/orchestration/document-manifest.ts`; details in
+[document-extraction.md](document-extraction.md).
+
+**Tests.** `tests/documents/extraction.test.ts` (15): supported text formats,
+synthetic text/blank/image/password-required PDFs, corrupt and changed files,
+path containment, bounds, and persistence. The fixtures do not substitute
+for the sponsor's missing example PDF. PB-009's existing configurable read
+limit is preserved; the extraction phase applies its own ceiling.
+
+### PB-021: evidence persistence and output preparation
+
+**What it does.** Saves and reloads task-scoped proposed facts, sources,
+evidence items, conflicts, specialist assignments, and Research Packets.
+It preserves their provenance and limitations and provides an explicit
+conversion step into PB-019-compatible prepared results.
+
+**How it works.**
+
+- `appendEvidence` validates the batch, indexes nested packet/evidence
+  records, and merges by ID. Identical records collapse; different content
+  under the same ID rejects the append. Facts must cite known sources,
+  evidence must concern requested fields, conflicts must reference evidence
+  on the same field, and packets must match registered assignments.
+- An exclusive writer lock protects each append. Transactions are published
+  under `evidence/store-1/transactions/<sequence>-<sha256>.json`, recording
+  the request hash, batch hash, and previous transaction hash. Exact repeated
+  batches return their earlier transaction instead of duplicating state.
+  `readEvidenceStore` checks and replays the committed history; incomplete
+  temporary files are ignored.
+- `prepareEvidenceOutput` requires caller-supplied findings, selected
+  evidence/packet IDs, typed value mappings, and a rationale. Public source
+  metadata is supplied separately, so internal authority classification does
+  not silently become a source type or `primary` flag. Recorded conflicts
+  must retain their evidence and competing values; limitations need a packet
+  with the corresponding resolution status.
+- Preparation saves `evidence/prepared-<sha256>.json` with the decisions,
+  patch, and evidence-state hash. It returns patches and supporting paths;
+  the caller supplies the summary and updates coverage before PB-019 export.
+
+**Key decisions.** Stored proposals and schema-valid findings are not
+independently verified facts. The store does not choose conflict winners or
+schedule research/resume work. Evidence, coverage, and export remain separate
+operations owned by the caller. A stale evidence-writer lock requires
+inspection rather than automatic reclamation. Initial limits are 10,000
+transactions and 16 MiB per transaction, with full replay on reads.
+
+**Where.** `src/evidence/store.ts`, `src/evidence/prepare-output.ts`, and
+the existing evidence/Research Packet schemas; details in
+[evidence-store.md](evidence-store.md).
+
+**Tests.** `tests/evidence/store.test.ts` (27): record contracts, replay and
+retries, identity collisions, reference/task checks, conflict preservation,
+interrupted writes and locks, altered artifacts, missing public metadata,
+and explicit finding conversion.
+
+**Shared storage and demonstration.** All three features use
+`src/orchestration/task-artifacts.ts` to validate the saved task, bound
+artifact reads/writes, and publish complete immutable JSON files without
+replacement. `tests/workspace/task-artifacts.test.ts` adds 3 tests, bringing
+the total for these features and their shared helper to 64.
+`scripts/demo-integrated-artifacts.mjs` connects extraction, evidence,
+explicit preparation, coverage, export, and reload using synthetic inputs.
+It checks that both conflicting zoning values survive and that the original
+document and manifest remain unchanged. The demonstration makes the caller's
+handoffs explicit; connecting the Lead's accepted packets to evidence and
+export is still separate integration work. Non-text value encodings,
+controls/authority-search shapes, and prior-finding handling retain their
+existing provisional definitions.
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 
