@@ -162,10 +162,17 @@ export function publishArtifact(root: string, path: string, bytes: string): stri
  * parent, EACCES — fails loudly, because treating it as "absent" would
  * misreport repeat/resume state. Walks path components without reading
  * artifact data.
+ *
+ * The walk itself cannot decide existence: `artifactPath` is also a path
+ * COMPUTATION helper and returns for a missing final component instead of
+ * throwing, so the probed file is lstat'ed here. Without that, a missing
+ * file under an existing directory (any second publish into a stage
+ * directory) would be misreported as an existing repeat.
  */
 export function artifactExists(root: string, relativePath: string): boolean {
   try {
-    artifactPath(root, relativePath);
+    const path = artifactPath(root, relativePath);
+    lstatSync(path);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
