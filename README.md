@@ -42,6 +42,8 @@ See [the request contract](docs/research-request.md) for the current engine boun
 The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
+PB-030 adds [planning case and comparables search](docs/planning-history.md)
+for the `history.*` fields.
 
 ## Quickstart: run and test on your machine
 
