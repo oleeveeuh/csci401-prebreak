@@ -20,7 +20,8 @@
     "verify:harness": "tsx scripts/verify-harness.ts",
     "workspace:example": "tsx scripts/create-example-workspace.ts",
     "workspace:research-example": "node scripts/create-research-workspace.mjs",
-    "document-research:example": "node scripts/demo-document-research.mjs"
+    "document-research:example": "node scripts/demo-document-research.mjs",
+    "case-scouts:example": "node scripts/demo-case-scouts.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.1.5-rc.2",

@@ -95,6 +95,14 @@ Design decisions behind the matrix:
 - **Delegation:** only the Lead holds `subagent`, only at depth 1, and a
   child may never itself be `workspace-lead`. A child's requested
   `toolAllowlist` may narrow, never exceed, its role's policy allowlist.
+- **PB-037 narrows scouts per assignment.** Each case-scout launch carries
+  an explicit assignment allowlist ([case-scouts.md](case-scouts.md)) that
+  must narrow the role row above — the runner validates it with the same
+  `PermissionPolicy` and the delegation gate re-checks it at the launch
+  boundary, so a `zoning-scout` may run one assignment with
+  `read, web_search` and another with `read, web_fetch, write_scout_findings`
+  without any policy-table change. Delegation, raw, and canonical-write
+  tools are never configurable for a scout.
 
 ## Workspace-area ownership
 

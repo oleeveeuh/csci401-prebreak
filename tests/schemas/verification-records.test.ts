@@ -25,6 +25,10 @@ const validFindings: ScoutFindings = {
   ],
   openQuestions: [],
   createdAt: '2026-10-16T00:00:00.000Z',
+  fieldIds: ['land_use.base_zoning_code'],
+  completion: 'complete',
+  limitations: [],
+  failures: [],
 };
 
 const validAssessment: VerificationAssessment = {
@@ -81,6 +85,94 @@ describe('ScoutFindings', () => {
   it('rejects unknown fields and a wrong record version', () => {
     expect(() => parseScoutFindings({ ...validFindings, surprise: true })).toThrow();
     expect(() => parseScoutFindings({ ...validFindings, recordVersion: 2 })).toThrow();
+  });
+});
+
+describe('ScoutFindings (PB-037 case-scout extensions)', () => {
+  it('still parses a pre-PB-037 record that carries none of the new fields', () => {
+    const record = {
+      recordVersion: 1,
+      findingsId: 'findings-old',
+      taskId: 'task-1',
+      question: 'Which code section governs rear setbacks?',
+      scoutedBy: 'zoning-scout',
+      sourceCandidates: [],
+      openQuestions: [
+        { questionId: 'q-1', question: 'Is the code online?', blocker: 'No public URL found.' },
+      ],
+      createdAt: '2026-10-16T00:00:00.000Z',
+    };
+    const parsed = parseScoutFindings(record);
+    expect(parsed.completion).toBe('complete'); // defaulted, never absent
+    expect(parsed.fieldIds).toEqual([]);
+    expect(parsed.limitations).toEqual([]);
+    expect(parsed.failures).toEqual([]);
+    expect(parsed.assignmentSha256).toBeUndefined();
+  });
+
+  it('defaults every PB-037 field on a full parse', () => {
+    const old = {
+      recordVersion: validFindings.recordVersion,
+      findingsId: validFindings.findingsId,
+      taskId: validFindings.taskId,
+      question: validFindings.question,
+      scoutedBy: validFindings.scoutedBy,
+      sourceCandidates: validFindings.sourceCandidates,
+      openQuestions: validFindings.openQuestions,
+      createdAt: validFindings.createdAt,
+    };
+    const parsed = parseScoutFindings(old);
+    expect(parsed.completion).toBe('complete');
+    expect(parsed.fieldIds).toEqual([]);
+    expect(parsed.limitations).toEqual([]);
+    expect(parsed.failures).toEqual([]);
+  });
+
+  it('accepts an explicit limited record whose honesty lives in its limitations', () => {
+    expect(() =>
+      parseScoutFindings({
+        ...validFindings,
+        sourceCandidates: [],
+        completion: 'limited',
+        limitations: ['the assignment budget ran out before any source could be verified'],
+      }),
+    ).not.toThrow();
+  });
+
+  it('accepts an explicit unresolved record with a failure entry', () => {
+    expect(() =>
+      parseScoutFindings({
+        ...validFindings,
+        sourceCandidates: [],
+        openQuestions: [],
+        completion: 'unresolved',
+        limitations: [],
+        failures: [{ attempted: 'fetch the municipal code', reason: 'the host was unreachable' }],
+      }),
+    ).not.toThrow();
+  });
+
+  it('still rejects a record with no work and no explicit wall', () => {
+    expect(() =>
+      parseScoutFindings({
+        ...validFindings,
+        sourceCandidates: [],
+        openQuestions: [],
+        completion: 'limited',
+        limitations: [],
+        failures: [],
+      }),
+    ).toThrow(/neither source candidates nor open questions/);
+  });
+
+  it('rejects an unknown completion state and a malformed failure', () => {
+    expect(() => parseScoutFindings({ ...validFindings, completion: 'finished' })).toThrow();
+    expect(() =>
+      parseScoutFindings({
+        ...validFindings,
+        failures: [{ attempted: '', reason: 'why' }],
+      }),
+    ).toThrow();
   });
 });
 
