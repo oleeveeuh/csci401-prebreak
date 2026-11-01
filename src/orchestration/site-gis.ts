@@ -390,9 +390,29 @@ function sameValue(kind: ValueKind, a: string, b: string): boolean {
 }
 
 /** The same parcel number, ignoring punctuation and case ("0123-456-789" = "0123456789"). */
-function sameApn(a: string, b: string): boolean {
+export function sameApn(a: string, b: string): boolean {
   const canon = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
   return canon(a) !== '' && canon(a) === canon(b);
+}
+
+/**
+ * Why a result does not prove it refers to PB-024's parcel, or undefined when
+ * it does: matched by APN or boundary, naming the same APN as PB-024. A
+ * point-only match never proves parcel identity, even with the right APN.
+ * Shared by PB-026 and PB-027.
+ */
+export function parcelMatchProblem(
+  match: z.infer<typeof ParcelMatch> | null,
+  pb024Apn: string | null,
+): string | undefined {
+  if (match === null) return 'the result does not say how it matched the parcel';
+  if (match.basis === 'point')
+    return 'matched by a point only, which does not prove parcel identity';
+  if (pb024Apn === null) return 'PB-024 has no APN to confirm the parcel against';
+  if (match.apn === null || !sameApn(match.apn, pb024Apn)) {
+    return `the result names APN ${match.apn ?? '(none)'}, not ${pb024Apn}`;
+  }
+  return undefined;
 }
 
 // ─── Stage ───────────────────────────────────────────────────────────────────
@@ -507,24 +527,12 @@ function processFound(
     }
     // Rule 1: only a layer tied to PB-024's parcel by APN or boundary counts.
     const match = layer.parcelMatch;
-    const confirmed =
-      match !== null &&
-      match.basis !== 'point' &&
-      location.apn !== null &&
-      match.apn !== null &&
-      sameApn(match.apn, location.apn);
-    if (!confirmed) {
+    const problem = parcelMatchProblem(match, location.apn);
+    if (problem !== undefined || match === null) {
       unconfirmed.push({
         layer: layer.layer,
         fieldIds: Object.keys(layer.values),
-        reason:
-          match === null
-            ? 'the layer result does not say how it matched the parcel'
-            : match.basis === 'point'
-              ? 'matched by a point only, which does not prove parcel identity'
-              : location.apn === null
-                ? 'PB-024 has no APN to confirm the parcel against'
-                : `the layer names APN ${match.apn ?? '(none)'}, not ${location.apn}`,
+        reason: problem ?? 'the result does not say how it matched the parcel',
       });
       continue;
     }

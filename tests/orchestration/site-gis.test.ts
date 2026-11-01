@@ -152,7 +152,7 @@ describe('PB-026: layers must refer to the correct parcel', () => {
     const { outcome } = await lookup('gis-wrong-apn', 'wrong-apn');
     if (outcome.result.kind !== 'found') throw new Error('expected found');
     expect(outcome.result.unconfirmed[0]!.reason).toBe(
-      'the layer names APN 9999-999-999, not 0123-456-789',
+      'the result names APN 9999-999-999, not 0123-456-789',
     );
     expect(valueOf(outcome, 'parcel.gross_acres')).toEqual([]);
   });
