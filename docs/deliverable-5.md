@@ -4,7 +4,7 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 
 > Draft. Each owner fills in their own sections under the headers below, in
 > the same Overview / Implementation / Verification shape as D3. Sections 6,
-> 7, and 13 (Jin) are written out in full as a model.
+> 7, and 15 (Jin) are written out in full as a model.
 
 ## Table of Contents
 
@@ -18,12 +18,13 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 8. PB-031: Site and Parcel Research Agent (Olivia)
 9. PB-035: Documents and Title Research Agent (Olivia)
 10. PB-037: Configurable Case Scout agents (Olivia)
-11. Anthropic model route (Olivia)
-12. In progress: PB-032 (Ian), PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
-13. Test run on made-up data (Jin)
-    - 13A. PB-034: Physical Conditions and Services Agent (Ian)
-14. Conclusion and Next Steps
-15. Deliverable 6 test case and plan (Ian)
+11. PB-032: Land Use and Legal Controls Agent (Ian)
+12. PB-034: Physical Conditions and Services Agent (Ian)
+13. Anthropic model route (Olivia)
+14. In progress: PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
+15. Test run on made-up data (Jin)
+16. Conclusion and Next Steps
+17. Deliverable 6 test case and plan (Ian)
 
 ## 1. Introduction
 
@@ -51,7 +52,7 @@ on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
 The merged work is on `main` at `58d637b` (November 1, 2026), where GitHub CI
-passes. The test run in section 13 is on branch `feat/fixture-run`. Locally
+passes. The test run in section 15 is on branch `feat/fixture-run`. Locally
 the full suite is 1,123 tests passing, with 3 Windows-only failures that
 pass on CI, as in D4.
 
@@ -109,7 +110,7 @@ needs a customer document) are listed as out of scope, not proposed.
   recorded and not proposed.
 - **Conflicts across stages.** A GIS value that disagrees with evidence
   already in the store, such as the assessor's acreage, becomes a conflict
-  record instead of overwriting it. Section 13's `parcel.gross_acres` (0.25
+  record instead of overwriting it. Section 15's `parcel.gross_acres` (0.25
   assessor vs 0.52 GIS) shows this kind of disagreement. Numbers within 1%
   count as agreeing, so rounding is not a conflict.
 - **Files.** `src/orchestration/site-gis.ts`, `scripts/fixture-gis.mjs`,
@@ -131,7 +132,7 @@ needs a customer document) are listed as out of scope, not proposed.
 
 Olivia's review fixes added tests for unparseable stored values, every
 field being accounted for, and long conflict values. The stage also runs in
-the fixture run (section 13).
+the fixture run (section 15).
 
 ## 4. PB-027: Physical conditions and services lookup (Rishi)
 
@@ -359,31 +360,13 @@ PR #41 · Docs: `docs/case-scouts.md`
 
 <!-- Number of tests and what they cover; demo command (`pnpm case-scouts:example`). -->
 
-## 11. Anthropic model route (Olivia)
-
-PR #45
-
-### 11.1 Overview
-
-<!-- What the route adds and why. -->
-
-### 11.2 Implementation
-
-<!-- Key decisions and how they work. Main files. -->
-
-### 11.3 Verification
-
-<!-- How it was tested. -->
-
-## 12. In progress
-
-### 12.1 PB-032: Land Use and Legal Controls Agent (Ian)
+## 11. PB-032: Land Use and Legal Controls Agent (Ian)
 
 Branch `integration/d5` (unmerged; it carries `main` at `58d637b` merged on
 November 1 and the land-use branch `integration/claude-land-use`) · Docs:
 `docs/land-use-agent.md`
 
-#### Overview
+### 11.1 Overview
 
 PB-032 turns the law the lookup stages found into a finding for one
 `land_use.*` or `standards.*` field at a time. It is the only consumer of
@@ -400,7 +383,7 @@ passages, the payload rule, and the decision that assessments live in a
 sidecar. No model call has been made. A driver calls the synthesis step;
 the Workspace Lead does not route to this specialist yet (PB-016).
 
-#### Implementation
+### 11.2 Implementation
 
 - **Assignment and validation (October 26).** `buildLandUseRequest` turns a
   one-field assignment (task, jurisdictions, and evidence items that each
@@ -500,7 +483,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   `src/orchestration/land-use-from-law.ts`, `src/agents/land-use.ts`,
   `docs/land-use-agent.md`.
 
-#### Outside this card
+### 11.3 Outside this card
 
 Evaluation against real records: PB-046 (saved public sources) and PB-047
 (saved-source resolvers) feed the PB-043 run, and PB-044 scores it; anything
@@ -512,7 +495,7 @@ on November 1 they were rewritten to the catalog's vocabulary, and the three
 special-regime fields (coastal, airport, tribal) are noted as accepted but
 without a producing stage yet.
 
-#### Verification
+### 11.4 Verification
 
 52 tests, all offline. 18 in `tests/orchestration/land-use.test.ts`: request
 shape and hash; exact support; invented sources, dates, quotations, and
@@ -564,188 +547,12 @@ time out only under full-suite load on my machine and pass alone (the PB-023
 OCR deadline test at its 5-second limit, and a harness boot in the Anthropic
 route-patch test at its 20-second limit).
 
-### 12.2 PB-033: Development Standards Agent (Kamal)
-
-<!-- Status, what works so far, what remains. -->
-
-### 12.3 PB-038: Claim verification (Olivia)
-
-PR #49 (open)
-
-<!-- Status, what works so far, what remains. -->
-
-### 12.4 PB-045: direct Claude adapter and run guard (Ian)
-
-Branch `integration/d5` (unmerged) · Docs: `docs/claude-integration.md` ·
-Renumbered from PB-038 to PB-045 on the board on November 1, because PB-038
-is Olivia's verification card.
-
-#### Overview
-
-A text-only adapter for the Anthropic Messages API behind the shared
-`HarnessRuntime` interface, so a research stage can make one bounded
-synthesis call per delegation without going through the harness. It is the
-path I chose for the few text-only calls the first real run needs (section
-15). The harness's Anthropic route (section 11) stays the path for giving
-agents the harness's tools later.
-
-#### Implementation
-
-- **One request per delegation.** Built on native `fetch`: no SDK, no tools,
-  no retries, no prompt caching, no provider fallback. A reply is rejected
-  unless `stop_reason` is `end_turn`, so a truncated or tool-use reply never
-  becomes data.
-- **Models and prices.** `claude-sonnet-5-5` (default) and
-  `claude-haiku-5-5`, at $2/$10 and $0.10/$0.50 per million input/output
-  tokens, checked against the official pricing page on November 1. Only these
-  two IDs are accepted.
-- **Limits**, validated and lowerable, with hard maxima: `maxInputBytes`
-  16,384 (max 32,768); `maxOutputTokens` 2,048 (max 4,096);
-  `maxRequestCostUsd` 1; `maxTotalCostUsd` 5; `maxRequests` 1 (max 100).
-  Cost is reserved before HTTP from a conservative estimate and charged from
-  the provider's reported usage afterwards; unknown usage is never counted as
-  zero.
-- **Durable smoke test.** `pnpm claude:smoke` plans one synthetic request. An
-  attempt file written before HTTP prevents a second paid call, and a receipt
-  records usage afterward. The dry run reserves $0.031736 against the $1
-  per-request cap. The live test has not been run, and no key has been used.
-- **Run budget (PB-014), added November 1.** The runtime takes the run's
-  `BudgetController` as `budget`. Before anything is sent, the reservation
-  must fit the budget's remaining cost and tokens and the timeout is clamped
-  to its remaining time; nothing is sent or recorded otherwise. Afterwards the
-  budget records the provider's measured usage, or the reservation when the
-  provider reported none, so unknown usage is never zero. The adapter's own
-  caps bound one runtime; the budget bounds the run.
-- **Provider errors, added November 1.** A 401 or 403 is reported as a
-  rejected credential, a 429 as a rate limit, a 5xx or 529 as overload, each
-  by status code only and never with the response body. None is retried, every
-  one keeps its reservation, and a request aborted by `close()` is reported as
-  cancelled rather than timed out.
-- **Relation to the harness route (section 11).** Olivia's route reads the
-  same `ANTHROPIC_API_KEY` and will give agents the harness's tools; web tools
-  stay on the DeepSeek route; its per-delegation limits are accepted by the
-  interface but not forwarded, and cost is not computed. Mine offers no tools
-  and computes and caps estimated cost locally. The two differ in purpose, not
-  setup; `.env.example` and the README now explain the variable once. I wrote
-  the decision down in `docs/claude-integration.md`: the first real run uses
-  the direct adapter for its few text-only synthesis calls; the harness route
-  stays the path for tool-using agents once a permission-controlled tool loop
-  exists. Neither is merged into the other.
-- **Files.** `src/harness/claude-adapter.ts`, `src/harness/claude-config.ts`,
-  `src/harness/claude-smoke.ts`, `scripts/claude-smoke.ts`.
-
-#### Verification
-
-46 tests, all offline with a fake transport: 39 in
-`tests/harness/claude-adapter.test.ts` (request wiring, model routing,
-permissions and depth, byte and cost limits, synchronous reservation under
-concurrency, truncated and malformed replies, usage preservation, missing
-credentials, timeout, cancellation by `close()`, six HTTP statuses classified
-without quoting the body, run-budget preflight and recording of measured
-usage, the reservation recorded when usage is unknown, a crossing after a
-valid response reported with its usage, and the timeout clamped to the
-remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
-plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
-into the branch; the only conflicts were the three role lists in
-`src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
-`site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
-and build pass; the branch's full suite stands at the numbers in section 12.1.
-
-#### What remains
-
-The authorized live check, which needs the credit administrator's agreement
-on a ceiling before any call; generalizing the smoke command's attempt and
-receipt files into the run guard the PB-043 driver will use for every paid
-call; and a decision on the dated Haiku example id in the README's
-harness-route section.
-
-## 13. Test run on made-up data (Jin)
-
-Branch `feat/fixture-run` · Docs: `docs/fixture-run.md`
-
-### 13.1 Overview
-
-For the first time, one command takes a research request all the way to a
-research output in the sponsor's format. The run uses made-up data so we can
-check the flow from start to finish: that every lookup stage runs, that
-their evidence lands in the store, and that the output passes the sponsor's
-contract. It needs no API credits and contacts no outside source, so it
-shows the stages connect, not that the engine can find real records. Real
-research is planned for the next deliverable.
-
-```bash
-pnpm build
-pnpm fixture-run:example                     # sponsor example, all 139 fields
-pnpm fixture-run:example path/to/input.json  # a request's own fields
-```
-
-### 13.2 What the run does
-
-1. Reads the sponsor's sample request (`examples/sponsor/input.example.json`)
-   and creates a research workspace (PB-003, PB-008, PB-009, PB-010).
-2. Runs the lookup stages in order on made-up data: subject location
-   (PB-024), assessor (PB-025), GIS (PB-026), services (PB-027), zoning
-   (PB-028), code and statute search (PB-029, given PB-028's zoning
-   district), and planning history (PB-030).
-3. Stores every stage's evidence in the evidence store (PB-021).
-4. Decides each requested field with fixed rules:
-   - values that agree → `evidenced`, citing every source;
-   - values that disagree, or a recorded conflict → `conflicting`, every
-     candidate kept with its own source, no winner chosen;
-   - anything else → left in `remainingFieldIds` with a stated reason.
-5. Records per-field coverage (PB-011) and writes the research output
-   (PB-019), which is checked against the sponsor's contract on save and
-   again on reload.
-
-The rules never output `not-found` or `unavailable`: the export step only
-accepts those with an explicit research record, which the lookup stages
-don't write yet. PB-029 quotations are not read as field values; that
-interpretation belongs to PB-032 and PB-033.
-
-### 13.3 Results
-
-Requesting all 139 catalog fields: **61 evidenced, 2 conflicting, 76
-remaining**, from 76 evidence items across 28 sources.
-
-| Example field               | Status      | Value                                                          |
-| --------------------------- | ----------- | -------------------------------------------------------------- |
-| `parcel.apn`                | evidenced   | 0123-456-789                                                   |
-| `land_use.base_zoning_code` | evidenced   | R-1                                                            |
-| `physical.flood_zone`       | evidenced   | Zone X (area of minimal flood hazard)                          |
-| `history.entitlement_cases` | evidenced   | CUP-2019-004 (approved with conditions); PA-2026-031 (pending) |
-| `parcel.gross_acres`        | conflicting | 0.25 (assessor) vs 0.52 (GIS)                                  |
-| `parcel.situs_address`      | conflicting | 100 Main St (request) vs 100 N Main St (assessor)              |
-
-Remaining fields: 71 had no evidence from any stage (title, documents,
-calculated fields, and others no stage covers yet), and 5 had only PB-029
-quotations awaiting interpretation.
-
-The two conflicts come from made-up data written separately for different
-stages. The engine reported both values with their sources instead of
-picking one, which is the intended behaviour for real disagreements.
-
-The sponsor's original five-field request also runs: 2 evidenced, 3
-remaining.
-
-### 13.4 Verification
-
-12 tests in `tests/evidence/finding-rules.test.ts`: value conversion for
-every value kind, agreeing and disagreeing values, recorded conflicts,
-combined lists, excluded quotations, unreadable values, dropping unrequested
-evidence, and one test that
-runs the real stages through to a saved, contract-valid output.
-
-### 13.5 Not covered
-
-No AI agents or Workspace Lead (PB-002, PB-012–PB-018), no document reading
-(PB-020, PB-022, PB-023), no calculated fields, and made-up data only.
-
-## 13A. PB-034: Physical Conditions and Services Agent (Ian)
+## 12. PB-034: Physical Conditions and Services Agent (Ian)
 
 Branch `integration/d5` (feature branch `feat/pb-034-physical-services`,
 merged locally on November 2) · Docs: `docs/physical-services-agent.md`
 
-### 13A.1 Overview
+### 12.1 Overview
 
 PB-034 turns what PB-027 found about a parcel's utilities, public services,
 and site conditions into a finding for one `physical.*` or `services.*`
@@ -770,7 +577,7 @@ PB-034 does not re-answer any GIS-scoped physical field; a driver gives
 PB-031 the parcel and GIS fields and PB-034 these 29, and a request for any
 other field is a caller error.
 
-### 13A.2 Implementation
+### 12.2 Implementation
 
 - **PB-027's outcome decides the status, and the model cannot move it.**
   PB-027 gives every requested field one explicit outcome with a reason.
@@ -844,7 +651,7 @@ other field is a caller error.
   `physical-services-run.ts`, `scripts/demo-physical-services.mjs`,
   `docs/physical-services-agent.md`.
 
-### 13A.3 Verification
+### 12.3 Verification
 
 36 tests, all offline, in four files, plus the role's row in the
 tool-permissions matrix. 13 in `tests/orchestration/physical-services.test.ts`
@@ -905,7 +712,201 @@ failures in tests I did not touch (`verify-installation`, `typed-writers`,
 `lead-resume`), and the PB-023 OCR deadline test timing out under
 full-suite load at its 5-second limit, as before. No new failure.
 
-## 14. Conclusion and Next Steps
+## 13. Anthropic model route (Olivia)
+
+PR #45
+
+### 13.1 Overview
+
+<!-- What the route adds and why. -->
+
+### 13.2 Implementation
+
+<!-- Key decisions and how they work. Main files. -->
+
+### 13.3 Verification
+
+<!-- How it was tested. -->
+
+## 14. In progress
+
+### 14.1 PB-033: Development Standards Agent (Kamal)
+
+<!-- Status, what works so far, what remains. -->
+
+### 14.2 PB-038: Claim verification (Olivia)
+
+PR #49 (open)
+
+<!-- Status, what works so far, what remains. -->
+
+### 14.3 PB-045: direct Claude adapter and run guard (Ian)
+
+Branch `integration/d5` (unmerged) · Docs: `docs/claude-integration.md` ·
+Renumbered from PB-038 to PB-045 on the board on November 1, because PB-038
+is Olivia's verification card.
+
+#### Overview
+
+A text-only adapter for the Anthropic Messages API behind the shared
+`HarnessRuntime` interface, so a research stage can make one bounded
+synthesis call per delegation without going through the harness. It is the
+path I chose for the few text-only calls the first real run needs (section
+17). The harness's Anthropic route (section 13) stays the path for giving
+agents the harness's tools later.
+
+#### Implementation
+
+- **One request per delegation.** Built on native `fetch`: no SDK, no tools,
+  no retries, no prompt caching, no provider fallback. A reply is rejected
+  unless `stop_reason` is `end_turn`, so a truncated or tool-use reply never
+  becomes data.
+- **Models and prices.** `claude-sonnet-5-5` (default) and
+  `claude-haiku-5-5`, at $2/$10 and $0.10/$0.50 per million input/output
+  tokens, checked against the official pricing page on November 1. Only these
+  two IDs are accepted.
+- **Limits**, validated and lowerable, with hard maxima: `maxInputBytes`
+  16,384 (max 32,768); `maxOutputTokens` 2,048 (max 4,096);
+  `maxRequestCostUsd` 1; `maxTotalCostUsd` 5; `maxRequests` 1 (max 100).
+  Cost is reserved before HTTP from a conservative estimate and charged from
+  the provider's reported usage afterwards; unknown usage is never counted as
+  zero.
+- **Durable smoke test.** `pnpm claude:smoke` plans one synthetic request. An
+  attempt file written before HTTP prevents a second paid call, and a receipt
+  records usage afterward. The dry run reserves $0.031736 against the $1
+  per-request cap. The live test has not been run, and no key has been used.
+- **Run budget (PB-014), added November 1.** The runtime takes the run's
+  `BudgetController` as `budget`. Before anything is sent, the reservation
+  must fit the budget's remaining cost and tokens and the timeout is clamped
+  to its remaining time; nothing is sent or recorded otherwise. Afterwards the
+  budget records the provider's measured usage, or the reservation when the
+  provider reported none, so unknown usage is never zero. The adapter's own
+  caps bound one runtime; the budget bounds the run.
+- **Provider errors, added November 1.** A 401 or 403 is reported as a
+  rejected credential, a 429 as a rate limit, a 5xx or 529 as overload, each
+  by status code only and never with the response body. None is retried, every
+  one keeps its reservation, and a request aborted by `close()` is reported as
+  cancelled rather than timed out.
+- **Relation to the harness route (section 13).** Olivia's route reads the
+  same `ANTHROPIC_API_KEY` and will give agents the harness's tools; web tools
+  stay on the DeepSeek route; its per-delegation limits are accepted by the
+  interface but not forwarded, and cost is not computed. Mine offers no tools
+  and computes and caps estimated cost locally. The two differ in purpose, not
+  setup; `.env.example` and the README now explain the variable once. I wrote
+  the decision down in `docs/claude-integration.md`: the first real run uses
+  the direct adapter for its few text-only synthesis calls; the harness route
+  stays the path for tool-using agents once a permission-controlled tool loop
+  exists. Neither is merged into the other.
+- **Files.** `src/harness/claude-adapter.ts`, `src/harness/claude-config.ts`,
+  `src/harness/claude-smoke.ts`, `scripts/claude-smoke.ts`.
+
+#### Verification
+
+46 tests, all offline with a fake transport: 39 in
+`tests/harness/claude-adapter.test.ts` (request wiring, model routing,
+permissions and depth, byte and cost limits, synchronous reservation under
+concurrency, truncated and malformed replies, usage preservation, missing
+credentials, timeout, cancellation by `close()`, six HTTP statuses classified
+without quoting the body, run-budget preflight and recording of measured
+usage, the reservation recorded when usage is unknown, a crossing after a
+valid response reported with its usage, and the timeout clamped to the
+remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
+plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
+into the branch; the only conflicts were the three role lists in
+`src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
+`site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
+and build pass; the branch's full suite stands at the numbers in section 11.
+
+#### What remains
+
+The authorized live check, which needs the credit administrator's agreement
+on a ceiling before any call; generalizing the smoke command's attempt and
+receipt files into the run guard the PB-043 driver will use for every paid
+call; and a decision on the dated Haiku example id in the README's
+harness-route section.
+
+## 15. Test run on made-up data (Jin)
+
+Branch `feat/fixture-run` · Docs: `docs/fixture-run.md`
+
+### 15.1 Overview
+
+For the first time, one command takes a research request all the way to a
+research output in the sponsor's format. The run uses made-up data so we can
+check the flow from start to finish: that every lookup stage runs, that
+their evidence lands in the store, and that the output passes the sponsor's
+contract. It needs no API credits and contacts no outside source, so it
+shows the stages connect, not that the engine can find real records. Real
+research is planned for the next deliverable.
+
+```bash
+pnpm build
+pnpm fixture-run:example                     # sponsor example, all 139 fields
+pnpm fixture-run:example path/to/input.json  # a request's own fields
+```
+
+### 15.2 What the run does
+
+1. Reads the sponsor's sample request (`examples/sponsor/input.example.json`)
+   and creates a research workspace (PB-003, PB-008, PB-009, PB-010).
+2. Runs the lookup stages in order on made-up data: subject location
+   (PB-024), assessor (PB-025), GIS (PB-026), services (PB-027), zoning
+   (PB-028), code and statute search (PB-029, given PB-028's zoning
+   district), and planning history (PB-030).
+3. Stores every stage's evidence in the evidence store (PB-021).
+4. Decides each requested field with fixed rules:
+   - values that agree → `evidenced`, citing every source;
+   - values that disagree, or a recorded conflict → `conflicting`, every
+     candidate kept with its own source, no winner chosen;
+   - anything else → left in `remainingFieldIds` with a stated reason.
+5. Records per-field coverage (PB-011) and writes the research output
+   (PB-019), which is checked against the sponsor's contract on save and
+   again on reload.
+
+The rules never output `not-found` or `unavailable`: the export step only
+accepts those with an explicit research record, which the lookup stages
+don't write yet. PB-029 quotations are not read as field values; that
+interpretation belongs to PB-032 and PB-033.
+
+### 15.3 Results
+
+Requesting all 139 catalog fields: **61 evidenced, 2 conflicting, 76
+remaining**, from 76 evidence items across 28 sources.
+
+| Example field               | Status      | Value                                                          |
+| --------------------------- | ----------- | -------------------------------------------------------------- |
+| `parcel.apn`                | evidenced   | 0123-456-789                                                   |
+| `land_use.base_zoning_code` | evidenced   | R-1                                                            |
+| `physical.flood_zone`       | evidenced   | Zone X (area of minimal flood hazard)                          |
+| `history.entitlement_cases` | evidenced   | CUP-2019-004 (approved with conditions); PA-2026-031 (pending) |
+| `parcel.gross_acres`        | conflicting | 0.25 (assessor) vs 0.52 (GIS)                                  |
+| `parcel.situs_address`      | conflicting | 100 Main St (request) vs 100 N Main St (assessor)              |
+
+Remaining fields: 71 had no evidence from any stage (title, documents,
+calculated fields, and others no stage covers yet), and 5 had only PB-029
+quotations awaiting interpretation.
+
+The two conflicts come from made-up data written separately for different
+stages. The engine reported both values with their sources instead of
+picking one, which is the intended behaviour for real disagreements.
+
+The sponsor's original five-field request also runs: 2 evidenced, 3
+remaining.
+
+### 15.4 Verification
+
+12 tests in `tests/evidence/finding-rules.test.ts`: value conversion for
+every value kind, agreeing and disagreeing values, recorded conflicts,
+combined lists, excluded quotations, unreadable values, dropping unrequested
+evidence, and one test that
+runs the real stages through to a saved, contract-valid output.
+
+### 15.5 Not covered
+
+No AI agents or Workspace Lead (PB-002, PB-012–PB-018), no document reading
+(PB-020, PB-022, PB-023), no calculated fields, and made-up data only.
+
+## 16. Conclusion and Next Steps
 
 Deliverable 5 gives the engine its research layer: six lookup stages that
 gather jurisdiction-checked, source-cited evidence, and the first specialist
@@ -920,15 +921,15 @@ remaining specialist agents (PB-032, PB-033, PB-034, PB-036); claim
 verification (PB-038) and real source retrieval (PB-039); storing agent
 results (PB-040); conflict review (PB-041); and running the test run's path
 through the Workspace Lead, first on made-up data and then on a real
-property: the Sanger four-parcel assemblage in Fresno County (section 15).
+property: the Sanger four-parcel assemblage in Fresno County (section 17).
 
-## 15. Deliverable 6 test case and plan (Ian)
+## 17. Deliverable 6 test case and plan (Ian)
 
 Plan written November 1. No run exists yet; everything below is planned, and
-the only outputs that exist today are the fixture run in section 13 and the
+the only outputs that exist today are the fixture run in section 15 and the
 offline tests above.
 
-### 15.1 The test case
+### 17.1 The test case
 
 The Sanger four-parcel assemblage from the stakeholder's September 2026
 consulting report: APNs **332-080-39, 332-100-04, 332-100-22, 332-100-23**,
@@ -960,7 +961,7 @@ findings only make sense across the assemblage, so the case is staged as:
   engine contract. Adjacency is checked from parcel geometry by the roll-up
   script, not asserted by a model.
 
-### 15.2 Requested fields, tiered
+### 17.2 Requested fields, tiered
 
 Tier 1, required for the first output, each with a public source:
 
@@ -984,7 +985,7 @@ Outside the first run: `history.*` precedents, the annexation route and
 timeline, market acceptance, and statutory by-right analysis (left as an open
 question with the legal-counsel flag).
 
-### 15.3 Sources
+### 17.3 Sources
 
 Collected by a person, saved under a manifest (URL, retrieval time, SHA-256,
 publisher, as-of date, licence note), with no source bytes edited and every
@@ -999,7 +1000,7 @@ Fresno LAFCo. Standard public services still to be captured: FEMA NFHL, USFWS
 NWI, FMMP 2022, CEC utility territories, the County General Plan (February
 2024).
 
-### 15.4 Board mapping
+### 17.4 Board mapping
 
 - **PB-046** (new): the Sanger request bundle and saved public sources. The
   first tranche is the ordinance PDF, the parcel, zoning, and city-limit
@@ -1022,10 +1023,10 @@ NWI, FMMP 2022, CEC utility territories, the County General Plan (February
   encoding for the run; score the run against the report field by field,
   classifying each disagreement (scope, date, project assumption, source
   change, our error, possible report error).
-- **PB-032 and PB-045** (mine, sections 12.1 and 12.4): the synthesis
+- **PB-032 and PB-045** (mine, sections 11 and 14.3): the synthesis
   contract and the bounded live call.
 
-### 15.5 Checkpoints and spending
+### 17.5 Checkpoints and spending
 
 Deliverable 6 is assumed due November 16; the checkpoints move with it.
 
