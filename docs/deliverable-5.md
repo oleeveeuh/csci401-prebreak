@@ -51,8 +51,8 @@ That lets us check the whole flow, from request to output, without depending
 on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
-The work is on the shared branch `integration/d5` at `a6b3a59` (November 2,
-2026), where GitHub CI passes. It carries `main` at `0cca51c` (PR #53) plus
+The work is on the shared branch `integration/d5` at `a6b3a59`, where GitHub CI
+passes. It carries `main` at `0cca51c` (PR #53) plus
 the test run in section 15, the PB-032 and PB-034 agents, and the PB-045
 adapter; the pull request from `integration/d5` to `main` is the next step.
 The full suite is 74 files and 1,270 tests. On CI (Linux) every test passes
@@ -344,11 +344,11 @@ PB-032 turns the law the lookup stages found into a finding for one
 PB-028's zoning proposals and PB-029's quoted provisions. The agent is
 implemented on fixtures, on the same footing as PB-031, PB-035, and PB-037,
 and `pnpm land-use:example` demonstrates it end to end on a scripted runtime.
-What exists: an assignment builder and result validator (October 26); deterministic bridges
+What exists: an assignment builder and result validator; deterministic bridges
 from PB-029's provisions and PB-028's zoning proposals into one assignment,
-with explicit adoption of a validated result into the PB-021 store (November
-1); a validator change so that quoted provisions are evidence rather than
-competing values (November 1); and, later the same night, the synthesis step
+with explicit adoption of a validated result into the PB-021 store; a
+validator rule that quoted provisions are evidence rather than competing
+values; and the synthesis step
 a run driver calls, a provisional contract for conclusions drawn from
 passages, the payload rule, and the decision that assessments live in a
 sidecar. No model call has been made. A driver calls the synthesis step;
@@ -356,7 +356,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
 
 ### 9.2 Implementation
 
-- **Assignment and validation (October 26).** `buildLandUseRequest` turns a
+- **Assignment and validation.** `buildLandUseRequest` turns a
   one-field assignment (task, jurisdictions, and evidence items that each
   carry a `ProposedFact`, its `SourceRecord`, and an assessment
   `{ evidenceId, treatment, effectiveOn? }`) into a tool-free, depth-1 request
@@ -366,7 +366,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   Treatment is `binding-requirement`, `guidance`, `inference`, or
   `unresolved`; a binding label needs a statute, regulation, or municipal code
   behind it, and unresolved applicability forces a legal-counsel question.
-- **Bridge from PB-029 (November 1).** `buildLandUseAssignmentFromLaw` reads
+- **Bridge from PB-029.** `buildLandUseAssignmentFromLaw` reads
   a PB-029 outcome and builds the assignment for one field: each current
   provision PB-029 proposed under that field becomes one evidence item, with
   the verbatim text as the fact and passage, the pin cite as locator, the
@@ -380,7 +380,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   effective dates come only from the provision. When PB-029 found nothing, was
   unavailable, or recorded no current provision for the field, the bridge
   refuses and the field stays in `remainingFieldIds`.
-- **Value candidates from PB-028 (November 1).** `landUseEvidenceFromZoning`
+- **Value candidates from PB-028.** `landUseEvidenceFromZoning`
   turns each PB-028 evidence item for the field into a value candidate,
   unchanged, with PB-028's IDs. Treatment follows the source's legal weight by
   one shared rule: a value read from the zoning code is a
@@ -392,7 +392,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   PB-029's prezoning provision; a stage that supplied nothing contributes its
   reason as a limitation, and when neither stage has evidence the field is
   refused.
-- **Explicit PB-021 adoption (November 1).** `adoptLandUseResult` validates
+- **Explicit PB-021 adoption.** `adoptLandUseResult` validates
   the result again and appends one transaction with the task, sources, facts,
   evidence, and packet. Evidence IDs are the stages' own: items the store
   already holds (because the driver adopted PB-028's and PB-029's proposals
@@ -400,8 +400,8 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   result is rejected before any write. The assessments, which the store's
   schema cannot hold, are published as a hash-bound sidecar under
   `research/land-use/` and read back with `readLandUseAssessments`.
-- **Passages are evidence, not values (November 1).** PB-029 quotes
-  provisions verbatim and, by design, never produces field values; my October
+- **Passages are evidence, not values.** PB-029 quotes
+  provisions verbatim and, by design, never produces field values; my first
   validator would have treated two different provision texts as a conflict.
   Now a fact is a value candidate or a quoted passage by its `derivation`:
   `direct-source-quotation` is a passage that survives verbatim in
@@ -410,7 +410,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   candidates, after trimming and whitespace collapse, and must cite exactly
   the competing candidates' evidence IDs. I used the derivation rather than a
   new flag because PB-021 already stores it and it cannot drift from the fact.
-- **No packet without evidence.** The October rule produced an `unavailable`
+- **No packet without evidence.** The first rule produced an `unavailable`
   packet with zero sources when no evidence was supplied. The export schema
   (`UnavailableFinding` needs a source ID) and Olivia's claim verification (an
   `unavailable` packet must name its holding source) both reject that, so an
@@ -430,7 +430,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   so those items could never carry an assessment. The hash-bound sidecar
   under `research/land-use/` is therefore the home; `listLandUseAssessments`
   gives export and verification one map from evidence ID to assessment.
-- **Conclusions from passages (November 1, provisional).** When no value
+- **Conclusions from passages (provisional).** When no value
   candidate was supplied, the specialist may return a `conclusion`: one
   reading, stated as the packet's `evidenced` value, or competing readings
   when binding passages disagree, stated as `conflicting`. The validator
@@ -440,11 +440,11 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   question. This is PB-032's side of the contract PB-033 consumes, written
   so `standards.allowed_uses` can be answered from Table 2-2; Kamal has not
   reviewed it yet.
-- **Payload rule (November 1).** Refuse, never truncate: the assembly
+- **Payload rule.** Refuse, never truncate: the assembly
   measures the request it would send and refuses when it exceeds the
   adapter's 32 KB maximum, naming the largest passages so the resolver can
   split them into subsections.
-- **Synthesis step (November 1).** `runLandUseSynthesis` is the first slice
+- **Synthesis step.** `runLandUseSynthesis` is the first slice
   of Lead dispatch, written as a function for the PB-043 driver: per field,
   build, launch, validate, adopt, with one outcome each (refused, planned,
   adopted, failed) and a dry run that writes nothing. Per-field task and
@@ -462,7 +462,7 @@ that turns up is a bug against this agent, not unfinished scope. Kamal's
 review of the provisional conclusion contract (PB-033). Workspace Lead routing
 to this specialist (PB-016). The card's original checklist lines on approvals,
 decision makers, pathways, and environmental review named no catalog field;
-on November 1 they were rewritten to the catalog's vocabulary, and the three
+they were rewritten to the catalog's vocabulary, and the three
 special-regime fields (coastal, airport, tribal) are noted as accepted but
 without a producing stage yet.
 
@@ -509,19 +509,13 @@ PB-029 on fixtures, adopts their proposals, and synthesizes eight fields on a
 scripted runtime: six evidenced (three from PB-028 candidates, three from
 scripted readings of binding passages), one unavailable with a legal-counsel
 question (guidance only), one refused (a provision not yet in force); seven
-packets rest on the stages' own evidence items. On the branch at the end of
-November 1: typecheck, lint,
-format, and build pass; 70 test files, 1,228 tests, 1,221 passing, 3 skipped,
-3 pre-existing Windows-environment failures in tests I did not touch
-(`verify-installation`, `typed-writers`, `lead-resume`), and two tests that
-time out only under full-suite load on my machine and pass alone (the PB-023
-OCR deadline test at its 5-second limit, and a harness boot in the Anthropic
-route-patch test at its 20-second limit).
+packets rest on the stages' own evidence items. Typecheck, lint, format, and
+build pass; the suite numbers are in the introduction.
 
 ## 10. PB-034: Physical Conditions and Services Agent (Ian)
 
 Branch `integration/d5` (feature branch `feat/pb-034-physical-services`,
-merged November 2; CI passes) · Docs: `docs/physical-services-agent.md`
+merged; CI passes) · Docs: `docs/physical-services-agent.md`
 
 ### 10.1 Overview
 
@@ -676,12 +670,9 @@ requires-document (a map claimed capacity; the claim never reaches a
 packet), `services.gas` not-found with the search cited,
 `physical.geotechnical` unavailable with the holding source cited, and
 `physical.drainage` refused (no source answered). Five packets rest on
-PB-027's own three evidence items and three sources. On the branch on
-November 2: typecheck, lint, format, and build pass; 74 test files, 1,270
-tests, 1,263 passing, 3 skipped, the 3 pre-existing Windows-environment
-failures in tests I did not touch (`verify-installation`, `typed-writers`,
-`lead-resume`), and the PB-023 OCR deadline test timing out under
-full-suite load at its 5-second limit, as before. No new failure.
+PB-027's own three evidence items and three sources. Typecheck, lint, format,
+and build pass; the suite numbers are in the introduction, with no new
+failure.
 
 ## 11. PB-035: Documents and Title Research Agent (Olivia)
 
@@ -746,7 +737,7 @@ PR #49 (open)
 ### 14.3 PB-045: direct Claude adapter and run guard (Ian)
 
 Branch `integration/d5` (pushed; CI passes) · Docs: `docs/claude-integration.md` ·
-Renumbered from PB-038 to PB-045 on the board on November 1, because PB-038
+Renumbered from PB-038 to PB-045 on the board, because PB-038
 is Olivia's verification card.
 
 #### Overview
@@ -766,7 +757,7 @@ agents the harness's tools later.
   becomes data.
 - **Models and prices.** `claude-sonnet-5-5` (default) and
   `claude-haiku-5-5`, at $2/$10 and $0.10/$0.50 per million input/output
-  tokens, checked against the official pricing page on November 1. Only these
+  tokens, checked against the official pricing page. Only these
   two IDs are accepted.
 - **Limits**, validated and lowerable, with hard maxima: `maxInputBytes`
   16,384 (max 32,768); `maxOutputTokens` 2,048 (max 4,096);
@@ -778,14 +769,14 @@ agents the harness's tools later.
   attempt file written before HTTP prevents a second paid call, and a receipt
   records usage afterward. The dry run reserves $0.031736 against the $1
   per-request cap. The live test has not been run, and no key has been used.
-- **Run budget (PB-014), added November 1.** The runtime takes the run's
+- **Run budget (PB-014).** The runtime takes the run's
   `BudgetController` as `budget`. Before anything is sent, the reservation
   must fit the budget's remaining cost and tokens and the timeout is clamped
   to its remaining time; nothing is sent or recorded otherwise. Afterwards the
   budget records the provider's measured usage, or the reservation when the
   provider reported none, so unknown usage is never zero. The adapter's own
   caps bound one runtime; the budget bounds the run.
-- **Provider errors, added November 1.** A 401 or 403 is reported as a
+- **Provider errors.** A 401 or 403 is reported as a
   rejected credential, a 429 as a rate limit, a 5xx or 529 as overload, each
   by status code only and never with the response body. None is retried, every
   one keeps its reservation, and a request aborted by `close()` is reported as
@@ -814,8 +805,8 @@ without quoting the body, run-budget preflight and recording of measured
 usage, the reservation recorded when usage is unknown, a crossing after a
 valid response reported with its usage, and the timeout clamped to the
 remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
-plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
-into the branch; the only conflicts were the three role lists in
+plan, one-attempt guard, receipt). Merging `main` into the branch conflicted
+only in the three role lists in
 `src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
 `site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
 and build pass; the branch's full suite stands at the numbers in section 9.
@@ -928,7 +919,7 @@ property: the Sanger four-parcel assemblage in Fresno County (section 17).
 
 ## 17. Deliverable 6 test case and plan (Ian)
 
-Plan written November 1. No run exists yet; everything below is planned, and
+No run exists yet; everything below is planned, and
 the only outputs that exist today are the fixture run in section 15 and the
 offline tests above.
 
@@ -992,7 +983,7 @@ question with the legal-counsel flag).
 
 Collected by a person, saved under a manifest (URL, retrieval time, SHA-256,
 publisher, as-of date, licence note), with no source bytes edited and every
-finding citing a manifest entry. Verified publicly reachable on November 1:
+finding citing a manifest entry. Verified publicly reachable:
 the Fresno County Zoning Ordinance Article 2, "Final Zoning Ordinance, March
 2026" PDF (Chapter 808.2, with Table 2-2, Table 2-3, and 808.2.030 Williamson
 Act Contracts; native text, about 137 pages, so PB-020's default page cap
@@ -1020,7 +1011,7 @@ NWI, FMMP 2022, CEC utility territories, the County General Plan (February
   unattempted fields), and a live step that refuses to run without an
   authorization file naming the ceiling.
 - **PB-039, PB-040, PB-042, PB-044**: first-run slices only, as commented on
-  those cards on November 1: adopt the dry run's proposals through PB-021
+  those cards: adopt the dry run's proposals through PB-021
   with conflicts preserved and no winner; move every requested field to an
   honest attempted or remaining outcome; freeze the provisional output
   encoding for the run; score the run against the report field by field,
