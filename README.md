@@ -18,19 +18,39 @@ PB-019 through PB-021 add validated
 conditional [document dispatch](docs/document-dispatch.md),
 [conditional OCR](docs/document-ocr.md) around an injectable engine adapter,
 and deterministic
-[subject-location normalization and jurisdiction proposals](docs/subject-location.md).
-Research execution, resume, and producing/exporting completed results remain
+[subject-location normalization and jurisdiction proposals](docs/subject-location.md),
+and [parcel assessor lookup](docs/parcel-assessor.md), and
+[GIS and physical site lookup](docs/site-gis.md) over parcel-matched layers.
+PB-035 adds the [Documents and Title Research Agent](docs/document-research.md):
+a bounded read-only specialist that interprets confirmed documents through the
+Workspace Lead's delegation model and returns validated proposals. PB-037 adds
+configurable [Case Scout agents](docs/case-scouts.md): the Lead launches
+narrowly scoped discovery scouts — per-assignment question, field IDs, tool
+allowlist, and budget — that return validated `ScoutFindings` proposals for
+review. PB-031 adds the [Site and Parcel Research Agent](docs/site-parcel-research.md):
+a bounded read-only specialist that interprets the saved subject, PB-024
+jurisdiction proposals, PB-025 parcel-assessor proposals, and PB-026
+parcel-matched GIS layers into validated parcel, ownership, jurisdiction, and
+physical-site packets — with GIS-scoped fields carrying values only from
+parcel-matched PB-026 sources, and staying explicitly unavailable when
+PB-026 has not run. Research
+execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
 
-PB-038 adds an opt-in [Claude text-only runtime and connection-test preparation](docs/claude-integration.md).
+PB-045 adds an opt-in [direct Claude text-only runtime and connection-test preparation](docs/claude-integration.md).
 `pnpm claude:smoke` prints a dry-run plan without contacting Claude. The live test
 is deferred; model-driven file/web tools and full property runs are not enabled.
+It reads the same `ANTHROPIC_API_KEY` as the harness `anthropic` route described
+under "Run against the real model" below; the two paths differ in what they offer
+(harness tools versus bounded text-only calls with local cost limits), not in setup.
 The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
+PB-030 adds [planning case and comparables search](docs/planning-history.md)
+for the `history.*` fields.
 
 ## Quickstart: run and test on your machine
 
@@ -118,6 +138,19 @@ the demonstration subagent. Without a key it exits with a clear error;
 without `--live` nothing calls the model. The example workspace is
 disposable scaffolding — delete `tmp/` whenever you like.
 
+**Anthropic models instead of DeepSeek:** the harness's multi-provider
+adapter is wired for an `anthropic` route
+([src/harness/anthropic-route-patch.ts](src/harness/anthropic-route-patch.ts)),
+so a live run can select a Claude model with your `ANTHROPIC_API_KEY`:
+
+```sh
+pnpm workspace:example -- --live --provider anthropic --model claude-haiku-4-5-20251001
+```
+
+Any Anthropic catalog model id works (`--model` is required for the route).
+Web search stays on the DeepSeek route regardless, so with only an Anthropic
+key the demo's model call runs but web tools do not.
+
 ### 6. Daily development loop
 
 ```sh
@@ -178,12 +211,13 @@ Copy the example file and fill in real values. **Never commit `.env`.**
 cp .env.example .env
 ```
 
-| Variable (example names) | Used for                                                                   | Required for tests? |
-| ------------------------ | -------------------------------------------------------------------------- | ------------------- |
-| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                  | No                  |
-| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                  | No                  |
-| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself            | No                  |
-| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one | No                  |
+| Variable (example names) | Used for                                                                                                                                          | Required for tests? |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                                                                                         | No                  |
+| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                                                                                         | No                  |
+| `ANTHROPIC_API_KEY`      | Claude models on either path: the harness `anthropic` route (`--provider anthropic`) or the direct text-only adapter (`pnpm claude:smoke --live`) | No                  |
+| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself                                                                                   | No                  |
+| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one                                                                        | No                  |
 
 `.env` is loaded automatically by the example-workspace script. Only an
 allowlisted subset of the parent environment reaches the harness child

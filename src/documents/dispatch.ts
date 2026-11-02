@@ -240,7 +240,24 @@ export function readDocumentDispatch(
   taskId: string,
   relativePath: string,
 ): DocumentDispatchPlan {
-  const { root, manifest } = readTaskContext(workspacePath, taskId);
+  return readDocumentDispatchFromContext(
+    readTaskContext(workspacePath, taskId),
+    taskId,
+    relativePath,
+  );
+}
+
+/**
+ * Same verified read against an already-validated task context, so chained
+ * stages (PB-035) do not re-read and re-validate the whole workspace per
+ * artifact — the pattern readDocumentExtractionsFromContext established.
+ */
+export function readDocumentDispatchFromContext(
+  context: { root: string; manifest: DocumentManifest },
+  taskId: string,
+  relativePath: string,
+): DocumentDispatchPlan {
+  const { root, manifest } = context;
   // Path shape, stored-byte hash, and schema are one shared verified read,
   // so every stage rejects a malformed artifact with the same message.
   const plan = readHashBoundArtifact(

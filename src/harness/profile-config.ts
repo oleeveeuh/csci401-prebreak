@@ -62,6 +62,11 @@ const CHILD_ENV_ALLOWLIST = [
   // DeepSeek model credential and endpoint override.
   'DEEPSEEK_API_KEY',
   'DEEPSEEK_BASE_URL',
+  // Anthropic credential for the llm-pi-ai 'anthropic' route (see
+  // anthropic-route-patch.ts). The route is only selected when a caller
+  // overrides provider/model; absent from the parent env it is simply not
+  // passed on.
+  'ANTHROPIC_API_KEY',
 ] as const;
 
 /**
@@ -76,6 +81,11 @@ export function buildChildEnv(
 ): NodeJS.ProcessEnv {
   const child: NodeJS.ProcessEnv = {};
   for (const key of CHILD_ENV_ALLOWLIST) {
+    // The Anthropic credential rides only with runs that select the
+    // Anthropic route; DeepSeek-only runs never see it.
+    if (key === 'ANTHROPIC_API_KEY' && config.provider !== 'anthropic') {
+      continue;
+    }
     const value = parentEnv[key];
     if (value !== undefined) {
       child[key] = value;
@@ -86,7 +96,17 @@ export function buildChildEnv(
   if (config.dshHome !== undefined) {
     child['DSH_HOME'] = config.dshHome;
   }
-  if (config.apiKey !== undefined) {
+  // Provider-aware credential routing: the caller's model credential is
+  // delivered to the slot the selected route reads. A DeepSeek-route run
+  // keeps the old semantics (config credential replaces, no config
+  // credential removes the ambient one); an Anthropic-route run never
+  // touches DEEPSEEK_API_KEY, so web search keeps working when both keys
+  // are present.
+  if (config.provider === 'anthropic') {
+    if (config.apiKey !== undefined) {
+      child['ANTHROPIC_API_KEY'] = config.apiKey;
+    }
+  } else if (config.apiKey !== undefined) {
     child['DEEPSEEK_API_KEY'] = config.apiKey;
   } else {
     delete child['DEEPSEEK_API_KEY'];

@@ -124,6 +124,8 @@ export const KnownRoles = z.enum([
   'zoning-scout',
   'document-scout',
   'analyst',
+  'document-researcher',
+  'site-parcel-researcher',
   'land-use-researcher',
   'audit',
   'verification',
@@ -134,6 +136,8 @@ export type KnownRole = z.infer<typeof KnownRoles>;
 export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   [LEAD_ROLE]: 'workspace-lead',
   analyst: 'specialist',
+  'document-researcher': 'specialist',
+  'site-parcel-researcher': 'specialist',
   'land-use-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
@@ -209,6 +213,16 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  * - The Lead has no web tools: research is delegated, not performed.
  * - audit is fully read-only. verification's only write is its own
  *   non-canonical assessment record under verification/.
+ * - The PB-035 document-researcher holds exactly `read`: it interprets the
+ *   assignment's verified artifacts inside the workspace and returns its
+ *   result as the structured session reply; every write path (packets,
+ *   evidence, export) belongs to the orchestration around it.
+ * - The PB-031 site-parcel-researcher holds exactly `read`, for the same
+ *   reason: it interprets the verified PB-024/PB-025 artifacts and returns
+ *   its result as the structured session reply.
+ * - The PB-032 land-use-researcher holds exactly `read` as well; its
+ *   assignment request narrows that to no tools because the caller supplies
+ *   the lookup evidence inline (see docs/land-use-agent.md).
  * - subagent_fork, send_message, and ask_user_question are granted nowhere.
  */
 export function defaultRoleToolPolicies(): RoleToolPolicies {
@@ -228,6 +242,14 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     {
       role: 'analyst',
       tools: ['read', 'write_research_packet'],
+    },
+    {
+      role: 'document-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'site-parcel-researcher',
+      tools: ['read'],
     },
     {
       role: 'land-use-researcher',

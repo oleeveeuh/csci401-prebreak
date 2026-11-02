@@ -22,7 +22,7 @@
  * explicit PB-021 append by the caller.
  */
 import { z } from 'zod';
-import { DocumentManifestEntry } from '../schemas/document-manifest.js';
+import { DocumentManifestEntry, type DocumentManifest } from '../schemas/document-manifest.js';
 import { RequestId } from '../schemas/research-request.js';
 import {
   DEFAULT_MAX_DOCUMENT_BYTES,
@@ -457,7 +457,19 @@ export function readDocumentOcr(
   taskId: string,
   relativePath: string,
 ): z.infer<typeof OcrSnapshot> {
-  const { root, manifest } = readTaskContext(workspacePath, taskId);
+  return readDocumentOcrFromContext(readTaskContext(workspacePath, taskId), taskId, relativePath);
+}
+
+/**
+ * Same read against an already-validated task context, so chained stages
+ * (PB-035) do not re-read and re-validate the whole workspace per artifact.
+ */
+export function readDocumentOcrFromContext(
+  context: { root: string; manifest: DocumentManifest },
+  taskId: string,
+  relativePath: string,
+): z.infer<typeof OcrSnapshot> {
+  const { root, manifest } = context;
   const snapshot = readHashBoundArtifact(
     root,
     relativePath,
