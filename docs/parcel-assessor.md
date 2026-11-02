@@ -21,8 +21,9 @@ findings through [PB-021](evidence-store.md).
 
 `options`: `resolver` (required), `locationPath` (relative path to the
 PB-024 artifact), `retrievedOn` (**required** — identical to PB-024;
-never defaulted to wall clock), and `now?` (injectable clock for
-`recordedAt`).
+never defaulted to wall clock). `retrievedOn` is also every stored record's
+`recordedAt`, so re-running the same lookup and appending again does not
+collide with the earlier records.
 
 ## Decision table
 
@@ -35,6 +36,7 @@ never defaulted to wall clock), and `now?` (injectable clock for
 | Resolver returns `not-found`                                                              | Publish `not-found` artifact, return empty proposals                         |
 | Resolver returns `unavailable`                                                            | Publish `unavailable` artifact, return empty proposals                       |
 | Resolver returns `ambiguous`                                                              | Publish `ambiguous` artifact (candidates preserved), return empty proposals  |
+| Resolver returns a field the task did not request                                         | `outOfScope` with reason "not requested by this task"; no evidence           |
 | `parcel.net_acres` or `ownership.title_vesting` returned by resolver                      | `outOfScope` with reason "requires a customer document"; no evidence         |
 | `parcel.boundary` or `parcel.frontage` returned by resolver                               | `outOfScope` with reason "belongs to PB-026 GIS"; no evidence                |
 | Multiple resolver sources disagree on a field value                                       | Write `ConflictRecord` (inStore: true); both evidence items stored           |
