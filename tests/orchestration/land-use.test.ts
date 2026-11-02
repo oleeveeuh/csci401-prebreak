@@ -3,7 +3,9 @@ import { LAND_USE_ROLE } from '../../src/agents/land-use.js';
 import {
   LandUseAssignment,
   buildLandUseRequest,
+  isValueCandidate,
   landUseAssignmentHash,
+  normalizeValue,
   validateLandUseResult,
 } from '../../src/orchestration/land-use.js';
 import type { LandUseResult } from '../../src/orchestration/land-use.js';
@@ -64,7 +66,7 @@ function result(a: LandUseAssignment): LandUseResult {
       value: 'R-1',
       resolutionStatus: 'evidenced',
       proposedFacts: a.evidence.map((item) => item.fact),
-      sources: a.evidence.map((item) => item.source),
+      sources: [...new Map(a.evidence.map((item) => [item.source.sourceId, item.source])).values()],
       supportingPassages: a.evidence.map(({ fact }) => ({
         factId: fact.factId,
         sourceId: fact.sourceId,
@@ -75,6 +77,33 @@ function result(a: LandUseAssignment): LandUseResult {
       usage: { toolCalls: 0, elapsedMs: 0 },
       producedAt: a.producedAt,
     }),
+  };
+}
+/** A quoted provision (derivation direct-source-quotation): evidence, never a value. */
+function passage(id: string, text: string, locator: string, sourceId = 'source-a') {
+  return {
+    assessment: { evidenceId: `evidence-${id}`, treatment: 'binding-requirement' as const },
+    fact: {
+      factId: `fact-${id}`,
+      value: text,
+      supportingPassage: text,
+      supportingLocator: locator,
+      sourceId,
+      claimType: 'regulatory-standard' as const,
+      derivation: 'direct-source-quotation' as const,
+    },
+    source: {
+      sourceId,
+      // One source ID must always carry the same metadata.
+      citation:
+        sourceId === 'source-a'
+          ? 'Synthetic City test code, section 1'
+          : `Synthetic City test code (${sourceId})`,
+      publisher: 'Synthetic City',
+      authority: 'municipal-code' as const,
+      jurisdiction: 'Synthetic City',
+      retrievedOn: '2026-10-26',
+    },
   };
 }
 describe('PB-032 assignment and result preparation', () => {
@@ -165,6 +194,105 @@ describe('PB-032 assignment and result preparation', () => {
     delete output.packet.value;
     output.packet.conflicts[0]!.evidenceIds = ['fact-a', 'fact-b'];
     expect(() => validateLandUseResult(a, output)).toThrow('evidence IDs');
+    // A quoted passage beside the two candidates is not a third side.
+    a.evidence.push(passage('p', 'Zoning districts are listed in Table 1.', 'Sec. 3'));
+    const withPassage = result(a);
+    delete withPassage.packet.value;
+    withPassage.packet.resolutionStatus = 'conflicting';
+    withPassage.packet.conflicts = [
+      {
+        conflictId: 'conflict-a',
+        subjectId: a.task.catalogRowId!,
+        evidenceIds: ['evidence-a', 'evidence-b'],
+        description: 'R-1 and R-2 disagree',
+        recordedAt: a.producedAt,
+      },
+    ];
+    expect(validateLandUseResult(a, withPassage).packet.supportingPassages).toHaveLength(3);
+    withPassage.packet.conflicts[0]!.evidenceIds = ['evidence-a', 'evidence-b', 'evidence-p'];
+    expect(() => validateLandUseResult(a, withPassage)).toThrow('evidence IDs');
+  });
+  it('keeps complementary quoted passages verbatim without treating them as competing values', () => {
+    const a = assignment();
+    a.evidence.push(
+      passage('p1', 'Single-family dwellings are permitted in R-1.', 'Sec. 2.A'),
+      passage('p2', 'Accessory dwelling units are permitted in R-1.', 'Sec. 2.B'),
+    );
+    expect(a.evidence.map((item) => isValueCandidate(item.fact))).toEqual([true, false, false]);
+    const output = result(a);
+    const accepted = validateLandUseResult(a, output);
+    expect(accepted.packet.resolutionStatus).toBe('evidenced');
+    expect(accepted.packet.value).toBe('R-1');
+    expect(accepted.packet.conflicts).toEqual([]);
+    expect(accepted.packet.supportingPassages.map((p) => [p.passage, p.locator])).toEqual([
+      ['Synthetic parcel zoning is R-1.', 'section 1'],
+      ['Single-family dwellings are permitted in R-1.', 'Sec. 2.A'],
+      ['Accessory dwelling units are permitted in R-1.', 'Sec. 2.B'],
+    ]);
+    // A passage may not be promoted to the value, and passages never conflict.
+    output.packet.value = 'Single-family dwellings are permitted in R-1.';
+    expect(() => validateLandUseResult(a, output)).toThrow('agreeing supplied candidate');
+    output.packet.value = 'R-1';
+    output.packet.conflicts = [
+      {
+        conflictId: 'conflict-p',
+        subjectId: a.task.catalogRowId!,
+        evidenceIds: ['evidence-p1', 'evidence-p2'],
+        description: 'Two provisions',
+        recordedAt: a.producedAt,
+      },
+    ];
+    expect(() => validateLandUseResult(a, output)).toThrow('quoted passages');
+  });
+  it('keeps passages alone unavailable, with every holding source cited and no value', () => {
+    const a = assignment();
+    a.evidence = [
+      passage('p1', 'Single-family dwellings are permitted in R-1.', 'Sec. 2.A'),
+      passage('p2', 'Minimum lot area is 6,000 square feet.', 'Sec. 2.C', 'source-b'),
+    ];
+    const output = result(a);
+    delete output.packet.value;
+    output.packet.resolutionStatus = 'unavailable';
+    expect(() => validateLandUseResult(a, output)).toThrow('limitation and open question');
+    output.packet.limitations.inputLimitations = [
+      'The quoted provisions are evidence; no conclusion value was supplied.',
+    ];
+    output.packet.openQuestions = [
+      {
+        questionId: 'question-p',
+        subjectId: a.task.catalogRowId!,
+        question: 'Which zoning code follows from the quoted provisions?',
+        blocker: 'No value candidate supplied',
+        requestedDocuments: [],
+        raisedAt: a.producedAt,
+      },
+    ];
+    const accepted = validateLandUseResult(a, output);
+    expect(accepted.packet.resolutionStatus).toBe('unavailable');
+    expect(accepted.packet.sources.map((s) => s.sourceId)).toEqual(['source-a', 'source-b']);
+    expect(accepted.packet.supportingPassages).toHaveLength(2);
+    output.packet.resolutionStatus = 'evidenced';
+    output.packet.value = 'Single-family dwellings are permitted in R-1.';
+    expect(() => validateLandUseResult(a, output)).toThrow('stays unavailable');
+  });
+  it('compares candidate values after trimming and whitespace collapse', () => {
+    expect(normalizeValue('  Exclusive\n  Agricultural ')).toBe('Exclusive Agricultural');
+    const a = assignment();
+    a.evidence[0]!.fact.value = 'Exclusive Agricultural';
+    const second = structuredClone(a.evidence[0]!);
+    second.assessment.evidenceId = 'evidence-b';
+    second.fact.factId = 'fact-b';
+    second.fact.value = 'Exclusive\n  Agricultural';
+    second.source.sourceId = 'source-b';
+    second.fact.sourceId = 'source-b';
+    a.evidence.push(second);
+    const output = result(a);
+    output.packet.value = 'Exclusive Agricultural';
+    expect(validateLandUseResult(a, output).packet.resolutionStatus).toBe('evidenced');
+    output.packet.value = 'Exclusive\n  Agricultural';
+    expect(validateLandUseResult(a, output).packet.value).toBe('Exclusive\n  Agricultural');
+    output.packet.value = 'Exclusive  Agricultural';
+    expect(() => validateLandUseResult(a, output)).toThrow('agreeing supplied candidate');
   });
   it('does not accept dropping an inconvenient evidence candidate', () => {
     const a = assignment();
@@ -172,32 +300,12 @@ describe('PB-032 assignment and result preparation', () => {
     output.packet.proposedFacts = [];
     expect(() => validateLandUseResult(a, output)).toThrow();
   });
-  it('represents missing evidence as unavailable with limitations and an open question', () => {
+  it('refuses an assignment with no evidence so the field stays in remainingFieldIds', () => {
     const a = assignment();
+    const output = result(a);
     a.evidence = [];
-    const output = result(assignment());
-    output.assignmentSha256 = landUseAssignmentHash(a);
-    output.assessments = [];
-    output.packet.proposedFacts = [];
-    output.packet.sources = [];
-    output.packet.supportingPassages = [];
-    delete output.packet.value;
-    output.packet.resolutionStatus = 'unavailable';
-    expect(() => validateLandUseResult(a, output)).toThrow('limitation and open question');
-    output.packet.limitations.inputLimitations = ['No lookup evidence was supplied.'];
-    output.packet.openQuestions = [
-      {
-        questionId: 'question-a',
-        subjectId: a.task.catalogRowId!,
-        question: 'Which rule applies to this parcel?',
-        blocker: 'Missing lookup evidence',
-        requestedDocuments: [],
-        raisedAt: a.producedAt,
-      },
-    ];
-    expect(validateLandUseResult(a, output).packet.resolutionStatus).toBe('unavailable');
-    output.packet.resolutionStatus = 'not-found';
-    expect(() => validateLandUseResult(a, output)).toThrow('stays unavailable');
+    expect(() => buildLandUseRequest(a, { maxElapsedMs: 1000 })).toThrow('no evidence');
+    expect(() => validateLandUseResult(a, output)).toThrow('no evidence');
   });
   it('requires explicit legal counsel escalation for unresolved applicability', () => {
     const a = assignment();

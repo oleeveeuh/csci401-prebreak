@@ -24,14 +24,38 @@ describe('PB-045 + PB-032 integration (synthetic responses, no network)', () => 
           assignedRole: LAND_USE_ROLE,
           createdAt: '2026-10-26',
         },
-        evidence: [],
+        // One quoted passage whose applicability is unresolved: the packet must
+        // stay unavailable, cite the holding source, and ask for legal counsel.
+        evidence: [
+          {
+            assessment: { evidenceId: 'integration-evidence', treatment: 'unresolved' },
+            fact: {
+              factId: 'integration-fact',
+              value: 'Territory proposed for annexation shall be prezoned (fictional).',
+              supportingPassage: 'Territory proposed for annexation shall be prezoned (fictional).',
+              supportingLocator: 'Sec. 90.10',
+              sourceId: 'integration-source',
+              claimType: 'regulatory-standard',
+              derivation: 'direct-source-quotation',
+            },
+            source: {
+              sourceId: 'integration-source',
+              citation: 'Synthetic City test code, Sec. 90.10',
+              publisher: 'Synthetic City',
+              authority: 'municipal-code',
+              jurisdiction: 'Synthetic City',
+              retrievedOn: '2026-10-26',
+            },
+          },
+        ],
         lookupLimitations: ['PB-029 live handoff is not connected.'],
         requiresLegalCounsel: false,
       });
+      const [item] = assignment.evidence;
       const candidate = {
         assignmentSha256: landUseAssignmentHash(assignment),
-        assessments: [],
-        requiresLegalCounsel: false,
+        assessments: [item!.assessment],
+        requiresLegalCounsel: true,
         packet: parseResearchPacket({
           packetVersion: 1,
           packetId: assignment.packetId,
@@ -39,17 +63,27 @@ describe('PB-045 + PB-032 integration (synthetic responses, no network)', () => 
           catalogRowId: assignment.task.catalogRowId,
           producedAt: assignment.producedAt,
           resolutionStatus: 'unavailable',
+          proposedFacts: [item!.fact],
+          sources: [item!.source],
+          supportingPassages: [
+            {
+              factId: item!.fact.factId,
+              sourceId: item!.fact.sourceId,
+              passage: item!.fact.supportingPassage,
+              locator: item!.fact.supportingLocator,
+            },
+          ],
           usage: { toolCalls: 0, elapsedMs: 0 },
           limitations: {
             toolLimitations: assignment.lookupLimitations,
-            inputLimitations: ['No lookup evidence supplied.'],
+            inputLimitations: ['Applicability of the quoted provision is unresolved.'],
           },
           openQuestions: [
             {
               questionId: 'integration-question',
               subjectId: assignment.task.catalogRowId,
-              question: 'Which zoning applies?',
-              blocker: 'Missing evidence',
+              question: 'Ask legal counsel whether the prezoning rule applies to this parcel.',
+              blocker: 'Unresolved applicability',
               requestedDocuments: [],
               raisedAt: assignment.producedAt,
             },
@@ -81,10 +115,12 @@ describe('PB-045 + PB-032 integration (synthetic responses, no network)', () => 
           expect(() => validateLandUseResult(assignment, run.structured)).toThrow(
             'task or field mismatch',
           );
-        else
-          expect(validateLandUseResult(assignment, run.structured).packet.resolutionStatus).toBe(
-            'unavailable',
-          );
+        else {
+          const accepted = validateLandUseResult(assignment, run.structured);
+          expect(accepted.packet.resolutionStatus).toBe('unavailable');
+          expect(accepted.packet.sources).toHaveLength(1);
+          expect(accepted.requiresLegalCounsel).toBe(true);
+        }
         expect(fetch).toHaveBeenCalledOnce();
       } finally {
         await runtime.close();

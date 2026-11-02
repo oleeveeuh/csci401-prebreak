@@ -1,9 +1,11 @@
 # PB-032: Land Use and Legal Controls Agent preparation
 
-This branch adds the specialist prompt, a one-field assignment builder, and
-deterministic result validation. It does **not** complete PB-032: live lookup
-adapters, Workspace Lead dispatch, and the PB-021 adoption handoff are pending.
-No network, model invocation, or evidence write happens in these helpers.
+This branch adds the specialist prompt, a one-field assignment builder,
+deterministic result validation, and (November 1) a bridge that builds the
+assignment from PB-029's quoted provisions. It does **not** complete PB-032:
+Workspace Lead dispatch, the PB-021 adoption handoff, real (non-fixture)
+sources, and a conclusion drawn from passages are pending; see "Remaining
+work". No network, model invocation, or evidence write happens in these helpers.
 
 ## Concrete decisions
 
@@ -26,11 +28,32 @@ No network, model invocation, or evidence write happens in these helpers.
 - Preserve explicitly supplied effective dates in assessments. Do not substitute
   retrieval/publication dates or invent a packet-wide effective date.
 - Every supplied fact and source must survive unchanged, with matching supporting
-  passages. Multiple different values force `conflicting`, no selected value,
-  and conflict references to the supplied **evidence IDs**, not fact IDs.
-- Missing evidence stays `unavailable`, with a limitation and open question.
-  `not-found` would imply a search this stage did not execute. Unresolved
-  applicability also stays unavailable unless the evidence already conflicts.
+  passages.
+- **Value candidates versus quoted passages** (decided November 1, after
+  PB-029 merged). A supplied fact is one or the other, by its `derivation`:
+  `direct-source-quotation` (what PB-029 emits for every provision) is a
+  quoted passage; every other derivation (PB-028's `source-extracted-value`,
+  for instance) is a value candidate. Passages must survive verbatim with their
+  locators in `supportingPassages` and never count as competing values, so two
+  complementary provisions are evidence for one conclusion, not a conflict.
+  No flag is added to the assignment: the derivation already says this, PB-021
+  carries it through adoption unchanged, and it cannot drift from the fact.
+- Conflicts exist only among value candidates, compared after trimming and
+  whitespace collapse. Two or more distinct candidate values force
+  `conflicting`, no selected value, and a conflict record citing exactly the
+  competing candidates' **evidence IDs** (not fact IDs, not passage IDs). With
+  one agreeing value, `evidenced` carries the exact text of one candidate; a
+  passage can never be promoted to the value.
+- **No evidence is refused, not reported.** An assignment with an empty
+  `evidence` list fails the schema, so `buildLandUseRequest` throws before any
+  launch and the Lead leaves the field in `remainingFieldIds`. This replaces
+  the earlier "unavailable with zero sources" rule, which the export schema
+  (`UnavailableFinding` needs a source ID) and claim verification (an
+  `unavailable` packet must name its holding source) both reject.
+- Evidence that exists but gives no value (passages only) or is `unresolved`
+  stays `unavailable` with no value, every supplied source still cited as the
+  holding source, a limitation, and an open question. `not-found` would imply
+  a search this stage did not execute.
 - Unresolved applicability or an explicit caller flag requires legal counsel
   escalation and an open question naming legal counsel. All such questions stay
   within the assigned field. The model never makes a binding legal determination.
@@ -61,6 +84,23 @@ preserves authority treatment and effective dates that the shared packet lacks.
 Use synthetic fixtures until the source adapters can supply these reviewed
 inputs. This contract is deliberately conservative: it does not permit new
 uncited facts, arithmetic, or model-created interpretations to become evidence.
+
+From PB-029's outcome the assignment is built, not hand-written:
+
+```ts
+const law = await searchCodesAndStatutes(workspacePath, taskId, options); // PB-029
+const built = buildLandUseAssignmentFromLaw(law, {
+  fieldId: 'standards.allowed_uses',
+  packetId,
+  producedAt,
+  task: { taskId, question, jurisdictions: ['Fresno County', 'CA'], createdAt },
+});
+if (built.kind === 'refused') {
+  // leave the field in remainingFieldIds; built.reason and built.excluded say why
+} else {
+  const request = buildLandUseRequest(built.assignment, limits);
+}
+```
 
 ## Dependency review and remaining handoffs
 
@@ -121,8 +161,32 @@ are largely outside its declared lookup scope. Its `unavailable`, `ambiguous`,
 confirmed values. Carry those limitations forward. Supplying a fixture resolver
 does not demonstrate live municipal-data access.
 
-Before calling PB-032 complete: connect both lookup handoffs, reconcile legal
-scope/classification decisions with the team, integrate Lead and budget/usage
-recording, add fixture-based integration tests, and evaluate representative
-property examples. This week's work establishes the contract and rejection
-behavior without claiming those integrations are finished.
+## Remaining work
+
+- **Conclusion from passages.** Under this contract a packet built from
+  passages alone stays `unavailable`; the model may not turn a provision into
+  a value. The next contract step, shared with PB-033, is a field conclusion
+  (`{ value, status }`) drawn from the passages with its own status, so that
+  `standards.allowed_uses` can be answered from Table 2-2 rather than left
+  unavailable with the passage attached. Until then run-00's minimum route
+  shows such fields `unavailable` with the provision cited.
+- **PB-028 consumer.** Map `lookupZoningPlanning` proposals into value
+  candidates the same way the PB-029 bridge maps provisions into passages, so
+  one assignment can hold both (for example PB-028's `AE` beside PB-029's
+  Sec. 808.2.010 text).
+- **Workspace Lead dispatch** and budget/usage recording around the launch.
+- **Explicit PB-021 adoption** of validated packets, preserving the PB-029
+  evidence/fact/source IDs; and a home for assessments (treatment, effective
+  date), which `EvidenceBatch` cannot hold today: either a schema extension
+  agreed with Olivia or a sidecar artifact keyed by evidence ID.
+- **Real sources (PB-046, PB-047).** Saved-source resolvers over the
+  extracted Fresno County ordinance must quote with
+  `document:<id>;sha256:<hash>;page:N` locators and a citation equal to the
+  `document:<id>;sha256:<hash>` token so claim verification can re-prove them.
+- **Payload limits.** An assignment may hold 32 passages of up to 8,192
+  characters; the direct Claude adapter caps input at 16 KB by default
+  (32 KB maximum). Chunk evidence per field or raise the caps before the live
+  step.
+- Reconcile legal scope/classification decisions with the team and evaluate
+  representative property examples. This work establishes the contract and
+  rejection behavior without claiming those integrations are finished.

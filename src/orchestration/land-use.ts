@@ -1,4 +1,15 @@
-/** PB-032 preparation only: no live lookup adapter, Lead dispatch, or evidence writes. */
+/** PB-032 preparation only: no live lookup adapter, Lead dispatch, or evidence writes.
+ *
+ * Value semantics (November 1): a supplied fact is either a VALUE CANDIDATE or a
+ * QUOTED PASSAGE, decided by its derivation. `direct-source-quotation` (what
+ * PB-029 emits for every provision) is a passage: it must survive verbatim in
+ * supportingPassages and never counts as a competing value. Every other
+ * derivation proposes a value. Conflicts exist only among value candidates,
+ * compared after trimming and whitespace collapse. An assignment with no
+ * evidence at all is refused outright so the field stays in remainingFieldIds;
+ * evidence that exists but is unresolved stays `unavailable` with every holding
+ * source still cited.
+ */
 import { z } from 'zod';
 import { LAND_USE_ROLE, landUseSystemPrompt } from '../agents/land-use.js';
 import { Id, IsoDate } from '../schemas/project-input.js';
@@ -32,6 +43,12 @@ export const LandUseAssignment = z
     requiresLegalCounsel: z.boolean(),
   })
   .superRefine((assignment, ctx) => {
+    if (assignment.evidence.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Assignment has no evidence; refuse it so the field stays in remainingFieldIds',
+      });
+    }
     const field = getField(assignment.task.catalogRowId ?? '');
     if (!field || !['land_use', 'standards'].includes(field.domain)) {
       ctx.addIssue({
@@ -93,6 +110,17 @@ export function landUseAssignmentHash(input: unknown): string {
   return artifactHash(canonicalJson(LandUseAssignment.parse(input)));
 }
 
+/** Quoted provisions are evidence, not values: a fact derived by
+ * direct-source-quotation is a passage. Every other derivation proposes a value. */
+export function isValueCandidate(fact: Pick<ProposedFact, 'derivation'>): boolean {
+  return fact.derivation !== 'direct-source-quotation';
+}
+
+/** Candidate values are compared after trimming and collapsing whitespace. */
+export function normalizeValue(value: string): string {
+  return value.trim().replace(/\s+/g, ' ');
+}
+
 /** The caller, not an agent, supplies the assignment and trusted lookup handoff. */
 export function buildLandUseRequest(input: unknown, limits: SubagentLimits): SubagentRequest {
   const assignment = LandUseAssignment.parse(input);
@@ -110,7 +138,8 @@ export function buildLandUseRequest(input: unknown, limits: SubagentLimits): Sub
         packet:
           'Use the exact packetId, task, task.catalogRowId as catalogRowId, and producedAt from assignment.',
         resolutionStatus: 'evidenced | conflicting | unavailable, following the system rules',
-        value: 'Exact supplied value only when evidenced; omit otherwise.',
+        value:
+          'Exact value of one agreeing value candidate (a supplied fact whose derivation is not direct-source-quotation) only when evidenced; omit otherwise. A quoted passage is never a value.',
         proposedFacts: 'All assignment.evidence[].fact records unchanged.',
         sources: 'All assignment.evidence[].source records, deduplicated by sourceId, unchanged.',
         supportingPassages: [
@@ -121,11 +150,12 @@ export function buildLandUseRequest(input: unknown, limits: SubagentLimits): Sub
             locator: '<fact.supportingLocator>',
           },
         ],
-        conflicts: 'Empty if agreeing; otherwise records shaped as conflictRecord below.',
+        conflicts:
+          'Empty unless value candidates disagree; quoted passages never conflict. Otherwise records shaped as conflictRecord below.',
         conflictRecord: {
           conflictId: '<unique ID>',
           subjectId: '<task.catalogRowId>',
-          evidenceIds: ['<assessment.evidenceId of each side>'],
+          evidenceIds: ['<assessment.evidenceId of each competing value candidate>'],
           description: '<explain disagreement>',
           recordedAt: '<producedAt>',
         },
@@ -225,33 +255,38 @@ export function validateLandUseResult(input: unknown, candidate: unknown): LandU
   for (const limitation of assignment.lookupLimitations) {
     assert(packet.limitations.toolLimitations.includes(limitation), 'lookup limitation omitted');
   }
-  const values = new Set(expectedFacts.map((fact) => fact.value));
+  // Only value candidates can agree or disagree; quoted passages are evidence
+  // for a conclusion, not candidate values, and have already been checked to
+  // survive verbatim in supportingPassages above.
+  const candidates = assignment.evidence.filter((item) => isValueCandidate(item.fact));
+  const values = new Set(candidates.map((item) => normalizeValue(item.fact.value)));
   const unresolved = assignment.evidence.some((item) => item.assessment.treatment === 'unresolved');
   if (values.size > 1) {
     assert(
       packet.resolutionStatus === 'conflicting' && packet.value === undefined,
       'conflicting values cannot have a winner',
     );
-    const expectedIds = assignment.evidence.map((item) => item.assessment.evidenceId).sort();
+    const expectedIds = candidates.map((item) => item.assessment.evidenceId).sort();
     const citedIds = [
       ...new Set(packet.conflicts.flatMap((conflict) => conflict.evidenceIds)),
     ].sort();
     assert(
       same(expectedIds, citedIds) &&
         packet.conflicts.every((conflict) => conflict.subjectId === assignment.task.catalogRowId),
-      'conflict must cite the supplied evidence IDs and field',
+      "conflict must cite the competing value candidates' evidence IDs and the field",
     );
   } else {
-    assert(packet.conflicts.length === 0, 'no conflict between agreeing values');
+    assert(packet.conflicts.length === 0, 'no conflict between agreeing values or quoted passages');
     if (values.size === 0 || unresolved) {
       assert(
         packet.resolutionStatus === 'unavailable' && packet.value === undefined,
-        'missing or unresolved evidence stays unavailable',
+        'missing value or unresolved evidence stays unavailable',
       );
     } else {
       assert(
-        packet.resolutionStatus === 'evidenced' && packet.value === expectedFacts[0]!.value,
-        'resolved value must match supplied evidence',
+        packet.resolutionStatus === 'evidenced' &&
+          candidates.some((item) => item.fact.value === packet.value),
+        'resolved value must be the exact value of an agreeing supplied candidate',
       );
     }
   }
