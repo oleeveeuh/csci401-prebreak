@@ -76,15 +76,61 @@ PR #43 · Docs: `docs/site-gis.md`
 
 ### 3.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-026 answers "what do the maps say about this parcel?" It asks a GIS data
+source for the parcel's shape and for the map layers that cover it, for 20
+catalog fields:
+
+- parcel geometry: location, boundary, gross acres, lot dimensions, frontage;
+- terrain: topography, slope, soil;
+- hazards: flood, fault, liquefaction, landslide, wildfire;
+- environmental context: wetlands, waters, habitat, contamination, noise,
+  historic resources;
+- transit access (`services.transit`).
+
+Fields that belong to another stage (zoning overlays go to PB-028; net acres
+needs a customer document) are listed as out of scope, not proposed.
 
 ### 3.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **The right parcel only.** A layer counts only when it matches PB-024's
+  APN by APN or by parcel boundary. A layer matched only by a map point
+  proposes nothing, even if it names the right APN, because a point inside a
+  parcel does not prove which parcel it is. This rule is shared with PB-027
+  (`parcelMatchProblem`).
+- **No data is not a clear result.** Each layer is `covered`, `not-covered`,
+  or `unavailable`, and only a covered layer may carry values. "No flood data
+  here" never becomes "not in a flood zone"; gaps are recorded with the
+  fields they affect.
+- **Every requested field is accounted for**: proposed, a coverage gap, an
+  unconfirmed layer, an invalid value, or out of scope.
+- **Values fit their field.** Numbers, ranges, lists, and coordinates are
+  checked against the catalog's value kind; a value that does not fit is
+  recorded and not proposed.
+- **Conflicts across stages.** A GIS value that disagrees with evidence
+  already in the store, such as the assessor's acreage, becomes a conflict
+  record instead of overwriting it. Section 13's `parcel.gross_acres` (0.25
+  assessor vs 0.52 GIS) shows this kind of disagreement. Numbers within 1%
+  count as agreeing, so rounding is not a conflict.
+- **Files.** `src/orchestration/site-gis.ts`, `scripts/fixture-gis.mjs`,
+  `docs/site-gis.md`.
 
 ### 3.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+29 tests in `tests/orchestration/site-gis.test.ts`:
+
+- each layer group;
+- point-only and wrong-APN matches proposing nothing;
+- not-covered and unavailable layers recorded as gaps;
+- source and retrieval metadata;
+- scope;
+- malformed resolver output, a missing source, and invalid values;
+- conflicts between layers and with stored assessor evidence;
+- the 1% rounding tolerance;
+- identical inputs reusing one saved record, and tampering detected.
+
+Olivia's review fixes added tests for unparseable stored values, every
+field being accounted for, and long conflict values. The stage also runs in
+the fixture run (section 13).
 
 ## 4. PB-027: Physical conditions and services lookup (Rishi)
 
@@ -92,15 +138,73 @@ PR #46 · Docs: `docs/site-services.md`
 
 ### 4.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-027 answers "what utilities and public services reach this parcel, and
+what is physically on the site?" It covers 29 catalog fields in four groups:
+
+- services: water and sewer providers and service, stormwater, electric,
+  gas, telecom, fire, police, schools, refuse;
+- capacity: water, sewer, and electric capacity;
+- site conditions: access, road conditions, utility poles, overhead and
+  underground lines, pipelines, wells or septic, encroachments, trees;
+- environmental: geotechnical, drainage, protected species, cultural
+  resources, air quality.
+
+Together, PB-026 and PB-027 cover every `physical.*` and `services.*` field in
+the catalog.
 
 ### 4.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Availability is not capacity.** A service-area map shows a parcel _can_
+  be served; only a will-serve letter or capacity study shows there is
+  capacity for the project. A capacity claim from any other source becomes
+  `requires-document`, naming the letter to ask for, with no evidence
+  proposed. More generally, each group lists the kinds of source that can
+  support it, so a site condition is never filled from a service-area map.
+- **An explicit outcome for every field**, with a reason:
+  - `supported`, linked to its evidence;
+  - `not-found`;
+  - `unavailable`;
+  - `requires-document`, naming the documents;
+  - `unknown`.
+
+  Unanswered capacity and site-condition fields default to
+  `requires-document` (a will-serve letter, or a site survey or photos),
+  because only a document or a visit can answer them.
+
+- **The right parcel only**, using PB-026's rule; a point-only match becomes
+  `unknown`.
+- **Only accepted answers are quotable.** The saved record keeps the
+  resolver's raw answers for provenance, including declined ones, but
+  consumers quote only `proposedServicesValues`.
+- **Conflicts.** Disagreeing supported values, or a value that disagrees with
+  evidence already stored, become a conflict record.
+- **Files.** `src/orchestration/site-services.ts`,
+  `scripts/fixture-services.mjs`, `docs/site-services.md`.
 
 ### 4.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+23 tests in `tests/orchestration/site-services.test.ts`:
+
+- each service supported from a source that can show it;
+- a capacity claim from a map turned into `requires-document`;
+- capacity confirmed by a will-serve letter;
+- site conditions from records versus a survey request;
+- every supported field linked to its evidence;
+- one explicit outcome per field;
+- point-only matches;
+- scope, including leaving GIS fields to PB-026;
+- invalid values, missing sources, and malformed findings;
+- conflicts with another source and with stored evidence;
+- identical inputs reusing one saved record, and tampering detected.
+
+Olivia's review fixes added tests for duplicate answers and long conflict
+values. The fixture data includes a deliberate mistake (a water map that
+claims capacity), and the stage correctly refuses it.
+
+A follow-up, PR #52, makes re-running PB-026 or PB-027 and storing the
+results again work cleanly. Before it, the evidence store rejected the
+second save as a duplicate with different content. #52 adds one regression
+test to each suite. It is not yet merged.
 
 ## 5. PB-028: Zoning and planning document lookup (Kamal)
 
