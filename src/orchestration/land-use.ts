@@ -13,7 +13,7 @@
 import { z } from 'zod';
 import { LAND_USE_ROLE, landUseSystemPrompt } from '../agents/land-use.js';
 import { Id, IsoDate } from '../schemas/project-input.js';
-import { ProposedFact, SourceRecord } from '../schemas/evidence.js';
+import { ProposedFact, SourceRecord, type AuthorityClassification } from '../schemas/evidence.js';
 import { getField } from '../schemas/field-catalog.js';
 import { ResearchPacket, ResearchTask, parseResearchPacket } from '../schemas/research-packet.js';
 import type { SubagentRequest, SubagentLimits } from '../harness/types.js';
@@ -119,6 +119,61 @@ export function isValueCandidate(fact: Pick<ProposedFact, 'derivation'>): boolea
 /** Candidate values are compared after trimming and collapsing whitespace. */
 export function normalizeValue(value: string): string {
   return value.trim().replace(/\s+/g, ' ');
+}
+
+/** One caller-supplied evidence item: its assessment, fact, and source. */
+export type LandUseEvidenceItem = LandUseAssignment['evidence'][number];
+
+/** A candidate a lookup bridge left out of the assignment, and why. */
+export type LandUseExcludedCandidate = {
+  locator?: string;
+  sourceId: string;
+  reason: string;
+};
+
+/**
+ * What one lookup bridge (PB-028 zoning, PB-029 code and statute) contributes
+ * to an assignment for one field. The assembly in land-use-assembly.ts joins
+ * several of these; a bridge that contributes nothing says why in `refusal`.
+ */
+export type LandUseEvidenceParts = {
+  /** The stage the evidence came from, e.g. 'PB-028' or 'PB-029'. */
+  stage: string;
+  /** The task the stage's proposals belong to; must match the assignment. */
+  taskId: string;
+  evidence: LandUseEvidenceItem[];
+  excluded: LandUseExcludedCandidate[];
+  /** Notes to carry into the assignment's lookupLimitations. */
+  limitations: string[];
+  /** Why the stage supplied no evidence for the field, when it did not. */
+  refusal?: string;
+};
+
+const BINDING_AUTHORITIES: ReadonlySet<AuthorityClassification> = new Set([
+  'statute',
+  'regulation',
+  'municipal-code',
+]);
+const SUMMARY_AUTHORITIES: ReadonlySet<AuthorityClassification> = new Set([
+  'secondary-source',
+  'commercial-database',
+]);
+
+/**
+ * The treatment a value candidate or quoted passage takes from its source's
+ * legal weight, the same rule PB-029 applies to provisions: legal texts
+ * (statute, regulation, municipal code) are binding requirements; agency
+ * records, maps, primary documents, and standards of practice report the law
+ * without being it, so they are guidance; secondary sources and commercial
+ * databases are summaries and are not evidence of the law at all, so this
+ * returns undefined and the bridge excludes them.
+ */
+export function assessmentTreatmentFor(
+  authority: AuthorityClassification,
+): LandUseAssessment['treatment'] | undefined {
+  if (BINDING_AUTHORITIES.has(authority)) return 'binding-requirement';
+  if (SUMMARY_AUTHORITIES.has(authority)) return undefined;
+  return 'guidance';
 }
 
 /** The caller, not an agent, supplies the assignment and trusted lookup handoff. */

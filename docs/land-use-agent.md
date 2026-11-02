@@ -1,11 +1,13 @@
 # PB-032: Land Use and Legal Controls Agent preparation
 
 This branch adds the specialist prompt, a one-field assignment builder,
-deterministic result validation, and (November 1) a bridge that builds the
-assignment from PB-029's quoted provisions. It does **not** complete PB-032:
-Workspace Lead dispatch, the PB-021 adoption handoff, real (non-fixture)
-sources, and a conclusion drawn from passages are pending; see "Remaining
-work". No network, model invocation, or evidence write happens in these helpers.
+deterministic result validation, and (November 1) the bridges that build the
+assignment from PB-028's zoning proposals and PB-029's quoted provisions, plus
+the explicit PB-021 adoption of a validated result. It does **not** complete
+PB-032: Workspace Lead dispatch, real (non-fixture) sources, and a conclusion
+drawn from passages are pending; see "Remaining work". No network or model
+invocation happens in these helpers; the only evidence write is
+`adoptLandUseResult`, which the caller invokes explicitly.
 
 ## Concrete decisions
 
@@ -85,35 +87,49 @@ Use synthetic fixtures until the source adapters can supply these reviewed
 inputs. This contract is deliberately conservative: it does not permit new
 uncited facts, arithmetic, or model-created interpretations to become evidence.
 
-From PB-029's outcome the assignment is built, not hand-written:
+From the stages' outcomes the assignment is built, not hand-written, and the
+validated result is adopted explicitly:
 
 ```ts
-const law = await searchCodesAndStatutes(workspacePath, taskId, options); // PB-029
-const built = buildLandUseAssignmentFromLaw(law, {
-  fieldId: 'standards.allowed_uses',
-  packetId,
-  producedAt,
-  task: { taskId, question, jurisdictions: ['Fresno County', 'CA'], createdAt },
-});
+const zoning = await lookupZoningPlanning(workspacePath, taskId, zoningOptions); // PB-028
+const law = await searchCodesAndStatutes(workspacePath, taskId, lawOptions); // PB-029
+appendEvidence(workspacePath, zoning.proposals); // adopt the stages first
+appendEvidence(workspacePath, law.proposals);
+const built = buildLandUseAssignment(
+  { zoning, law },
+  {
+    fieldId: 'land_use.base_zoning_code',
+    packetId,
+    producedAt,
+    task: { taskId, question, jurisdictions: ['Fresno County', 'CA'], createdAt },
+  },
+);
 if (built.kind === 'refused') {
   // leave the field in remainingFieldIds; built.reason and built.excluded say why
 } else {
   const request = buildLandUseRequest(built.assignment, limits);
+  const run = await runtime.launchSubagent(request);
+  const result = validateLandUseResult(built.assignment, run.structured);
+  adoptLandUseResult(workspacePath, built.assignment, result, { recordedAt });
 }
 ```
+
+`buildLandUseAssignment` and `buildLandUseAssignmentFromLaw` (PB-029 only) are
+in `src/orchestration/land-use-assembly.ts`; `adoptLandUseResult` and
+`readLandUseAssessments` in `src/orchestration/land-use-adopt.ts`.
 
 ## Dependency review and remaining handoffs
 
 Reviewed on November 1, 2026, after merging `origin/main` (`58d637b`) into this
 branch:
 
-| Dependency                               | Observed state                                                                                    | PB-032 handoff                                                                                                                                                                                                                                                                         |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PB-016 Workspace Lead                    | In main; still launches a demonstration specialist                                                | Add assignment selection and dispatch; bind the chosen field to the saved request. Not started.                                                                                                                                                                                        |
-| PB-028 zoning/planning (PR #42)          | Merged; proposes 11 `land_use.*` fields behind an injectable resolver; fixture only               | Not yet consumed. Its `source-extracted-value` facts are value candidates for the validator; map its source/fact/evidence IDs the same way the PB-029 bridge does. Retain candidate `date`/`dateKind`; only `effective` becomes `effectiveOn`.                                         |
-| PB-029 municipal code/statute (PR #48)   | Merged; quotes current provisions verbatim with treatment binding/guidance/summary; fixture only  | **Consumed** by `buildLandUseAssignmentFromLaw` (`src/orchestration/land-use-from-law.ts`), see below. Its `direct-source-quotation` facts are passages, never value candidates.                                                                                                       |
-| PB-021 evidence store                    | In main; `EvidenceBatch` has no field for treatment or effective date                             | Caller validates the result, preserves PB-029's evidence/fact/source IDs, and explicitly adopts acceptable records. Assessments need a sidecar artifact or a schema extension before adoption; until then they stay in the `LandUseResult`. The agent never writes canonical evidence. |
-| PB-038 claim verification (PR #49, open) | Separate branch; resolves only `document:<id>;sha256:<hash>;page:N` locators against the manifest | Fixture locators (`Sec. 17.20.040.A`) are `unverifiable` by design. Real provisions must be quoted from the saved ordinance with that locator form and a citation equal to the `document:<id>;sha256:<hash>` token (PB-047 resolvers).                                                 |
+| Dependency                               | Observed state                                                                                    | PB-032 handoff                                                                                                                                                                                                                                                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PB-016 Workspace Lead                    | In main; still launches a demonstration specialist                                                | Add assignment selection and dispatch; bind the chosen field to the saved request. Not started.                                                                                                                                                                                                                    |
+| PB-028 zoning/planning (PR #42)          | Merged; proposes 11 `land_use.*` fields behind an injectable resolver; fixture only               | **Consumed** by `landUseEvidenceFromZoning` (`src/orchestration/land-use-from-zoning.ts`), see below. Its `source-extracted-value` facts are value candidates; only a candidate date whose `dateKind` is `effective` becomes `effectiveOn`.                                                                        |
+| PB-029 municipal code/statute (PR #48)   | Merged; quotes current provisions verbatim with treatment binding/guidance/summary; fixture only  | **Consumed** by `buildLandUseAssignmentFromLaw` (`src/orchestration/land-use-from-law.ts`), see below. Its `direct-source-quotation` facts are passages, never value candidates.                                                                                                                                   |
+| PB-021 evidence store                    | In main; `EvidenceBatch` has no field for treatment or effective date                             | **Consumed** by `adoptLandUseResult` (`src/orchestration/land-use-adopt.ts`), see below: one transaction with the task, sources, facts, evidence, and packet, reusing the stages' stored evidence items; assessments go to a hash-bound sidecar under `research/land-use/` until the schema gains a home for them. |
+| PB-038 claim verification (PR #49, open) | Separate branch; resolves only `document:<id>;sha256:<hash>;page:N` locators against the manifest | Fixture locators (`Sec. 17.20.040.A`) are `unverifiable` by design. Real provisions must be quoted from the saved ordinance with that locator form and a citation equal to the `document:<id>;sha256:<hash>` token (PB-047 resolvers).                                                                             |
 
 ### Bridge from PB-029 provisions
 
@@ -161,6 +177,70 @@ are largely outside its declared lookup scope. Its `unavailable`, `ambiguous`,
 confirmed values. Carry those limitations forward. Supplying a fixture resolver
 does not demonstrate live municipal-data access.
 
+### Value candidates from PB-028 proposals
+
+`landUseEvidenceFromZoning(handoff, fieldId)` reads a PB-028 outcome (its
+`result` and `proposals`) and contributes one VALUE CANDIDATE per PB-028
+evidence item for the field, unchanged: PB-028's fact (derivation
+`source-extracted-value`), its `SourceRecord`, and its evidence, fact, and
+source IDs.
+
+- Treatment follows the source's legal weight by the shared rule
+  `assessmentTreatmentFor` in `land-use.ts`, the same rule PB-029 applies to
+  provisions: a value read from the ordinance or zoning code is a
+  `binding-requirement`; a value read from an agency record or map (county
+  assessor, GIS portal) is `guidance`, because the record reports the law
+  without being it; a value from a secondary source or commercial database is
+  a summary and is excluded, with the exclusion noted.
+- `effectiveOn` is copied only from a candidate whose PB-028 `dateKind` is
+  `effective`. `data-as-of` and `published` dates stay in the PB-028 artifact.
+- PB-028's own conflict record for the field is carried as a limitation. The
+  validator still requires `conflicting`, because the candidates differ.
+- `ambiguous`, `split-zoned`, `wrong-jurisdiction`, `not-found`, and
+  `unavailable` outcomes supply no candidate and say why. None of them may be
+  read as a confirmed value.
+
+### Assembling one assignment
+
+`buildLandUseAssignment({ zoning?, law? }, options)` joins the bridges' parts
+for one field: PB-028's value candidates first, then PB-029's passages. A
+stage that supplied nothing contributes its reason as a lookup limitation when
+the other stage has evidence; with no evidence from any stage the assignment is
+refused and the field stays in `remainingFieldIds`. Task jurisdictions are the
+caller's list plus every included source's jurisdiction. Every stage's
+proposals must belong to the assignment's task.
+
+### Adoption into PB-021
+
+`adoptLandUseResult(workspacePath, assignment, result, { recordedAt })`
+validates the result again, then appends one transaction to the evidence
+store: the task assignment, every supplied source and fact, one evidence item
+per supplied candidate, and the packet (its conflicts are lifted by the
+store). Evidence IDs are the stages' own: when the store already holds an item
+with that ID, that stored item is reused unchanged after checking it carries
+the same fact for the same field; only an item the store lacks is created
+here. **Adopt the stage proposals before the land-use result**, as
+`scripts/demo-fixture-run.mjs` does; an item created here carries this
+helper's rationale and `recordedAt`, and a later append of the stage's version
+of the same ID collides. The assessments (treatment and effective date per
+evidence ID), which `EvidenceBatch` cannot hold, are published as a hash-bound
+sidecar `research/land-use/assessments-<sha256>.json` and read back with
+`readLandUseAssessments`. `recordedAt` is required and never the wall clock. A
+tampered or mismatched result is rejected before any write; a repeat adoption
+writes nothing and reports `repeated`.
+
+Tests: `tests/orchestration/land-use-from-zoning.test.ts` (one candidate with
+IDs, weight, and effective date; overlay form; both sides of a PB-028 conflict;
+every non-found outcome refused; an unproposed field refused),
+`tests/orchestration/land-use-assembly.test.ts` (candidate beside passage;
+stage refusal as a limitation; joint refusal; task mismatch, missing handoff,
+wrong field; law-only form unchanged), and
+`tests/orchestration/land-use-adopt.test.ts` (reuse of stored evidence, packet
+and sidecar written, repeat is a no-op; evidence created when absent and the
+later stage append collides; tampered result and missing `recordedAt` rejected
+before any write). All drive the real PB-028 and PB-029 stages over their
+fixtures.
+
 ## Remaining work
 
 - **Conclusion from passages.** Under this contract a packet built from
@@ -170,15 +250,13 @@ does not demonstrate live municipal-data access.
   `standards.allowed_uses` can be answered from Table 2-2 rather than left
   unavailable with the passage attached. Until then run-00's minimum route
   shows such fields `unavailable` with the provision cited.
-- **PB-028 consumer.** Map `lookupZoningPlanning` proposals into value
-  candidates the same way the PB-029 bridge maps provisions into passages, so
-  one assignment can hold both (for example PB-028's `AE` beside PB-029's
-  Sec. 808.2.010 text).
-- **Workspace Lead dispatch** and budget/usage recording around the launch.
-- **Explicit PB-021 adoption** of validated packets, preserving the PB-029
-  evidence/fact/source IDs; and a home for assessments (treatment, effective
-  date), which `EvidenceBatch` cannot hold today: either a schema extension
-  agreed with Olivia or a sidecar artifact keyed by evidence ID.
+- **Lead dispatch.** The Workspace Lead does not yet select a field, call the
+  stages, build the assignment, launch the specialist, or adopt the result;
+  budget and usage recording around the launch belong there too.
+- **A schema home for assessments.** The sidecar keeps treatment and
+  effective date beside the store; the long-term home is an `EvidenceItem`
+  extension agreed with Olivia, so verification and export can read them
+  without a second file.
 - **Real sources (PB-046, PB-047).** Saved-source resolvers over the
   extracted Fresno County ordinance must quote with
   `document:<id>;sha256:<hash>;page:N` locators and a citation equal to the
