@@ -51,6 +51,8 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
   'site-parcel-researcher': new Set(['read']),
   // PB-032: reads only; its inline-evidence request narrows that to no tools.
   'land-use-researcher': new Set(['read']),
+  // PB-034: reads only; its inline PB-027 outcome request narrows that to no tools.
+  'physical-services-researcher': new Set(['read']),
   audit: new Set(['read', 'inspect_workspace']),
   verification: new Set(['read', 'inspect_workspace', 'write_verification_record']),
 };
@@ -225,6 +227,7 @@ describe('role categories', () => {
     expect(ROLE_CATEGORY['document-researcher']).toBe('specialist');
     expect(ROLE_CATEGORY['site-parcel-researcher']).toBe('specialist');
     expect(ROLE_CATEGORY['land-use-researcher']).toBe('specialist');
+    expect(ROLE_CATEGORY['physical-services-researcher']).toBe('specialist');
     expect(ROLE_CATEGORY['zoning-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY['document-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY.audit).toBe('audit');
