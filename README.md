@@ -39,7 +39,13 @@ quoted provisions for one `land_use.*` or `standards.*` field at a time,
 keeps quoted passages as evidence rather than values, may draw a verbatim
 reading from a binding passage, and whose validated packet is adopted into
 PB-021 explicitly; `pnpm land-use:example` runs it on fixtures with a
-scripted runtime. Research
+scripted runtime. PB-034 adds the [Physical Conditions and Services Agent](docs/physical-services-agent.md):
+a tool-free specialist that carries PB-027's outcome for one `physical.*`
+or `services.*` field into a validated packet (evidenced or conflicting from
+supported candidates, not-found with the search cited, unavailable with the
+holding source cited, requires-document naming the customer document), never
+reading the absence of a source as the absence of a condition; `pnpm
+physical-services:example` runs it on fixtures with a scripted runtime. Research
 execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and

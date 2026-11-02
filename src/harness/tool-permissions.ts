@@ -127,6 +127,7 @@ export const KnownRoles = z.enum([
   'document-researcher',
   'site-parcel-researcher',
   'land-use-researcher',
+  'physical-services-researcher',
   'audit',
   'verification',
 ]);
@@ -139,6 +140,7 @@ export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   'document-researcher': 'specialist',
   'site-parcel-researcher': 'specialist',
   'land-use-researcher': 'specialist',
+  'physical-services-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
   audit: 'audit',
@@ -223,6 +225,9 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  * - The PB-032 land-use-researcher holds exactly `read` as well; its
  *   assignment request narrows that to no tools because the caller supplies
  *   the lookup evidence inline (see docs/land-use-agent.md).
+ * - The PB-034 physical-services-researcher holds exactly `read` for the
+ *   same reason: the caller supplies PB-027's outcome inline and the request
+ *   narrows the allowlist to no tools (see docs/physical-services-agent.md).
  * - subagent_fork, send_message, and ask_user_question are granted nowhere.
  */
 export function defaultRoleToolPolicies(): RoleToolPolicies {
@@ -253,6 +258,10 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     },
     {
       role: 'land-use-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'physical-services-researcher',
       tools: ['read'],
     },
     {

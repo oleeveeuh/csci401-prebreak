@@ -18,13 +18,13 @@ for shared rules (read-only enforcement, ownership vocabulary). "Specialist"
 and "Case Scout" are categories, not role IDs — a session never runs as
 `specialist`; it runs as a concrete role such as `analyst`.
 
-| Category         | Concrete role IDs today                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------ |
-| `workspace-lead` | `workspace-lead`                                                                                             |
-| `specialist`     | `analyst`, `document-researcher` (PB-035), `site-parcel-researcher` (PB-031), `land-use-researcher` (PB-032) |
-| `case-scout`     | `zoning-scout`, `document-scout`                                                                             |
-| `audit`          | `audit`                                                                                                      |
-| `verification`   | `verification`                                                                                               |
+| Category         | Concrete role IDs today                                                                                                                               |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `workspace-lead` | `workspace-lead`                                                                                                                                      |
+| `specialist`     | `analyst`, `document-researcher` (PB-035), `site-parcel-researcher` (PB-031), `land-use-researcher` (PB-032), `physical-services-researcher` (PB-034) |
+| `case-scout`     | `zoning-scout`, `document-scout`                                                                                                                      |
+| `audit`          | `audit`                                                                                                                                               |
+| `verification`   | `verification`                                                                                                                                        |
 
 Unknown roles receive no tools: the gate denies them with reason
 `role-unknown` before any session starts.
@@ -53,20 +53,20 @@ A = allowed; everything else is denied by default. This table is pinned by
 `tests/harness/tool-permissions.test.ts` — a policy edit that drifts from it
 fails the suite.
 
-| Tool                                                 | Class             | Lead | Specialist (`analyst`) | Document researcher (`document-researcher`) | Site-parcel researcher (`site-parcel-researcher`) | Land-use researcher (`land-use-researcher`) | Case Scouts (`zoning-scout`, `document-scout`) | Audit | Verification |
-| ---------------------------------------------------- | ----------------- | ---- | ---------------------- | ------------------------------------------- | ------------------------------------------------- | ------------------------------------------- | ---------------------------------------------- | ----- | ------------ |
-| `read`                                               | read-only         | A    | A                      | A                                           | A                                                 | A                                           | A                                              | A     | A            |
-| `inspect_workspace`                                  | read-only         | A    | —                      | —                                           | —                                                 | —                                           | —                                              | A     | A            |
-| `web_search`                                         | read-only         | —    | —                      | —                                           | —                                                 | —                                           | A                                              | —     | —            |
-| `web_fetch`                                          | read-only         | —    | —                      | —                                           | —                                                 | —                                           | A                                              | —     | —            |
-| `todo_write`                                         | control           | A    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
-| `subagent`                                           | control           | A    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
-| `write_research_packet`                              | task-scoped-write | A    | A                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
-| `write_scout_findings`                               | task-scoped-write | —    | —                      | —                                           | —                                                 | —                                           | A                                              | —     | —            |
-| `write_verification_record`                          | task-scoped-write | —    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | A            |
-| `write`, `edit`, `str_replace_editor`, `bash`        | administrative    | —    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
-| `subagent_fork`, `send_message`, `ask_user_question` | control           | —    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
-| (any canonical-write tool)                           | canonical-write   | —    | —                      | —                                           | —                                                 | —                                           | —                                              | —     | —            |
+| Tool                                                 | Class             | Lead | Specialist (`analyst`) | Document researcher (`document-researcher`) | Site-parcel researcher (`site-parcel-researcher`) | Land-use researcher (`land-use-researcher`) | Physical-services researcher (`physical-services-researcher`) | Case Scouts (`zoning-scout`, `document-scout`) | Audit | Verification |
+| ---------------------------------------------------- | ----------------- | ---- | ---------------------- | ------------------------------------------- | ------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------- | ----- | ------------ |
+| `read`                                               | read-only         | A    | A                      | A                                           | A                                                 | A                                           | A                                                             | A                                              | A     | A            |
+| `inspect_workspace`                                  | read-only         | A    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | A     | A            |
+| `web_search`                                         | read-only         | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | A                                              | —     | —            |
+| `web_fetch`                                          | read-only         | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | A                                              | —     | —            |
+| `todo_write`                                         | control           | A    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
+| `subagent`                                           | control           | A    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
+| `write_research_packet`                              | task-scoped-write | A    | A                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
+| `write_scout_findings`                               | task-scoped-write | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | A                                              | —     | —            |
+| `write_verification_record`                          | task-scoped-write | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | A            |
+| `write`, `edit`, `str_replace_editor`, `bash`        | administrative    | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
+| `subagent_fork`, `send_message`, `ask_user_question` | control           | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
+| (any canonical-write tool)                           | canonical-write   | —    | —                      | —                                           | —                                                 | —                                           | —                                                             | —                                              | —     | —            |
 
 Design decisions behind the matrix:
 
@@ -95,6 +95,12 @@ Design decisions behind the matrix:
   request narrows that to no tools.** The caller supplies the lookup evidence
   inline, so the specialist reads nothing from the workspace and returns its
   packet as the structured session reply ([land-use-agent.md](land-use-agent.md)).
+- **The PB-034 physical-services-researcher holds exactly `read`, and its
+  assignment request narrows that to no tools.** The caller supplies PB-027's
+  outcome for one field inline (evidence, searches, holding sources, and
+  requested documents), so the specialist reads nothing from the workspace
+  and returns its packet as the structured session reply
+  ([physical-services-agent.md](physical-services-agent.md)).
 - **Audit is fully read-only**, and the gate enforces the category rule even
   against a hand-built table that allowlists a mutating tool
   (`read-only-role`).
