@@ -69,15 +69,66 @@ PR #39 · Docs: `docs/parcel-assessor.md`
 
 ### 2.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-025 answers "what does the county assessor record say about this parcel?" It
+proposes parcel identity and ownership facts for the catalog fields an assessor
+record can answer: assessor ID, situs address, city, state, ZIP, gross acres,
+vesting owner, and the rest of the assessor's structured data. Three groups are
+deliberately excluded: `parcel.net_acres` and `ownership.title_vesting` require
+a customer document; `parcel.boundary` and `parcel.frontage` belong to PB-026
+GIS. `ownership.vesting_owner` carries a special confidence rationale noting
+that this is owner of record, not verified title vesting.
+
+PB-025 proposes; it does not adopt. The stage returns proposals in the format
+`appendEvidence` expects but never calls it; the caller stores them on its own
+schedule, following the same convention as every other lookup stage.
 
 ### 2.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Injected resolver, Zod-validated output.** The caller supplies an
+  `AssessorResolver` adapter that returns raw JSON; the stage validates it with
+  `AssessorResolverOutput` (`src/orchestration/parcel-assessor.ts`). Any output
+  that fails Zod is recorded as `unavailable`, never passed through. `retrievedOn`
+  is a required option — the stage never defaults it to the wall clock — and it
+  becomes every stored record's `recordedAt`, so a repeat run on the same day
+  does not collide with the prior records.
+- **Cross-checks and conflict records.** The assessor's situs address is compared
+  against PB-024's normalized address. When they differ and PB-024 evidence is
+  already in the store, the stage writes a `ConflictRecord` naming both evidence
+  items (`inStore: true`). When PB-024 evidence is not yet stored, the conflict is
+  written artifact-only (`inStore: false`). Gross acres has a separate rule: when
+  the assessor value and `existingFindings` differ by more than
+  `ACRES_CONFLICT_THRESHOLD` (0.05, exported as a constant), the field goes to
+  `outOfScope` with an artifact-only conflict rather than a proposed value.
+- **Content-addressed artifacts.** Each run publishes its record via
+  `publishArtifactOnce`; identical inputs produce the same artifact path and set
+  `repeated: true`. `readParcelAssessor` verifies the artifact by content hash and
+  task binding, so a later consumer can prove what the stage saw.
+- **Requested-field gate.** Only fields in the task's `requestedFieldIds` are
+  proposed. Fields the task did not request go to `outOfScope` with reason
+  "not requested by this task", enforced at the field-filtering step
+  (~line 940 of `src/orchestration/parcel-assessor.ts`).
+- **Known gaps.** The `sourceId` for `parcel.gross_acres` evidence items is built
+  from a positional source index (~line 709), which could diverge if the resolver
+  changes source ordering. `claimType` is hardcoded to `'regulatory-standard'`
+  (~line 371), which is not the right authority class for an assessor record.
+  There is no re-run regression test covering two successive runs in the same
+  workspace.
 
 ### 2.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+39 tests in `tests/orchestration/parcel-assessor.test.ts`: full found result with
+field groups, source authority class, and vesting-owner rationale; proposals
+written to the evidence store; APN-only and address-only subjects; unavailable for
+a null-identity subject; ambiguous, not-found, unavailable, wrong-county,
+throwing-resolver, and invalid-output outcomes; idempotency and artifact-path
+location; multi-source conflict and the evidence items it references; PB-024
+cross-check with evidence in store and without; gross-acres threshold and its
+exported constant; out-of-scope field handling; source-ID linkage; verified reader
+rejecting wrong task and invalid path; `retrievedOn` required; number and text
+conflict-value normalization (equal values not flagged, different values flagged);
+a regression confirming that a partial-task request stores its proposals cleanly.
+The demo `node scripts/demo-parcel-assessor.mjs` runs the stage against the
+fictional fixture (`scripts/fixture-assessor.mjs`).
 
 ## 3. PB-026: GIS and physical site lookup (Rishi)
 
@@ -221,15 +272,75 @@ PR #42 · Docs: `docs/zoning-planning.md`
 
 ### 5.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-028 answers "what zoning and planning designations govern this parcel?" It
+proposes 11 `land_use.*` fields: assessor zoning, base zoning code and name,
+general-plan designation, GP density floor and ceiling, specific plan, planning
+area, overlay zones, and — when the task explicitly requests them —
+housing-element site status and capacity. PB-028 is the only lookup stage in D5
+that covers these 11 fields; every other `land_use.*` field is marked `outOfScope`
+with its reason rather than silently skipped.
+
+PB-028 finds and quotes; it does not interpret. Turning "R-2 Medium Density
+Residential" into a numeric density or an allowed-uses list belongs to PB-029 and
+PB-032; PB-028 supplies the zoning code and name that identify which ordinance
+provisions to search next.
 
 ### 5.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Echo check.** The resolver must echo back the APN or address it searched. If
+  the echoed APN does not match the task's normalized APN, or is null when one was
+  supplied, the stage publishes a `wrong-jurisdiction` artifact and returns empty
+  proposals. Address-only queries apply the same check against the normalized
+  address. This prevents a misconfigured resolver from silently returning data for
+  a neighboring parcel.
+- **Per-source authority and jurisdiction.** Every candidate carries a source
+  jurisdiction. City and county sources are accepted only when the jurisdiction
+  matches the site's permitting jurisdiction (assessor-zoning sources may come from
+  the county even when the permitting jurisdiction is a city). A candidate from an
+  unrelated jurisdiction is rejected and recorded in `rejectedCandidates`. If all
+  candidates for a field are rejected, the field goes to `outOfScope` with reason
+  "all candidates rejected: jurisdiction mismatch". When two valid candidates
+  disagree, both evidence items are stored and a `ConflictRecord` is written with
+  each side's authority class preserved.
+- **Split-zoned handling.** A `split-zoned` resolver reply produces a `split-zoned`
+  artifact preserving the zone list and description, returns empty proposals, adds a
+  lookup limitation, and opens a question requesting clarification. The stage does
+  not pick a zone or produce a `conflicting` finding; split zoning is an unresolved
+  site fact, not a data conflict between sources.
+- **`outOfScope` is not `not-applicable`.** Fields outside the 11-field proposed
+  set are `outOfScope`: "not in the PB-028 checklist; owner unconfirmed" for the
+  other 27 `land_use.*` fields (constant `OUT_OF_SCOPE_FIELDS`), and "not a PB-028
+  field" for anything else. `outOfScope` means another stage covers this or scope
+  is unresolved; it does not mean the regulation does not apply to the site. The two
+  housing-element fields are gated: proposed only when the task explicitly requested
+  them, never volunteered.
+- **Same artifact and return-not-append pattern.** Identical inputs produce the same
+  artifact path and `repeated: true`. `readZoningPlanning` verifies by content hash
+  and task binding. The stage returns proposals and never calls `appendEvidence`.
+  `retrievedOn` is required and never defaulted.
+- **Files.** `src/orchestration/zoning-planning.ts`, `scripts/fixture-zoning.mjs`,
+  `docs/zoning-planning.md`.
+- **Known gaps.** There is no end-to-end integration test that runs PB-028 then
+  PB-029 then PB-032 against the same fixture, so cross-stage handoff regressions
+  are caught only by running each stage in isolation. The stage has no registered
+  demo script and no README pointer to `docs/zoning-planning.md`.
 
 ### 5.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+40 tests in `tests/orchestration/zoning-planning.test.ts`: base, assessor, and
+name zoning fields proposed with correct values; general-plan, specific-plan,
+planning-area, and overlay fields; overlay deduplication and list-equality; housing
+fields when requested and suppressed when absent; source name, citation, locator,
+and passage surviving into the evidence batch; `asOf` set from source spec and not
+invented from candidate dates; authority level derived from source jurisdiction;
+echo-check pass and failure for APN-supplied and address-only subjects; APN
+normalization accepted; permitting-jurisdiction matching and county-level assessor
+carve-out; candidate from unrelated jurisdiction rejected; conflict with authority
+per side and agreeing values not flagged; split-zoned artifact; throwing resolver,
+invalid output, not-found, ambiguous, and resolver-reported unavailable outcomes;
+verified reader rejecting wrong task; idempotency; proposals passing `appendEvidence`
+validation; `retrievedOn` required; the 11-entry `PROPOSED_FIELDS` constant and
+27-entry `OUT_OF_SCOPE_FIELDS` constant checked exactly.
 
 ## 6. PB-029: Municipal code and statute search (Jin)
 
@@ -962,7 +1073,76 @@ future work; without them, those claims correctly stay `unverifiable`.
 
 ### 16.1 PB-033: Development Standards Agent (Kamal)
 
-<!-- Status, what works so far, what remains. -->
+Draft PR #56 targeting `integration/d5` (not merged; all tests offline).
+Files: `src/orchestration/standards-stage.ts`, `src/calculations/standards.ts`,
+`scripts/fixture-standards.mjs`, `scripts/demo-development-standards.mjs`,
+`tests/orchestration/standards-stage.test.ts`,
+`tests/calculations/standards.test.ts`, `docs/development-standards.md`.
+
+#### Overview
+
+PB-033 is the `standards.*` counterpart to PB-032's `land_use.*` synthesis. For
+each of the 20 `standards.*` catalog fields, it builds one land-use assignment
+from PB-029's code-and-statute outcome via `composeLandUseAssignment`, launches
+the `land-use-researcher` specialist, validates the result with
+`validateLandUseResult`, and adopts it once with `adoptLandUseResult`. A re-run
+for an already-adopted field reuses the stored evidence and packet; it does not
+launch again. One model call per field: 20 fields means up to 20 calls per run.
+
+#### Implementation
+
+- **Waiver rule.** A field whose every PB-029 evidence item carries
+  `treatment === 'guidance'` (variance memos, discretionary-review notes) stays in
+  `remainingFieldIds` and the agent is never called; outcome kind `waiver-only`.
+  Post-validation, a conclusion reading whose `basisEvidenceIds` are all guidance
+  IDs is also rejected (`waiver-reading-rejected`). A binding base requirement must
+  exist before a reading is drawn; a waiver procedure is not a development standard.
+- **Precondition on PB-029 adoption.** Before any model call, the stage checks that
+  every evidence ID from the PB-029 outcome is already in the evidence store. If any
+  are missing, outcome is `precondition-failed` with the missing IDs listed. The
+  caller must call `appendEvidence` with PB-029's proposals before running PB-033;
+  the stage itself never calls `appendEvidence`.
+- **Arithmetic helpers.** `src/calculations/standards.ts` provides
+  `calcMaxUnits(densityUnitsPerAcre, grossAcres)` — returns
+  `Math.floor(density × acres)` — and `calcBuildableArea(far, lotSqft)` — returns
+  `Math.floor(far × lotSqft)`. Both throw `RangeError` on negative inputs.
+  Field-coverage integration that calls these functions and produces `ProposedFact`
+  records belongs to PB-040, not PB-033.
+- **Lead routing conflict.** `DOMAIN_ROLES['standards']` in `lead-plan.ts`
+  currently maps to `'zoning-scout'`, which conflicts with the
+  `'land-use-researcher'` role this stage uses. Until that table is updated,
+  PB-033 must be invoked directly from the run driver rather than through Lead
+  dispatch. The routing fix is owned by Rishi (PB-016); the run driver is Ian's
+  (PB-043).
+- **Demo.** `scripts/demo-development-standards.mjs` (run after `pnpm build`)
+  walks four scenarios on a scripted runtime: dry run (fields planned, nothing
+  launched), waiver-only field staying in `remainingFieldIds`, `precondition-failed`
+  when PB-029 proposals are not yet in the store, and happy path with binding
+  evidence. No model is called and no key is used.
+
+#### Verification
+
+16 tests in `tests/calculations/standards.test.ts`: `calcMaxUnits` and
+`calcBuildableArea` over integer, decimal, and boundary inputs; zero inputs; and
+`RangeError` on negative values for each. 11 tests in
+`tests/orchestration/standards-stage.test.ts`: non-`standards.*` fields silently
+ignored; empty outcome when no standards fields are in the request; waiver-only
+field stays in `remainingFieldIds` and the agent is not called; base-plus-waiver
+evidence proceeds past the waiver gate; `precondition-failed` with missing IDs when
+PB-029 evidence is not yet in the store; binding evidence adopted with a valid
+resolution status; every adopted proposal has a non-empty source and locator; the
+stage never calls `appendEvidence` directly; waiver-only conclusion reading is not
+adopted; idempotent re-run returns the same artifact path with `repeated: true`; dry
+run plans fields and leaves the store untouched.
+
+#### Known gaps
+
+The test for the waiver-reading-rejected path asserts that the field is not adopted
+but does not assert the exact outcome kind `'waiver-reading-rejected'`.
+`validateLandUseResult` enforces that a reading must rest on at least one binding
+passage, so guidance-only readings are rejected at the validate stage before the
+stage's dedicated waiver check fires; the exact kind requires a stage change to make
+the waiver check run first.
 
 ### 16.2 PB-045: direct Claude adapter and run guard (Ian)
 
