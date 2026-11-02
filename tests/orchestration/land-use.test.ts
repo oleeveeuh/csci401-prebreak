@@ -53,7 +53,7 @@ function assignment(): LandUseAssignment {
     requiresLegalCounsel: false,
   });
 }
-function result(a: LandUseAssignment): LandUseResult {
+function result(a: LandUseAssignment, overrides: { value?: string } = {}): LandUseResult {
   return {
     assignmentSha256: landUseAssignmentHash(a),
     assessments: a.evidence.map((item) => item.assessment),
@@ -63,7 +63,7 @@ function result(a: LandUseAssignment): LandUseResult {
       packetId: a.packetId,
       task: a.task,
       catalogRowId: a.task.catalogRowId,
-      value: 'R-1',
+      value: overrides.value ?? 'R-1',
       resolutionStatus: 'evidenced',
       proposedFacts: a.evidence.map((item) => item.fact),
       sources: [...new Map(a.evidence.map((item) => [item.source.sourceId, item.source])).values()],
@@ -80,17 +80,22 @@ function result(a: LandUseAssignment): LandUseResult {
   };
 }
 /** A quoted provision (derivation direct-source-quotation): evidence, never a value. */
-function passage(id: string, text: string, locator: string, sourceId = 'source-a') {
+function passage(
+  id: string,
+  text: string,
+  locator: string,
+  sourceId = 'source-a',
+): LandUseAssignment['evidence'][number] {
   return {
-    assessment: { evidenceId: `evidence-${id}`, treatment: 'binding-requirement' as const },
+    assessment: { evidenceId: `evidence-${id}`, treatment: 'binding-requirement' },
     fact: {
       factId: `fact-${id}`,
       value: text,
       supportingPassage: text,
       supportingLocator: locator,
       sourceId,
-      claimType: 'regulatory-standard' as const,
-      derivation: 'direct-source-quotation' as const,
+      claimType: 'regulatory-standard',
+      derivation: 'direct-source-quotation',
     },
     source: {
       sourceId,
@@ -100,7 +105,7 @@ function passage(id: string, text: string, locator: string, sourceId = 'source-a
           ? 'Synthetic City test code, section 1'
           : `Synthetic City test code (${sourceId})`,
       publisher: 'Synthetic City',
-      authority: 'municipal-code' as const,
+      authority: 'municipal-code',
       jurisdiction: 'Synthetic City',
       retrievedOn: '2026-10-26',
     },
@@ -299,6 +304,106 @@ describe('PB-032 assignment and result preparation', () => {
     const output = result(a);
     output.packet.proposedFacts = [];
     expect(() => validateLandUseResult(a, output)).toThrow();
+  });
+  it('accepts one reading drawn from complementary binding passages when it sits inside a cited passage', () => {
+    const a = assignment();
+    a.evidence = [
+      passage('p1', 'Single-family dwellings are permitted in R-1.', 'Sec. 2.A'),
+      passage('p2', 'Accessory dwelling units are permitted in R-1.', 'Sec. 2.B'),
+    ];
+    const output = result(a, { value: 'permitted' });
+    output.conclusion = {
+      reading: { value: 'permitted', basisEvidenceIds: ['evidence-p1', 'evidence-p2'] },
+      competing: [],
+    };
+    const accepted = validateLandUseResult(a, output);
+    expect(accepted.packet.resolutionStatus).toBe('evidenced');
+    expect(accepted.packet.value).toBe('permitted');
+    expect(accepted.requiresLegalCounsel).toBe(false);
+    // The reading must be verbatim, must cite real passages, and must not coexist with a candidate.
+    const invented = structuredClone(output);
+    invented.packet.value = 'forbidden';
+    invented.conclusion!.reading!.value = 'forbidden';
+    expect(() => validateLandUseResult(a, invented)).toThrow('sit verbatim');
+    const stray = structuredClone(output);
+    stray.conclusion!.reading!.basisEvidenceIds = ['evidence-nope'];
+    expect(() => validateLandUseResult(a, stray)).toThrow('supplied passages');
+    const mismatch = structuredClone(output);
+    mismatch.packet.value = 'Single-family dwellings are permitted in R-1.';
+    expect(() => validateLandUseResult(a, mismatch)).toThrow('exact value');
+    const withCandidate = assignment();
+    withCandidate.evidence.push(a.evidence[0]!);
+    const mixed = result(withCandidate, { value: 'R-1' });
+    mixed.conclusion = output.conclusion;
+    expect(() => validateLandUseResult(withCandidate, mixed)).toThrow('value candidates govern');
+  });
+  it('keeps competing readings from binding passages as conflicting with both candidates', () => {
+    const a = assignment();
+    a.evidence = [
+      passage('old', 'No main building shall exceed thirty (30) feet in height.', 'Former Sec. 4'),
+      passage('new', 'No main building shall exceed thirty-five (35) feet in height.', 'Sec. 4'),
+    ];
+    a.evidence[0]!.assessment.effectiveOn = '2020-01-01';
+    a.evidence[1]!.assessment.effectiveOn = '2024-03-01';
+    const output = result(a);
+    delete output.packet.value;
+    output.packet.resolutionStatus = 'conflicting';
+    output.conclusion = {
+      competing: [
+        { value: 'thirty (30) feet', basisEvidenceIds: ['evidence-old'] },
+        { value: 'thirty-five (35) feet', basisEvidenceIds: ['evidence-new'] },
+      ],
+    };
+    output.packet.conflicts = [
+      {
+        conflictId: 'conflict-height',
+        subjectId: a.task.catalogRowId!,
+        evidenceIds: ['evidence-old', 'evidence-new'],
+        description: 'Two editions state different height limits',
+        recordedAt: a.producedAt,
+      },
+    ];
+    expect(validateLandUseResult(a, output).packet.resolutionStatus).toBe('conflicting');
+    const winner = structuredClone(output);
+    winner.packet.value = 'thirty-five (35) feet';
+    expect(() => validateLandUseResult(a, winner)).toThrow('winner');
+    const partial = structuredClone(output);
+    partial.packet.conflicts[0]!.evidenceIds = ['evidence-old', 'evidence-a'];
+    expect(() => validateLandUseResult(a, partial)).toThrow('competing readings');
+  });
+  it('leaves a guidance-only reading unavailable and requires legal counsel', () => {
+    const a = assignment();
+    const memo = passage(
+      'memo',
+      'Agencies should not apply design review to lot splits.',
+      'Memo p. 3',
+    );
+    memo.assessment.treatment = 'guidance';
+    memo.source.authority = 'standard-of-practice';
+    a.evidence = [memo];
+    const concluded = result(a, { value: 'should not apply design review' });
+    concluded.conclusion = {
+      reading: { value: 'should not apply design review', basisEvidenceIds: ['evidence-memo'] },
+      competing: [],
+    };
+    expect(() => validateLandUseResult(a, concluded)).toThrow('binding passage');
+    const output = result(a);
+    delete output.packet.value;
+    output.packet.resolutionStatus = 'unavailable';
+    output.packet.limitations.inputLimitations = ['Only agency guidance was supplied.'];
+    output.packet.openQuestions = [
+      {
+        questionId: 'q-counsel',
+        subjectId: a.task.catalogRowId!,
+        question: 'Ask legal counsel whether the guidance binds this parcel.',
+        blocker: 'No binding provision supplied',
+        requestedDocuments: [],
+        raisedAt: a.producedAt,
+      },
+    ];
+    expect(() => validateLandUseResult(a, output)).toThrow('flag omitted');
+    output.requiresLegalCounsel = true;
+    expect(validateLandUseResult(a, output).requiresLegalCounsel).toBe(true);
   });
   it('refuses an assignment with no evidence so the field stays in remainingFieldIds', () => {
     const a = assignment();

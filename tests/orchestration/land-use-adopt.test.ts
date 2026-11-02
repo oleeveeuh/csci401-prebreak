@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import {
   adoptLandUseResult,
+  listLandUseAssessments,
   readLandUseAssessments,
 } from '../../src/orchestration/land-use-adopt.js';
 import { buildLandUseAssignment } from '../../src/orchestration/land-use-assembly.js';
@@ -49,7 +50,9 @@ describe('PB-032 explicit PB-021 adoption', () => {
     const before = readEvidenceStore(w.ws, w.taskId);
     const result = syntheticResult(assignment, { value: 'R-1' });
 
-    const adoption = adoptLandUseResult(w.ws, assignment, result, { recordedAt: RECORDED_AT });
+    const adoption = adoptLandUseResult(w.ws, w.taskId, assignment, result, {
+      recordedAt: RECORDED_AT,
+    });
     expect(adoption.evidence.repeated).toBe(false);
     expect(adoption.assessments.repeated).toBe(false);
     expect(adoption.evidenceIds).toEqual(assignment.evidence.map((i) => i.assessment.evidenceId));
@@ -80,16 +83,36 @@ describe('PB-032 explicit PB-021 adoption', () => {
 
     // Adopting the same result again writes nothing new.
     const count = transactions(w).length;
-    const again = adoptLandUseResult(w.ws, assignment, result, { recordedAt: RECORDED_AT });
+    const again = adoptLandUseResult(w.ws, w.taskId, assignment, result, {
+      recordedAt: RECORDED_AT,
+    });
     expect(again.evidence.repeated).toBe(true);
     expect(again.assessments.repeated).toBe(true);
     expect(transactions(w)).toHaveLength(count);
+
+    // Export and verification find every assessment for the task through the listing.
+    const listed = listLandUseAssessments(w.ws, w.taskId);
+    expect(listed.artifacts.map((entry) => entry.relativePath)).toEqual([
+      adoption.assessments.relativePath,
+    ]);
+    for (const assessment of result.assessments) {
+      expect(listed.byEvidenceId.get(assessment.evidenceId)).toEqual(assessment);
+    }
+  });
+
+  it('lists nothing for a task with no adopted land-use result', async () => {
+    const { w } = await stageOutcomes('adopt-empty-list');
+    const listed = listLandUseAssessments(w.ws, w.taskId);
+    expect(listed.artifacts).toEqual([]);
+    expect(listed.byEvidenceId.size).toBe(0);
   });
 
   it('creates the evidence it lacks, after which the stage’s own append of the same ID collides', async () => {
     const { w, zoning, assignment } = await stageOutcomes('adopt-create');
     const result = syntheticResult(assignment, { value: 'R-1' });
-    const adoption = adoptLandUseResult(w.ws, assignment, result, { recordedAt: RECORDED_AT });
+    const adoption = adoptLandUseResult(w.ws, w.taskId, assignment, result, {
+      recordedAt: RECORDED_AT,
+    });
     expect(adoption.reusedEvidenceIds).toEqual([]);
     const state = readEvidenceStore(w.ws, w.taskId);
     expect(state.evidence.map((item) => item.subjectId)).toEqual([FIELD, FIELD]);
@@ -105,10 +128,10 @@ describe('PB-032 explicit PB-021 adoption', () => {
     const { w, assignment } = await stageOutcomes('adopt-reject');
     const tampered = syntheticResult(assignment, { value: 'R-2' });
     expect(() =>
-      adoptLandUseResult(w.ws, assignment, tampered, { recordedAt: RECORDED_AT }),
+      adoptLandUseResult(w.ws, w.taskId, assignment, tampered, { recordedAt: RECORDED_AT }),
     ).toThrow('agreeing supplied candidate');
     const good = syntheticResult(assignment, { value: 'R-1' });
-    expect(() => adoptLandUseResult(w.ws, assignment, good, { recordedAt: '' })).toThrow(
+    expect(() => adoptLandUseResult(w.ws, w.taskId, assignment, good, { recordedAt: '' })).toThrow(
       'recordedAt',
     );
     expect(transactions(w)).toEqual([]);

@@ -26,6 +26,8 @@ import { Id, IsoDate, Jurisdiction } from '../schemas/project-input.js';
 import type { ResearchTask } from '../schemas/research-packet.js';
 import {
   LandUseAssignment,
+  buildLandUseRequest,
+  landUseTaskId,
   type LandUseEvidenceParts,
   type LandUseExcludedCandidate,
 } from './land-use.js';
@@ -49,6 +51,7 @@ export const LandUseAssignmentOptions = z.strictObject({
   packetId: Id,
   producedAt: IsoDate,
   task: z.strictObject({
+    /** The WORKSPACE task the stage proposals belong to; the assignment's own task ID is derived per field. */
     taskId: Id,
     question: z.string().trim().min(1).max(4096),
     /** Jurisdictions the caller already knows govern the task; source jurisdictions are added. */
@@ -60,6 +63,14 @@ export const LandUseAssignmentOptions = z.strictObject({
     .max(MAX_CALLER_LIMITATIONS)
     .default([]),
   requiresLegalCounsel: z.boolean().default(false),
+  /**
+   * Payload rule (decided November 1): refuse, never truncate. The request the
+   * assignment would send (system prompt plus task JSON) must fit this many
+   * UTF-8 bytes; the default is the direct Claude adapter's hard maximum
+   * `maxInputBytes`. A refusal names the largest passages so the resolver can
+   * split them into subsections.
+   */
+  maxRequestBytes: z.number().int().positive().max(32_768).default(32_768),
 });
 export type LandUseAssignmentOptions = z.infer<typeof LandUseAssignmentOptions>;
 
@@ -67,7 +78,13 @@ export type LandUseAssignmentOptions = z.infer<typeof LandUseAssignmentOptions>;
 export type ExcludedCandidate = LandUseExcludedCandidate & { stage: string };
 
 export type LandUseAssembly =
-  | { kind: 'assignment'; assignment: LandUseAssignment; excluded: ExcludedCandidate[] }
+  | {
+      kind: 'assignment';
+      assignment: LandUseAssignment;
+      excluded: ExcludedCandidate[];
+      /** UTF-8 size of the request the assignment sends (system prompt plus task). */
+      requestBytes: number;
+    }
   | { kind: 'refused'; fieldId: string; reason: string; excluded: ExcludedCandidate[] };
 
 export type LandUseHandoffs = {
@@ -164,8 +181,10 @@ export function composeLandUseAssignment(
       jurisdictions.push(jurisdiction);
     }
   }
+  // The assignment's own task ID is per field (PB-031 / PB-035 convention), so
+  // PB-021 keeps one assignment record per field under one workspace task.
   const task: ResearchTask = {
-    taskId: options.task.taskId,
+    taskId: landUseTaskId(options.task.taskId, fieldId),
     catalogRowId: fieldId,
     question: options.task.question,
     jurisdictions,
@@ -180,5 +199,26 @@ export function composeLandUseAssignment(
     lookupLimitations,
     requiresLegalCounsel: options.requiresLegalCounsel,
   });
-  return { kind: 'assignment', assignment, excluded };
+  // Payload rule: measure the request the assignment would send and refuse,
+  // rather than truncate, when it would not fit the adapter's input cap.
+  const probe = buildLandUseRequest(assignment, { maxElapsedMs: 1 });
+  const requestBytes = Buffer.byteLength(probe.systemPrompt + probe.task, 'utf8');
+  if (requestBytes > options.maxRequestBytes) {
+    const largest = evidence
+      .map((item) => ({
+        locator: item.fact.supportingLocator ?? item.fact.factId,
+        bytes: Buffer.byteLength(item.fact.supportingPassage, 'utf8'),
+      }))
+      .sort((a, b) => b.bytes - a.bytes)
+      .slice(0, 3)
+      .map((entry) => `${entry.locator}: ${entry.bytes} B`)
+      .join('; ');
+    return {
+      kind: 'refused',
+      fieldId,
+      reason: `the assignment for ${fieldId} would send ${requestBytes} bytes against a ${options.maxRequestBytes}-byte cap; split the largest provisions into subsections at the resolver (${largest}) or raise the cap`,
+      excluded,
+    };
+  }
+  return { kind: 'assignment', assignment, excluded, requestBytes };
 }
