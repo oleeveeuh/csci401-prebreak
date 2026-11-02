@@ -52,7 +52,7 @@ on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
 The work is on the shared branch `integration/d5` at `a6b3a59`, where GitHub CI
-passes. It carries `main` at `0cca51c` (PR #53) plus
+passes. It carries `main` at `d4ce6a6` (PR #49) plus
 the test run in section 15, the PB-032 and PB-034 agents, and the PB-045
 adapter; the pull request from `integration/d5` to `main` is the next step.
 The full suite is 74 files and 1,270 tests. On CI (Linux) every test passes
@@ -334,7 +334,7 @@ PR #44 · Docs: `docs/site-parcel-research.md`
 
 ## 9. PB-032: Land Use and Legal Controls Agent (Ian)
 
-Branch `integration/d5` (pushed; CI passes; carries `main` at `0cca51c`) ·
+Branch `integration/d5` (pushed; CI passes; carries `main` at `d4ce6a6`) ·
 Docs: `docs/land-use-agent.md`
 
 ### 9.1 Overview
