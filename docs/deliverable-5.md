@@ -4,7 +4,7 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 
 > Draft. Each owner fills in their own sections under the headers below, in
 > the same Overview / Implementation / Verification shape as D3. Sections 6,
-> 7, and 15 (Jin) are written out in full as a model.
+> 7, and 17 (Jin) are written out in full as a model.
 
 ## Table of Contents
 
@@ -21,10 +21,12 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 11. PB-035: Documents and Title Research Agent (Olivia)
 12. PB-037: Configurable Case Scout agents (Olivia)
 13. Anthropic model route (Olivia)
-14. In progress: PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
-15. Test run on made-up data (Jin)
-16. Conclusion and Next Steps
-17. Deliverable 6 test case and plan (Ian)
+14. PB-036: Planning History and Comparables Research Agent (Olivia)
+15. PB-038: Claim verification and finalized output contract (Olivia)
+16. In progress: PB-033 (Kamal), PB-045 (Ian)
+17. Test run on made-up data (Jin)
+18. Conclusion and Next Steps
+19. Deliverable 6 test case and plan (Ian)
 
 ## 1. Introduction
 
@@ -51,12 +53,13 @@ That lets us check the whole flow, from request to output, without depending
 on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
-The work is on the shared branch `integration/d5` at `a6b3a59`, where GitHub CI
-passes. It carries `main` at `d4ce6a6` (PR #49) plus
-the test run in section 15, the PB-032 and PB-034 agents, and the PB-045
-adapter; the pull request from `integration/d5` to `main` is the next step.
-The full suite is 75 files and 1,327 tests. On CI (Linux) every test passes
-or is skipped; on a Windows machine 1,320 pass, 3 are skipped, 3 fail on
+The shared branch `integration/d5` is at `950d492`, where GitHub CI passes. It
+carries `main` at `d4ce6a6` (PR #49) plus the test run in section 17, the
+PB-032 and PB-034 agents, and the PB-045 adapter. PB-036 subsequently merged to
+`main` through PR #54; `integration/d5` must incorporate that newer `main`
+before its final pull request. The full suite is 75 files and 1,327 tests. On
+CI (Linux) every test passes or is skipped; on a Windows machine 1,320 pass, 3
+are skipped, 3 fail on
 Windows only, as in D4, and one OCR test times out only under full-suite
 load on a slow machine.
 
@@ -66,15 +69,66 @@ PR #39 · Docs: `docs/parcel-assessor.md`
 
 ### 2.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-025 answers "what does the county assessor record say about this parcel?" It
+proposes parcel identity and ownership facts for the catalog fields an assessor
+record can answer: assessor ID, situs address, city, state, ZIP, gross acres,
+vesting owner, and the rest of the assessor's structured data. Three groups are
+deliberately excluded: `parcel.net_acres` and `ownership.title_vesting` require
+a customer document; `parcel.boundary` and `parcel.frontage` belong to PB-026
+GIS. `ownership.vesting_owner` carries a special confidence rationale noting
+that this is owner of record, not verified title vesting.
+
+PB-025 proposes; it does not adopt. The stage returns proposals in the format
+`appendEvidence` expects but never calls it; the caller stores them on its own
+schedule, following the same convention as every other lookup stage.
 
 ### 2.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Injected resolver, Zod-validated output.** The caller supplies an
+  `AssessorResolver` adapter that returns raw JSON; the stage validates it with
+  `AssessorResolverOutput` (`src/orchestration/parcel-assessor.ts`). Any output
+  that fails Zod is recorded as `unavailable`, never passed through. `retrievedOn`
+  is a required option — the stage never defaults it to the wall clock — and it
+  becomes every stored record's `recordedAt`, so a repeat run on the same day
+  does not collide with the prior records.
+- **Cross-checks and conflict records.** The assessor's situs address is compared
+  against PB-024's normalized address. When they differ and PB-024 evidence is
+  already in the store, the stage writes a `ConflictRecord` naming both evidence
+  items (`inStore: true`). When PB-024 evidence is not yet stored, the conflict is
+  written artifact-only (`inStore: false`). Gross acres has a separate rule: when
+  the assessor value and `existingFindings` differ by more than
+  `ACRES_CONFLICT_THRESHOLD` (0.05, exported as a constant), the field goes to
+  `outOfScope` with an artifact-only conflict rather than a proposed value.
+- **Content-addressed artifacts.** Each run publishes its record via
+  `publishArtifactOnce`; identical inputs produce the same artifact path and set
+  `repeated: true`. `readParcelAssessor` verifies the artifact by content hash and
+  task binding, so a later consumer can prove what the stage saw.
+- **Requested-field gate.** Only fields in the task's `requestedFieldIds` are
+  proposed. Fields the task did not request go to `outOfScope` with reason
+  "not requested by this task", enforced at the field-filtering step
+  (~line 940 of `src/orchestration/parcel-assessor.ts`).
+- **Known gaps.** The `sourceId` for `parcel.gross_acres` evidence items is built
+  from a positional source index (~line 709), which could diverge if the resolver
+  changes source ordering. `claimType` is hardcoded to `'regulatory-standard'`
+  (~line 371), which is not the right authority class for an assessor record.
+  There is no re-run regression test covering two successive runs in the same
+  workspace.
 
 ### 2.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+39 tests in `tests/orchestration/parcel-assessor.test.ts`: full found result with
+field groups, source authority class, and vesting-owner rationale; proposals
+written to the evidence store; APN-only and address-only subjects; unavailable for
+a null-identity subject; ambiguous, not-found, unavailable, wrong-county,
+throwing-resolver, and invalid-output outcomes; idempotency and artifact-path
+location; multi-source conflict and the evidence items it references; PB-024
+cross-check with evidence in store and without; gross-acres threshold and its
+exported constant; out-of-scope field handling; source-ID linkage; verified reader
+rejecting wrong task and invalid path; `retrievedOn` required; number and text
+conflict-value normalization (equal values not flagged, different values flagged);
+a regression confirming that a partial-task request stores its proposals cleanly.
+The demo `node scripts/demo-parcel-assessor.mjs` runs the stage against the
+fictional fixture (`scripts/fixture-assessor.mjs`).
 
 ## 3. PB-026: GIS and physical site lookup (Rishi)
 
@@ -136,7 +190,7 @@ needs a customer document) are listed as out of scope, not proposed.
 
 Olivia's review fixes added tests for unparseable stored values, every
 field being accounted for, and long conflict values. The stage also runs in
-the fixture run (section 15).
+the fixture run (section 17).
 
 ## 4. PB-027: Physical conditions and services lookup (Rishi)
 
@@ -218,15 +272,75 @@ PR #42 · Docs: `docs/zoning-planning.md`
 
 ### 5.1 Overview
 
-<!-- What question this stage answers and which catalog fields it covers. -->
+PB-028 answers "what zoning and planning designations govern this parcel?" It
+proposes 11 `land_use.*` fields: assessor zoning, base zoning code and name,
+general-plan designation, GP density floor and ceiling, specific plan, planning
+area, overlay zones, and — when the task explicitly requests them —
+housing-element site status and capacity. PB-028 is the only lookup stage in D5
+that covers these 11 fields; every other `land_use.*` field is marked `outOfScope`
+with its reason rather than silently skipped.
+
+PB-028 finds and quotes; it does not interpret. Turning "R-2 Medium Density
+Residential" into a numeric density or an allowed-uses list belongs to PB-029 and
+PB-032; PB-028 supplies the zoning code and name that identify which ordinance
+provisions to search next.
 
 ### 5.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Echo check.** The resolver must echo back the APN or address it searched. If
+  the echoed APN does not match the task's normalized APN, or is null when one was
+  supplied, the stage publishes a `wrong-jurisdiction` artifact and returns empty
+  proposals. Address-only queries apply the same check against the normalized
+  address. This prevents a misconfigured resolver from silently returning data for
+  a neighboring parcel.
+- **Per-source authority and jurisdiction.** Every candidate carries a source
+  jurisdiction. City and county sources are accepted only when the jurisdiction
+  matches the site's permitting jurisdiction (assessor-zoning sources may come from
+  the county even when the permitting jurisdiction is a city). A candidate from an
+  unrelated jurisdiction is rejected and recorded in `rejectedCandidates`. If all
+  candidates for a field are rejected, the field goes to `outOfScope` with reason
+  "all candidates rejected: jurisdiction mismatch". When two valid candidates
+  disagree, both evidence items are stored and a `ConflictRecord` is written with
+  each side's authority class preserved.
+- **Split-zoned handling.** A `split-zoned` resolver reply produces a `split-zoned`
+  artifact preserving the zone list and description, returns empty proposals, adds a
+  lookup limitation, and opens a question requesting clarification. The stage does
+  not pick a zone or produce a `conflicting` finding; split zoning is an unresolved
+  site fact, not a data conflict between sources.
+- **`outOfScope` is not `not-applicable`.** Fields outside the 11-field proposed
+  set are `outOfScope`: "not in the PB-028 checklist; owner unconfirmed" for the
+  other 27 `land_use.*` fields (constant `OUT_OF_SCOPE_FIELDS`), and "not a PB-028
+  field" for anything else. `outOfScope` means another stage covers this or scope
+  is unresolved; it does not mean the regulation does not apply to the site. The two
+  housing-element fields are gated: proposed only when the task explicitly requested
+  them, never volunteered.
+- **Same artifact and return-not-append pattern.** Identical inputs produce the same
+  artifact path and `repeated: true`. `readZoningPlanning` verifies by content hash
+  and task binding. The stage returns proposals and never calls `appendEvidence`.
+  `retrievedOn` is required and never defaulted.
+- **Files.** `src/orchestration/zoning-planning.ts`, `scripts/fixture-zoning.mjs`,
+  `docs/zoning-planning.md`.
+- **Known gaps.** There is no end-to-end integration test that runs PB-028 then
+  PB-029 then PB-032 against the same fixture, so cross-stage handoff regressions
+  are caught only by running each stage in isolation. The stage has no registered
+  demo script and no README pointer to `docs/zoning-planning.md`.
 
 ### 5.3 Verification
 
-<!-- Number of tests and what they cover; demo command if any. -->
+40 tests in `tests/orchestration/zoning-planning.test.ts`: base, assessor, and
+name zoning fields proposed with correct values; general-plan, specific-plan,
+planning-area, and overlay fields; overlay deduplication and list-equality; housing
+fields when requested and suppressed when absent; source name, citation, locator,
+and passage surviving into the evidence batch; `asOf` set from source spec and not
+invented from candidate dates; authority level derived from source jurisdiction;
+echo-check pass and failure for APN-supplied and address-only subjects; APN
+normalization accepted; permitting-jurisdiction matching and county-level assessor
+carve-out; candidate from unrelated jurisdiction rejected; conflict with authority
+per side and agreeing values not flagged; split-zoned artifact; throwing resolver,
+invalid output, not-found, ambiguous, and resolver-reported unavailable outcomes;
+verified reader rejecting wrong task; idempotency; proposals passing `appendEvidence`
+validation; `retrievedOn` required; the 11-entry `PROPOSED_FIELDS` constant and
+27-entry `OUT_OF_SCOPE_FIELDS` constant checked exactly.
 
 ## 6. PB-029: Municipal code and statute search (Jin)
 
@@ -679,15 +793,61 @@ PR #40 · Docs: `docs/document-research.md`
 
 ### 11.1 Overview
 
-<!-- What the agent does and which fields it covers. -->
+PB-035 is a bounded specialist that interprets supported customer documents —
+title records, plans, studies, PB-020 extraction segments, and PB-023 OCR pages
+— for specific requested fields. It returns typed Research Packets as
+proposals. It reuses the existing workspace, dispatch, extraction, OCR,
+delegation, permissions, budget, and evidence-store contracts rather than
+adding another document processor or storage path.
+
+The specialist is launched only when PB-022 confirms at least one supplied
+document is present, readable, and eligible. Its output remains unverified:
+the caller must explicitly append the PB-021 proposal batch, and nothing
+advances coverage or triggers PB-019 export.
 
 ### 11.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Read-only and Lead-controlled.** The `document-researcher` role holds
+  exactly `read`; only the Workspace Lead can launch it, at depth 1. It has no
+  write, shell, web, export, or delegation tool, and a child-agent result is
+  refused whole.
+- **Verified input chain.** `runDocumentResearch` revalidates the workspace,
+  PB-022 dispatch receipt, PB-020 extraction snapshot, and optional PB-023 OCR
+  snapshot through their hash-bound readers. No confirmed document means no
+  agent launch.
+- **Hash-bound assignment and deterministic identity.** The assignment names
+  only verified dispatched documents and requested field IDs, plus their
+  hashes and artifact paths. The reply must echo its SHA-256. Task, packet,
+  source, fact, and evidence identities are content-derived, while measured
+  runtime usage stays outside stored packets so equivalent reruns reproduce
+  the same bytes.
+- **Mechanical provenance checks.** Every source must be an assigned document,
+  and every fact must cite an exact `document:<id>;sha256:<hash>;page|line|ocr-page:<n>`
+  locator with a verbatim passage and a value quoted from that passage.
+  Invented documents, locators, passages, fields, or usage are rejected.
+- **Honest limitations and conflicts.** `not-found`, `unavailable`, and
+  `requires-document` packets require explicit limitations. Low-confidence
+  OCR is disclosed deterministically and stored with low confidence.
+  Conflicting document-derived values remain separate; no winner is selected.
+- **Trust boundary.** Document text is untrusted evidence, not instruction.
+  The assignment, tool set, and scope are fixed before content reaches the
+  model, so embedded prompt-injection text cannot widen the run.
+- **Files.** `src/schemas/document-research.ts`,
+  `src/orchestration/document-research.ts`,
+  `src/agents/document-researcher.ts`,
+  `scripts/demo-document-research.mjs`, `docs/document-research.md`.
 
 ### 11.3 Verification
 
-<!-- Number of tests and what they cover; demo command (`pnpm document-research:example`). -->
+41 focused tests (16 orchestration and 25 schema tests) cover the no-document
+gate, bounded delegation, exact locator resolution, artifact reuse, inert
+prompt-injection text, field and document scope, write denials, no
+subdelegation, conflicts, explicit limitations, low-confidence OCR, repeat
+safety, and lossless PB-021 handoff. At merge, typecheck, lint, formatting,
+build, harness verification, and the full 785-test suite passed.
+`pnpm document-research:example` demonstrates dispatch → extraction → OCR →
+one bounded specialist → validated packet → explicit repeat-safe PB-021 append
+→ explicit PB-019 preparation; a dishonest echo reply is rejected whole.
 
 ## 12. PB-037: Configurable Case Scout agents (Olivia)
 
@@ -695,15 +855,56 @@ PR #41 · Docs: `docs/case-scouts.md`
 
 ### 12.1 Overview
 
-<!-- What the scouts do. -->
+A Case Scout resolves one narrow discovery question for a declared set of
+requested field IDs and returns typed findings — proposed sources and open
+questions, never facts. PB-037 makes scouts configurable: the Workspace Lead
+binds each launch to a question, fields, exact tool allowlist, per-scout
+budget, and expected structured result, so separate runs of the same role can
+have different scopes without changing the global policy table.
+
+The findings remain proposals. The caller alone stores eligible source
+candidates; a scout never advances coverage or triggers export.
 
 ### 12.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Lead-only launch and assignment-scoped tools.** Every scout goes through
+  the PB-017 guard as the Workspace Lead at depth 1. The configured allowlist
+  must narrow the role policy; delegation, shell, and canonical-write tools
+  are never configurable, and denied calls do not reach their handlers.
+- **Assignment and reply are bound together.** Deterministic code builds the
+  assignment from verified metadata and records its SHA-256, deterministic
+  findings ID, fields, and timestamps. A reply that widens the question,
+  adds a field, changes the assignment, or invents an identity is rejected
+  whole.
+- **Each scout owns its budget.** An exhausted budget returns
+  `budget-limited` without launching. Honest `limited` and `unresolved`
+  results are retained with their reasons; a reply claiming `complete` after
+  crossing its measured limit is rejected. Runtime measurements stay outside
+  stored identity.
+- **Completion is evidence-based.** `complete` requires at least one source
+  candidate with storable provenance; `unresolved` requires an open question;
+  `limited` requires a limitation or failure.
+- **Deterministic parent-side handoff.** Only provenance-complete candidates
+  become PB-021 sources, through an explicit caller append. Exact repeats
+  collapse onto the prior artifact and transaction.
+- **Parallel failure isolation.** Multiple scouts can run concurrently, but
+  each keeps its assignment, tools, budget, denials, and result. One timeout,
+  malformed reply, or crash fails only that launch.
+- **Files.** `src/schemas/scout-assignment.ts`,
+  `src/schemas/scout-findings.ts`, `src/orchestration/case-scout.ts`,
+  `src/agents/case-scout.ts`, `scripts/demo-case-scouts.mjs`,
+  `docs/case-scouts.md`.
 
 ### 12.3 Verification
 
-<!-- Number of tests and what they cover; demo command (`pnpm case-scouts:example`). -->
+68 new credential-free tests cover assignment schemas and identities,
+backward-compatible findings, mock/live permission parity, Lead-only launch,
+scope bounding, budget paths, the PB-021 handoff, repeat and resume identity,
+parallel independence, and failure isolation. At merge, typecheck, lint,
+formatting, build, harness verification, and all 853 tests passed.
+`pnpm case-scouts:example` runs two disjoint scouts, an eligible and ineligible
+candidate, an honest unresolved result, a budget-limited launch, a denied tool
+call, and a rejected dishonest reply, then reads back unverified proposals.
 
 ## 13. Anthropic model route (Olivia)
 
@@ -711,29 +912,239 @@ PR #45
 
 ### 13.1 Overview
 
-<!-- What the route adds and why. -->
+The pinned DeepSeek Harness already includes a multi-provider adapter, but its
+SDK profile did not configure an Anthropic route. PR #45 adds that route so a
+live run can select a Claude model with `ANTHROPIC_API_KEY` while leaving the
+default DeepSeek route unchanged. This is configuration of an existing
+harness capability, not a second runtime or agent framework.
 
 ### 13.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **Config-only route patch.** `src/harness/anthropic-route-patch.ts` names
+  `ANTHROPIC_API_KEY`; it contains no credential, endpoint, model list, or wire
+  protocol. Models come from the installed adapter's catalog, and the patch is
+  inert unless the caller selects `provider: 'anthropic'`.
+- **Minimal environment boundary.** `ANTHROPIC_API_KEY` is added to the child
+  environment allowlist. The adapter still replaces the child environment, so
+  unrelated host variables are not exposed.
+- **Composes with delegation safety.** The live adapter installs the route
+  patch beside PB-017's no-delegation patch and removes both when it closes.
+- **Explicit CLI selection.** The example workspace command accepts
+  `--provider` and `--model`, checks the matching provider key, requires a
+  model for Anthropic, and refuses unknown or unconfigured routes.
+- **Known boundary.** Web search remains on the DeepSeek route; an Anthropic-
+  only run can use Claude for the model turn but cannot use the DeepSeek web
+  search provider.
 
 ### 13.3 Verification
 
-<!-- How it was tested. -->
+Verification was credential-free: tests prove the profile diff changes only
+the intended provider row, the real harness completes initialization for an
+Anthropic model without sending a prompt, the patch contains no secret, and
+environment passthrough works only when configured. A deliberately fake key
+produced Anthropic's 401 event, proving the request reached the intended
+provider without claiming a successful paid model response. Typecheck, lint,
+formatting, the full test suite, and harness verification passed before merge.
 
-## 14. In progress
+## 14. PB-036: Planning History and Comparables Research Agent (Olivia)
 
-### 14.1 PB-033: Development Standards Agent (Kamal)
+PR #54 (merged November 1; both GitHub CI checks passed) · Docs:
+`docs/planning-history-research.md`. PB-030, PB-016, PB-021, PB-035, and
+PB-037 are merged dependencies. PB-036 is now part of `main`.
 
-<!-- Status, what works so far, what remains. -->
+### 14.1 Overview
 
-### 14.2 PB-038: Claim verification (Olivia)
+PB-036 is the bounded specialist that interprets PB-030's saved planning-case
+and comparable-project records. Its assignment can cover prior applications,
+approvals and denials, permits, enforcement, hearings, staff reports, votes,
+conditions, environmental filings, supported appeals or litigation, and
+comparable projects. The intended output is a structured, validated proposal
+batch for PB-021, never a verified finding or direct export.
 
-PR #49 (open)
+The central distinction is between a source's recommendation and the actual
+decision. A staff recommendation does not become an approval; a pending or
+unstated outcome becomes an unresolved question. Comparable projects also
+need a documented relevance basis rather than proximity alone.
 
-<!-- Status, what works so far, what remains. -->
+### 14.2 Implementation
 
-### 14.3 PB-045: direct Claude adapter and run guard (Ian)
+- **Specialist contract and role.** The implementation adds a
+  `planning-history-researcher` specialist with exactly `read`, assignment and
+  result schemas, deterministic task identities, a static prompt, and
+  registration in the shared permission table.
+- **Verified PB-030 input.** The runner reads PB-030 only through
+  `readPlanningHistory`, and an additive reader change exposes the artifact's
+  retrieval date and resolver identity so PB-036 can reproduce PB-030's
+  canonical source records rather than minting disconnected citations.
+- **Bounded Lead delegation.** The Workspace Lead launches one depth-1
+  specialist through the existing guard and PB-014 budget controller. The
+  assignment binds requested history fields, the verified artifact, existing
+  evidence, comparable-selection criteria, tools, and expected result by
+  SHA-256.
+- **Parent-side validation.** The validator rejects invented cases,
+  changed outcomes, unsupported unit counts, missing conflict sides,
+  fabricated relevance passages, comparables outside the requested criteria,
+  and claimed outcomes for records that state none. Conflicting or amended
+  records must remain visible.
+- **Proposal boundary.** A valid result is converted deterministically into a
+  PB-021 `EvidenceBatch`; only the caller may append it. The specialist and
+  runner do not write PB-021, advance coverage, or trigger PB-019 export.
+- **Files.** `src/schemas/planning-history-research.ts`,
+  `src/agents/planning-history-researcher.ts`,
+  `src/orchestration/planning-history-research.ts`, focused schema and
+  orchestration tests, a fixture extension, and
+  `scripts/demo-planning-history-research.mjs`.
+
+### 14.3 Verification and limitations
+
+The final integrated branch passes typecheck, lint, formatting, build, harness
+verification, 65 focused schema/orchestration/permission tests, and the full
+suite (**63 files / 1,226 tests**). The PB-036 demonstration passes and shows
+a confirmed site outcome, pending and staff-recommendation distinctions,
+passage-grounded comparable relevance, an unresolved comparable, preserved
+conflicts, rejection of a pending-to-approved overclaim, unchanged coverage,
+and no export. The PB-031, PB-035, and PB-037 demonstrations also pass on the
+same tree. Both post-integration GitHub CI runs completed successfully. Live-model
+behavior and additional source retrieval remain outside this card.
+
+## 15. PB-038: Claim verification and finalized output contract (Olivia)
+
+PR #49 (merged November 1; both GitHub CI checks passed) · Docs:
+`docs/claim-verification.md`, `docs/adr/0001-output-contract.md`. The output-
+contract work previously tracked separately as PB-042 is now included in this
+single PB-038 delivery. Combined PR #51 was closed without merge.
+
+### 15.1 Overview
+
+PB-038 is the explicit verification stage that judges stored proposals rather
+than trusting them. `verifyTaskClaims` reads PB-021 evidence and the PB-020/
+PB-023 artifacts it cites, re-proves identities, hashes, locators, quotations,
+typed values, and packet status forms, and publishes one immutable,
+content-addressed verification record. It never rewrites evidence, chooses a
+winner between conflicts, advances coverage, or exports a finding.
+
+The same delivery finalizes the provisional PB-004 output choices. The
+stakeholder contract remains version 1, while new internal snapshots use
+`research-result-2`; legacy version-1 snapshots remain readable under their
+original rules and are never rewritten.
+
+### 15.2 Implementation
+
+- **Four explicit verdicts.** Each claim is `verified`, `unsupported`,
+  `contradicted`, or `unverifiable`, then bridged to the existing advisory
+  assessment contract. The stakeholder finding-status enum is unchanged.
+- **Retrieval is not truth.** A claim must pass scope, source identity,
+  hash-bound locator retrieval, OCR confidence, verbatim quotation, value
+  containment, derivation, typed-value, and semantic-support checks. Text
+  containment alone never verifies a field claim.
+- **Injected semantic boundary.** A bounded `PassageSupportReviewer` decides
+  whether a cited passage supports, contradicts, or is insufficient for the
+  field. Without a reviewer, no claim is promoted to `verified`. Tests and
+  demos use deterministic reviewers and require no credentials.
+- **Conservative failure handling.** Low-confidence OCR, unrecomputable
+  derivations, unsupported negative claims, and sources outside the saved
+  manifest remain `unverifiable`. Conflicting candidates are checked
+  independently and preserved.
+- **Deterministic audit record.** The verification identity binds the task,
+  PB-021 state hash, artifact paths, typed mappings, reviewer identity, and
+  caller-supplied date. Runtime measurements are excluded, so unchanged runs
+  reuse the same `verification/claim-<sha256>.json` artifact.
+- **Final output rules.** All seven value kinds are now validated; `controls`
+  is always present and empty; `authoritySearches` has a typed shape and only
+  carries explicitly known authority levels; candidates belong only on
+  conflicting findings; nonempty `inputFactIds` belongs only on derived or
+  not-applicable findings.
+- **Files.** `src/evidence/verify-claims.ts`,
+  `src/schemas/verification.ts`, output and finding schemas,
+  `src/output/research-result.ts`, `src/evidence/prepare-output.ts`,
+  `scripts/demo-claim-verification.mjs`, and
+  `scripts/demo-output-contract.mjs`.
+
+### 15.3 Verification and limitations
+
+Local verification reported typecheck, lint, formatting, build, harness
+verification, all 1,174 tests across 61 files, and the claim-verification,
+output-contract, and integrated-chain demonstrations passing. GitHub reported
+both CI runs completed successfully, and PR #49 is now merged. A production
+semantic reviewer and recomputation of arithmetic or tool-derived claims remain
+future work; without them, those claims correctly stay `unverifiable`.
+
+## 16. In progress
+
+### 16.1 PB-033: Development Standards Agent (Kamal)
+
+Draft PR #56 targeting `integration/d5` (not merged; all tests offline).
+Files: `src/orchestration/standards-stage.ts`, `src/calculations/standards.ts`,
+`scripts/fixture-standards.mjs`, `scripts/demo-development-standards.mjs`,
+`tests/orchestration/standards-stage.test.ts`,
+`tests/calculations/standards.test.ts`, `docs/development-standards.md`.
+
+#### Overview
+
+PB-033 is the `standards.*` counterpart to PB-032's `land_use.*` synthesis. For
+each of the 20 `standards.*` catalog fields, it builds one land-use assignment
+from PB-029's code-and-statute outcome via `composeLandUseAssignment`, launches
+the `land-use-researcher` specialist, validates the result with
+`validateLandUseResult`, and adopts it once with `adoptLandUseResult`. A re-run
+for an already-adopted field reuses the stored evidence and packet; it does not
+launch again. One model call per field: 20 fields means up to 20 calls per run.
+
+#### Implementation
+
+- **Waiver rule.** A field whose every PB-029 evidence item carries
+  `treatment === 'guidance'` (variance memos, discretionary-review notes) stays in
+  `remainingFieldIds` and the agent is never called; outcome kind `waiver-only`.
+  Post-validation, a conclusion reading whose `basisEvidenceIds` are all guidance
+  IDs is also rejected (`waiver-reading-rejected`). A binding base requirement must
+  exist before a reading is drawn; a waiver procedure is not a development standard.
+- **Precondition on PB-029 adoption.** Before any model call, the stage checks that
+  every evidence ID from the PB-029 outcome is already in the evidence store. If any
+  are missing, outcome is `precondition-failed` with the missing IDs listed. The
+  caller must call `appendEvidence` with PB-029's proposals before running PB-033;
+  the stage itself never calls `appendEvidence`.
+- **Arithmetic helpers.** `src/calculations/standards.ts` provides
+  `calcMaxUnits(densityUnitsPerAcre, grossAcres)` — returns
+  `Math.floor(density × acres)` — and `calcBuildableArea(far, lotSqft)` — returns
+  `Math.floor(far × lotSqft)`. Both throw `RangeError` on negative inputs.
+  Field-coverage integration that calls these functions and produces `ProposedFact`
+  records belongs to PB-040, not PB-033.
+- **Lead routing conflict.** `DOMAIN_ROLES['standards']` in `lead-plan.ts`
+  currently maps to `'zoning-scout'`, which conflicts with the
+  `'land-use-researcher'` role this stage uses. Until that table is updated,
+  PB-033 must be invoked directly from the run driver rather than through Lead
+  dispatch. The routing fix is owned by Rishi (PB-016); the run driver is Ian's
+  (PB-043).
+- **Demo.** `scripts/demo-development-standards.mjs` (run after `pnpm build`)
+  walks four scenarios on a scripted runtime: dry run (fields planned, nothing
+  launched), waiver-only field staying in `remainingFieldIds`, `precondition-failed`
+  when PB-029 proposals are not yet in the store, and happy path with binding
+  evidence. No model is called and no key is used.
+
+#### Verification
+
+16 tests in `tests/calculations/standards.test.ts`: `calcMaxUnits` and
+`calcBuildableArea` over integer, decimal, and boundary inputs; zero inputs; and
+`RangeError` on negative values for each. 11 tests in
+`tests/orchestration/standards-stage.test.ts`: non-`standards.*` fields silently
+ignored; empty outcome when no standards fields are in the request; waiver-only
+field stays in `remainingFieldIds` and the agent is not called; base-plus-waiver
+evidence proceeds past the waiver gate; `precondition-failed` with missing IDs when
+PB-029 evidence is not yet in the store; binding evidence adopted with a valid
+resolution status; every adopted proposal has a non-empty source and locator; the
+stage never calls `appendEvidence` directly; waiver-only conclusion reading is not
+adopted; idempotent re-run returns the same artifact path with `repeated: true`; dry
+run plans fields and leaves the store untouched.
+
+#### Known gaps
+
+The test for the waiver-reading-rejected path asserts that the field is not adopted
+but does not assert the exact outcome kind `'waiver-reading-rejected'`.
+`validateLandUseResult` enforces that a reading must rest on at least one binding
+passage, so guidance-only readings are rejected at the validate stage before the
+stage's dedicated waiver check fires; the exact kind requires a stage change to make
+the waiver check run first.
+
+### 16.2 PB-045: direct Claude adapter and run guard (Ian)
 
 Branch `integration/d5` (pushed; CI passes) · Docs: `docs/claude-integration.md` ·
 Renumbered from PB-038 to PB-045 on the board, because PB-038
@@ -745,7 +1156,7 @@ A text-only adapter for the Anthropic Messages API behind the shared
 `HarnessRuntime` interface, so a research stage can make one bounded
 synthesis call per delegation without going through the harness. It is the
 path I chose for the few text-only calls the first real run needs (section
-17). The harness's Anthropic route (section 13) stays the path for giving
+19). The harness's Anthropic route (section 13) stays the path for giving
 agents the harness's tools later.
 
 #### Implementation
@@ -818,11 +1229,11 @@ receipt files into the run guard the PB-043 driver will use for every paid
 call; and a decision on the dated Haiku example id in the README's
 harness-route section.
 
-## 15. Test run on made-up data (Jin)
+## 17. Test run on made-up data (Jin)
 
 Branch `feat/fixture-run` · Docs: `docs/fixture-run.md`
 
-### 15.1 Overview
+### 17.1 Overview
 
 For the first time, one command takes a research request all the way to a
 research output in the sponsor's format. The run uses made-up data so we can
@@ -838,7 +1249,7 @@ pnpm fixture-run:example                     # sponsor example, all 139 fields
 pnpm fixture-run:example path/to/input.json  # a request's own fields
 ```
 
-### 15.2 What the run does
+### 17.2 What the run does
 
 1. Reads the sponsor's sample request (`examples/sponsor/input.example.json`)
    and creates a research workspace (PB-003, PB-008, PB-009, PB-010).
@@ -861,7 +1272,7 @@ accepts those with an explicit research record, which the lookup stages
 don't write yet. PB-029 quotations are not read as field values; that
 interpretation belongs to PB-032 and PB-033.
 
-### 15.3 Results
+### 17.3 Results
 
 Requesting all 139 catalog fields: **61 evidenced, 2 conflicting, 76
 remaining**, from 76 evidence items across 28 sources.
@@ -886,7 +1297,7 @@ picking one, which is the intended behaviour for real disagreements.
 The sponsor's original five-field request also runs: 2 evidenced, 3
 remaining.
 
-### 15.4 Verification
+### 17.4 Verification
 
 12 tests in `tests/evidence/finding-rules.test.ts`: value conversion for
 every value kind, agreeing and disagreeing values, recorded conflicts,
@@ -894,12 +1305,12 @@ combined lists, excluded quotations, unreadable values, dropping unrequested
 evidence, and one test that
 runs the real stages through to a saved, contract-valid output.
 
-### 15.5 Not covered
+### 17.5 Not covered
 
 No AI agents or Workspace Lead (PB-002, PB-012–PB-018), no document reading
 (PB-020, PB-022, PB-023), no calculated fields, and made-up data only.
 
-## 16. Conclusion and Next Steps
+## 18. Conclusion and Next Steps
 
 Deliverable 5 gives the engine its research layer: six lookup stages that
 gather jurisdiction-checked, source-cited evidence, and the first specialist
@@ -910,19 +1321,18 @@ kept. This deliverable uses made-up data on purpose, to check the flow
 before connecting real sources.
 
 The next deliverable moves to real research. In dependency order: the
-remaining specialist agents (PB-033, PB-036); claim
-verification (PB-038) and real source retrieval (PB-039); storing agent
+remaining specialist agent (PB-033); real source retrieval (PB-039); storing agent
 results (PB-040); conflict review (PB-041); and running the test run's path
 through the Workspace Lead, first on made-up data and then on a real
-property: the Sanger four-parcel assemblage in Fresno County (section 17).
+property: the Sanger four-parcel assemblage in Fresno County (section 19).
 
-## 17. Deliverable 6 test case and plan (Ian)
+## 19. Deliverable 6 test case and plan (Ian)
 
 No run exists yet; everything below is planned, and
-the only outputs that exist today are the fixture run in section 15 and the
+the only outputs that exist today are the fixture run in section 17 and the
 offline tests above.
 
-### 17.1 The test case
+### 19.1 The test case
 
 The Sanger four-parcel assemblage from the stakeholder's September 2026
 consulting report: APNs **332-080-39, 332-100-04, 332-100-22, 332-100-23**,
@@ -954,7 +1364,7 @@ findings only make sense across the assemblage, so the case is staged as:
   engine contract. Adjacency is checked from parcel geometry by the roll-up
   script, not asserted by a model.
 
-### 17.2 Requested fields, tiered
+### 19.2 Requested fields, tiered
 
 Tier 1, required for the first output, each with a public source:
 
@@ -978,7 +1388,7 @@ Outside the first run: `history.*` precedents, the annexation route and
 timeline, market acceptance, and statutory by-right analysis (left as an open
 question with the legal-counsel flag).
 
-### 17.3 Sources
+### 19.3 Sources
 
 Collected by a person, saved under a manifest (URL, retrieval time, SHA-256,
 publisher, as-of date, licence note), with no source bytes edited and every
@@ -993,7 +1403,7 @@ Fresno LAFCo. Standard public services still to be captured: FEMA NFHL, USFWS
 NWI, FMMP 2022, CEC utility territories, the County General Plan (February
 2024).
 
-### 17.4 Board mapping
+### 19.4 Board mapping
 
 - **PB-046** (new): the Sanger request bundle and saved public sources. The
   first tranche is the ordinance PDF, the parcel, zoning, and city-limit
@@ -1016,10 +1426,10 @@ NWI, FMMP 2022, CEC utility territories, the County General Plan (February
   encoding for the run; score the run against the report field by field,
   classifying each disagreement (scope, date, project assumption, source
   change, our error, possible report error).
-- **PB-032 and PB-045** (mine, sections 9 and 14.3): the synthesis
+- **PB-032 and PB-045** (mine, sections 9 and 16.2): the synthesis
   contract and the bounded live call.
 
-### 17.5 Checkpoints and spending
+### 19.5 Checkpoints and spending
 
 Deliverable 6 is assumed due November 16; the checkpoints move with it.
 
