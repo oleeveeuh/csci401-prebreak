@@ -430,9 +430,9 @@ PR #49 (open)
 
 ### 12.4 PB-045: direct Claude adapter and run guard (Ian)
 
-Branch `integration/claude-land-use` (unmerged) · Docs:
-`docs/claude-integration.md` · Renumbered from PB-038 to PB-045 on the board
-on November 1, because PB-038 is Olivia's verification card.
+Branch `integration/d5` (unmerged) · Docs: `docs/claude-integration.md` ·
+Renumbered from PB-038 to PB-045 on the board on November 1, because PB-038
+is Olivia's verification card.
 
 #### Overview
 
@@ -463,28 +463,55 @@ agents the harness's tools later.
   attempt file written before HTTP prevents a second paid call, and a receipt
   records usage afterward. The dry run reserves $0.031736 against the $1
   per-request cap. The live test has not been run, and no key has been used.
+- **Run budget (PB-014), added November 1.** The runtime takes the run's
+  `BudgetController` as `budget`. Before anything is sent, the reservation
+  must fit the budget's remaining cost and tokens and the timeout is clamped
+  to its remaining time; nothing is sent or recorded otherwise. Afterwards the
+  budget records the provider's measured usage, or the reservation when the
+  provider reported none, so unknown usage is never zero. The adapter's own
+  caps bound one runtime; the budget bounds the run.
+- **Provider errors, added November 1.** A 401 or 403 is reported as a
+  rejected credential, a 429 as a rate limit, a 5xx or 529 as overload, each
+  by status code only and never with the response body. None is retried, every
+  one keeps its reservation, and a request aborted by `close()` is reported as
+  cancelled rather than timed out.
 - **Relation to the harness route (section 11).** Olivia's route reads the
   same `ANTHROPIC_API_KEY` and will give agents the harness's tools; web tools
   stay on the DeepSeek route; its per-delegation limits are accepted by the
   interface but not forwarded, and cost is not computed. Mine offers no tools
   and computes and caps estimated cost locally. The two differ in purpose, not
-  setup; `.env.example` and the README now explain the variable once.
+  setup; `.env.example` and the README now explain the variable once. I wrote
+  the decision down in `docs/claude-integration.md`: the first real run uses
+  the direct adapter for its few text-only synthesis calls; the harness route
+  stays the path for tool-using agents once a permission-controlled tool loop
+  exists. Neither is merged into the other.
 - **Files.** `src/harness/claude-adapter.ts`, `src/harness/claude-config.ts`,
   `src/harness/claude-smoke.ts`, `scripts/claude-smoke.ts`.
 
 #### Verification
 
-34 tests, all offline with a fake transport: 27 in
+46 tests, all offline with a fake transport: 39 in
 `tests/harness/claude-adapter.test.ts` (request wiring, model routing,
 permissions and depth, byte and cost limits, synchronous reservation under
 concurrency, truncated and malformed replies, usage preservation, missing
-credentials, timeout) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
+credentials, timeout, cancellation by `close()`, six HTTP statuses classified
+without quoting the body, run-budget preflight and recording of measured
+usage, the reservation recorded when usage is unknown, a crossing after a
+valid response reported with its usage, and the timeout clamped to the
+remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
 plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
 into the branch; the only conflicts were the three role lists in
 `src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
-`site-parcel-researcher`, and `land-use-researcher`. After the merge and
-tonight's PB-032 commits, typecheck and lint pass and the branch's full suite
-stands at the numbers in section 12.1.
+`site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
+and build pass; the branch's full suite stands at the numbers in section 12.1.
+
+#### What remains
+
+The authorized live check, which needs the credit administrator's agreement
+on a ceiling before any call; generalizing the smoke command's attempt and
+receipt files into the run guard the PB-043 driver will use for every paid
+call; and a decision on the dated Haiku example id in the README's
+harness-route section.
 
 ## 13. Test run on made-up data (Jin)
 

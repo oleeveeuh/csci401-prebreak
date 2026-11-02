@@ -2,6 +2,18 @@
  * No SDK retry loop, tool execution, web search, filesystem access, or subprocess.
  * Tools requested by a specialist fail before sending; model-driven tool loops
  * must be implemented separately before using PB-035/PB-037 live workflows.
+ *
+ * Run budget (PB-014): when the caller passes a `budget`, every request is
+ * checked against the budget's remaining cost and tokens before anything is
+ * sent (the per-request timeout is clamped to the remaining elapsed budget),
+ * and the request's usage is recorded afterwards: the provider's measured
+ * usage when it reported one, otherwise the conservative reservation. Unknown
+ * usage is never recorded as zero. The adapter's own caps (maxRequests,
+ * maxRequestCostUsd, maxTotalCostUsd) stay in force beside the run budget.
+ *
+ * Provider errors are classified by HTTP status without exposing the body:
+ * 401/403 is a rejected credential, 429 a rate limit, 5xx/529 overload. None
+ * is retried, and the reservation is kept in every case.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -11,11 +23,13 @@ import {
   claudeConfigFromEnv,
   claudeCostUsd,
   claudeRequestEstimate,
+  claudeReservedTokens,
 } from './claude-config.js';
 import type { ClaudeModel } from './claude-config.js';
 import {
   DelegationError,
   HarnessRuntimeError,
+  type FailureMetadata,
   type HarnessRuntime,
   type HarnessRunResult,
   type RuntimePermissionConfig,
@@ -25,6 +39,21 @@ import {
   type TypedTool,
   type UsageSnapshot,
 } from './types.js';
+
+/**
+ * The run-level budget the adapter reports to. PB-014's BudgetController
+ * satisfies this structurally; the adapter does not import orchestration code.
+ */
+export interface ClaudeUsageBudget {
+  remaining(): { maxTokens: number; maxElapsedMs: number; maxEstimatedCostUsd: number };
+  record(delta: {
+    inputTokens: number;
+    outputTokens: number;
+    toolCalls: number;
+    elapsedMs: number;
+    estimatedCostUsd: number;
+  }): unknown;
+}
 
 const TokenCount = z.number().int().nonnegative();
 const MessageUsage = z.object({
@@ -50,10 +79,53 @@ export class ClaudeRequestError extends HarnessRuntimeError {
     message: string,
     readonly reservedCostUsd: number,
     readonly usage?: UsageSnapshot,
+    kind: FailureMetadata['kind'] = 'subagent-failed',
+    /** The provider's HTTP status when the failure was an HTTP error; never its body. */
+    readonly httpStatus?: number,
   ) {
-    super(message, 'subagent-failed');
+    super(message, kind);
     this.name = 'ClaudeRequestError';
   }
+}
+
+/** Classify a failed request by what is known about it, without any provider text. */
+function describeFailure(input: {
+  aborted: boolean;
+  closed: boolean;
+  httpStatus: number | undefined;
+}): { message: string; kind: FailureMetadata['kind'] } {
+  const kept = 'no retry; reservation retained';
+  if (input.aborted) {
+    return input.closed
+      ? { message: `Claude request was cancelled by close(); ${kept}`, kind: 'subagent-failed' }
+      : { message: `Claude request timed out; ${kept}`, kind: 'subagent-failed' };
+  }
+  const status = input.httpStatus;
+  if (status === 401 || status === 403) {
+    return {
+      message: `Claude rejected the API key (HTTP ${status}); check ANTHROPIC_API_KEY; ${kept}`,
+      kind: 'credential-missing',
+    };
+  }
+  if (status === 429) {
+    return {
+      message: `Claude rate-limited the request (HTTP 429); wait before starting a new runtime; ${kept}`,
+      kind: 'harness-unavailable',
+    };
+  }
+  if (status === 529 || (status !== undefined && status >= 500)) {
+    return {
+      message: `Claude is overloaded or unavailable (HTTP ${status}); ${kept}`,
+      kind: 'harness-unavailable',
+    };
+  }
+  if (status !== undefined) {
+    return { message: `Claude returned HTTP ${status}; ${kept}`, kind: 'subagent-failed' };
+  }
+  return {
+    message: `Claude request failed or returned an incomplete/invalid response; ${kept}`,
+    kind: 'subagent-failed',
+  };
 }
 
 export interface ClaudeAttempt {
@@ -99,6 +171,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       fetch?: typeof globalThis.fetch;
       /** Called synchronously before any network; failure prevents the call. */
       beforeRequest?: (attempt: ClaudeAttempt) => void;
+      /** The run budget (PB-014) to check before each request and record usage into after. */
+      budget?: ClaudeUsageBudget;
     } = {},
   ) {
     this.config = ClaudeConfig.parse(options.config ?? {});
@@ -204,12 +278,13 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       limits.maxOutputTokens ?? this.config.maxOutputTokens,
       this.config.maxOutputTokens,
     );
-    const elapsedLimit = Math.min(limits.maxElapsedMs, this.config.maxElapsedMs);
+    let elapsedLimit = Math.min(limits.maxElapsedMs, this.config.maxElapsedMs);
     if (
       Buffer.byteLength(request.systemPrompt + request.task, 'utf8') > this.config.maxInputBytes
     ) {
       throw new HarnessRuntimeError('Claude input exceeds maxInputBytes', 'budget-exceeded');
     }
+    const reserved = claudeReservedTokens(request.systemPrompt, request.task, maxTokens);
     const reserve = claudeRequestEstimate(model, request.systemPrompt, request.task, maxTokens);
     if (
       this.requests >= this.config.maxRequests ||
@@ -220,6 +295,23 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         'Claude request exceeds configured request/cost budget',
         'budget-exceeded',
       );
+    }
+    // The run budget (PB-014) is checked before anything is sent: the reservation
+    // must fit its remaining cost and tokens, and the timeout is clamped to its
+    // remaining time so one request cannot overrun the run.
+    if (this.options.budget !== undefined) {
+      const remaining = this.options.budget.remaining();
+      elapsedLimit = Math.min(elapsedLimit, Math.floor(remaining.maxElapsedMs));
+      if (
+        remaining.maxEstimatedCostUsd < reserve ||
+        remaining.maxTokens < reserved.inputTokens + reserved.outputTokens ||
+        elapsedLimit <= 0
+      ) {
+        throw new HarnessRuntimeError(
+          'Claude request exceeds the remaining run budget (PB-014); nothing was sent',
+          'budget-exceeded',
+        );
+      }
     }
     const body = JSON.stringify({
       model,
@@ -242,6 +334,9 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     this.active.add(controller);
     const timeout = setTimeout(() => controller.abort(), elapsedLimit);
     let usage: UsageSnapshot | undefined;
+    let httpStatus: number | undefined;
+    let outcome: HarnessRunResult | undefined;
+    let failure: ClaudeRequestError | undefined;
     try {
       const response = await (this.options.fetch ?? globalThis.fetch)(
         'https://api.anthropic.com/v1/messages',
@@ -257,7 +352,10 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
           body,
         },
       );
-      if (!response.ok) throw new Error('http');
+      if (!response.ok) {
+        httpStatus = response.status;
+        throw new Error('http');
+      }
       const raw: unknown = await response.json();
       // Read usage independently: an invalid content envelope can still incur cost.
       const reported = z.object({ usage: MessageUsage }).safeParse(raw);
@@ -305,7 +403,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       if (!finalText.trim() || usage === undefined || usage.estimatedCostUsd! > reserve)
         throw new Error('output');
       const sessionId = `claude-${randomUUID()}`;
-      return {
+      outcome = {
         finalText,
         sessionId,
         childSessionIds: [],
@@ -320,16 +418,66 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       };
     } catch {
       // No retry, no refund of an uncertain reservation, no credentials/body in errors.
-      throw new ClaudeRequestError(
-        controller.signal.aborted
-          ? 'Claude request timed out or was closed; reservation retained'
-          : 'Claude request failed or returned an incomplete/invalid response; no retry; reservation retained',
+      const described = describeFailure({
+        aborted: controller.signal.aborted,
+        closed: this.closed,
+        httpStatus,
+      });
+      failure = new ClaudeRequestError(
+        described.message,
         reserve,
         usage,
+        described.kind,
+        httpStatus,
       );
     } finally {
       clearTimeout(timeout);
       this.active.delete(controller);
+    }
+    // Whatever happened, the run budget learns what this request cost.
+    const budgetError = this.recordInBudget(usage, reserve, reserved, startedAt);
+    if (failure !== undefined) throw failure;
+    if (budgetError !== undefined) {
+      throw new ClaudeRequestError(
+        `Claude response was valid but its usage crossed the run budget (PB-014): ${budgetError.message}; no retry`,
+        reserve,
+        usage,
+        'budget-exceeded',
+      );
+    }
+    return outcome!;
+  }
+
+  /** Record measured usage, or the reservation when the provider reported none. */
+  private recordInBudget(
+    usage: UsageSnapshot | undefined,
+    reserve: number,
+    reserved: { inputTokens: number; outputTokens: number },
+    startedAt: number,
+  ): Error | undefined {
+    const budget = this.options.budget;
+    if (budget === undefined) return undefined;
+    const delta =
+      usage !== undefined
+        ? {
+            inputTokens: usage.inputTokens ?? reserved.inputTokens,
+            outputTokens: usage.outputTokens ?? reserved.outputTokens,
+            toolCalls: 0,
+            elapsedMs: usage.elapsedMs,
+            estimatedCostUsd: usage.estimatedCostUsd ?? reserve,
+          }
+        : {
+            inputTokens: reserved.inputTokens,
+            outputTokens: reserved.outputTokens,
+            toolCalls: 0,
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+            estimatedCostUsd: reserve,
+          };
+    try {
+      budget.record(delta);
+      return undefined;
+    } catch (error) {
+      return error instanceof Error ? error : new Error(String(error));
     }
   }
 }

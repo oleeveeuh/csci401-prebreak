@@ -8,6 +8,10 @@ import {
 } from '../../src/harness/claude-config.js';
 import { PermissionDeniedError } from '../../src/harness/types.js';
 import type { SubagentRequest } from '../../src/harness/types.js';
+import {
+  BudgetController,
+  resolveBudgetLimits,
+} from '../../src/orchestration/budget-controller.js';
 
 const request: SubagentRequest = {
   role: 'analyst',
@@ -252,6 +256,131 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     await rt.start();
     await expect(rt.launchSubagent(request)).rejects.toThrow('no retry');
     expect(fetch).toHaveBeenCalledOnce();
+  });
+  it.each([
+    [401, 'credential-missing', 'rejected the API key'],
+    [403, 'credential-missing', 'rejected the API key'],
+    [429, 'harness-unavailable', 'rate-limited'],
+    [529, 'harness-unavailable', 'overloaded or unavailable'],
+    [503, 'harness-unavailable', 'overloaded or unavailable'],
+    [418, 'subagent-failed', 'HTTP 418'],
+  ])(
+    'classifies HTTP %i as %s without retrying or quoting the body',
+    async (status, kind, text) => {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValue(new Response('sensitive error body', { status }));
+      const rt = runtime(fetch);
+      await rt.start();
+      const error = await rt.launchSubagent(request).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ClaudeRequestError);
+      expect(error).toMatchObject({ kind, httpStatus: status, usage: undefined });
+      expect((error as Error).message).toContain(text);
+      expect((error as Error).message).toContain('no retry');
+      expect((error as Error).message).not.toContain('sensitive');
+      expect(fetch).toHaveBeenCalledOnce();
+      expect(rt.spending).toEqual({ requests: 1, reservedCostUsd: expect.any(Number) });
+    },
+  );
+  it('distinguishes cancellation by close() from a timeout', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+            once: true,
+          });
+        }),
+    );
+    const rt = runtime(fetch);
+    await rt.start();
+    const pending = rt.launchSubagent(request);
+    await rt.close();
+    await expect(pending).rejects.toThrow('cancelled by close()');
+  });
+  it('checks the PB-014 run budget before sending and records measured usage after', async () => {
+    const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 1 }));
+    const fetch = fakeFetch();
+    const rt = new ClaudeHarnessRuntime('/unused', { apiKey: 'test-only', fetch, budget });
+    await rt.start();
+    const result = await rt.launchSubagent(request);
+    expect(result.usage.estimatedCostUsd).toBe(0.0004);
+    // The run budget holds the provider's measured usage, not the reservation.
+    expect(budget.snapshot()).toMatchObject({
+      inputTokens: 100,
+      outputTokens: 20,
+      toolCalls: 0,
+      estimatedCostUsd: 0.0004,
+    });
+    expect(budget.remaining().maxEstimatedCostUsd).toBe(0.9996);
+  });
+  it('refuses before HTTP when the run budget cannot cover the reservation', async () => {
+    const reserve = claudeRequestEstimate(
+      'claude-sonnet-5-5',
+      request.systemPrompt,
+      request.task,
+      64,
+    );
+    const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: reserve / 2 }));
+    const fetch = fakeFetch();
+    const rt = new ClaudeHarnessRuntime('/unused', { apiKey: 'test-only', fetch, budget });
+    await rt.start();
+    await expect(rt.launchSubagent(request)).rejects.toMatchObject({
+      kind: 'budget-exceeded',
+      message: expect.stringContaining('PB-014'),
+    });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(budget.snapshot().estimatedCostUsd).toBe(0);
+    expect(rt.spending.requests).toBe(0);
+  });
+  it('records the reservation in the run budget when usage is unknown', async () => {
+    const reserve = claudeRequestEstimate(
+      'claude-sonnet-5-5',
+      request.systemPrompt,
+      request.task,
+      64,
+    );
+    const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 1 }));
+    const fetch = fakeFetch(message({ usage: {} }));
+    const rt = new ClaudeHarnessRuntime('/unused', { apiKey: 'test-only', fetch, budget });
+    await rt.start();
+    await expect(rt.launchSubagent(request)).rejects.toMatchObject({ usage: undefined });
+    const totals = budget.snapshot();
+    expect(totals.estimatedCostUsd).toBe(Math.round(reserve * 1e6) / 1e6);
+    expect(totals.outputTokens).toBe(64);
+    expect(totals.inputTokens).toBeGreaterThan(1024);
+  });
+  it('reports a valid response whose usage crosses the run budget as a budget failure, with usage', async () => {
+    const budget = {
+      remaining: () => ({ maxTokens: 1_000_000, maxElapsedMs: 60_000, maxEstimatedCostUsd: 1 }),
+      record: vi.fn(() => {
+        throw new Error('budget limit "maxElapsedMs" exceeded');
+      }),
+    };
+    const fetch = fakeFetch();
+    const rt = new ClaudeHarnessRuntime('/unused', { apiKey: 'test-only', fetch, budget });
+    await rt.start();
+    await expect(rt.launchSubagent(request)).rejects.toMatchObject({
+      kind: 'budget-exceeded',
+      usage: { inputTokens: 100, outputTokens: 20 },
+      message: expect.stringContaining('maxElapsedMs'),
+    });
+    expect(budget.record).toHaveBeenCalledOnce();
+  });
+  it('clamps the request timeout to the remaining run time and refuses when none is left', async () => {
+    const fetch = fakeFetch();
+    const exhausted = {
+      remaining: () => ({ maxTokens: 1_000_000, maxElapsedMs: 0, maxEstimatedCostUsd: 1 }),
+      record: vi.fn(),
+    };
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      budget: exhausted,
+    });
+    await rt.start();
+    await expect(rt.launchSubagent(request)).rejects.toMatchObject({ kind: 'budget-exceeded' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(exhausted.record).not.toHaveBeenCalled();
   });
   it('aborts a timeout and retains its reservation', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(

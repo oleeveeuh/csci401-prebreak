@@ -47,6 +47,13 @@ Sources: [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
   missing usage, unexpected model IDs, and invalid envelopes fail. Structured
   parsing failure returns `structuredParseError` plus measured usage; callers
   must reject it and run their domain/semantic validation before accepting data.
+- Provider errors are classified by HTTP status, never by body text: 401 and
+  403 are a rejected credential (`credential-missing`; check
+  `ANTHROPIC_API_KEY`), 429 is a rate limit and 5xx or 529 overload
+  (`harness-unavailable`; wait and start a new runtime), anything else is
+  `subagent-failed`. `ClaudeRequestError.httpStatus` carries the code. None
+  is retried and every one keeps its reservation. A request aborted by
+  `close()` says so, distinct from a timeout.
 - Usage is taken from the provider response, never from model-written JSON.
   Input, output, elapsed time, zero tool calls, and estimated USD are returned.
   Unexpected cache-write tokens are conservatively priced at the 1-hour rate;
@@ -72,6 +79,27 @@ Reservations are not refunded automatically, including after invalid responses,
 HTTP errors, and timeouts. Unknown usage is never counted as zero. Measured
 cost above the reservation raises the accounting and rejects the response.
 
+### Run budget (PB-014)
+
+Pass a `budget` (PB-014's `BudgetController`, or anything with its
+`remaining()` and `record()` shape) to the runtime and every request is
+checked against it before anything is sent: the reservation must fit the
+remaining cost and tokens, and the request's timeout is clamped to the
+remaining elapsed time, refusing when none is left (`budget-exceeded`,
+nothing sent, nothing recorded). After the request the budget learns what it
+cost: the provider's measured tokens and estimated cost when it reported
+usage, otherwise the reservation's token counts and cost. Unknown usage is
+never recorded as zero. A valid response whose recording still crosses a run
+limit (in practice only elapsed time, since cost and tokens were checked
+against the reservation) is reported as a `budget-exceeded` failure that
+carries its usage. The adapter's own caps stay in force beside the run
+budget; they bound one runtime instance, the budget bounds the run.
+
+```ts
+const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 5 }));
+const runtime = new ClaudeHarnessRuntime(root, { apiKey, budget });
+```
+
 The smoke command adds a cross-process guard at the repository root:
 
 - `.claude-smoke-attempt.json` is created exclusively and flushed **before**
@@ -83,6 +111,35 @@ The smoke command adds a cross-process guard at the repository root:
 - No reset/force flag is offered. Keep the attempt and reconcile uncertain
   usage before deliberately authorizing another test. Deleting these files or
   using another checkout bypasses this local guard and is outside its protection.
+
+## Decision record: two Claude paths
+
+Recorded November 1, 2026. Main carries Olivia's harness Anthropic route
+(`src/harness/anthropic-route-patch.ts`, PR #45); this branch carries the
+direct adapter above. Both read the same `ANTHROPIC_API_KEY`. They are kept,
+and they serve different purposes:
+
+|                            | Harness `anthropic` route                                                             | Direct text-only adapter (this doc)                                       |
+| -------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Reaches the model through  | DeepSeek Harness multi-provider adapter                                               | Native `fetch` to the Messages API                                        |
+| Tools                      | The harness's tools; web tools stay on the DeepSeek route and need `DEEPSEEK_API_KEY` | None; a nonempty tool list fails before HTTP                              |
+| Per-delegation limits      | Accepted by the interface, not forwarded                                              | Enforced: output tokens, elapsed time, input bytes                        |
+| Usage and cost             | Best-effort from harness events; cost not computed                                    | Provider-reported usage; estimated cost reserved before and charged after |
+| Run budget (PB-014)        | Not connected                                                                         | Connected through `budget` (above)                                        |
+| Retries, caching, fallback | Harness behaviour                                                                     | None                                                                      |
+| Used by                    | `workspace:example --live` (demonstration skeleton)                                   | The first real run's synthesis calls (PB-032 packets, PB-043 driver)      |
+
+**Decision.** The first real run (Deliverable 6) uses the direct adapter for
+its few text-only synthesis calls, because the sources are saved and need no
+tools, the per-request and per-run ceilings are enforced locally, and the run
+record needs provider-reported usage with an estimated cost. The harness route
+remains the path for giving agents the harness's tools (PB-035 document
+research, PB-037 scouts) once a permission-controlled tool loop exists, and
+for autonomous source discovery after that. Neither path is merged into the
+other; reconciling them is a per-purpose choice, revisited when the tool loop
+lands. One open item on the harness side: its README example still names a
+dated Haiku id (`claude-haiku-4-5-20251001`); the direct adapter pins
+`claude-sonnet-5-5` and `claude-haiku-5-5`.
 
 ## Commands
 
@@ -99,7 +156,10 @@ It does not measure research quality and never writes to PB-021 evidence.
 
 Credential-free tests inject a fake HTTP transport; they cover request wiring,
 model routing, permissions/depth, cost limits, concurrency, invalid output,
-usage preservation, missing credentials, timeout, and durable rerun prevention.
+usage preservation, missing credentials, timeout, cancellation by `close()`,
+HTTP status classification, run-budget preflight and recording (measured
+usage, the reservation when usage is unknown, a crossing after a valid
+response), and durable rerun prevention.
 On Windows where Vite's default config bundler cannot spawn a process, use:
 
 ```sh
