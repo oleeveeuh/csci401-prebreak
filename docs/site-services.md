@@ -20,8 +20,10 @@ the caller stores the proposals.
 - `ServicesResolver` is the adapter interface. It returns raw JSON, which the
   stage validates with `ServicesResolverOutput`.
 
-`options`: `resolver`, `locationPath`, `retrievedOn` (required, never
-defaulted to the clock), and `now` (optional).
+`options`: `resolver`, `locationPath`, and `retrievedOn` (required, never
+defaulted to the clock). `retrievedOn` is also every stored record's
+`recordedAt`, so re-running the same lookup and appending again does not
+collide with the earlier records.
 
 No network access happens here. `scripts/fixture-services.mjs` is an offline
 resolver with fictional data.
@@ -98,6 +100,8 @@ disagrees with evidence another stage already stored for the same field.
 Numbers within 1% count as agreeing. The record's description states how many
 evidence items carry how many distinct values (values themselves are
 truncated), so agreeing items are never counted as extra dissenting sources.
+Values are listed in a fixed order, so re-running the lookup reproduces the
+same record.
 
 ## Limitations
 

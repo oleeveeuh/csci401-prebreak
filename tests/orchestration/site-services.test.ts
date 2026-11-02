@@ -30,7 +30,7 @@ afterEach(() => {
   for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-const CLOCK = { now: () => new Date('2026-10-27T12:00:00Z'), retrievedOn: '2026-10-27' as const };
+const CLOCK = { retrievedOn: '2026-10-27' as const };
 const ALL = Object.keys(SERVICES_FIELDS);
 
 async function setup(taskId: string, requestedFieldIds: string[] = ALL) {
@@ -414,6 +414,28 @@ describe('PB-027: conflicts and artifacts', () => {
     expect(outcome.proposals.conflicts[0]!.evidenceIds).toContain(earlierId);
     appendEvidence(ws, outcome.proposals);
     expect(readEvidenceStore(ws, taskId).conflicts).toHaveLength(1);
+  });
+
+  it('re-runs and re-appends cleanly: pinned recordedAt, stable conflict text', async () => {
+    // Several task IDs, because the stored order of evidence follows its
+    // hashed ID: one ID alone can pass by luck.
+    for (const taskId of ['svc-rerun-a', 'svc-rerun-b', 'svc-rerun-c', 'svc-rerun-d']) {
+      const { ws, locationPath, outcome } = await lookup(taskId, 'conflict');
+      const recordedAts = (o: typeof outcome) => [
+        ...o.proposals.evidence.map((e) => e.recordedAt),
+        ...o.proposals.conflicts.map((c) => c.recordedAt),
+      ];
+      expect(new Set(recordedAts(outcome))).toEqual(new Set(['2026-10-27']));
+      appendEvidence(ws, outcome.proposals);
+      const again = await lookupSiteServices(ws, taskId, {
+        resolver: fixtureServicesResolver({ mode: 'conflict' }) as ServicesResolver,
+        locationPath,
+        ...CLOCK,
+      });
+      expect(again.proposals.conflicts).toEqual(outcome.proposals.conflicts);
+      expect(() => appendEvidence(ws, again.proposals)).not.toThrow();
+      expect(readEvidenceStore(ws, taskId).conflicts).toHaveLength(1);
+    }
   });
 
   it('is idempotent and detects tampering', async () => {
