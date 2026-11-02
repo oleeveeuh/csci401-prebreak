@@ -218,3 +218,231 @@ describe('VerificationAssessment', () => {
     expect(keys).not.toContain('facts');
   });
 });
+
+// ---------------------------------------------------------------------------
+// PB-038: the deterministic claim-verification record and its bridge onto
+// the advisory assessment contract above.
+// ---------------------------------------------------------------------------
+import {
+  assessmentForSubject,
+  claimVerificationId,
+  parseClaimVerificationRecord,
+  verificationVerdictFor,
+  type ClaimVerificationRecord,
+  type SubjectVerification,
+} from '../../src/schemas/verification.js';
+
+const passedCheck = {
+  checkId: 'fact-1#verbatim',
+  method: 'passage-support' as const,
+  passed: true,
+};
+const failedCheck = {
+  checkId: 'fact-1#review',
+  method: 'passage-support' as const,
+  passed: false,
+  note: 'support review found the passage insufficient',
+};
+
+function subject(overrides: Partial<SubjectVerification> = {}): SubjectVerification {
+  return {
+    subjectId: 'land_use.base_zoning_code',
+    packetIds: ['packet-1'],
+    resolutionStatus: 'evidenced',
+    verdict: 'verified',
+    candidates: [
+      {
+        evidenceId: 'fact-1',
+        factId: 'fact-1',
+        sourceId: 'docsrc-1',
+        locator: 'document:notes;sha256:' + 'a'.repeat(64) + ';line:1',
+        lowConfidenceOcr: false,
+        verdict: 'verified',
+        checks: [passedCheck],
+      },
+    ],
+    conflicts: [],
+    checks: [],
+    notes: [],
+    ...overrides,
+  };
+}
+
+function record(overrides: Partial<ClaimVerificationRecord> = {}): ClaimVerificationRecord {
+  return {
+    formatVersion: 'claim-verification-1',
+    recordVersion: 1,
+    verificationId: 'claim-verify-0123456789abcdef',
+    taskId: 'task-1',
+    stateSha256: 'b'.repeat(64),
+    extractionPath: `research/extractions/extraction-${'c'.repeat(64)}.json`,
+    ocrPath: null,
+    typedValueMappings: [],
+    reviewer: { name: 'stub-reviewer', version: '1' },
+    verifiedOn: '2026-11-01',
+    subjects: [subject()],
+    counts: { subjects: 1, verified: 1, unsupported: 0, contradicted: 0, unverifiable: 0 },
+    unresolvedSourceIds: [],
+    limitations: [],
+    ...overrides,
+  };
+}
+
+describe('ClaimVerificationRecord (PB-038)', () => {
+  it('accepts a consistent record', () => {
+    expect(() => parseClaimVerificationRecord(record())).not.toThrow();
+  });
+
+  it('rejects counts that do not match the subjects', () => {
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          counts: { subjects: 1, verified: 0, unsupported: 0, contradicted: 0, unverifiable: 1 },
+        }),
+      ),
+    ).toThrow(/counts/);
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({ subjects: [subject(), subject({ subjectId: 'parcel.apn' })] }),
+      ),
+    ).toThrow(/do not add up|counts/);
+  });
+
+  it("rejects 'verified' with a failed check anywhere in the subject", () => {
+    expect(() =>
+      parseClaimVerificationRecord(record({ subjects: [subject({ checks: [failedCheck] })] })),
+    ).toThrow(/failed/);
+  });
+
+  it('rejects a non-verified verdict with no failed check', () => {
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          subjects: [subject({ verdict: 'unverifiable' })],
+          counts: { subjects: 1, verified: 0, unsupported: 0, contradicted: 0, unverifiable: 1 },
+        }),
+      ),
+    ).toThrow(/no check failed/);
+  });
+
+  it('rejects repeated check ids and repeated facts inside a subject', () => {
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          subjects: [subject({ checks: [{ ...passedCheck }] })],
+        }),
+      ),
+    ).toThrow(/repeats check/);
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          subjects: [
+            subject({
+              candidates: [
+                subject().candidates[0]!,
+                { ...subject().candidates[0]!, evidenceId: 'fact-2' },
+              ],
+            }),
+          ],
+        }),
+      ),
+    ).toThrow(/repeats fact/);
+  });
+
+  it('rejects a verified candidate with failed checks and an unverifiable one without', () => {
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          subjects: [
+            subject({
+              candidates: [{ ...subject().candidates[0]!, checks: [failedCheck] }],
+            }),
+          ],
+        }),
+      ),
+    ).toThrow();
+    expect(() =>
+      parseClaimVerificationRecord(
+        record({
+          subjects: [
+            subject({
+              verdict: 'unverifiable',
+              candidates: [{ ...subject().candidates[0]!, verdict: 'unverifiable' }],
+            }),
+          ],
+        }),
+      ),
+    ).toThrow();
+  });
+
+  it('derives the verification id purely from the recorded inputs', () => {
+    const inputs = {
+      taskId: 'task-1',
+      stateSha256: 'b'.repeat(64),
+      extractionPath: `research/extractions/extraction-${'c'.repeat(64)}.json`,
+      ocrPath: null,
+      typedValueMappings: [],
+      reviewer: { name: 'stub-reviewer', version: '1' } as const,
+      verifiedOn: '2026-11-01',
+    };
+    expect(claimVerificationId(inputs)).toBe(claimVerificationId(inputs));
+    expect(claimVerificationId(inputs)).toMatch(/^claim-verify-[0-9a-f]{16}$/);
+    expect(claimVerificationId({ ...inputs, verifiedOn: '2026-11-02' })).not.toBe(
+      claimVerificationId(inputs),
+    );
+    expect(claimVerificationId({ ...inputs, reviewer: null })).not.toBe(
+      claimVerificationId(inputs),
+    );
+  });
+
+  it('bridges onto the advisory verdict contract', () => {
+    expect(verificationVerdictFor('verified')).toBe('verified');
+    expect(verificationVerdictFor('unsupported')).toBe('rejected');
+    expect(verificationVerdictFor('contradicted')).toBe('rejected');
+    expect(verificationVerdictFor('unverifiable')).toBe('needs-review');
+  });
+
+  it('builds an advisory assessment for packet-backed subjects only', () => {
+    const verified = parseClaimVerificationRecord(record());
+    const assessment = assessmentForSubject(verified, verified.subjects[0]!);
+    expect(assessment).toBeDefined();
+    expect(assessment!.verdict).toBe('verified');
+    expect(assessment!.subjectPacketId).toBe('packet-1');
+    expect(assessment!.taskId).toBe('task-1');
+    expect(() => parseVerificationAssessment(assessment!)).not.toThrow();
+
+    const contradicted = parseClaimVerificationRecord(
+      record({
+        subjects: [
+          subject({
+            verdict: 'contradicted',
+            candidates: [
+              {
+                ...subject().candidates[0]!,
+                verdict: 'contradicted',
+                checks: [
+                  {
+                    checkId: 'fact-1#review',
+                    method: 'passage-support' as const,
+                    passed: false,
+                    note: 'the passage supports an incompatible value',
+                  },
+                ],
+              },
+            ],
+          }),
+        ],
+        counts: { subjects: 1, verified: 0, unsupported: 0, contradicted: 1, unverifiable: 0 },
+      }),
+    );
+    const contradictedAssessment = assessmentForSubject(contradicted, contradicted.subjects[0]!);
+    expect(contradictedAssessment!.verdict).toBe('rejected');
+    // Unpacked evidence has no packet, so there is no assessment to build.
+    const unpacked = parseClaimVerificationRecord(
+      record({
+        subjects: [subject({ packetIds: [], resolutionStatus: undefined })],
+      }),
+    );
+    expect(assessmentForSubject(unpacked, unpacked.subjects[0]!)).toBeUndefined();
+  });
+});

@@ -418,8 +418,12 @@ function normalizeJurisdictionName(name: string): string {
 }
 
 /**
- * PROVISIONAL(Q3): derive AuthorityLevel from the source's jurisdiction level.
- * city → municipal, county → county, other → regional.
+ * Derive AuthorityLevel from the source's jurisdiction level — the final
+ * internal rule recorded in docs/adr/0001-output-contract.md: city →
+ * municipal, county → county, other → regional. The level stays on internal
+ * SourceExportMetadata; it is never attached to a public source or finding
+ * (the sponsor fixes those shapes) and never mapped onto a binding
+ * AuthorityClassification.
  * Do not map to 'state': housing-element site data comes from city/county
  * housing elements, not state records.
  */
