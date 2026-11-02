@@ -13,12 +13,16 @@ import {
   saveFieldCoverage,
 } from '../../src/orchestration/field-coverage.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
-import { canonicalJson } from '../../src/orchestration/task-artifacts.js';
+import { artifactHash, canonicalJson } from '../../src/orchestration/task-artifacts.js';
 import { parseResearchRequest } from '../../src/schemas/research-request.js';
 import { parseOutput } from '../../src/schemas/output.js';
 
 const fixture = (name: string) =>
   JSON.parse(readFileSync(new URL(`../fixtures/pb-006/${name}.json`, import.meta.url), 'utf8'));
+/** Overwrite a finding's value in tests without narrowing its status union. */
+const setValue = (finding: unknown, value: unknown) => {
+  (finding as { value: unknown }).value = value;
+};
 function setup(name = 'result-valid-sponsor-partial') {
   const output = parseOutput(fixture(name));
   const request = parseResearchRequest({
@@ -159,5 +163,87 @@ describe('research result assembly', () => {
     expect(() =>
       saveResearchResult(path, { ...prepared, supportingPaths: ['research/missing.json'] }),
     ).toThrow();
+  });
+});
+
+describe('snapshot format versions (PB-042)', () => {
+  it('saves finalized research-result-2 envelopes and rejects provisional values', () => {
+    const { path, request, coverage, prepared } = workspace();
+    const saved = saveResearchResult(path, prepared);
+    const envelope = JSON.parse(readFileSync(saved.path, 'utf8'));
+    expect(envelope.formatVersion).toBe('research-result-2');
+    expect(saved.relativePath).toMatch(/^output\/research-result-[a-f0-9]{64}\.json$/);
+    // A provisional-era blank text value is no longer writable.
+    const provisional = structuredClone(prepared);
+    setValue(provisional.dossierPatches[0]!.facts[0], { kind: 'text', value: ' ' });
+    expect(() => saveResearchResult(path, provisional)).toThrow();
+    expect(() => buildResearchResult(request, coverage, provisional)).toThrow();
+  });
+
+  it('reads a legacy research-result-1 snapshot under its own provisional rules', () => {
+    const { path, request, coverage, output } = workspace();
+    const legacyPatch = structuredClone(output.dossierPatches[0]!);
+    setValue(legacyPatch.facts[0], { kind: 'text', value: ' ' });
+    // Provisional-era collections carried any JSON; the legacy reader returns
+    // them verbatim (its static type describes only the finalized shape).
+    (legacyPatch as { authoritySearches: unknown[] }).authoritySearches = [
+      { anything: 'goes', found: 'not a boolean' },
+    ];
+    const legacyOutput = { ...output, dossierPatches: [legacyPatch] };
+    const legacySnapshot = {
+      formatVersion: 'research-result-1',
+      taskId: request.taskId,
+      requestSha256: artifactHash(canonicalJson(request)),
+      coverage,
+      output: legacyOutput,
+    };
+    const bytes = canonicalJson(legacySnapshot);
+    const relativePath = `output/research-result-${artifactHash(bytes)}.json`;
+    writeFileSync(join(path, relativePath), bytes);
+    const reread = readResearchResult(path, request.taskId, relativePath);
+    expect(reread).toEqual(legacyOutput);
+    // The legacy file is never rewritten or upgraded.
+    expect(readFileSync(join(path, relativePath), 'utf8')).toBe(bytes);
+    expect(readResearchResult(path, request.taskId, relativePath)).toEqual(legacyOutput);
+  });
+
+  it('refuses a finalized research-result-2 snapshot carrying a provisional value', () => {
+    const { path, request, coverage, output } = workspace();
+    const patch = structuredClone(output.dossierPatches[0]!);
+    setValue(patch.facts[0], { kind: 'text', value: ' ' });
+    for (const formatVersion of ['research-result-1', 'research-result-2']) {
+      const snapshot = {
+        formatVersion,
+        taskId: request.taskId,
+        requestSha256: artifactHash(canonicalJson(request)),
+        coverage,
+        output: { ...output, dossierPatches: [patch] },
+      };
+      const bytes = canonicalJson(snapshot);
+      const relativePath = `output/research-result-${artifactHash(bytes)}.json`;
+      writeFileSync(join(path, relativePath), bytes);
+      if (formatVersion === 'research-result-1') {
+        expect(readResearchResult(path, request.taskId, relativePath)).toBeDefined();
+      } else {
+        expect(() => readResearchResult(path, request.taskId, relativePath)).toThrow();
+      }
+    }
+  });
+
+  it('rejects an unknown snapshot format version without reading further', () => {
+    const { path, request, coverage, output } = workspace();
+    const snapshot = {
+      formatVersion: 'research-result-0',
+      taskId: request.taskId,
+      requestSha256: artifactHash(canonicalJson(request)),
+      coverage,
+      output,
+    };
+    const bytes = canonicalJson(snapshot);
+    const relativePath = `output/research-result-${artifactHash(bytes)}.json`;
+    writeFileSync(join(path, relativePath), bytes);
+    expect(() => readResearchResult(path, request.taskId, relativePath)).toThrow(
+      'unknown result snapshot format version',
+    );
   });
 });

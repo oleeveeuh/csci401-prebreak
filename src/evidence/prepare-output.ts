@@ -2,7 +2,7 @@
 import { z } from 'zod';
 import { Finding, FindingValue } from '../schemas/finding.js';
 import { Id } from '../schemas/project-input.js';
-import { DossierPatch, parseOutput } from '../schemas/output.js';
+import { AuthoritySearch, DossierPatch, parseOutput } from '../schemas/output.js';
 import {
   artifactHash,
   canonicalJson,
@@ -29,6 +29,14 @@ export function prepareEvidenceOutput(workspacePath: string, taskId: string, inp
   const packets = new Map(state.packets.map((packet) => [packet.packetId, packet]));
   const metadata = new Map(state.exportSources.map((source) => [source.sourceId, source.output]));
   const sourceIds = new Set<string>();
+  // Authority searches are carried verbatim from the packets cited by this
+  // patch's decisions (ADR: docs/adr/0001-output-contract.md). Every cited
+  // packet belongs to a requested field, so no unrequested context is
+  // included. Entries have no identity of their own: equal entries collapse,
+  // and the array is sorted by canonical JSON so the patch is deterministic
+  // regardless of decision order. `authorityLevel` is never set here — no
+  // level is inferred from a classification or jurisdiction.
+  const authoritySearches = new Map<string, z.infer<typeof AuthoritySearch>>();
   for (const decision of preparation.decisions) {
     const finding = decision.finding;
     if (!request.requestedFieldIds.includes(finding.fieldId))
@@ -45,6 +53,20 @@ export function prepareEvidenceOutput(workspacePath: string, taskId: string, inp
       if (!packet || packet.catalogRowId !== finding.fieldId)
         throw new Error('finding packet reference mismatch');
       for (const source of packet.sources) allowedSources.add(source.sourceId);
+      for (const entry of packet.authoritiesSearched) {
+        const search = AuthoritySearch.parse({
+          name: entry.name,
+          query: entry.query,
+          found: entry.found,
+          // Jurisdiction is optional upstream: absent stays absent, because an
+          // explicit `undefined` would survive parsing and break canonical
+          // serialization. The classification is required upstream and is
+          // carried verbatim.
+          ...(entry.jurisdiction === undefined ? {} : { jurisdiction: entry.jurisdiction }),
+          authority: entry.authority,
+        });
+        authoritySearches.set(canonicalJson(search), search);
+      }
     }
     if (!decision.evidenceIds.length && !decision.packetIds.length)
       throw new Error('finding needs explicit evidence or packet provenance');
@@ -110,12 +132,18 @@ export function prepareEvidenceOutput(workspacePath: string, taskId: string, inp
       sourceIds.add(id);
     }
   }
+  // Decorate-sort-undecorate: each entry's canonical form is computed once,
+  // and the sorted values are the already-parsed searches.
+  const authoritySearchEntries = [...authoritySearches.entries()].sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
   const patch = DossierPatch.parse({
     id: preparation.patchId,
     facts: preparation.decisions.map((d) => d.finding),
     sources: [...sourceIds].sort().map((id) => metadata.get(id)!),
+    // Reserved by the sponsor format, never defined by it: always empty.
     controls: [],
-    authoritySearches: [],
+    authoritySearches: authoritySearchEntries.map(([, search]) => search),
   });
   parseOutput({
     summary: 'Prepared evidence mapping; not independent verification.',

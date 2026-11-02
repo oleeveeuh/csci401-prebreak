@@ -94,17 +94,45 @@ is. They answer different questions, so neither maps onto the other, and binding
 authority is never inferred from a publisher alone. A test checks that no
 classification is accepted as an authority level.
 
-## Open questions with the sponsor
+## Finalized value encodings (PB-042)
 
-Code built on these guesses is marked `PROVISIONAL(Q2, …)` or
-`PROVISIONAL(Q3, …)`:
+Every value is wrapped as `{ kind, value }`, as the sponsor's example shows
+for `text`. The stakeholder package only ever shows `text`, so the non-text
+shapes below are team decisions recorded in
+[ADR 0001](adr/0001-output-contract.md); if the sponsor answers, that is a
+new catalog version, not a local edit.
 
-- **Value shapes (Q2):** only `text` appears in the sponsor's example. `number`
-  carries no units, `date` is an ISO string, `list` is `string[]`, `range` is
-  `{ min, max }`, and `location` is `{ lat, lon }`.
-- **Controls and authority searches (Q3):** both are always empty in the
-  sponsor's example, so any content is accepted. Where authority levels attach
-  is also open, so `AuthorityLevel` is not yet on sources.
+| Kind       | Final shape                                          | Notes                                                           |
+| ---------- | ---------------------------------------------------- | --------------------------------------------------------------- |
+| `text`     | nonempty, nonblank string                            | Verbatim: never trimmed or reformatted; findings quote sources. |
+| `number`   | finite JSON number                                   | Unitless; units stay in the evidence store's `normalizedValue`. |
+| `boolean`  | strict boolean                                       | No truthiness coercion.                                         |
+| `date`     | `YYYY-MM-DD` naming a real day                       | Timestamps and impossible dates (`2021-02-30`) are rejected.    |
+| `list`     | array of nonblank strings                            | Caller order preserved; duplicates allowed; items never blank.  |
+| `range`    | `{ min, max }`, finite, `min <= max`                 | Unitless, like `number`.                                        |
+| `location` | `{ lat, lon }`, `-90 ≤ lat ≤ 90`, `-180 ≤ lon ≤ 180` | Mirrors the request's `coordinates` exactly.                    |
+
+The provisional encodings PB-004 first shipped (ISO timestamps for `date`,
+blank-looking text) remain readable through the legacy reader
+(`LegacyFindingValue` / `parseLegacyOutput`), which validates
+`research-result-1` snapshots under the rules they were written with. New
+exports reject them.
+
+`controls` is reserved by the sponsor format and never defined by it: it is
+always present and always empty, and any element is rejected.
+`authoritySearches` entries are
+`{ name, query, found, jurisdiction?, authority?, authorityLevel? }` — the
+authorities and databases searched, including empty results. `authorityLevel`
+(the catalog's issuing-level vocabulary) attaches here, because the sponsor
+fixes the source and finding shapes; it is never inferred from a
+classification, publisher, or jurisdiction. Placement rules finalized in the
+same change: candidates only on `conflicting` findings (whose `sourceIds`
+retain every candidate citation), and nonempty `inputFactIds` only on
+`derived` (required) and `not-applicable` (optional).
+
+Sponsor question Q7 — prior-findings handling on a resumed run — is a
+coverage concern, not an output-shape concern, and remains
+`PROVISIONAL(Q7)` in `src/schemas/field-coverage.ts`.
 
 ## Tests
 

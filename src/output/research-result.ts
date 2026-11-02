@@ -1,6 +1,13 @@
 /** PB-019: deterministic engine responses, not application dossier publication. */
 import { z } from 'zod';
-import { DossierPatch, parseOutput, ResearchOutput } from '../schemas/output.js';
+import {
+  DossierPatch,
+  LegacyDossierPatch,
+  LegacyResearchOutput,
+  parseLegacyOutput,
+  parseOutput,
+  ResearchOutput,
+} from '../schemas/output.js';
 import {
   InputBundleRelativePath,
   parseResearchRequest,
@@ -18,23 +25,62 @@ import {
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
 
-export const PreparedResults = z.strictObject({
-  taskId: RequestId,
-  summary: z.string().trim().min(1),
-  dossierPatches: z.array(DossierPatch),
-  supportingPaths: z.array(InputBundleRelativePath).default([]),
-});
+/** Prepared input, parameterized by the patch schema each variant validates against. */
+const preparedResultsWith = (patch: typeof DossierPatch | typeof LegacyDossierPatch) =>
+  z.strictObject({
+    taskId: RequestId,
+    summary: z.string().trim().min(1),
+    dossierPatches: z.array(patch),
+    supportingPaths: z.array(InputBundleRelativePath).default([]),
+  });
+
+export const PreparedResults = preparedResultsWith(DossierPatch);
 export type PreparedResults = z.infer<typeof PreparedResults>;
 
-/** Pure builder. The caller must explicitly prepare findings, including limitations. */
+/**
+ * The output rules a build/read applies: the finalized contract for new
+ * exports, or the provisional contract a `research-result-1` snapshot was
+ * written with. Each variant pairs the output parser with the patch schema
+ * the prepared input is validated against, so legacy snapshots are re-validated
+ * under their own rules end to end.
+ */
+type OutputVariant = {
+  parse: (input: unknown) => ResearchOutput;
+  prepared: ReturnType<typeof preparedResultsWith>;
+};
+const FINAL_VARIANT: OutputVariant = {
+  parse: parseOutput,
+  prepared: preparedResultsWith(DossierPatch),
+};
+const LEGACY_VARIANT: OutputVariant = {
+  parse: parseLegacyOutput as (input: unknown) => ResearchOutput,
+  prepared: preparedResultsWith(LegacyDossierPatch),
+};
+
+/**
+ * Pure builder. The caller must explicitly prepare findings, including
+ * limitations. New assemblies always use the finalized PB-042 output rules;
+ * the legacy variant exists only so `research-result-1` snapshots can be
+ * re-validated under the rules they were written with.
+ */
 export function buildResearchResult(
   requestInput: unknown,
   coverageInput: unknown,
   preparedInput: unknown,
 ): ResearchOutput {
+  return buildResultIn(requestInput, coverageInput, preparedInput, FINAL_VARIANT);
+}
+
+/** The builder's task/coverage/citation checks, parameterized by output rules. */
+function buildResultIn(
+  requestInput: unknown,
+  coverageInput: unknown,
+  preparedInput: unknown,
+  variant: OutputVariant,
+): ResearchOutput {
   const request = parseResearchRequest(requestInput);
   const coverage = FieldCoverage.parse(coverageInput);
-  const prepared = PreparedResults.parse(preparedInput);
+  const prepared = variant.prepared.parse(preparedInput);
   if (request.taskId !== coverage.taskId || request.taskId !== prepared.taskId)
     throw new Error('result task mismatch');
   if (coverage.catalog.id !== fieldCatalog.id || coverage.catalog.version !== fieldCatalog.version)
@@ -49,7 +95,7 @@ export function buildResearchResult(
     if (field.domain !== record.domain || field.valueKind !== record.valueKind)
       throw new Error('coverage metadata mismatch');
   }
-  const output = parseOutput({
+  const output = variant.parse({
     summary: prepared.summary,
     dossierPatches: prepared.dossierPatches,
     ...coverageFieldLists(coverage),
@@ -79,16 +125,6 @@ export function buildResearchResult(
         throw new Error(`source identity collision: ${source.id}`);
       sources.set(source.id, bytes);
     }
-    for (const fact of patch.facts) {
-      if (fact.status === 'conflicting') {
-        const cited = new Set(fact.candidates.flatMap((candidate) => candidate.sourceIds));
-        if (
-          new Set(fact.sourceIds).size !== cited.size ||
-          fact.sourceIds.some((id) => !cited.has(id))
-        )
-          throw new Error('conflict sourceIds must retain all candidate citations');
-      } else if (fact.candidates.length) throw new Error('candidates require conflicting status');
-    }
   }
   if (new Set(output.supportingPaths).size !== output.supportingPaths.length)
     throw new Error('duplicate supporting path');
@@ -96,13 +132,33 @@ export function buildResearchResult(
   return output;
 }
 
-const ResultSnapshot = z.strictObject({
-  formatVersion: z.literal('research-result-1'),
+const snapshotBase = {
   taskId: RequestId,
   requestSha256: z.string().regex(/^[a-f0-9]{64}$/),
   coverage: FieldCoverage,
+};
+
+/**
+ * Snapshot envelopes. `research-result-1` is the provisional PB-019 format
+ * (kept readable, never rewritten); `research-result-2` carries the finalized
+ * PB-042 output rules. Both are team storage formats; the stakeholder's
+ * external contract stays at version 1 (ADR: docs/adr/0001-output-contract.md).
+ * A new version registers exactly once, here.
+ */
+const ResultSnapshotV1 = z.strictObject({
+  formatVersion: z.literal('research-result-1'),
+  ...snapshotBase,
+  output: LegacyResearchOutput,
+});
+const ResultSnapshotV2 = z.strictObject({
+  formatVersion: z.literal('research-result-2'),
+  ...snapshotBase,
   output: ResearchOutput,
 });
+const ResultSnapshot = z.discriminatedUnion('formatVersion', [ResultSnapshotV1, ResultSnapshotV2]);
+const KNOWN_FORMAT_VERSIONS: ReadonlySet<string> = new Set(
+  ResultSnapshot.options.map((option) => option.shape.formatVersion.value),
+);
 
 /** Save against current persisted coverage; older immutable exports stay readable. */
 export function saveResearchResult(workspacePath: string, preparedInput: unknown) {
@@ -111,8 +167,8 @@ export function saveResearchResult(workspacePath: string, preparedInput: unknown
   const coverage = FieldCoverage.parse(readArtifactJson(root, 'coverage/field-coverage.json'));
   const output = buildResearchResult(request, coverage, prepared);
   for (const path of output.supportingPaths) readArtifactBytes(root, path);
-  const snapshot = ResultSnapshot.parse({
-    formatVersion: 'research-result-1',
+  const snapshot = ResultSnapshotV2.parse({
+    formatVersion: 'research-result-2',
     taskId: request.taskId,
     requestSha256: artifactHash(canonicalJson(request)),
     coverage,
@@ -124,7 +180,16 @@ export function saveResearchResult(workspacePath: string, preparedInput: unknown
   return { path, relativePath, output };
 }
 
-/** Explicit snapshot reader; validates its content hash and historical coverage. */
+/**
+ * Explicit snapshot reader; validates its content hash and historical
+ * coverage. The envelope's `formatVersion` selects the validation contract:
+ * `research-result-1` snapshots are judged by the provisional rules they
+ * were written with, `research-result-2` by the finalized rules — a legacy
+ * snapshot is never upgraded, rewritten, or silently reinterpreted. The
+ * returned static type describes the finalized shape; a legacy snapshot's
+ * contents are only legacy-validated, so consumers must not rely on
+ * collection element types for `research-result-1` data.
+ */
 export function readResearchResult(
   workspacePath: string,
   taskId: string,
@@ -135,15 +200,27 @@ export function readResearchResult(
   if (!match) throw new Error('invalid result snapshot path');
   const bytes = readArtifactBytes(root, relativePath);
   if (artifactHash(bytes) !== match[1]) throw new Error('result snapshot hash mismatch');
-  const snapshot = ResultSnapshot.parse(JSON.parse(bytes.toString('utf8')));
+  const parsed: unknown = JSON.parse(bytes.toString('utf8'));
+  const formatVersion =
+    typeof parsed === 'object' && parsed !== null && 'formatVersion' in parsed
+      ? (parsed as { formatVersion: unknown }).formatVersion
+      : undefined;
+  if (typeof formatVersion !== 'string' || !KNOWN_FORMAT_VERSIONS.has(formatVersion))
+    throw new Error('unknown result snapshot format version');
+  const snapshot = ResultSnapshot.parse(parsed);
   if (snapshot.taskId !== taskId || snapshot.requestSha256 !== artifactHash(canonicalJson(request)))
     throw new Error('result snapshot request mismatch');
-  const output = buildResearchResult(request, snapshot.coverage, {
-    taskId,
-    summary: snapshot.output.summary,
-    dossierPatches: snapshot.output.dossierPatches,
-    supportingPaths: snapshot.output.supportingPaths,
-  });
+  const output = buildResultIn(
+    request,
+    snapshot.coverage,
+    {
+      taskId,
+      summary: snapshot.output.summary,
+      dossierPatches: snapshot.output.dossierPatches,
+      supportingPaths: snapshot.output.supportingPaths,
+    },
+    snapshot.formatVersion === 'research-result-1' ? LEGACY_VARIANT : FINAL_VARIANT,
+  );
   if (canonicalJson(output) !== canonicalJson(snapshot.output))
     throw new Error('saved result partition mismatch');
   for (const path of output.supportingPaths) readArtifactBytes(root, path);
