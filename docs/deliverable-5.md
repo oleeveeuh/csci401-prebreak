@@ -334,9 +334,8 @@ PR #44 · Docs: `docs/site-parcel-research.md`
 
 ## 9. PB-032: Land Use and Legal Controls Agent (Ian)
 
-Branch `integration/d5` (unmerged; it carries `main` at `58d637b` merged on
-November 1 and the land-use branch `integration/claude-land-use`) · Docs:
-`docs/land-use-agent.md`
+Branch `integration/d5` (pushed; CI passes; carries `main` at `0cca51c`) ·
+Docs: `docs/land-use-agent.md`
 
 ### 9.1 Overview
 
@@ -522,7 +521,7 @@ route-patch test at its 20-second limit).
 ## 10. PB-034: Physical Conditions and Services Agent (Ian)
 
 Branch `integration/d5` (feature branch `feat/pb-034-physical-services`,
-merged locally on November 2) · Docs: `docs/physical-services-agent.md`
+merged November 2; CI passes) · Docs: `docs/physical-services-agent.md`
 
 ### 10.1 Overview
 
@@ -746,7 +745,7 @@ PR #49 (open)
 
 ### 14.3 PB-045: direct Claude adapter and run guard (Ian)
 
-Branch `integration/d5` (unmerged) · Docs: `docs/claude-integration.md` ·
+Branch `integration/d5` (pushed; CI passes) · Docs: `docs/claude-integration.md` ·
 Renumbered from PB-038 to PB-045 on the board on November 1, because PB-038
 is Olivia's verification card.
 
