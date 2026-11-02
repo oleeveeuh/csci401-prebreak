@@ -917,7 +917,7 @@ kept. This deliverable uses made-up data on purpose, to check the flow
 before connecting real sources.
 
 The next deliverable moves to real research. In dependency order: the
-remaining specialist agents (PB-032, PB-033, PB-034, PB-036); claim
+remaining specialist agents (PB-033, PB-036); claim
 verification (PB-038) and real source retrieval (PB-039); storing agent
 results (PB-040); conflict review (PB-041); and running the test run's path
 through the Workspace Lead, first on made-up data and then on a real
