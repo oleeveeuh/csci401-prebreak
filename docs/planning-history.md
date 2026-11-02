@@ -158,9 +158,11 @@ a field, comparables can be proposed the same way as site records.
 metadata. Case dates (decision, filing, hearing) stay on the record and are
 never copied onto the source.
 
-`PROVISIONAL(Q3)`: `authorityLevel` comes from the keeping jurisdiction's
+`authorityLevel` comes from the keeping jurisdiction's
 level: `city` → `municipal`, `county` → `county`, `state` → `state`,
-`federal` → `federal`, `other` → `regional`.
+`federal` → `federal`, `other` → `regional` — the final internal rule from
+[ADR 0001](adr/0001-output-contract.md); publicly it attaches to
+`authoritySearches` entries, never to sources or findings.
 
 ## Fixture resolver
 
@@ -179,8 +181,9 @@ no APN exercises the address echo. Tests are in
   dockets) is separate work.
 - List export: `prepareEvidenceOutput` maps each evidence item to the whole
   finding value, so the caller maps every per-case evidence item to the full
-  list. Whether list items should carry their own sources is part of the
-  sponsor's open question on non-text value shapes (`PROVISIONAL(Q2)`).
+  list. List items are plain nonblank strings in caller order — the finalized
+  encoding from [ADR 0001](adr/0001-output-contract.md); per-item sources are
+  not representable and were never requested.
 - The stage doesn't choose comparables. Picking which projects are relevant is
   PB-036's job; the resolver's `maxResults` is only an upper bound.
 - City and county name checks reuse PB-028's normalization (it strips

@@ -110,7 +110,8 @@ All carry outOfScope reason `"not in the PB-028 checklist; owner unconfirmed"`.
 
 ## valueKind serialization convention
 
-Follows the PB-025 PROVISIONAL Q2 convention:
+Follows the PB-025 string-storage convention; the exported shapes are the
+finalized encodings from [ADR 0001](adr/0001-output-contract.md):
 
 | Catalog kind           | Stored as                         | Export with                                     |
 | ---------------------- | --------------------------------- | ----------------------------------------------- |
@@ -155,19 +156,26 @@ values:
 | GIS portal / assessor database | `agency-database`                                                                                                           |
 | State housing element guidance | `regulation` (not used for designations; housing element site status derives from city/county documents, not state records) |
 
-## SourceExportMetadata.authorityLevel — PROVISIONAL (Q3)
+## SourceExportMetadata.authorityLevel
 
-`authorityLevel` derives from `ZoningSourceSpec.jurisdiction.level`:
+`authorityLevel` derives from `ZoningSourceSpec.jurisdiction.level` — the
+final internal rule recorded in
+[ADR 0001](adr/0001-output-contract.md):
 
-| jurisdiction.level | authorityLevel                                               |
-| ------------------ | ------------------------------------------------------------ |
-| `city`             | `municipal`                                                  |
-| `county`           | `county`                                                     |
-| `other`            | `regional` (provisional; may be wrong for special districts) |
+| jurisdiction.level | authorityLevel                                                            |
+| ------------------ | ------------------------------------------------------------------------- |
+| `city`             | `municipal`                                                               |
+| `county`           | `county`                                                                  |
+| `other`            | `regional` (the least-specific level; may be wrong for special districts) |
 
 **Do not use `state`** for housing-element data. The housing element
 designation is adopted by the city or county, not the state; `municipal` or
 `county` is correct depending on the permitting authority.
+
+The level stays on internal `SourceExportMetadata`. It is never attached to a
+public source or finding (the sponsor fixes those shapes) and never mapped
+onto a binding `AuthorityClassification`. Publicly, the catalog's authority
+levels attach to `authoritySearches` entries, and only when explicitly known.
 
 ## Jurisdiction validation per source
 

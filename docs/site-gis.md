@@ -87,7 +87,8 @@ exception.
 
 ## Value encoding
 
-Values are stored as strings, following PB-025's provisional convention (Q2):
+Values are stored as strings, following PB-025's convention; the exported
+shapes are finalized by [ADR 0001](adr/0001-output-contract.md):
 
 | Catalog kind | Stored as                              | Example                                 |
 | ------------ | -------------------------------------- | --------------------------------------- |
@@ -129,4 +130,4 @@ judgment call, not a sponsor rule.
 - Only the offline fixture resolver exists. Real adapters (county parcel
   layers, flood maps, elevation, state hazard maps, transit feeds) are a
   separate decision.
-- The value encodings are provisional until the sponsor answers Q2.
+- The value encodings are finalized internally ([ADR 0001](adr/0001-output-contract.md)); a sponsor answer that differs would be a new external contract version.

@@ -104,4 +104,4 @@ truncated), so agreeing items are never counted as extra dissenting sources.
 - Only the offline fixture resolver exists. Real sources (utility service-area
   maps, broadband maps, district boundaries, right-of-way records) are a
   separate decision.
-- Value encodings follow PB-025's provisional Q2 convention.
+- Value encodings follow PB-025's string-storage convention; exported shapes are finalized by [ADR 0001](adr/0001-output-contract.md).

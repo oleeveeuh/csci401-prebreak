@@ -322,8 +322,11 @@ export function treatmentFor(authority: AuthorityClassification): Treatment {
 }
 
 /**
- * PROVISIONAL(Q3): where authority level attaches is unconfirmed by the sponsor;
- * derive it from the issuing jurisdiction's level, with `other` as regional.
+ * Derive AuthorityLevel from the issuing jurisdiction's level, with `other`
+ * as regional — the final internal rule recorded in
+ * docs/adr/0001-output-contract.md. The level stays on internal
+ * SourceExportMetadata; publicly, the catalog's authority levels attach to
+ * authoritySearches entries, never to sources or findings.
  */
 function authorityLevelFor(level: LawSourceSpec['jurisdiction']['level']): AuthorityLevel {
   if (level === 'city') return 'municipal';
