@@ -53,6 +53,10 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
   'land-use-researcher': new Set(['read']),
   // PB-034: reads only; its inline PB-027 outcome request narrows that to no tools.
   'physical-services-researcher': new Set(['read']),
+  // PB-036: reads its assignment's verified PB-030 planning-history artifact
+  // (including the comparables kept aside for it); every write path stays
+  // with the orchestration around it.
+  'planning-history-researcher': new Set(['read']),
   audit: new Set(['read', 'inspect_workspace']),
   verification: new Set(['read', 'inspect_workspace', 'write_verification_record']),
 };

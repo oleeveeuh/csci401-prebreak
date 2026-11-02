@@ -128,6 +128,7 @@ export const KnownRoles = z.enum([
   'site-parcel-researcher',
   'land-use-researcher',
   'physical-services-researcher',
+  'planning-history-researcher',
   'audit',
   'verification',
 ]);
@@ -141,6 +142,7 @@ export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   'site-parcel-researcher': 'specialist',
   'land-use-researcher': 'specialist',
   'physical-services-researcher': 'specialist',
+  'planning-history-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
   audit: 'audit',
@@ -228,6 +230,10 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  * - The PB-034 physical-services-researcher holds exactly `read` for the
  *   same reason: the caller supplies PB-027's outcome inline and the request
  *   narrows the allowlist to no tools (see docs/physical-services-agent.md).
+ * - The PB-036 planning-history-researcher holds exactly `read`, for the
+ *   same reason: it interprets the verified PB-030 planning-history
+ *   artifact (including the comparables kept aside for it) and returns its
+ *   result as the structured session reply.
  * - subagent_fork, send_message, and ask_user_question are granted nowhere.
  */
 export function defaultRoleToolPolicies(): RoleToolPolicies {
@@ -262,6 +268,10 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     },
     {
       role: 'physical-services-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'planning-history-researcher',
       tools: ['read'],
     },
     {
