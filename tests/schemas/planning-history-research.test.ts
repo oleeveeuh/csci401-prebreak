@@ -32,7 +32,8 @@ const CASE: HistoryCaseContext = {
     decidedOn: '2019-06-12',
     decisionBody: 'Planning Commission',
     vote: '4-1',
-    supportingPassage: 'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
+    supportingPassage:
+      'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
     supportingLocator: 'minutes item 5B',
   },
   conditions: ['Provide 36 on-site parking spaces'],
@@ -71,7 +72,14 @@ function assignment(over: Partial<PlanningHistoryAssignment> = {}): PlanningHist
     role: 'planning-history-researcher',
     fieldIds: ['history.entitlement_cases'],
     objective: 'Structure the planning history',
-    subject: { apn: '0123-456-789', address: null, jurisdiction: 'Example', county: null, state: 'CA', coordinates: null },
+    subject: {
+      apn: '0123-456-789',
+      address: null,
+      jurisdiction: 'Example',
+      county: null,
+      state: 'CA',
+      coordinates: null,
+    },
     historyQuestions: ['What cases exist and what were their outcomes?'],
     comparableCriteria: null,
     tools: ['read'],
@@ -93,7 +101,9 @@ function assignment(over: Partial<PlanningHistoryAssignment> = {}): PlanningHist
   });
 }
 
-function support(over: Partial<PlanningHistoryResearchSupport> = {}): PlanningHistoryResearchSupport {
+function support(
+  over: Partial<PlanningHistoryResearchSupport> = {},
+): PlanningHistoryResearchSupport {
   return {
     assignment: assignment(),
     cases: new Map([
@@ -108,8 +118,10 @@ function support(over: Partial<PlanningHistoryResearchSupport> = {}): PlanningHi
   };
 }
 
-function researchedSummary(over: Record<string, unknown> = {}): PlanningHistoryResearchResult['fieldSummaries'][number] {
-  return ({
+function researchedSummary(
+  over: Record<string, unknown> = {},
+): PlanningHistoryResearchResult['fieldSummaries'][number] {
+  return {
     fieldId: 'history.entitlement_cases',
     outcome: 'researched' as const,
     findings: [
@@ -122,7 +134,8 @@ function researchedSummary(over: Record<string, unknown> = {}): PlanningHistoryR
           {
             kind: 'proposed' as const,
             count: 24,
-            supportingPassage: 'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
+            supportingPassage:
+              'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
           },
         ],
       },
@@ -131,7 +144,7 @@ function researchedSummary(over: Record<string, unknown> = {}): PlanningHistoryR
     noRecordsSourceIds: [],
     limitations: [],
     ...over,
-  }) as PlanningHistoryResearchResult['fieldSummaries'][number];
+  } as PlanningHistoryResearchResult['fieldSummaries'][number];
 }
 
 function result(over: Record<string, unknown> = {}): PlanningHistoryResearchResult {
@@ -169,7 +182,9 @@ describe('planning-history-research identities', () => {
 
   it('builds per-field assignment tasks echoing the assignment', () => {
     const task = planningHistoryResearchTask(assignment(), 'history.entitlement_cases');
-    expect(task.taskId).toBe(planningHistoryResearchTaskId('phr-schema', 'history.entitlement_cases'));
+    expect(task.taskId).toBe(
+      planningHistoryResearchTaskId('phr-schema', 'history.entitlement_cases'),
+    );
     expect(task.catalogRowId).toBe('history.entitlement_cases');
     expect(task.assignedRole).toBe('planning-history-researcher');
     expect(task.createdAt).toBe(AT);
@@ -203,7 +218,11 @@ describe('PlanningHistoryAssignment', () => {
 
   it('rejects an inverted comparable decision window', () => {
     expect(() =>
-      ComparableCriteria.parse({ maxCount: 5, decidedOnFrom: '2021-01-01', decidedOnTo: '2015-01-01' }),
+      ComparableCriteria.parse({
+        maxCount: 5,
+        decidedOnFrom: '2021-01-01',
+        decidedOnTo: '2015-01-01',
+      }),
     ).toThrow(/decidedOnFrom must not be after decidedOnTo/);
     expect(() => ComparableCriteria.parse({ maxCount: 0 })).toThrow();
     expect(() => ComparableCriteria.parse({ maxCount: 51 })).toThrow();
@@ -227,7 +246,9 @@ describe('validatePlanningHistoryResearchResult', () => {
     expect(() =>
       validatePlanningHistoryResearchResult(
         result(),
-        support({ assignment: assignment({ fieldIds: ['history.permits', 'history.entitlement_cases'] }) }),
+        support({
+          assignment: assignment({ fieldIds: ['history.permits', 'history.entitlement_cases'] }),
+        }),
       ),
     ).toThrow(/no summary for assigned field history.permits/);
   });
@@ -334,10 +355,7 @@ describe('validatePlanningHistoryResearchResult', () => {
       validatePlanningHistoryResearchResult(result({ completion: 'limited' }), support()),
     ).toThrow(/must say what stopped the run/);
     expect(() =>
-      validatePlanningHistoryResearchResult(
-        result({ completion: 'unresolved' }),
-        support(),
-      ),
+      validatePlanningHistoryResearchResult(result({ completion: 'unresolved' }), support()),
     ).toThrow(/hand at least one open question back/);
   });
 
@@ -380,10 +398,22 @@ describe('validatePlanningHistoryResearchResult', () => {
     const withSecondProject = support({
       comparables: new Map([
         [historyCaseKey('DR-2021-117', 4), COMPARABLE],
-        [historyCaseKey('SP-2024-002', 4), { ...COMPARABLE, caseRef: 'SP-2024-002', outcome: undefined, outcomeLabel: 'not-stated' as const }],
+        [
+          historyCaseKey('SP-2024-002', 4),
+          {
+            ...COMPARABLE,
+            caseRef: 'SP-2024-002',
+            outcome: undefined,
+            outcomeLabel: 'not-stated' as const,
+          },
+        ],
       ]),
       assignment: assignment({
-        comparableCriteria: { maxCount: 5, jurisdictions: ['Neighborton'], requireConfirmedOutcome: true },
+        comparableCriteria: {
+          maxCount: 5,
+          jurisdictions: ['Neighborton'],
+          requireConfirmedOutcome: true,
+        },
       }),
     });
     expect(() => validatePlanningHistoryResearchResult(withSelection, withSecondProject)).toThrow(
@@ -510,7 +540,9 @@ describe('validatePlanningHistoryResearchResult', () => {
         claimed,
         support({
           comparables: new Map([[historyCaseKey('DR-2021-117', 4), pendingLike]]),
-          assignment: assignment({ comparableCriteria: { maxCount: 5, jurisdictions: ['Neighborton'] } }),
+          assignment: assignment({
+            comparableCriteria: { maxCount: 5, jurisdictions: ['Neighborton'] },
+          }),
         }),
       ),
     ).toThrow(/never an observed outcome/);
@@ -628,10 +660,7 @@ describe('validatePlanningHistoryResearchResult', () => {
 
   it('parse reports provenance issues as the typed validation error', () => {
     expect(() =>
-      parsePlanningHistoryResearchResult(
-        { ...result({ taskId: 'other' }) },
-        support(),
-      ),
+      parsePlanningHistoryResearchResult({ ...result({ taskId: 'other' }) }, support()),
     ).toThrow(PlanningHistoryResearchValidationError);
   });
 });

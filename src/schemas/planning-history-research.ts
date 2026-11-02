@@ -57,7 +57,12 @@ export const DECISION_DISPOSITIONS: readonly string[] = [
 ];
 
 /** Dispositions PB-030 confirms that end a case without approving or denying it. */
-export const TERMINAL_DISPOSITIONS: readonly string[] = ['withdrawn', 'expired', 'completed', 'other'];
+export const TERMINAL_DISPOSITIONS: readonly string[] = [
+  'withdrawn',
+  'expired',
+  'completed',
+  'other',
+];
 
 /**
  * How a case's posture is classified. The classes are deliberately coarse
@@ -318,9 +323,7 @@ export const HistoryProposals = z.discriminatedUnion('outcome', [
     artifactPath: PlanningHistoryArtifactPath,
     retrievedOn: IsoDate,
     resolverName: z.string().trim().min(1),
-    candidates: z.array(
-      z.strictObject({ id: z.string().min(1), description: z.string().min(1) }),
-    ),
+    candidates: z.array(z.strictObject({ id: z.string().min(1), description: z.string().min(1) })),
   }),
   z.strictObject({
     outcome: z.literal('not-found'),
@@ -619,7 +622,8 @@ export interface PlanningHistoryResearchSupport {
   /** The artifact's empty searches for the assigned fields, by fieldId. */
   emptySearches: ReadonlyMap<string, readonly HistoryEmptySearchContext[]>;
   /** What PB-030 made available: its outcome kind, or `not-run`. */
-  contextOutcome: 'found' | 'ambiguous' | 'not-found' | 'unavailable' | 'wrong-jurisdiction' | 'not-run';
+  contextOutcome:
+    'found' | 'ambiguous' | 'not-found' | 'unavailable' | 'wrong-jurisdiction' | 'not-run';
 }
 
 /** One violated assignment or provenance rule among the issues a rejected result reports. */
@@ -653,16 +657,17 @@ function comparablePassageTexts(record: HistoryComparableContext): string[] {
   const passages = casePassages(record);
   passages.push(...record.conditions);
   for (const event of record.timeline) {
-    passages.push(event.note !== undefined ? `${event.event} ${event.date}: ${event.note}` : `${event.event} ${event.date}`);
+    passages.push(
+      event.note !== undefined
+        ? `${event.event} ${event.date}: ${event.note}`
+        : `${event.event} ${event.date}`,
+    );
   }
   return passages;
 }
 
 /** True when the echoed outcome states exactly what the record's outcome states. */
-function outcomeEchoMatches(
-  echo: HistoryOutcomeEcho,
-  outcome: HistoryOutcomeEcho,
-): boolean {
+function outcomeEchoMatches(echo: HistoryOutcomeEcho, outcome: HistoryOutcomeEcho): boolean {
   return (
     echo.disposition === outcome.disposition &&
     echo.statedAs === outcome.statedAs &&
@@ -860,9 +865,8 @@ export function validatePlanningHistoryResearchResult(
     // Coverage: every unresolved entry becomes an explicit open question.
     for (const entry of unresolvedEntries) {
       const normalized = normalizeCaseRefKey(entry.caseRef);
-      const covered = summary.openQuestions.some(
-        (question) =>
-          normalizeCaseRefKey(`${question.question} ${question.blocker}`).includes(normalized),
+      const covered = summary.openQuestions.some((question) =>
+        normalizeCaseRefKey(`${question.question} ${question.blocker}`).includes(normalized),
       );
       if (!covered) {
         issues.push(
@@ -907,7 +911,8 @@ export function validatePlanningHistoryResearchResult(
     preservedKeys.add(key);
     const sameIds =
       conflict.evidenceIds.length === context.evidenceIds.length &&
-      [...conflict.evidenceIds].sort().join('\u0000') === [...context.evidenceIds].sort().join('\u0000');
+      [...conflict.evidenceIds].sort().join('\u0000') ===
+        [...context.evidenceIds].sort().join('\u0000');
     if (!sameIds || conflict.description !== context.description) {
       issues.push(
         `${where}: a preserved conflict must echo the recorded PB-030 conflict exactly ` +
@@ -945,10 +950,7 @@ export function validatePlanningHistoryResearchResult(
   if (criteria === null && candidate.comparables.length > 0) {
     issues.push('comparableCriteria is null; the result must not select comparables');
   }
-  if (
-    criteria !== null &&
-    candidate.comparables.length > criteria.maxCount
-  ) {
+  if (criteria !== null && candidate.comparables.length > criteria.maxCount) {
     issues.push(
       `the assignment allows at most ${criteria.maxCount} comparables; ` +
         `the result selects ${candidate.comparables.length}`,
@@ -985,7 +987,8 @@ export function validatePlanningHistoryResearchResult(
       criteria !== null &&
       criteria.jurisdictions !== undefined &&
       !criteria.jurisdictions.some(
-        (name) => normalizeJurisdictionName(name) === normalizeJurisdictionName(record.jurisdiction.name),
+        (name) =>
+          normalizeJurisdictionName(name) === normalizeJurisdictionName(record.jurisdiction.name),
       )
     ) {
       issues.push(
@@ -1220,12 +1223,16 @@ function validateFinding(
             'claim must restate that exact count',
         );
       } else if (!quotesPassage(claim.supportingPassage, record.retainedUnits.supportingPassage)) {
-        issues.push(`${claimWhere}: retained-unit claims quote the record's retained-units passage`);
+        issues.push(
+          `${claimWhere}: retained-unit claims quote the record's retained-units passage`,
+        );
       }
       continue;
     }
     if (claim.kind === 'proposed') {
-      const fromRecord = casePassages(record).some((text) => quotesPassage(claim.supportingPassage, text));
+      const fromRecord = casePassages(record).some((text) =>
+        quotesPassage(claim.supportingPassage, text),
+      );
       if (!fromRecord) {
         issues.push(`${claimWhere}: proposed-unit claims quote the record's own passage text`);
       } else if (!quoted.includes(String(claim.count))) {
@@ -1263,8 +1270,5 @@ export function parsePlanningHistoryResearchResult(
   input: unknown,
   support: PlanningHistoryResearchSupport,
 ): PlanningHistoryResearchResult {
-  return validatePlanningHistoryResearchResult(
-    PlanningHistoryResearchResult.parse(input),
-    support,
-  );
+  return validatePlanningHistoryResearchResult(PlanningHistoryResearchResult.parse(input), support);
 }

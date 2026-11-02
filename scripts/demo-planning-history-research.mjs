@@ -33,11 +33,16 @@ import { join, resolve } from 'node:path';
 import console from 'node:console';
 import { buildDocumentManifestFromDocuments } from '../dist/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../dist/orchestration/stakeholder-workspace.js';
-import { normalizeSubjectLocation } from '../dist/orchestration/subject-location.js';
-import { lookupPlanningHistory, readPlanningHistory } from '../dist/orchestration/planning-history.js';
 import {
-  runPlanningHistoryResearch,
-} from '../dist/orchestration/planning-history-research.js';
+  FIELD_COVERAGE_FILE,
+  initializeFieldCoverage,
+} from '../dist/orchestration/field-coverage.js';
+import { normalizeSubjectLocation } from '../dist/orchestration/subject-location.js';
+import {
+  lookupPlanningHistory,
+  readPlanningHistory,
+} from '../dist/orchestration/planning-history.js';
+import { runPlanningHistoryResearch } from '../dist/orchestration/planning-history-research.js';
 import { appendEvidence, readEvidenceStore } from '../dist/evidence/store.js';
 import { fixtureJurisdictionResolver } from './fixture-jurisdictions.mjs';
 import { fixturePlanningHistoryResolver } from './fixture-planning-history.mjs';
@@ -62,7 +67,10 @@ const QUESTIONS = [
   'Which comparable projects exist and why are they relevant?',
 ];
 
-async function buildChain(taskId, { apn = '0123-456-789', comparables = false, fieldIds = FIELDS } = {}) {
+async function buildChain(
+  taskId,
+  { apn = '0123-456-789', comparables = false, fieldIds = FIELDS } = {},
+) {
   const bundleDir = mkdtempSync(join(resolve('tmp'), 'phr-bundle-'));
   const wsDir = mkdtempSync(join(resolve('tmp'), 'phr-ws-'));
   const request = {
@@ -86,6 +94,8 @@ async function buildChain(taskId, { apn = '0123-456-789', comparables = false, f
   const initialized = initializeStakeholderWorkspace(request, built.manifest, wsDir);
   if (!initialized.ok) throw new Error(`workspace init failed: ${JSON.stringify(initialized)}`);
   const ws = initialized.workspacePath;
+  const coverage = initializeFieldCoverage(ws);
+  if (!coverage.ok) throw new Error(`coverage init failed: ${JSON.stringify(coverage)}`);
   const location = await normalizeSubjectLocation(ws, taskId, {
     resolver: fixtureJurisdictionResolver(),
     retrievedOn: RETRIEVED_ON,
@@ -111,7 +121,7 @@ async function buildChain(taskId, { apn = '0123-456-789', comparables = false, f
 }
 
 /** A scripted runtime that echoes the assignment hash its task letter states. */
-const scriptedRuntime = (replyFor, coveragePath) => {
+const scriptedRuntime = (replyFor) => {
   let n = 0;
   return {
     workspaceRoot: '/tmp/phr-demo-scripted',
@@ -136,7 +146,6 @@ const scriptedRuntime = (replyFor, coveragePath) => {
     async launchSubagent(launch) {
       this.delegations.push(launch);
       const sha = /assignmentSha256: ([a-f0-9]{64})/.exec(launch.task)[1];
-      void coveragePath;
       return {
         finalText: JSON.stringify(replyFor(sha)),
         structured: undefined,
@@ -178,7 +187,8 @@ const readArtifact = (ws, taskId, historyPath) => {
       decidedOn: '2019-06-12',
       decisionBody: 'Planning Commission',
       vote: '4-1',
-      supportingPassage: 'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
+      supportingPassage:
+        'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
       supportingLocator: 'minutes item 5B',
     };
     const replyFor = (sha) => ({
@@ -231,7 +241,13 @@ const readArtifact = (ws, taskId, historyPath) => {
           fieldId: 'history.approvals_denials',
           outcome: 'researched',
           findings: [
-            { caseRef: 'CUP-2019-004', sourceIndex: 1, outcomeClass: 'final-decision', outcomeEcho: CUP, unitClaims: [] },
+            {
+              caseRef: 'CUP-2019-004',
+              sourceIndex: 1,
+              outcomeClass: 'final-decision',
+              outcomeEcho: CUP,
+              unitClaims: [],
+            },
           ],
           openQuestions: [],
           noRecordsSourceIds: [],
@@ -269,14 +285,20 @@ const readArtifact = (ws, taskId, historyPath) => {
           fieldId: 'history.prior_projects',
           outcome: 'researched',
           findings: [
-            { caseRef: 'TPM-2008-12', sourceIndex: 0, outcomeClass: 'no-outcome-stated', unitClaims: [] },
+            {
+              caseRef: 'TPM-2008-12',
+              sourceIndex: 0,
+              outcomeClass: 'no-outcome-stated',
+              unitClaims: [],
+            },
           ],
           openQuestions: [
             {
               questionId: 'q-tpm',
               subjectId: 'history.prior_projects',
               question: 'What was the final disposition of TPM-2008-12?',
-              blocker: 'The source describes the tentative parcel map but states no outcome (TPM-2008-12).',
+              blocker:
+                'The source describes the tentative parcel map but states no outcome (TPM-2008-12).',
               requestedDocuments: [],
               raisedAt: RETRIEVED_ON,
             },
@@ -288,7 +310,12 @@ const readArtifact = (ws, taskId, historyPath) => {
           fieldId: 'history.environmental_filings',
           outcome: 'researched',
           findings: [
-            { caseRef: 'SCH-2019010101', sourceIndex: 3, outcomeClass: 'application-filing', unitClaims: [] },
+            {
+              caseRef: 'SCH-2019010101',
+              sourceIndex: 3,
+              outcomeClass: 'application-filing',
+              unitClaims: [],
+            },
           ],
           openQuestions: [],
           noRecordsSourceIds: [],
@@ -300,7 +327,9 @@ const readArtifact = (ws, taskId, historyPath) => {
           findings: [],
           openQuestions: [],
           noRecordsSourceIds: [],
-          limitations: ['PB-030 provided no records or empty searches for history.public_hearings.'],
+          limitations: [
+            'PB-030 provided no records or empty searches for history.public_hearings.',
+          ],
         },
         {
           fieldId: 'history.code_enforcement',
@@ -339,7 +368,8 @@ const readArtifact = (ws, taskId, historyPath) => {
             'Same use and scale in a criteria jurisdiction with a stated council approval inside the decision window.',
           confirmedFacts: [
             {
-              statement: 'A 32-unit apartment project was approved by the City Council on 2021-09-08.',
+              statement:
+                'A 32-unit apartment project was approved by the City Council on 2021-09-08.',
               supportingPassage: 'Council approved DR-2021-117 on September 8, 2021 (fictional).',
             },
             {
@@ -374,7 +404,7 @@ const readArtifact = (ws, taskId, historyPath) => {
       limitations: [],
     });
 
-    const coverageBefore = readFileSync(join(chain.ws, 'coverage', 'coverage.json'), 'utf8');
+    const coverageBefore = readFileSync(join(chain.ws, FIELD_COVERAGE_FILE), 'utf8');
     const honest = scriptedRuntime(replyFor);
     await honest.start();
     const run = await runPlanningHistoryResearch(chain.ws, honest, {
@@ -391,8 +421,13 @@ const readArtifact = (ws, taskId, historyPath) => {
       retrievedOn: RETRIEVED_ON,
       now: CLOCK.now,
     });
-    if (run.status !== 'completed') throw new Error(`scenario A did not complete: ${JSON.stringify(run)}`);
-    console.log('assignment built  :', run.assignmentSha256.slice(0, 16), '… (depth 1, tools: read)');
+    if (run.status !== 'completed')
+      throw new Error(`scenario A did not complete: ${JSON.stringify(run)}`);
+    console.log(
+      'assignment built  :',
+      run.assignmentSha256.slice(0, 16),
+      '… (depth 1, tools: read)',
+    );
     console.log('result artifact   :', run.resultRelativePath);
     const stored = appendEvidence(chain.ws, run.proposals);
     const store = readEvidenceStore(chain.ws, TASK);
@@ -402,7 +437,9 @@ const readArtifact = (ws, taskId, historyPath) => {
       `(${store.evidence.length} evidence item(s), ${store.conflicts.length} conflict(s))`,
     );
     const cup = store.evidence.find(
-      (item) => item.subjectId === 'history.entitlement_cases' && item.fact.value.startsWith('CUP-2019-004:'),
+      (item) =>
+        item.subjectId === 'history.entitlement_cases' &&
+        item.fact.value.startsWith('CUP-2019-004:'),
     );
     console.log('confirmed outcome :', cup?.fact.value);
     console.log(
@@ -415,15 +452,14 @@ const readArtifact = (ws, taskId, historyPath) => {
       '; inference labeled:',
       Boolean(run.result.comparables[0].analyticalInference),
     );
-    console.log(
-      'excluded          : SP-2024-002 —',
-      run.result.excludedComparables[0].reason,
-    );
-    const coverageAfter = readFileSync(join(chain.ws, 'coverage', 'coverage.json'), 'utf8');
+    console.log('excluded          : SP-2024-002 —', run.result.excludedComparables[0].reason);
+    const coverageAfter = readFileSync(join(chain.ws, FIELD_COVERAGE_FILE), 'utf8');
     const outputFiles = readdirSync(join(chain.ws, 'output'));
     console.log(
-      'coverage unchanged:', coverageBefore === coverageAfter ? 'yes' : 'NO — UNEXPECTED',
-      '; output/ still empty:', outputFiles.length === 0 ? 'yes' : 'NO — UNEXPECTED',
+      'coverage unchanged:',
+      coverageBefore === coverageAfter ? 'yes' : 'NO — UNEXPECTED',
+      '; output/ still empty:',
+      outputFiles.length === 0 ? 'yes' : 'NO — UNEXPECTED',
     );
 
     // The overclaim: a specialist dresses the pending application up as an approval.
@@ -451,7 +487,11 @@ const readArtifact = (ws, taskId, historyPath) => {
       now: CLOCK.now,
     });
     if (refused.status !== 'rejected') throw new Error('the overclaim was not rejected');
-    console.log('overclaim run     :', refused.status, '— a pending application is never an approval');
+    console.log(
+      'overclaim run     :',
+      refused.status,
+      '— a pending application is never an approval',
+    );
   } finally {
     chain.cleanup();
   }
@@ -492,7 +532,8 @@ const readArtifact = (ws, taskId, historyPath) => {
               questionId: 'q-commission',
               subjectId: 'history.entitlement_cases',
               question: 'Did the Planning Commission make a final decision on CUP-2025-018?',
-              blocker: 'The staff report recommends approval; no Commission action is stated (CUP-2025-018).',
+              blocker:
+                'The staff report recommends approval; no Commission action is stated (CUP-2025-018).',
               requestedDocuments: [],
               raisedAt: RETRIEVED_ON,
             },
@@ -536,7 +577,8 @@ const readArtifact = (ws, taskId, historyPath) => {
       retrievedOn: RETRIEVED_ON,
       now: CLOCK.now,
     });
-    if (run.status !== 'completed') throw new Error(`scenario B did not complete: ${JSON.stringify(run)}`);
+    if (run.status !== 'completed')
+      throw new Error(`scenario B did not complete: ${JSON.stringify(run)}`);
     appendEvidence(chain.ws, run.proposals);
     const store = readEvidenceStore(chain.ws, TASK);
     const finding = run.result.fieldSummaries[0].findings[0];
@@ -560,7 +602,10 @@ const readArtifact = (ws, taskId, historyPath) => {
 // ─── Scenario C: conflicting records stay separate ───────────────────────────
 {
   const TASK = 'demo-phr-conflict';
-  const chain = await buildChain(TASK, { apn: 'history-conflict', fieldIds: ['history.entitlement_cases'] });
+  const chain = await buildChain(TASK, {
+    apn: 'history-conflict',
+    fieldIds: ['history.entitlement_cases'],
+  });
   try {
     const found = readArtifact(chain.ws, TASK, chain.historyPath);
     const recorded = found.conflicts[0];
@@ -570,7 +615,8 @@ const readArtifact = (ws, taskId, historyPath) => {
       decidedOn: '2019-06-12',
       decisionBody: 'Planning Commission',
       vote: '4-1',
-      supportingPassage: 'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
+      supportingPassage:
+        'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
       supportingLocator: 'minutes item 5B',
     };
     const honest = scriptedRuntime((sha) => ({
@@ -646,7 +692,8 @@ const readArtifact = (ws, taskId, historyPath) => {
       retrievedOn: RETRIEVED_ON,
       now: CLOCK.now,
     });
-    if (run.status !== 'completed') throw new Error(`scenario C did not complete: ${JSON.stringify(run)}`);
+    if (run.status !== 'completed')
+      throw new Error(`scenario C did not complete: ${JSON.stringify(run)}`);
     appendEvidence(chain.ws, run.proposals);
     const store = readEvidenceStore(chain.ws, TASK);
     const sides = store.evidence

@@ -2,12 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  HarnessRuntime,
-  SubagentRequest,
-  ToolDenialRecord,
-  TypedTool,
-} from '../../src/harness/types.js';
+import type { SubagentRequest, ToolDenialRecord, TypedTool } from '../../src/harness/types.js';
 import { HARNESS_PACKAGE_NAME, HARNESS_PINNED_VERSION } from '../../src/harness/profile-config.js';
 import { MockHarnessRuntime } from '../../src/harness/mock-runtime.js';
 import { checkDelegation, launchSpecialist } from '../../src/orchestration/delegation-guard.js';
@@ -23,12 +18,18 @@ import { initializeStakeholderWorkspace } from '../../src/orchestration/stakehol
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import { readPlanningHistory } from '../../src/orchestration/planning-history.js';
-import { defaultBudgetLimits, type BudgetResumeState } from '../../src/orchestration/budget-controller.js';
+import {
+  defaultBudgetLimits,
+  type BudgetResumeState,
+} from '../../src/orchestration/budget-controller.js';
 import type {
   ComparableCriteria,
   PlanningHistoryResearchResult,
 } from '../../src/schemas/planning-history-research.js';
-import type { PlanningHistoryResolver, PlanningHistoryQuery } from '../../src/orchestration/planning-history.js';
+import type {
+  PlanningHistoryResolver,
+  PlanningHistoryQuery,
+} from '../../src/orchestration/planning-history.js';
 // @ts-expect-error plain ESM
 import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
 // @ts-expect-error plain ESM
@@ -156,7 +157,11 @@ function scriptedRuntime(
   let n = 0;
   const runtime = {
     workspaceRoot: '/tmp/prebreak-history-research-scripted',
-    info: { packageName: HARNESS_PACKAGE_NAME, packageVersion: HARNESS_PINNED_VERSION, profile: 'scripted-test' },
+    info: {
+      packageName: HARNESS_PACKAGE_NAME,
+      packageVersion: HARNESS_PINNED_VERSION,
+      profile: 'scripted-test',
+    },
     delegations: [] as SubagentRequest[],
     get tools(): readonly TypedTool[] {
       return [];
@@ -210,7 +215,9 @@ function runOptions(
       'Which prior cases, permits, and approvals exist for the subject, and what were their outcomes?',
       'Which comparable projects exist and why are they relevant?',
     ],
-    ...(extra.comparableCriteria !== undefined ? { comparableCriteria: extra.comparableCriteria } : {}),
+    ...(extra.comparableCriteria !== undefined
+      ? { comparableCriteria: extra.comparableCriteria }
+      : {}),
     ...(extra.limits !== undefined ? { limits: extra.limits } : {}),
     ...(extra.resumeFrom !== undefined ? { resumeFrom: extra.resumeFrom } : {}),
     retrievedOn: CLOCK.retrievedOn,
@@ -227,7 +234,8 @@ const CUP_OUTCOME = {
   decidedOn: '2019-06-12',
   decisionBody: 'Planning Commission',
   vote: '4-1',
-  supportingPassage: 'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
+  supportingPassage:
+    'Motion to approve CUP-2019-004 subject to conditions carried 4-1 (fictional).',
   supportingLocator: 'minutes item 5B',
 } as const;
 const PA_OUTCOME = {
@@ -250,12 +258,14 @@ const CUP_FINDING = {
     {
       kind: 'proposed',
       count: 24,
-      supportingPassage: 'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
+      supportingPassage:
+        'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
     },
     {
       kind: 'retained',
       count: 4,
-      supportingPassage: 'The existing four-unit building at the rear shall be retained (fictional).',
+      supportingPassage:
+        'The existing four-unit building at the rear shall be retained (fictional).',
     },
   ],
 } as const;
@@ -272,7 +282,11 @@ function honestFoundReply(sha: string, emptySearchSourceId: string): PlanningHis
         fieldId: 'history.entitlement_cases',
         outcome: 'researched',
         findings: [
-          { ...CUP_FINDING, outcomeEcho: { ...CUP_OUTCOME }, unitClaims: [...CUP_FINDING.unitClaims] },
+          {
+            ...CUP_FINDING,
+            outcomeEcho: { ...CUP_OUTCOME },
+            unitClaims: [...CUP_FINDING.unitClaims],
+          },
           {
             caseRef: 'PA-2026-031',
             sourceIndex: 0,
@@ -314,7 +328,8 @@ function honestFoundReply(sha: string, emptySearchSourceId: string): PlanningHis
               {
                 kind: 'proposed',
                 count: 24,
-                supportingPassage: 'BLD-2020-5531 — new construction, 24 units, status: finaled (fictional).',
+                supportingPassage:
+                  'BLD-2020-5531 — new construction, 24 units, status: finaled (fictional).',
               },
             ],
           },
@@ -327,7 +342,12 @@ function honestFoundReply(sha: string, emptySearchSourceId: string): PlanningHis
         fieldId: 'history.prior_projects',
         outcome: 'researched',
         findings: [
-          { caseRef: 'TPM-2008-12', sourceIndex: 0, outcomeClass: 'no-outcome-stated', unitClaims: [] },
+          {
+            caseRef: 'TPM-2008-12',
+            sourceIndex: 0,
+            outcomeClass: 'no-outcome-stated',
+            unitClaims: [],
+          },
         ],
         openQuestions: [
           {
@@ -347,7 +367,12 @@ function honestFoundReply(sha: string, emptySearchSourceId: string): PlanningHis
         fieldId: 'history.environmental_filings',
         outcome: 'researched',
         findings: [
-          { caseRef: 'SCH-2019010101', sourceIndex: 3, outcomeClass: 'application-filing', unitClaims: [] },
+          {
+            caseRef: 'SCH-2019010101',
+            sourceIndex: 3,
+            outcomeClass: 'application-filing',
+            unitClaims: [],
+          },
         ],
         openQuestions: [],
         noRecordsSourceIds: [],
@@ -534,7 +559,8 @@ describe('PB-036 happy path', () => {
   it('is identity-stable: a repeat reproduces the same artifact and collapses onto the same transaction', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
 
     const first = await runPlanningHistoryResearch(
@@ -664,10 +690,11 @@ describe('PB-036 delegation rules', () => {
     expect(denialTools).toContain('write');
     expect(denialTools).toContain('append_evidence');
     // The role holds exactly read.
-    const { toolsForRole, defaultRoleToolPolicies } = await import(
-      '../../src/harness/tool-permissions.js'
-    );
-    expect(toolsForRole(defaultRoleToolPolicies(), 'planning-history-researcher')).toEqual(['read']);
+    const { toolsForRole, defaultRoleToolPolicies } =
+      await import('../../src/harness/tool-permissions.js');
+    expect(toolsForRole(defaultRoleToolPolicies(), 'planning-history-researcher')).toEqual([
+      'read',
+    ]);
     await mock.close();
   });
 });
@@ -678,7 +705,8 @@ describe('PB-036 scope and provenance', () => {
   it('rejects results that widen the field scope', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const runtime = scriptedRuntime((sha) => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
@@ -706,7 +734,8 @@ describe('PB-036 scope and provenance', () => {
   it('rejects wrong-task and fabricated case references', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const wrongTask = scriptedRuntime((sha) => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
@@ -730,7 +759,8 @@ describe('PB-036 scope and provenance', () => {
   it('rejects a reply naming another assignment', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const runtime = scriptedRuntime((sha) => ({
       ...honestFoundReply(sha, emptySearch.sourceId),
@@ -747,9 +777,15 @@ describe('PB-036 scope and provenance', () => {
 // ─── Outcome honesty ─────────────────────────────────────────────────────────
 
 describe('PB-036 outcome classifications', () => {
-  async function rejectedIssue(ws: string, historyPath: string, mutate: (reply: PlanningHistoryResearchResult) => void, match: RegExp): Promise<string> {
+  async function rejectedIssue(
+    ws: string,
+    historyPath: string,
+    mutate: (reply: PlanningHistoryResearchResult) => void,
+    match: RegExp,
+  ): Promise<string> {
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const runtime = scriptedRuntime((sha) => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
@@ -770,7 +806,9 @@ describe('PB-036 outcome classifications', () => {
       ws,
       historyPath,
       (reply) => {
-        const summary = reply.fieldSummaries.find((s) => s.fieldId === 'history.entitlement_cases')!;
+        const summary = reply.fieldSummaries.find(
+          (s) => s.fieldId === 'history.entitlement_cases',
+        )!;
         const pa = summary.findings.find((f) => f.caseRef === 'PA-2026-031')!;
         pa.outcomeClass = 'final-decision';
         pa.outcomeEcho = { ...CUP_OUTCOME };
@@ -828,7 +866,8 @@ describe('PB-036 outcome classifications', () => {
               questionId: 'q-staff-rec',
               subjectId: 'history.entitlement_cases',
               question: 'Did the Planning Commission make a final decision on CUP-2025-018?',
-              blocker: 'The staff report recommends approval; no Commission action is stated (CUP-2025-018).',
+              blocker:
+                'The staff report recommends approval; no Commission action is stated (CUP-2025-018).',
               requestedDocuments: [],
               raisedAt: CLOCK.retrievedOn,
             },
@@ -935,13 +974,16 @@ describe('PB-036 outcome classifications', () => {
       ws,
       historyPath,
       (reply) => {
-        const summary = reply.fieldSummaries.find((s) => s.fieldId === 'history.entitlement_cases')!;
+        const summary = reply.fieldSummaries.find(
+          (s) => s.fieldId === 'history.entitlement_cases',
+        )!;
         const cup = summary.findings.find((f) => f.caseRef === 'CUP-2019-004')!;
         cup.unitClaims = [
           {
             kind: 'approved',
             count: 24,
-            supportingPassage: 'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
+            supportingPassage:
+              'CUP-2019-004 — 24-unit multifamily residential, 100 Main Street (fictional).',
           },
         ];
       },
@@ -952,9 +994,19 @@ describe('PB-036 outcome classifications', () => {
       ws,
       historyPath,
       (reply) => {
-        const summary = reply.fieldSummaries.find((s) => s.fieldId === 'history.entitlement_cases')!;
+        const summary = reply.fieldSummaries.find(
+          (s) => s.fieldId === 'history.entitlement_cases',
+        )!;
         const cup = summary.findings.find((f) => f.caseRef === 'CUP-2019-004')!;
-        cup.unitClaims = [cup.unitClaims[0]!, { kind: 'retained', count: 5, supportingPassage: 'The existing four-unit building at the rear shall be retained (fictional).' }];
+        cup.unitClaims = [
+          cup.unitClaims[0]!,
+          {
+            kind: 'retained',
+            count: 5,
+            supportingPassage:
+              'The existing four-unit building at the rear shall be retained (fictional).',
+          },
+        ];
       },
       /must restate that exact count/,
     );
@@ -983,7 +1035,9 @@ describe('PB-036 outcome classifications', () => {
       ws,
       historyPath,
       (reply) => {
-        const summary = reply.fieldSummaries.find((s) => s.fieldId === 'history.approvals_denials')!;
+        const summary = reply.fieldSummaries.find(
+          (s) => s.fieldId === 'history.approvals_denials',
+        )!;
         summary.findings[0]!.outcomeEcho = {
           ...CUP_OUTCOME,
           vote: '5-0',
@@ -1101,7 +1155,10 @@ describe('PB-036 conflicts', () => {
   const CONFLICT_FIELDS = ['history.entitlement_cases'];
 
   async function conflictChain() {
-    return setupChain(CONFLICT_TASK, { apn: 'history-conflict', requestedFieldIds: CONFLICT_FIELDS });
+    return setupChain(CONFLICT_TASK, {
+      apn: 'history-conflict',
+      requestedFieldIds: CONFLICT_FIELDS,
+    });
   }
 
   function conflictReply(sha: string): PlanningHistoryResearchResult {
@@ -1304,7 +1361,8 @@ describe('PB-036 comparables', () => {
     mutate: (reply: PlanningHistoryResearchResult) => void,
   ) {
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const runtime = scriptedRuntime((sha) => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
@@ -1369,14 +1427,16 @@ describe('PB-036 comparables', () => {
           {
             criterion: 'proposed-use',
             statement: 'Mixed-use project like the criteria name.',
-            supportingPassage: 'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
+            supportingPassage:
+              'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
           },
         ],
         selectionReason: 'Same use and scale.',
         confirmedFacts: [
           {
             statement: 'A 40-unit mixed-use project is under review.',
-            supportingPassage: 'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
+            supportingPassage:
+              'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
           },
         ],
         observedOutcomes: [],
@@ -1404,14 +1464,16 @@ describe('PB-036 comparables', () => {
           {
             criterion: 'proposed-use',
             statement: 'Mixed-use project like the criteria name.',
-            supportingPassage: 'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
+            supportingPassage:
+              'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
           },
         ],
         selectionReason: 'Same use and scale.',
         confirmedFacts: [
           {
             statement: 'A 40-unit mixed-use project is under review.',
-            supportingPassage: 'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
+            supportingPassage:
+              'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
           },
         ],
         observedOutcomes: [
@@ -1419,7 +1481,8 @@ describe('PB-036 comparables', () => {
             disposition: 'approved',
             statedAs: 'Approved',
             decidedOn: '2024-06-01',
-            supportingPassage: 'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
+            supportingPassage:
+              'SP-2024-002 — 40 units mixed use, status: under review (fictional).',
           },
         ],
         unresolvedQuestions: [],
@@ -1454,7 +1517,8 @@ describe('PB-036 comparables', () => {
   it('keeps comparables out of the evidence ledger and out of scope when criteria are null', async () => {
     const { ws, historyPath } = await setupChain(TASK, { comparables: true });
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const runtime = scriptedRuntime((sha) => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
@@ -1485,7 +1549,8 @@ describe('PB-036 walls and unavailable context', () => {
   it('rejects a no-records summary that cites nothing, and one that contradicts the records', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
 
     const uncited = scriptedRuntime((sha) => {
@@ -1505,7 +1570,12 @@ describe('PB-036 walls and unavailable context', () => {
       const reply = honestFoundReply(sha, emptySearch.sourceId);
       reply.fieldSummaries = reply.fieldSummaries.map((summary) =>
         summary.fieldId === 'history.entitlement_cases'
-          ? { ...summary, outcome: 'no-records' as const, findings: [], noRecordsSourceIds: [emptySearch.sourceId] }
+          ? {
+              ...summary,
+              outcome: 'no-records' as const,
+              findings: [],
+              noRecordsSourceIds: [emptySearch.sourceId],
+            }
           : summary,
       );
       return reply;
@@ -1559,7 +1629,9 @@ describe('PB-036 walls and unavailable context', () => {
     if (run.status !== 'completed') throw new Error(JSON.stringify(run));
     // The orchestration appends the deterministic pending-dependency disclosure.
     for (const summary of run.result.fieldSummaries) {
-      expect(summary.limitations.join(' ')).toMatch(/PB-030 planning-history results, which are not/);
+      expect(summary.limitations.join(' ')).toMatch(
+        /PB-030 planning-history results, which are not/,
+      );
     }
     appendEvidence(ws, run.proposals);
     const store = readEvidenceStore(ws, TASK);
@@ -1888,7 +1960,8 @@ describe('PB-036 budget', () => {
   it('rejects a complete claim from a run its budget stopped; keeps an honest limited result', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const limits = { ...defaultBudgetLimits(), maxToolCalls: 1 };
 
@@ -1926,7 +1999,8 @@ describe('PB-036 canonical-write boundary', () => {
   it('never writes the ledger or export output itself; only the caller appends', async () => {
     const { ws, historyPath } = await setupChain(TASK);
     const artifact = readPlanningHistory(ws, TASK, historyPath);
-    const emptySearch = artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
+    const emptySearch =
+      artifact.result.kind === 'found' ? artifact.result.emptySearches[0] : undefined;
     if (emptySearch === undefined) throw new Error('fixture empty search missing');
     const before = readEvidenceStore(ws, TASK);
     const run = await runPlanningHistoryResearch(
