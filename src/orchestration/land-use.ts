@@ -13,6 +13,7 @@ export const LandUseAssessment = z.strictObject({
   treatment: z.enum(['binding-requirement', 'guidance', 'inference', 'unresolved']),
   effectiveOn: IsoDate.optional(),
 });
+export type LandUseAssessment = z.infer<typeof LandUseAssessment>;
 export const LandUseAssignment = z
   .strictObject({
     packetId: Id,

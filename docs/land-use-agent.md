@@ -64,14 +64,56 @@ uncited facts, arithmetic, or model-created interpretations to become evidence.
 
 ## Dependency review and remaining handoffs
 
-Reviewed fetched refs on October 26, 2026, against `origin/main` (`358aa46`):
+Reviewed on November 1, 2026, after merging `origin/main` (`58d637b`) into this
+branch:
 
-| Dependency                           | Observed state                                                             | PB-032 handoff                                                                                                                                                                                                                 |
-| ------------------------------------ | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| PB-016 Workspace Lead                | Present in main                                                            | Add assignment selection and dispatch; bind the chosen field to the saved request.                                                                                                                                             |
-| PB-028 zoning/planning (`5603305`)   | Separate branch, not merged into this main; resolver interface and fixture | Call `lookupZoningPlanning`, read validated proposals/artifact, normalize jurisdiction names and map source/fact/evidence IDs into the assignment. Retain candidate `date`/`dateKind`; only `effective` becomes `effectiveOn`. |
-| PB-029 municipal code/statute search | No fetched implementation branch                                           | Agree on input and output contracts with Jin before wiring it in. Never invent its API.                                                                                                                                        |
-| PB-021 evidence store                | Present in main                                                            | Caller validates proposals, preserves evidence/conflict IDs and source metadata, and explicitly adopts acceptable records. The agent never writes canonical evidence.                                                          |
+| Dependency                               | Observed state                                                                                    | PB-032 handoff                                                                                                                                                                                                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| PB-016 Workspace Lead                    | In main; still launches a demonstration specialist                                                | Add assignment selection and dispatch; bind the chosen field to the saved request. Not started.                                                                                                                                                                                        |
+| PB-028 zoning/planning (PR #42)          | Merged; proposes 11 `land_use.*` fields behind an injectable resolver; fixture only               | Not yet consumed. Its `source-extracted-value` facts are value candidates for the validator; map its source/fact/evidence IDs the same way the PB-029 bridge does. Retain candidate `date`/`dateKind`; only `effective` becomes `effectiveOn`.                                         |
+| PB-029 municipal code/statute (PR #48)   | Merged; quotes current provisions verbatim with treatment binding/guidance/summary; fixture only  | **Consumed** by `buildLandUseAssignmentFromLaw` (`src/orchestration/land-use-from-law.ts`), see below. Its `direct-source-quotation` facts are passages, never value candidates.                                                                                                       |
+| PB-021 evidence store                    | In main; `EvidenceBatch` has no field for treatment or effective date                             | Caller validates the result, preserves PB-029's evidence/fact/source IDs, and explicitly adopts acceptable records. Assessments need a sidecar artifact or a schema extension before adoption; until then they stay in the `LandUseResult`. The agent never writes canonical evidence. |
+| PB-038 claim verification (PR #49, open) | Separate branch; resolves only `document:<id>;sha256:<hash>;page:N` locators against the manifest | Fixture locators (`Sec. 17.20.040.A`) are `unverifiable` by design. Real provisions must be quoted from the saved ordinance with that locator form and a citation equal to the `document:<id>;sha256:<hash>` token (PB-047 resolvers).                                                 |
+
+### Bridge from PB-029 provisions
+
+`buildLandUseAssignmentFromLaw(handoff, options)` takes a PB-029
+`CodeStatuteOutcome` (its `result` and `proposals`) plus one field, packet ID,
+production date, and task identity, and returns either
+`{ kind: 'assignment', assignment, excluded }` or
+`{ kind: 'refused', fieldId, reason, excluded }`. It is deterministic and
+writes nothing.
+
+- Each **current** provision PB-029 proposed under the field becomes one
+  evidence item: the verbatim text is `fact.value` and `supportingPassage`, the
+  pin cite is `supportingLocator`, the stage's `SourceRecord` is the source.
+  PB-029's evidence, fact, and source IDs are kept unchanged.
+- Treatment mapping: PB-029 `binding` becomes `binding-requirement` and
+  `guidance` stays `guidance`. PB-029 `summary` (secondary sources, commercial
+  databases) is **excluded**, not relabelled as `inference`: a third party's
+  summary is neither a requirement, agency guidance, nor an inference drawn
+  from the quoted law, and carrying it as evidence would let a blog post stand
+  behind a field conclusion. Exclusions are returned and noted in
+  `lookupLimitations`.
+- `effectiveOn` comes from PB-029's assessment (which took it from the
+  provision). Nothing is filled in from retrieval or publication dates.
+- Superseded and not-yet-effective provisions that bear on the field are
+  reported as excluded; PB-029 already withholds their evidence IDs.
+- A PB-029 text disagreement touching an included source is carried as a
+  lookup limitation asking for confirmation against the official code.
+- Task jurisdictions are the caller's list plus every included source's
+  jurisdiction, because the assignment schema requires each to be listed.
+- **No evidence is a refusal.** When no current provision bears on the field,
+  or PB-029 returned `not-found` / `unavailable`, the field stays in
+  `remainingFieldIds` and nothing is sent to a model. A field outside
+  `land_use` / `standards` is a caller error and throws.
+
+Tests: `tests/orchestration/land-use-from-law.test.ts` drives the real PB-029
+stage over `scripts/fixture-code-statute.mjs` and covers one provision, several
+complementary provisions, a superseded provision excluded, a summary excluded,
+a provision for another field left out, a wrong-field request rejected, a
+not-yet-effective provision refused, `not-found` / `unavailable` refused, and a
+text disagreement carried forward.
 
 PB-028 covers 11 zoning/planning fields; legal controls and development standards
 are largely outside its declared lookup scope. Its `unavailable`, `ambiguous`,
