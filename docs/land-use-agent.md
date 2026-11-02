@@ -1,15 +1,58 @@
 # PB-032: Land Use and Legal Controls Agent preparation
 
-This branch adds the specialist prompt, a one-field assignment builder,
-deterministic result validation, and (November 1) the bridges that build the
-assignment from PB-028's zoning proposals and PB-029's quoted provisions, the
-explicit PB-021 adoption of a validated result, the synthesis step a run
-driver calls, and a provisional contract for conclusions drawn from passages.
-It does **not** complete PB-032: real (non-fixture) sources and Workspace Lead
-routing proper are pending; see "Remaining work". No network or model
-invocation happens in these helpers; the only evidence write is
-`adoptLandUseResult`, which the caller (or `runLandUseSynthesis`) invokes
-explicitly.
+**Status (November 1, 2026): implemented on fixtures**, on the same footing
+as the PB-031, PB-035, and PB-037 agents. The pieces: the specialist prompt, a
+one-field assignment builder and deterministic result validation (October 26);
+the bridges that build the assignment from PB-028's zoning proposals and
+PB-029's quoted provisions, the explicit PB-021 adoption of a validated result,
+the synthesis step a run driver calls, and a provisional contract for
+conclusions drawn from passages (November 1). `pnpm land-use:example` runs the
+whole chain on the fixture resolvers with a scripted runtime (see "Demo"). No
+network or model invocation happens in these helpers; the only evidence write
+is `adoptLandUseResult`, which the caller (or `runLandUseSynthesis`) invokes
+explicitly. Evaluation against real Fresno County records belongs to PB-043
+and PB-044; Workspace Lead routing to this specialist belongs to PB-016; see
+"Follow-ups outside this card".
+
+## Field coverage
+
+The agent takes any of the catalog's 18 `land_use.*` and 20 `standards.*`
+fields, one per assignment, and answers from the evidence the stages supply:
+
+| Field group                                                                                                                                                                                                                                                                                        | Fed by                                                                         | Notes                                                                                                                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Zoning, plan, overlay, and housing-element designations: `land_use.assessor_zoning`, `base_zoning_code`, `base_zoning_name`, `general_plan_designation`, `gp_density_min`, `gp_density_max`, `specific_plan`, `planning_area`, `overlay_zones`, `housing_element_site`, `housing_element_capacity` | PB-028 value candidates; PB-029 passages where a code section speaks to them   | Evidenced from an agreeing candidate; PB-028's own conflicts stay conflicting                                                                |
+| Development standards: every `standards.*` field                                                                                                                                                                                                                                                   | PB-029 passages                                                                | Evidenced only through a reading of a binding passage (provisional contract); PB-033 owns unit normalization for the numeric Table 2-3 cells |
+| Legal controls: `land_use.existing_entitlements`, `development_agreement`, `growth_management_rule`, `pending_applications`                                                                                                                                                                        | PB-029 passages (statutes and code); PB-030 history where a case record exists | Same reading rule; applicability questions go to legal counsel                                                                               |
+| Special regimes: `land_use.coastal_status`, `airport_influence`, `tribal_jurisdiction`                                                                                                                                                                                                             | No stage produces these yet                                                    | The agent accepts them when a PB-026 layer or a PB-029 provision supplies evidence; until then they stay in `remainingFieldIds`              |
+
+Outside the catalog, and therefore outside this agent: approvals, decision
+makers, entitlement pathways, environmental (CEQA) review, and statutory
+by-right analysis. Those belong to Prebreak's assembly or to a legal-counsel
+question; the card's original checklist lines naming them were rewritten on
+November 1 to the catalog's vocabulary.
+
+## Demo
+
+```sh
+pnpm build && pnpm land-use:example
+```
+
+`scripts/demo-land-use.mjs` runs PB-024, PB-028, and PB-029 on the fictional
+fixtures in a throwaway workspace, adopts their proposals into the PB-021
+store as a driver would, then runs `runLandUseSynthesis` twice: a dry run that
+plans eight fields (bytes and evidence per field, one refusal) without
+launching or writing, and a run on a credential-free scripted runtime that
+answers exactly as the contract allows. Result: three fields evidenced from
+PB-028 candidates (`R-1`, `Low Density Residential`, the overlay list), three
+evidenced through scripted readings of binding passages (`thirty-five (35)
+feet`, `six thousand (6,000) square feet` beside a complementary statute with
+the blog summary excluded, and the lot-split statute's `ministerially approve
+a parcel map for an urban lot split`), one `unavailable` with a legal-counsel
+question (design review, guidance only), and one refused before any launch
+(parking, whose only provision is not yet in force). Seven packets rest on the
+stages' own evidence items, with one assessments sidecar each. The readings
+are scripted, not model output.
 
 ## Concrete decisions
 
@@ -328,7 +371,7 @@ the step sums the usage it sees and flags the total as incomplete when a
 launch reported none. Stage proposals are adopted by the caller first.
 Workspace Lead routing proper (PB-016) stays later work.
 
-## Remaining work
+## Follow-ups outside this card
 
 - **Real sources (PB-046, PB-047).** Saved-source resolvers over the
   extracted Fresno County ordinance must quote with
@@ -342,6 +385,6 @@ Workspace Lead routing proper (PB-016) stays later work.
 - **Workspace Lead routing (PB-016).** `runLandUseSynthesis` is called by a
   driver; the Lead does not yet select land-use fields or launch this
   specialist itself.
-- Reconcile legal scope/classification decisions with the team and evaluate
-  representative property examples. This work establishes the contract and
-  rejection behavior without claiming those integrations are finished.
+- **Evaluation (PB-043, PB-044).** Representative property examples, starting
+  with the Sanger assemblage, are scored there; anything they turn up is a
+  bug against this agent, not unfinished scope.
