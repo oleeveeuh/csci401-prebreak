@@ -51,10 +51,13 @@ That lets us check the whole flow, from request to output, without depending
 on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
-The merged work is on `main` at `58d637b` (November 1, 2026), where GitHub CI
-passes. The test run in section 15 is on branch `feat/fixture-run`. Locally
-the full suite is 1,123 tests passing, with 3 Windows-only failures that
-pass on CI, as in D4.
+The work is on the shared branch `integration/d5` (November 2, 2026), which
+carries `main` at `0cca51c` (PR #53), where GitHub CI passes, plus the
+test run in section 15, the PB-032 and PB-034 agents, and the PB-045
+adapter; the pull request from `integration/d5` to `main` is the next step.
+Locally the full suite is 74 files and 1,270 tests: 1,263 passing, 3
+skipped, 3 Windows-only failures that pass on CI, as in D4, and one OCR
+test that times out only under full-suite load on a slow machine.
 
 ## 2. PB-025: Parcel and assessor lookup (Kamal)
 
