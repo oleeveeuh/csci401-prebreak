@@ -90,7 +90,7 @@ const run = async (card, name, lookup) => {
 };
 
 await run('PB-025', 'parcel assessor', () =>
-  lookupParcelAssessor(ws, taskId, { ...common, resolver: fixtureAssessorResolver(), now }),
+  lookupParcelAssessor(ws, taskId, { ...common, resolver: fixtureAssessorResolver() }),
 );
 await run('PB-026', 'site GIS', () =>
   lookupSiteGis(ws, taskId, { ...common, resolver: fixtureGisResolver() }),

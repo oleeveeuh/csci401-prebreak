@@ -322,7 +322,7 @@ describe('fixture chain to a research result', () => {
     const common = { locationPath: location.relativePath, retrievedOn };
     const outcomes = [
       location,
-      await lookupParcelAssessor(ws, TASK, { ...common, resolver: fixtureAssessorResolver(), now }),
+      await lookupParcelAssessor(ws, TASK, { ...common, resolver: fixtureAssessorResolver() }),
       await lookupSiteGis(ws, TASK, { ...common, resolver: fixtureGisResolver() }),
     ];
     const law = await searchCodesAndStatutes(ws, TASK, {
