@@ -15,6 +15,7 @@ export * from './output.js';
 export * from './run-record.js';
 export * from './scout-assignment.js';
 export * from './site-parcel-research.js';
+export * from './planning-history-research.js';
 export * from './scout-findings.js';
 export * from './verification.js';
 export * from './workspace-lead.js';

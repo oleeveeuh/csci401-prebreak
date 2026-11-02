@@ -49,7 +49,14 @@ The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
 PB-030 adds [planning case and comparables search](docs/planning-history.md)
-for the `history.*` fields.
+for the `history.*` fields. PB-036 adds the bounded
+[Planning History and Comparables Research Agent](docs/planning-history-research.md):
+the Workspace Lead delegates interpretation of PB-030's verified artifact to
+a read-only specialist, then parent-side validation distinguishes confirmed
+decisions from recommendations, pending matters, and unstated outcomes;
+preserves conflicts; and requires passage-grounded comparable relevance.
+Validated results remain unverified PB-021 proposals, with no coverage or
+export side effects.
 
 ## Quickstart: run and test on your machine
 

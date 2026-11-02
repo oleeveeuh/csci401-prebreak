@@ -24,5 +24,10 @@ schema of the structured result it must return (`ResearchPacket`).
 4. Document the role in `docs/adding-an-agent.md` style: purpose, inputs,
    outputs, limitations.
 
+Current bounded specialist roles are `document-researcher` (PB-035),
+`site-parcel-researcher` (PB-031), and `planning-history-researcher` (PB-036).
+Each returns a structured reply and leaves every write to deterministic parent
+orchestration.
+
 Nothing in this directory may import DeepSeek Harness packages; agents run
 through the `HarnessRuntime` interface (`src/harness/types.ts`) only.

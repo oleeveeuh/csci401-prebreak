@@ -961,7 +961,14 @@ export function readPlanningHistory(
   workspacePath: string,
   taskId: string,
   relativePath: string,
-): { taskId: string; result: PlanningHistoryResult } {
+): {
+  taskId: string;
+  result: PlanningHistoryResult;
+  /** The retrieval date recorded in the artifact (part of every source identity). */
+  retrievedOn: string;
+  /** The resolver that produced the artifact (part of every source identity). */
+  resolverName: string;
+} {
   const { root, request } = readTaskContext(workspacePath, taskId);
   const snapshot = readHashBoundArtifact(
     root,
@@ -975,5 +982,10 @@ export function readPlanningHistory(
   ) {
     throw new Error('planning-history artifact request mismatch');
   }
-  return { taskId: snapshot.taskId, result: snapshot.result };
+  return {
+    taskId: snapshot.taskId,
+    result: snapshot.result,
+    retrievedOn: snapshot.retrievedOn,
+    resolverName: snapshot.resolverName,
+  };
 }

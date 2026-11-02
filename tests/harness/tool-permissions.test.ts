@@ -49,6 +49,10 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
   // PB-031: reads its assignment's verified PB-024/PB-025 artifacts; every
   // write path stays with the orchestration around it.
   'site-parcel-researcher': new Set(['read']),
+  // PB-036: reads its assignment's verified PB-030 planning-history artifact
+  // (including the comparables kept aside for it); every write path stays
+  // with the orchestration around it.
+  'planning-history-researcher': new Set(['read']),
   audit: new Set(['read', 'inspect_workspace']),
   verification: new Set(['read', 'inspect_workspace', 'write_verification_record']),
 };
