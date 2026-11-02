@@ -25,6 +25,27 @@ export const LandUseAssessment = z.strictObject({
   effectiveOn: IsoDate.optional(),
 });
 export type LandUseAssessment = z.infer<typeof LandUseAssessment>;
+
+/** One reading of the quoted passages: a verbatim span and the passages it rests on. */
+export const LandUseReading = z.strictObject({
+  value: z.string().trim().min(1).max(4096),
+  basisEvidenceIds: z.array(Id).min(1).max(32),
+});
+export type LandUseReading = z.infer<typeof LandUseReading>;
+/**
+ * PROVISIONAL (November 1; shared with PB-033): what the specialist concludes
+ * from quoted passages when no value candidate was supplied. `reading` is the
+ * single reading the packet states as its value; `competing` holds the
+ * readings when binding passages disagree. The validator requires every basis
+ * ID to name a supplied passage, the value to sit verbatim inside a cited
+ * passage (what claim verification can re-prove), and at least one cited
+ * passage to be a binding requirement; guidance alone never concludes.
+ */
+export const LandUseConclusion = z.strictObject({
+  reading: LandUseReading.optional(),
+  competing: z.array(LandUseReading).max(8).default([]),
+});
+export type LandUseConclusion = z.infer<typeof LandUseConclusion>;
 export const LandUseAssignment = z
   .strictObject({
     packetId: Id,
@@ -103,12 +124,27 @@ export const LandUseResult = z.strictObject({
   packet: ResearchPacket,
   assessments: z.array(LandUseAssessment),
   requiresLegalCounsel: z.boolean(),
+  /** Present only when the packet's value or conflict was read from passages. */
+  conclusion: LandUseConclusion.optional(),
 });
 export type LandUseResult = z.infer<typeof LandUseResult>;
 
 export function landUseAssignmentHash(input: unknown): string {
   return artifactHash(canonicalJson(LandUseAssignment.parse(input)));
 }
+
+/**
+ * Deterministic per-field task ID, the convention PB-031 and PB-035 use: the
+ * packet echoes it and PB-021 registers it as the assignment, so several
+ * fields of one workspace task each have their own assignment record and a
+ * repeat collapses instead of duplicating.
+ */
+export const landUseTaskId = (taskId: string, fieldId: string): string =>
+  `land-use-${artifactHash(canonicalJson({ taskId, fieldId }))}`;
+
+/** Deterministic per-field packet ID, for the same repeat-safety reason. */
+export const landUsePacketId = (taskId: string, fieldId: string): string =>
+  `land-use-packet-${artifactHash(canonicalJson({ taskId, fieldId }))}`;
 
 /** Quoted provisions are evidence, not values: a fact derived by
  * direct-source-quotation is a passage. Every other derivation proposes a value. */
@@ -192,9 +228,12 @@ export function buildLandUseRequest(input: unknown, limits: SubagentLimits): Sub
         packetVersion: 1,
         packet:
           'Use the exact packetId, task, task.catalogRowId as catalogRowId, and producedAt from assignment.',
-        resolutionStatus: 'evidenced | conflicting | unavailable, following the system rules',
+        resolutionStatus:
+          'evidenced | conflicting | unavailable, following the system rules; one reading from passages is evidenced, competing readings are conflicting',
         value:
-          'Exact value of one agreeing value candidate (a supplied fact whose derivation is not direct-source-quotation) only when evidenced; omit otherwise. A quoted passage is never a value.',
+          'Exact value of one agreeing value candidate (a supplied fact whose derivation is not direct-source-quotation) when evidenced, or the exact text of conclusion.reading.value when the value was read from passages; omit otherwise. A whole quoted passage is never a value.',
+        conclusion:
+          'Only when the assignment has no value candidate and no unresolved assessment. One reading: {reading: {value, basisEvidenceIds}}. Readings that binding passages support differently: {competing: [{value, basisEvidenceIds}, ...]}. Each value must be a verbatim span of a cited passage, and each reading must cite at least one binding-requirement passage. Omit otherwise.',
         proposedFacts: 'All assignment.evidence[].fact records unchanged.',
         sources: 'All assignment.evidence[].source records, deduplicated by sourceId, unchanged.',
         supportingPassages: [
@@ -248,6 +287,70 @@ function same(a: unknown, b: unknown): boolean {
 }
 function sorted(records: readonly unknown[]): string[] {
   return records.map(canonicalJson).sort();
+}
+
+/** The conclusion contract: every reading rests verbatim on cited binding passages. */
+function checkConclusion(
+  conclusion: LandUseConclusion,
+  passages: ReadonlyMap<string, LandUseEvidenceItem>,
+  packet: ResearchPacket,
+  fieldId: string,
+): void {
+  const readings =
+    conclusion.reading !== undefined
+      ? [conclusion.reading, ...conclusion.competing]
+      : conclusion.competing;
+  assert(readings.length > 0, 'a conclusion needs a reading or competing readings');
+  for (const reading of readings) {
+    assert(
+      reading.basisEvidenceIds.every((id) => passages.has(id)),
+      'a reading must cite supplied passages by evidence ID',
+    );
+    assert(
+      reading.basisEvidenceIds.some((id) =>
+        normalizeValue(passages.get(id)!.fact.supportingPassage).includes(
+          normalizeValue(reading.value),
+        ),
+      ),
+      'a reading must sit verbatim inside a passage it cites',
+    );
+    assert(
+      reading.basisEvidenceIds.some(
+        (id) => passages.get(id)!.assessment.treatment === 'binding-requirement',
+      ),
+      'a reading needs a binding passage; guidance alone stays unavailable',
+    );
+  }
+  if (conclusion.competing.length > 0) {
+    assert(
+      conclusion.reading === undefined &&
+        packet.resolutionStatus === 'conflicting' &&
+        packet.value === undefined,
+      'competing readings cannot have a winner',
+    );
+    const distinct = new Set(readings.map((reading) => normalizeValue(reading.value)));
+    assert(
+      distinct.size === readings.length && distinct.size >= 2,
+      'competing readings must be at least two distinct values',
+    );
+    const expectedIds = [
+      ...new Set(readings.flatMap((reading) => reading.basisEvidenceIds)),
+    ].sort();
+    const citedIds = [
+      ...new Set(packet.conflicts.flatMap((conflict) => conflict.evidenceIds)),
+    ].sort();
+    assert(
+      same(expectedIds, citedIds) && packet.conflicts.every((c) => c.subjectId === fieldId),
+      "conflict must cite the competing readings' passages and the field",
+    );
+  } else {
+    assert(
+      packet.resolutionStatus === 'evidenced' &&
+        packet.value === conclusion.reading!.value &&
+        packet.conflicts.length === 0,
+      'a single reading is evidenced with that exact value and no conflict',
+    );
+  }
 }
 
 /** Validate shape, assignment identity, exact support, and conflict/uncertainty decisions.
@@ -314,8 +417,25 @@ export function validateLandUseResult(input: unknown, candidate: unknown): LandU
   // for a conclusion, not candidate values, and have already been checked to
   // survive verbatim in supportingPassages above.
   const candidates = assignment.evidence.filter((item) => isValueCandidate(item.fact));
+  const passages = new Map(
+    assignment.evidence
+      .filter((item) => !isValueCandidate(item.fact))
+      .map((item) => [item.assessment.evidenceId, item]),
+  );
   const values = new Set(candidates.map((item) => normalizeValue(item.fact.value)));
   const unresolved = assignment.evidence.some((item) => item.assessment.treatment === 'unresolved');
+  // A conclusion is a reading of the passages; it exists only where no value
+  // candidate governs and nothing is unresolved.
+  const conclusion = result.conclusion;
+  if (conclusion !== undefined) {
+    assert(
+      values.size === 0,
+      'a conclusion is drawn only from passages; supplied value candidates govern otherwise',
+    );
+    assert(!unresolved, 'unresolved applicability cannot support a conclusion');
+    checkConclusion(conclusion, passages, packet, assignment.task.catalogRowId!);
+  }
+  const concluded = conclusion !== undefined;
   if (values.size > 1) {
     assert(
       packet.resolutionStatus === 'conflicting' && packet.value === undefined,
@@ -330,7 +450,7 @@ export function validateLandUseResult(input: unknown, candidate: unknown): LandU
         packet.conflicts.every((conflict) => conflict.subjectId === assignment.task.catalogRowId),
       "conflict must cite the competing value candidates' evidence IDs and the field",
     );
-  } else {
+  } else if (!concluded) {
     assert(packet.conflicts.length === 0, 'no conflict between agreeing values or quoted passages');
     if (values.size === 0 || unresolved) {
       assert(
@@ -345,13 +465,19 @@ export function validateLandUseResult(input: unknown, candidate: unknown): LandU
       );
     }
   }
-  if (values.size === 0 || unresolved) {
+  if ((values.size === 0 && !concluded) || unresolved) {
     assert(
       packet.limitations.inputLimitations.length > 0 && packet.openQuestions.length > 0,
       'uncertainty needs a limitation and open question',
     );
   }
-  const requiresCounsel = assignment.requiresLegalCounsel || unresolved;
+  // Guidance alone never settles a legal control: with no value candidate and
+  // no binding passage, the field needs legal counsel whatever its status.
+  const bindingPassage = [...passages.values()].some(
+    (item) => item.assessment.treatment === 'binding-requirement',
+  );
+  const requiresCounsel =
+    assignment.requiresLegalCounsel || unresolved || (candidates.length === 0 && !bindingPassage);
   assert(!requiresCounsel || result.requiresLegalCounsel, 'legal counsel flag omitted');
   if (result.requiresLegalCounsel) {
     assert(

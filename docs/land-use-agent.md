@@ -2,12 +2,14 @@
 
 This branch adds the specialist prompt, a one-field assignment builder,
 deterministic result validation, and (November 1) the bridges that build the
-assignment from PB-028's zoning proposals and PB-029's quoted provisions, plus
-the explicit PB-021 adoption of a validated result. It does **not** complete
-PB-032: Workspace Lead dispatch, real (non-fixture) sources, and a conclusion
-drawn from passages are pending; see "Remaining work". No network or model
+assignment from PB-028's zoning proposals and PB-029's quoted provisions, the
+explicit PB-021 adoption of a validated result, the synthesis step a run
+driver calls, and a provisional contract for conclusions drawn from passages.
+It does **not** complete PB-032: real (non-fixture) sources and Workspace Lead
+routing proper are pending; see "Remaining work". No network or model
 invocation happens in these helpers; the only evidence write is
-`adoptLandUseResult`, which the caller invokes explicitly.
+`adoptLandUseResult`, which the caller (or `runLandUseSynthesis`) invokes
+explicitly.
 
 ## Concrete decisions
 
@@ -111,13 +113,27 @@ if (built.kind === 'refused') {
   const request = buildLandUseRequest(built.assignment, limits);
   const run = await runtime.launchSubagent(request);
   const result = validateLandUseResult(built.assignment, run.structured);
-  adoptLandUseResult(workspacePath, built.assignment, result, { recordedAt });
+  adoptLandUseResult(workspacePath, taskId, built.assignment, result, { recordedAt });
 }
 ```
 
+Or, for a list of fields, the synthesis step does all of that per field:
+
+```ts
+const synthesis = await runLandUseSynthesis(
+  workspacePath,
+  taskId,
+  { handoffs: { zoning, law }, runtime },
+  { fieldIds, producedAt, recordedAt, limits, dryRun: false },
+);
+// synthesis.outcomes: one of refused | planned | adopted | failed per field
+```
+
 `buildLandUseAssignment` and `buildLandUseAssignmentFromLaw` (PB-029 only) are
-in `src/orchestration/land-use-assembly.ts`; `adoptLandUseResult` and
-`readLandUseAssessments` in `src/orchestration/land-use-adopt.ts`.
+in `src/orchestration/land-use-assembly.ts`; `adoptLandUseResult`,
+`readLandUseAssessments`, and `listLandUseAssessments` in
+`src/orchestration/land-use-adopt.ts`; `runLandUseSynthesis` in
+`src/orchestration/land-use-run.ts`.
 
 ## Dependency review and remaining handoffs
 
@@ -213,22 +229,34 @@ proposals must belong to the assignment's task.
 
 ### Adoption into PB-021
 
-`adoptLandUseResult(workspacePath, assignment, result, { recordedAt })`
+`adoptLandUseResult(workspacePath, taskId, assignment, result, { recordedAt })`
 validates the result again, then appends one transaction to the evidence
 store: the task assignment, every supplied source and fact, one evidence item
 per supplied candidate, and the packet (its conflicts are lifted by the
-store). Evidence IDs are the stages' own: when the store already holds an item
-with that ID, that stored item is reused unchanged after checking it carries
-the same fact for the same field; only an item the store lacks is created
-here. **Adopt the stage proposals before the land-use result**, as
-`scripts/demo-fixture-run.mjs` does; an item created here carries this
-helper's rationale and `recordedAt`, and a later append of the stage's version
-of the same ID collides. The assessments (treatment and effective date per
-evidence ID), which `EvidenceBatch` cannot hold, are published as a hash-bound
-sidecar `research/land-use/assessments-<sha256>.json` and read back with
-`readLandUseAssessments`. `recordedAt` is required and never the wall clock. A
-tampered or mismatched result is rejected before any write; a repeat adoption
-writes nothing and reports `repeated`.
+store). `taskId` is the workspace task; the assignment's own task ID is the
+per-field `landUseTaskId(taskId, fieldId)` (the PB-031 / PB-035 convention),
+and the default packet ID is `landUsePacketId(taskId, fieldId)`, so one
+workspace task holds one assignment record per field and a repeat collapses
+instead of duplicating. Evidence IDs are the stages' own: when the store
+already holds an item with that ID, that stored item is reused unchanged
+after checking it carries the same fact for the same field; only an item the
+store lacks is created here. **Adopt the stage proposals before the land-use
+result**, as `scripts/demo-fixture-run.mjs` does; an item created here
+carries this helper's rationale and `recordedAt`, and a later append of the
+stage's version of the same ID collides. `recordedAt` is required and never
+the wall clock. A tampered or mismatched result is rejected before any write;
+a repeat adoption writes nothing and reports `repeated`.
+
+**Assessments live in a sidecar, permanently** (decided November 1). The
+treatment and effective date per evidence ID, which `EvidenceBatch` cannot
+hold, are published as a hash-bound
+`research/land-use/assessments-<sha256>.json` and read back with
+`readLandUseAssessments` (one file) or `listLandUseAssessments` (every file
+for the task, as one map from evidence ID to assessment; files that disagree
+are an error). This is not a stopgap: adoption reuses the stages' stored
+evidence items unchanged and the store is append-only, so those items could
+never carry an assessment themselves. Export and verification read the
+sidecar; no `EvidenceItem` extension is planned.
 
 Tests: `tests/orchestration/land-use-from-zoning.test.ts` (one candidate with
 IDs, weight, and effective date; overlay form; both sides of a PB-028 conflict;
@@ -242,30 +270,78 @@ later stage append collides; tampered result and missing `recordedAt` rejected
 before any write). All drive the real PB-028 and PB-029 stages over their
 fixtures.
 
+### Conclusions from passages (provisional, shared with PB-033)
+
+Decided November 1 as PB-032's side of the contract PB-033 consumes; Kamal
+has not yet reviewed it, so it is marked provisional in the schema. When the
+assignment holds **no value candidate** and nothing is `unresolved`, the
+specialist may read the answer from the quoted passages and return
+`conclusion` beside the packet:
+
+- One reading: `{ reading: { value, basisEvidenceIds } }`, with the packet
+  `evidenced` and `packet.value` equal to the reading's exact text.
+- Competing readings, when binding passages disagree (for example two
+  editions of a height limit): `{ competing: [{ value, basisEvidenceIds },
+...] }`, with the packet `conflicting`, no value, and a conflict record
+  citing exactly the readings' passages.
+
+The validator requires every basis ID to name a supplied passage; each
+reading's value to sit verbatim inside a passage it cites (after whitespace
+collapse), which is what claim verification can re-prove; at least one cited
+passage per reading to be a `binding-requirement`; and competing readings to
+be at least two distinct values. A reading beside a value candidate is
+rejected: supplied values govern. Guidance alone never concludes: with no
+value candidate and no binding passage the packet stays `unavailable`, and the
+result must set `requiresLegalCounsel` with a question naming legal counsel,
+whatever else it says. A whole passage is never a value.
+
+What PB-033 gets from this: the same packet shape with `conclusion` for the
+numeric Table 2-3 cells, where a reading such as `165 ft` sits inside the
+quoted cell. Unit normalization is PB-033's; PB-032 keeps the verbatim span.
+
+### Payload rule
+
+Refuse, never truncate (decided November 1). `buildLandUseAssignment`
+measures the request the assignment would send (system prompt plus task
+JSON) and refuses when it exceeds `maxRequestBytes` (default 32,768, the
+direct Claude adapter's hard maximum `maxInputBytes`), naming the largest
+passages so the resolver can split them into subsections; PB-029 already
+caps a provision at 4,000 characters, so most fields fit. The driver sets
+the adapter's `maxInputBytes` to 32,768 for synthesis calls. The adapter
+rejects a `max_tokens` stop without retry; the synthesis step reports it as
+a failed launch with its usage.
+
+### Synthesis step for the run driver
+
+`runLandUseSynthesis(workspacePath, taskId, { handoffs, runtime }, options)`
+is the first slice of Lead dispatch, written as a function so the PB-043
+driver can call it. For each field in `options.fieldIds`, one at a time: build
+the assignment from the PB-028 and PB-029 outcomes; launch the specialist on
+the runtime; validate; adopt. Every field ends in exactly one outcome:
+`refused` (with the reason and exclusions), `planned` (dry run: hash,
+evidence count, request bytes), `adopted` (status, counsel flag, usage, the
+adoption's paths), or `failed` (`launch` / `validate` / `adopt`, with the
+reason and whatever usage the runtime attached). A failure on one field never
+stops the next. `dryRun` launches nothing and writes nothing. The runtime
+owns the budget (pass PB-014's controller to the Claude adapter as `budget`);
+the step sums the usage it sees and flags the total as incomplete when a
+launch reported none. Stage proposals are adopted by the caller first.
+Workspace Lead routing proper (PB-016) stays later work.
+
 ## Remaining work
 
-- **Conclusion from passages.** Under this contract a packet built from
-  passages alone stays `unavailable`; the model may not turn a provision into
-  a value. The next contract step, shared with PB-033, is a field conclusion
-  (`{ value, status }`) drawn from the passages with its own status, so that
-  `standards.allowed_uses` can be answered from Table 2-2 rather than left
-  unavailable with the passage attached. Until then run-00's minimum route
-  shows such fields `unavailable` with the provision cited.
-- **Lead dispatch.** The Workspace Lead does not yet select a field, call the
-  stages, build the assignment, launch the specialist, or adopt the result;
-  budget and usage recording around the launch belong there too.
-- **A schema home for assessments.** The sidecar keeps treatment and
-  effective date beside the store; the long-term home is an `EvidenceItem`
-  extension agreed with Olivia, so verification and export can read them
-  without a second file.
 - **Real sources (PB-046, PB-047).** Saved-source resolvers over the
   extracted Fresno County ordinance must quote with
   `document:<id>;sha256:<hash>;page:N` locators and a citation equal to the
   `document:<id>;sha256:<hash>` token so claim verification can re-prove them.
-- **Payload limits.** An assignment may hold 32 passages of up to 8,192
-  characters; the direct Claude adapter caps input at 16 KB by default
-  (32 KB maximum). Chunk evidence per field or raise the caps before the live
-  step.
+  Until they exist every test runs on the fictional fixtures, and no real
+  packet exists for any Sanger field.
+- **PB-033's review of the conclusion contract.** The `conclusion` shape and
+  its rules are PB-032's proposal; Kamal may need unit-bearing readings for
+  Table 2-3 that change the "verbatim span" rule.
+- **Workspace Lead routing (PB-016).** `runLandUseSynthesis` is called by a
+  driver; the Lead does not yet select land-use fields or launch this
+  specialist itself.
 - Reconcile legal scope/classification decisions with the team and evaluate
   representative property examples. This work establishes the contract and
   rejection behavior without claiming those integrations are finished.

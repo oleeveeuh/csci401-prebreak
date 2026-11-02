@@ -14,7 +14,11 @@ import {
   buildLandUseAssignmentFromLaw,
   type LandUseAssembly,
 } from '../../src/orchestration/land-use-assembly.js';
-import { buildLandUseRequest, landUseAssignmentHash } from '../../src/orchestration/land-use.js';
+import {
+  buildLandUseRequest,
+  landUseAssignmentHash,
+  landUseTaskId,
+} from '../../src/orchestration/land-use.js';
 import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
@@ -116,7 +120,7 @@ describe('PB-032 assignment from PB-029 provisions', () => {
       buildLandUseAssignmentFromLaw(outcome, options(taskId, 'standards.max_height')),
     );
     expect(assignment.task).toMatchObject({
-      taskId,
+      taskId: landUseTaskId(taskId, 'standards.max_height'),
       catalogRowId: 'standards.max_height',
       assignedRole: LAND_USE_ROLE,
       jurisdictions: ['Example'],

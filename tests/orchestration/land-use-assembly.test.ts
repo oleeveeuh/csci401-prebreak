@@ -127,6 +127,23 @@ describe('PB-032 assignment assembled from PB-028 and PB-029', () => {
     );
   });
 
+  it('refuses, rather than truncates, an assignment whose request would exceed the byte cap', async () => {
+    const w = await prepareLookupWorkspace('assembly-bytes');
+    const law = await runLaw(w);
+    const fits = buildLandUseAssignment({ law }, assignmentOptions(w, 'standards.min_lot_area'));
+    if (fits.kind !== 'assignment') throw new Error(fits.reason);
+    expect(fits.requestBytes).toBeGreaterThan(1000);
+    expect(fits.requestBytes).toBeLessThanOrEqual(32_768);
+    const refused = buildLandUseAssignment(
+      { law },
+      { ...assignmentOptions(w, 'standards.min_lot_area'), maxRequestBytes: 2_000 },
+    );
+    expect(refused.kind).toBe('refused');
+    if (refused.kind !== 'refused') return;
+    expect(refused.reason).toContain('2000-byte cap');
+    expect(refused.reason).toContain('Gov. Code § 66411.7(a)');
+    expect(refused.reason).toContain('split');
+  });
   it('keeps the law-only form equal to the combined builder with one handoff', async () => {
     const w = await prepareLookupWorkspace('assembly-law-only');
     const law = await runLaw(w);

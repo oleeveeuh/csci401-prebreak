@@ -28,6 +28,7 @@
  *   - The result is validated again here, so a tampered or mismatched result
  *     is rejected before any write.
  */
+import { readdirSync } from 'node:fs';
 import { z } from 'zod';
 import { EvidenceItem } from '../schemas/evidence.js';
 import { Id, IsoDate } from '../schemas/project-input.js';
@@ -35,6 +36,7 @@ import { RequestId } from '../schemas/research-request.js';
 import { appendEvidence, readEvidenceStore } from '../evidence/store.js';
 import {
   artifactHash,
+  artifactPath,
   canonicalJson,
   publishArtifactOnce,
   readHashBoundArtifact,
@@ -47,6 +49,7 @@ export const LAND_USE_ASSESSMENTS_DIR = 'research/land-use';
 const LandUseAssessmentsArtifact = z.strictObject({
   formatVersion: z.literal('land-use-assessments-1'),
   taskId: RequestId,
+  assignmentTaskId: Id,
   packetId: Id,
   catalogRowId: Id,
   assignmentSha256: z.string().regex(/^[a-f0-9]{64}$/),
@@ -77,6 +80,8 @@ export type LandUseAdoption = {
  */
 export function adoptLandUseResult(
   workspacePath: string,
+  /** The workspace task; the assignment's task ID is the per-field one. */
+  taskId: string,
   assignmentInput: unknown,
   resultInput: unknown,
   options: AdoptLandUseOptions,
@@ -87,7 +92,6 @@ export function adoptLandUseResult(
   const recordedAt = IsoDate.parse(options.recordedAt);
   const assignment = LandUseAssignment.parse(assignmentInput);
   const result = validateLandUseResult(assignment, resultInput);
-  const taskId = assignment.task.taskId;
   const fieldId = assignment.task.catalogRowId!;
   const { root } = readTaskContext(workspacePath, taskId);
 
@@ -137,6 +141,7 @@ export function adoptLandUseResult(
   const bytes = canonicalJson({
     formatVersion: 'land-use-assessments-1',
     taskId,
+    assignmentTaskId: assignment.task.taskId,
     packetId: result.packet.packetId,
     catalogRowId: fieldId,
     assignmentSha256: result.assignmentSha256,
@@ -157,6 +162,48 @@ export function adoptLandUseResult(
     evidenceIds: evidence.map((item) => item.evidenceId),
     reusedEvidenceIds,
   };
+}
+
+/**
+ * Every assessments sidecar for the task, verified, with one map from evidence
+ * ID to assessment. Export and verification read treatment and effective date
+ * from here; the sidecar is the permanent home (decided November 1), because
+ * adoption reuses the stages' stored evidence items unchanged and the store is
+ * append-only, so those items can never carry an assessment themselves.
+ * Sidecars that disagree about one evidence ID are an error.
+ */
+export function listLandUseAssessments(
+  workspacePath: string,
+  taskId: string,
+): {
+  artifacts: { relativePath: string; artifact: LandUseAssessmentsArtifact }[];
+  byEvidenceId: Map<string, LandUseAssessment>;
+} {
+  const { root } = readTaskContext(workspacePath, taskId);
+  const artifacts: { relativePath: string; artifact: LandUseAssessmentsArtifact }[] = [];
+  const byEvidenceId = new Map<string, LandUseAssessment>();
+  let names: string[] = [];
+  try {
+    names = readdirSync(artifactPath(root, LAND_USE_ASSESSMENTS_DIR)).sort();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  for (const name of names) {
+    if (!/^assessments-[a-f0-9]{64}\.json$/.test(name)) continue;
+    const relativePath = `${LAND_USE_ASSESSMENTS_DIR}/${name}`;
+    const artifact = readLandUseAssessments(workspacePath, taskId, relativePath);
+    artifacts.push({ relativePath, artifact });
+    for (const assessment of artifact.assessments) {
+      const prior = byEvidenceId.get(assessment.evidenceId);
+      if (prior !== undefined && canonicalJson(prior) !== canonicalJson(assessment)) {
+        throw new Error(
+          `land-use assessments disagree for evidence ${assessment.evidenceId} (${relativePath})`,
+        );
+      }
+      byEvidenceId.set(assessment.evidenceId, assessment);
+    }
+  }
+  return { artifacts, byEvidenceId };
 }
 
 /** Read and verify a published assessments sidecar. */
