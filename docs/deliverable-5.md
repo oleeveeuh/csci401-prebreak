@@ -53,13 +53,13 @@ That lets us check the whole flow, from request to output, without depending
 on outside websites or paying for API calls. Real research against live
 sources is the goal of the next deliverable.
 
-The shared branch `integration/d5` is at `78dbc47`, where GitHub CI passes. It
-carries `main` at `0cca51c` (PR #53) plus the test run in section 17, the
-PB-032 and PB-034 agents, and the PB-045 adapter. PB-038 and PB-036 subsequently
-merged to `main` through PR #49 and PR #54; `integration/d5` must incorporate
-that newer `main` before its final pull request.
-The full suite is 74 files and 1,270 tests. On CI (Linux) every test passes
-or is skipped; on a Windows machine 1,263 pass, 3 are skipped, 3 fail on
+The shared branch `integration/d5` is at `950d492`, where GitHub CI passes. It
+carries `main` at `d4ce6a6` (PR #49) plus the test run in section 17, the
+PB-032 and PB-034 agents, and the PB-045 adapter. PB-036 subsequently merged to
+`main` through PR #54; `integration/d5` must incorporate that newer `main`
+before its final pull request. The full suite is 75 files and 1,327 tests. On
+CI (Linux) every test passes or is skipped; on a Windows machine 1,320 pass, 3
+are skipped, 3 fail on
 Windows only, as in D4, and one OCR test times out only under full-suite
 load on a slow machine.
 
@@ -337,7 +337,7 @@ PR #44 · Docs: `docs/site-parcel-research.md`
 
 ## 9. PB-032: Land Use and Legal Controls Agent (Ian)
 
-Branch `integration/d5` (pushed; CI passes; carries `main` at `0cca51c`) ·
+Branch `integration/d5` (pushed; CI passes; carries `main` at `d4ce6a6`) ·
 Docs: `docs/land-use-agent.md`
 
 ### 9.1 Overview
@@ -347,14 +347,13 @@ PB-032 turns the law the lookup stages found into a finding for one
 PB-028's zoning proposals and PB-029's quoted provisions. The agent is
 implemented on fixtures, on the same footing as PB-031, PB-035, and PB-037,
 and `pnpm land-use:example` demonstrates it end to end on a scripted runtime.
-What exists: an assignment builder and result validator; deterministic bridges
-from PB-029's provisions and PB-028's zoning proposals into one assignment,
-with explicit adoption of a validated result into the PB-021 store; a
-validator rule that quoted provisions are evidence rather than competing
-values; and the synthesis step
-a run driver calls, a provisional contract for conclusions drawn from
-passages, the payload rule, and the decision that assessments live in a
-sidecar. No model call has been made. A driver calls the synthesis step;
+What exists: an assignment builder and result validator; deterministic
+bridges from PB-029's provisions and PB-028's zoning proposals into one
+assignment, with explicit adoption of a validated result into the PB-021
+store; a validator rule that quoted provisions are evidence rather than
+competing values; the synthesis step a run driver calls; a provisional
+contract for conclusions drawn from passages; the payload rule; and the
+decision that assessments live in a sidecar. No model call has been made. A driver calls the synthesis step;
 the Workspace Lead does not route to this specialist yet (PB-016).
 
 ### 9.2 Implementation
@@ -1037,10 +1036,10 @@ usage, the reservation recorded when usage is unknown, a crossing after a
 valid response reported with its usage, and the timeout clamped to the
 remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
 plan, one-attempt guard, receipt). Merging `main` into the branch conflicted
-only in the three role lists in
-`src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
-`site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
-and build pass; the branch's full suite stands at the numbers in section 9.
+only in the three role lists in `src/harness/tool-permissions.ts`, resolved by
+keeping `document-researcher`, `site-parcel-researcher`, and
+`land-use-researcher`. Typecheck, lint, format, and build pass; the suite
+numbers are in the introduction.
 
 #### What remains
 

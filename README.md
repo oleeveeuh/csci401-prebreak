@@ -45,10 +45,16 @@ or `services.*` field into a validated packet (evidenced or conflicting from
 supported candidates, not-found with the search cited, unavailable with the
 holding source cited, requires-document naming the customer document), never
 reading the absence of a source as the absence of a condition; `pnpm
-physical-services:example` runs it on fixtures with a scripted runtime. Research
-execution, resume, and producing/exporting completed results remain
-separate tasks. All stored evidence stays a proposal until an explicit
-verification stage exists. Prebreak owns final dossier assembly and
+physical-services:example` runs it on fixtures with a scripted runtime. PB-038 adds deterministic
+[claim verification](docs/claim-verification.md): a read-only service that
+re-proves each stored proposal against the PB-020/PB-023 artifacts it cites
+and returns an internal verdict — `verified`, `unsupported`, `contradicted`,
+or `unverifiable` — as an immutable, content-addressed record under
+`verification/`. Verification re-proves retrieval, quotation, and form on
+its own; the semantic "does this passage support this field" question is an
+injected, bounded reviewer boundary, so without one nothing is ever
+`verified`. Research execution, resume, and producing/exporting completed
+results remain separate tasks. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
 
@@ -310,9 +316,13 @@ Only the last one points at the harness or this repository's code.
 ## Current limitations
 
 - **Research execution, extraction, resume, producing/exporting results,
-  calculators, and source verification remain unimplemented.** PB-005's full
+  calculators, and external source retrieval remain unimplemented.** PB-005's full
   catalog loader is connected to intake; PB-004's result schemas are included.
-  Research planning/routing remains future work. The legacy mock workspace uses an
+  PB-038 adds deterministic [claim verification](docs/claim-verification.md)
+  over stored document-anchored proposals, but claims citing sources outside
+  the saved manifest stay `unverifiable` until PB-039, and nothing verifies
+  without an injected support reviewer. Research planning/routing remains
+  future work. The legacy mock workspace uses an
   explicitly labeled two-row development fixture. Prebreak owns final dossier
   assembly and publication.
 - **Role permissions are enforced at the application's tool boundary, with a

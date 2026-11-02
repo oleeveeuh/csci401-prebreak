@@ -58,10 +58,11 @@ collide with the earlier records.
 | `ownership.vesting_owner`                        | Special confidence rationale: "County assessor owner of record, not title vesting."                         |
 | All other assessor fields                        | Proposed as medium-confidence evidence; "County assessor record. Proposals are unverified assertions."      |
 
-## valueMappings convention (PROVISIONAL Q2)
+## valueMappings convention
 
 The assessor evidence store keeps all values as strings. At export time,
-callers must convert to the catalog's expected kind:
+callers must convert to the catalog's expected kind, whose finalized shapes
+are defined by [ADR 0001](adr/0001-output-contract.md):
 
 | Catalog kind | Stored as                            | Export with                                     |
 | ------------ | ------------------------------------ | ----------------------------------------------- |
@@ -70,8 +71,9 @@ callers must convert to the catalog's expected kind:
 | `list`       | JSON-array string e.g. `'["a","b"]'` | `{ kind: 'list', value: JSON.parse(stored) }`   |
 | `text`       | Plain string                         | `{ kind: 'text', value: stored }`               |
 
-These conventions are marked PROVISIONAL because Q2 (non-text value
-shapes) has not been confirmed with the sponsor.
+The exported shapes were PB-004's provisional guesses when this convention
+was written; they are now the finalized team encoding, so this table is a
+stable interface rather than a pending question.
 
 ## asOf convention
 

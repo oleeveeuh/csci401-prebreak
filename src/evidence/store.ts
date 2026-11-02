@@ -195,8 +195,19 @@ function loadStore(root: string, request: ResearchRequest) {
 }
 
 export function readEvidenceStore(workspacePath: string, taskId: string): EvidenceState {
-  const { root, request } = readTaskContext(workspacePath, taskId);
-  return loadStore(root, request).state;
+  return readEvidenceStoreFromContext(readTaskContext(workspacePath, taskId), taskId);
+}
+
+/**
+ * Same read against an already-validated task context, so chained stages
+ * (PB-038) do not re-read and re-validate the whole workspace per artifact.
+ */
+export function readEvidenceStoreFromContext(
+  context: { root: string; request: ResearchRequest },
+  taskId: string,
+): EvidenceState {
+  if (context.request.taskId !== taskId) throw new Error('evidence task mismatch');
+  return loadStore(context.root, context.request).state;
 }
 
 /** Single-writer lock + immutable transaction; failed writes never replace earlier evidence. */

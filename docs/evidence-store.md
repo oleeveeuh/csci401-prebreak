@@ -44,9 +44,14 @@ authority level, binding-authority judgment, public sourceType or primary flag.
 authorityLevel? }` separately. Output ID and publisher must match the internal
 record. A caller supplies sourceType, title, locator and primary explicitly;
 URL/citation alone are insufficient. No existing schema/caller is broken.
-Authority level is retained internally because its public placement is still
-`PROVISIONAL(Q3)`. Controls/authoritySearches remain empty in this adapter;
-no automatic conversion from authoritiesSearched to the provisional public shape.
+Since [ADR 0001](adr/0001-output-contract.md), the catalog's authority level
+attaches publicly to `authoritySearches` entries, never to sources or
+findings (the sponsor fixes those shapes); `SourceExportMetadata.authorityLevel`
+stays available for callers that know it and is never inferred from a
+classification or jurisdiction. Preparation carries `authoritiesSearched`
+verbatim from the packets a decision cites — equal entries collapse, sorted
+by canonical JSON — while `controls` stays an empty array: the stakeholder
+format reserves the key but defines no content, so none is fabricated.
 
 `src/evidence/prepare-output.ts` exports
 `prepareEvidenceOutput(workspacePath, taskId, { patchId, decisions })`.
@@ -157,4 +162,5 @@ separately tested collisions/isolation/failures and demonstrated save/reload and
 preparation. Mentor explanation: research can now be saved without losing its
 sources or disagreements, and the engine refuses to invent missing export
 metadata. This supports future resume work without claiming resume is finished.
-Hours are for Ian to estimate. Sponsor Q2/Q3/Q7 remain provisional.
+Hours are for Ian to estimate. Q2/Q3 were finalized by
+[ADR 0001](adr/0001-output-contract.md); sponsor Q7 remains provisional.
