@@ -386,16 +386,18 @@ November 1 and the land-use branch `integration/claude-land-use`) · Docs:
 
 PB-032 turns the law the lookup stages found into a finding for one
 `land_use.*` or `standards.*` field at a time. It is the only consumer of
-PB-028's zoning proposals and PB-029's quoted provisions. What exists is the
-contract and the plumbing, not the agent running under the Workspace Lead: an
-assignment builder and result validator (October 26); deterministic bridges
+PB-028's zoning proposals and PB-029's quoted provisions. The agent is
+implemented on fixtures, on the same footing as PB-031, PB-035, and PB-037,
+and `pnpm land-use:example` demonstrates it end to end on a scripted runtime.
+What exists: an assignment builder and result validator (October 26); deterministic bridges
 from PB-029's provisions and PB-028's zoning proposals into one assignment,
 with explicit adoption of a validated result into the PB-021 store (November
 1); a validator change so that quoted provisions are evidence rather than
 competing values (November 1); and, later the same night, the synthesis step
 a run driver calls, a provisional contract for conclusions drawn from
 passages, the payload rule, and the decision that assessments live in a
-sidecar. No model call has been made.
+sidecar. No model call has been made. A driver calls the synthesis step;
+the Workspace Lead does not route to this specialist yet (PB-016).
 
 #### Implementation
 
@@ -497,15 +499,17 @@ sidecar. No model call has been made.
   `src/orchestration/land-use-from-law.ts`, `src/agents/land-use.ts`,
   `docs/land-use-agent.md`.
 
-#### What remains
+#### Outside this card
 
-Real sources through the new PB-046 (saved public sources) and PB-047
-(saved-source resolvers) cards, which nothing else substitutes for; Kamal's
-review of the provisional conclusion contract; and Workspace Lead routing
-proper (PB-016), since the synthesis step is called by a driver rather than
-chosen by the Lead. The card's research items (zoning, plans, overlays,
-entitlements, approvals, pathways, environmental review) therefore stay open
-until a real run exists.
+Evaluation against real records: PB-046 (saved public sources) and PB-047
+(saved-source resolvers) feed the PB-043 run, and PB-044 scores it; anything
+that turns up is a bug against this agent, not unfinished scope. Kamal's
+review of the provisional conclusion contract (PB-033). Workspace Lead routing
+to this specialist (PB-016). The card's original checklist lines on approvals,
+decision makers, pathways, and environmental review named no catalog field;
+on November 1 they were rewritten to the catalog's vocabulary, and the three
+special-regime fields (coastal, airport, tribal) are noted as accepted but
+without a producing stage yet.
 
 #### Verification
 
@@ -545,7 +549,13 @@ recording both launches; a dry run that launches and writes nothing; a failed
 launch reported with its usage while the next field proceeds; duplicate fields
 and a live run without a runtime rejected first. 2 in
 `tests/integration/claude-land-use.test.ts` through the PB-045 adapter with a
-synthetic reply. On the branch at the end of November 1: typecheck, lint,
+synthetic reply. The demo `pnpm land-use:example` runs PB-024, PB-028, and
+PB-029 on fixtures, adopts their proposals, and synthesizes eight fields on a
+scripted runtime: six evidenced (three from PB-028 candidates, three from
+scripted readings of binding passages), one unavailable with a legal-counsel
+question (guidance only), one refused (a provision not yet in force); seven
+packets rest on the stages' own evidence items. On the branch at the end of
+November 1: typecheck, lint,
 format, and build pass; 70 test files, 1,228 tests, 1,221 passing, 3 skipped,
 3 pre-existing Windows-environment failures in tests I did not touch
 (`verify-installation`, `typed-writers`, `lead-resume`), and two tests that

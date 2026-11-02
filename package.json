@@ -24,7 +24,8 @@
     "document-research:example": "node scripts/demo-document-research.mjs",
     "case-scouts:example": "node scripts/demo-case-scouts.mjs",
     "site-parcel:example": "node scripts/demo-site-parcel-research.mjs",
-    "fixture-run:example": "node scripts/demo-fixture-run.mjs"
+    "fixture-run:example": "node scripts/demo-fixture-run.mjs",
+    "land-use:example": "node scripts/demo-land-use.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.1.5-rc.2",

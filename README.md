@@ -33,7 +33,13 @@ jurisdiction proposals, PB-025 parcel-assessor proposals, and PB-026
 parcel-matched GIS layers into validated parcel, ownership, jurisdiction, and
 physical-site packets — with GIS-scoped fields carrying values only from
 parcel-matched PB-026 sources, and staying explicitly unavailable when
-PB-026 has not run. Research
+PB-026 has not run. PB-032 adds the [Land Use and Legal Controls Agent](docs/land-use-agent.md):
+a tool-free specialist that reads PB-028's zoning candidates and PB-029's
+quoted provisions for one `land_use.*` or `standards.*` field at a time,
+keeps quoted passages as evidence rather than values, may draw a verbatim
+reading from a binding passage, and whose validated packet is adopted into
+PB-021 explicitly; `pnpm land-use:example` runs it on fixtures with a
+scripted runtime. Research
 execution, resume, and producing/exporting completed results remain
 separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
