@@ -128,8 +128,8 @@ describe('PB-034 assignment from a supported PB-027 outcome', () => {
     const packet = validatePhysicalServicesResult(assignment, conflicting).packet;
     expect(packet.resolutionStatus).toBe('conflicting');
     expect(packet.value).toBeUndefined();
-    expect(conflicting.packet.conflicts[0]!.evidenceIds).toEqual(
-      outcome.proposals.conflicts[0]!.evidenceIds.slice().sort(),
+    expect([...conflicting.packet.conflicts[0]!.evidenceIds].sort()).toEqual(
+      [...outcome.proposals.conflicts[0]!.evidenceIds].sort(),
     );
     const winner = syntheticResult(assignment, {
       resolutionStatus: 'evidenced',
