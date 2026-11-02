@@ -9,7 +9,7 @@ import {
 } from '../../src/orchestration/land-use.js';
 import { parseResearchPacket } from '../../src/schemas/research-packet.js';
 
-describe('PB-038 + PB-032 integration (synthetic responses, no network)', () => {
+describe('PB-045 + PB-032 integration (synthetic responses, no network)', () => {
   it.each([false, true])(
     'passes the shared runtime contract; forged task = %s',
     async (forgeTask) => {

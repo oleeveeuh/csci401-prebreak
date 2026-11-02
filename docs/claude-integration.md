@@ -1,4 +1,4 @@
-# PB-038: Claude integration and a bounded connection test
+# PB-045 (formerly PB-038): Claude integration and a bounded connection test
 
 `ClaudeHarnessRuntime` implements the existing `HarnessRuntime` interface for
 one text-only Claude Messages request per call. It adds no dependency and does
@@ -55,7 +55,7 @@ Sources: [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
 PB-035 document research and PB-037 scouts currently request file/web tools.
 They cannot run against this adapter yet. A permission-controlled tool loop and
 their Lead integration remain separate work. This is a provider connection
-foundation, not completed live property research or the entire PB-038 card.
+foundation, not completed live property research or the entire PB-045 card.
 
 ## Cost control and durable smoke-test guard
 

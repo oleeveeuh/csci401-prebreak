@@ -1,4 +1,4 @@
-/** PB-038: one text-only Messages API turn behind HarnessRuntime.
+/** PB-045 (formerly PB-038): one text-only Messages API turn behind HarnessRuntime.
  * No SDK retry loop, tool execution, web search, filesystem access, or subprocess.
  * Tools requested by a specialist fail before sending; model-driven tool loops
  * must be implemented separately before using PB-035/PB-037 live workflows.
