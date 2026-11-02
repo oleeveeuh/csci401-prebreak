@@ -71,7 +71,8 @@ const request = buildLandUseRequest(assignment, {
   maxElapsedMs: 30_000,
   maxOutputTokens: 2048,
 });
-// Caller supplies a started HarnessRuntime and separately controls its budget.
+// Caller supplies a started HarnessRuntime; the Claude adapter takes the run's
+// PB-014 BudgetController as `budget` and checks/records against it itself.
 const run = await runtime.launchSubagent(request);
 // Record run.usage once here, BEFORE any output validation can fail.
 if (run.structuredParseError) throw new Error(run.structuredParseError);

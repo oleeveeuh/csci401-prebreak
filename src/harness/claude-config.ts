@@ -43,19 +43,29 @@ export function claudeCostUsd(
   return (inputTokens * price.input + outputTokens * price.output) / 1_000_000;
 }
 
-/** Conservative text-only estimate, NOT a provider token count or account spending cap.
- * Reserve one token per UTF-8 byte plus 1024 framing tokens, at twice the input
- * rate (also covers 1h cache-write pricing). Output includes thinking tokens.
+/** The token counts a request reserves before it is sent: one input token per
+ * UTF-8 byte plus 1024 framing tokens, doubled (which also covers 1h cache-write
+ * pricing), and the full output cap (output includes thinking tokens). These are
+ * the counts charged to a run budget when the provider reports no usage.
  */
+export function claudeReservedTokens(
+  systemPrompt: string,
+  task: string,
+  maxOutputTokens: number,
+): { inputTokens: number; outputTokens: number } {
+  return {
+    inputTokens: 2 * (Buffer.byteLength(systemPrompt + task, 'utf8') + 1024),
+    outputTokens: maxOutputTokens,
+  };
+}
+
+/** Conservative text-only estimate, NOT a provider token count or account spending cap. */
 export function claudeRequestEstimate(
   model: ClaudeModel,
   systemPrompt: string,
   task: string,
   maxOutputTokens: number,
 ): number {
-  return claudeCostUsd(
-    model,
-    2 * (Buffer.byteLength(systemPrompt + task, 'utf8') + 1024),
-    maxOutputTokens,
-  );
+  const reserved = claudeReservedTokens(systemPrompt, task, maxOutputTokens);
+  return claudeCostUsd(model, reserved.inputTokens, reserved.outputTokens);
 }
