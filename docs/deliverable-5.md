@@ -16,10 +16,10 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 6. PB-029: Municipal code and statute search (Jin)
 7. PB-030: Planning case and comparables search (Jin)
 8. PB-031: Site and Parcel Research Agent (Olivia)
-9. PB-035: Documents and Title Research Agent (Olivia)
-10. PB-037: Configurable Case Scout agents (Olivia)
-11. PB-032: Land Use and Legal Controls Agent (Ian)
-12. PB-034: Physical Conditions and Services Agent (Ian)
+9. PB-032: Land Use and Legal Controls Agent (Ian)
+10. PB-034: Physical Conditions and Services Agent (Ian)
+11. PB-035: Documents and Title Research Agent (Olivia)
+12. PB-037: Configurable Case Scout agents (Olivia)
 13. Anthropic model route (Olivia)
 14. In progress: PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
 15. Test run on made-up data (Jin)
@@ -332,45 +332,13 @@ PR #44 · Docs: `docs/site-parcel-research.md`
 
 <!-- Number of tests and what they cover; demo command (`pnpm site-parcel:example`). -->
 
-## 9. PB-035: Documents and Title Research Agent (Olivia)
-
-PR #40 · Docs: `docs/document-research.md`
-
-### 9.1 Overview
-
-<!-- What the agent does and which fields it covers. -->
-
-### 9.2 Implementation
-
-<!-- Key decisions and how they work. Main files. -->
-
-### 9.3 Verification
-
-<!-- Number of tests and what they cover; demo command (`pnpm document-research:example`). -->
-
-## 10. PB-037: Configurable Case Scout agents (Olivia)
-
-PR #41 · Docs: `docs/case-scouts.md`
-
-### 10.1 Overview
-
-<!-- What the scouts do. -->
-
-### 10.2 Implementation
-
-<!-- Key decisions and how they work. Main files. -->
-
-### 10.3 Verification
-
-<!-- Number of tests and what they cover; demo command (`pnpm case-scouts:example`). -->
-
-## 11. PB-032: Land Use and Legal Controls Agent (Ian)
+## 9. PB-032: Land Use and Legal Controls Agent (Ian)
 
 Branch `integration/d5` (unmerged; it carries `main` at `58d637b` merged on
 November 1 and the land-use branch `integration/claude-land-use`) · Docs:
 `docs/land-use-agent.md`
 
-### 11.1 Overview
+### 9.1 Overview
 
 PB-032 turns the law the lookup stages found into a finding for one
 `land_use.*` or `standards.*` field at a time. It is the only consumer of
@@ -387,7 +355,7 @@ passages, the payload rule, and the decision that assessments live in a
 sidecar. No model call has been made. A driver calls the synthesis step;
 the Workspace Lead does not route to this specialist yet (PB-016).
 
-### 11.2 Implementation
+### 9.2 Implementation
 
 - **Assignment and validation (October 26).** `buildLandUseRequest` turns a
   one-field assignment (task, jurisdictions, and evidence items that each
@@ -487,7 +455,7 @@ the Workspace Lead does not route to this specialist yet (PB-016).
   `src/orchestration/land-use-from-law.ts`, `src/agents/land-use.ts`,
   `docs/land-use-agent.md`.
 
-### 11.3 Outside this card
+### 9.3 Outside this card
 
 Evaluation against real records: PB-046 (saved public sources) and PB-047
 (saved-source resolvers) feed the PB-043 run, and PB-044 scores it; anything
@@ -499,7 +467,7 @@ on November 1 they were rewritten to the catalog's vocabulary, and the three
 special-regime fields (coastal, airport, tribal) are noted as accepted but
 without a producing stage yet.
 
-### 11.4 Verification
+### 9.4 Verification
 
 52 tests, all offline. 18 in `tests/orchestration/land-use.test.ts`: request
 shape and hash; exact support; invented sources, dates, quotations, and
@@ -551,12 +519,12 @@ time out only under full-suite load on my machine and pass alone (the PB-023
 OCR deadline test at its 5-second limit, and a harness boot in the Anthropic
 route-patch test at its 20-second limit).
 
-## 12. PB-034: Physical Conditions and Services Agent (Ian)
+## 10. PB-034: Physical Conditions and Services Agent (Ian)
 
 Branch `integration/d5` (feature branch `feat/pb-034-physical-services`,
 merged locally on November 2) · Docs: `docs/physical-services-agent.md`
 
-### 12.1 Overview
+### 10.1 Overview
 
 PB-034 turns what PB-027 found about a parcel's utilities, public services,
 and site conditions into a finding for one `physical.*` or `services.*`
@@ -581,7 +549,7 @@ PB-034 does not re-answer any GIS-scoped physical field; a driver gives
 PB-031 the parcel and GIS fields and PB-034 these 29, and a request for any
 other field is a caller error.
 
-### 12.2 Implementation
+### 10.2 Implementation
 
 - **PB-027's outcome decides the status, and the model cannot move it.**
   PB-027 gives every requested field one explicit outcome with a reason.
@@ -655,7 +623,7 @@ other field is a caller error.
   `physical-services-run.ts`, `scripts/demo-physical-services.mjs`,
   `docs/physical-services-agent.md`.
 
-### 12.3 Verification
+### 10.3 Verification
 
 36 tests, all offline, in four files, plus the role's row in the
 tool-permissions matrix. 13 in `tests/orchestration/physical-services.test.ts`
@@ -715,6 +683,38 @@ tests, 1,263 passing, 3 skipped, the 3 pre-existing Windows-environment
 failures in tests I did not touch (`verify-installation`, `typed-writers`,
 `lead-resume`), and the PB-023 OCR deadline test timing out under
 full-suite load at its 5-second limit, as before. No new failure.
+
+## 11. PB-035: Documents and Title Research Agent (Olivia)
+
+PR #40 · Docs: `docs/document-research.md`
+
+### 11.1 Overview
+
+<!-- What the agent does and which fields it covers. -->
+
+### 11.2 Implementation
+
+<!-- Key decisions and how they work. Main files. -->
+
+### 11.3 Verification
+
+<!-- Number of tests and what they cover; demo command (`pnpm document-research:example`). -->
+
+## 12. PB-037: Configurable Case Scout agents (Olivia)
+
+PR #41 · Docs: `docs/case-scouts.md`
+
+### 12.1 Overview
+
+<!-- What the scouts do. -->
+
+### 12.2 Implementation
+
+<!-- Key decisions and how they work. Main files. -->
+
+### 12.3 Verification
+
+<!-- Number of tests and what they cover; demo command (`pnpm case-scouts:example`). -->
 
 ## 13. Anthropic model route (Olivia)
 
@@ -819,7 +819,7 @@ plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
 into the branch; the only conflicts were the three role lists in
 `src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
 `site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
-and build pass; the branch's full suite stands at the numbers in section 11.
+and build pass; the branch's full suite stands at the numbers in section 9.
 
 #### What remains
 
@@ -1027,7 +1027,7 @@ NWI, FMMP 2022, CEC utility territories, the County General Plan (February
   encoding for the run; score the run against the report field by field,
   classifying each disagreement (scope, date, project assumption, source
   change, our error, possible report error).
-- **PB-032 and PB-045** (mine, sections 11 and 14.3): the synthesis
+- **PB-032 and PB-045** (mine, sections 9 and 14.3): the synthesis
   contract and the bounded live call.
 
 ### 17.5 Checkpoints and spending
