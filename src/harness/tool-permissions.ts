@@ -126,6 +126,7 @@ export const KnownRoles = z.enum([
   'analyst',
   'document-researcher',
   'site-parcel-researcher',
+  'planning-history-researcher',
   'audit',
   'verification',
 ]);
@@ -137,6 +138,7 @@ export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   analyst: 'specialist',
   'document-researcher': 'specialist',
   'site-parcel-researcher': 'specialist',
+  'planning-history-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
   audit: 'audit',
@@ -218,6 +220,10 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  * - The PB-031 site-parcel-researcher holds exactly `read`, for the same
  *   reason: it interprets the verified PB-024/PB-025 artifacts and returns
  *   its result as the structured session reply.
+ * - The PB-036 planning-history-researcher holds exactly `read`, for the
+ *   same reason: it interprets the verified PB-030 planning-history
+ *   artifact (including the comparables kept aside for it) and returns its
+ *   result as the structured session reply.
  * - subagent_fork, send_message, and ask_user_question are granted nowhere.
  */
 export function defaultRoleToolPolicies(): RoleToolPolicies {
@@ -244,6 +250,10 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     },
     {
       role: 'site-parcel-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'planning-history-researcher',
       tools: ['read'],
     },
     {
