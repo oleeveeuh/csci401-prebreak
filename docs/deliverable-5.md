@@ -55,8 +55,8 @@ The work is on the shared branch `integration/d5` at `a6b3a59`, where GitHub CI
 passes. It carries `main` at `d4ce6a6` (PR #49) plus
 the test run in section 15, the PB-032 and PB-034 agents, and the PB-045
 adapter; the pull request from `integration/d5` to `main` is the next step.
-The full suite is 74 files and 1,270 tests. On CI (Linux) every test passes
-or is skipped; on a Windows machine 1,263 pass, 3 are skipped, 3 fail on
+The full suite is 75 files and 1,327 tests. On CI (Linux) every test passes
+or is skipped; on a Windows machine 1,320 pass, 3 are skipped, 3 fail on
 Windows only, as in D4, and one OCR test times out only under full-suite
 load on a slow machine.
 
