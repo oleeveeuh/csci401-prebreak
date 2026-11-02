@@ -257,9 +257,13 @@ export interface ServicesResolver {
 export interface SiteServicesOptions {
   resolver: ServicesResolver;
   locationPath: string;
-  /** Required and never defaulted to the clock, so identical inputs give identical artifacts. */
+  /**
+   * Required and never defaulted to the clock, so identical inputs give
+   * identical artifacts. Also pinned as every EvidenceItem/ConflictRecord
+   * `recordedAt`, so a re-run of the same lookup re-appends cleanly instead
+   * of colliding with the earlier transaction (same rule as PB-026).
+   */
   retrievedOn: IsoDate;
-  now?: () => Date;
 }
 
 // ─── Artifact and outcome ────────────────────────────────────────────────────
@@ -391,7 +395,7 @@ export async function lookupSiteServices(
   const retrievedOn = IsoDate.parse(options?.retrievedOn);
   const { root, request } = readTaskContext(workspacePath, taskId);
   const requestSha256 = artifactHash(canonicalJson(request));
-  const recordedAt = options.now ? options.now().toISOString() : retrievedOn;
+  const recordedAt = retrievedOn;
   const publishResult = (result: SiteServicesResult, proposals?: SiteServicesProposals) =>
     publish(root, taskId, requestSha256, options, retrievedOn, result, proposals);
 
@@ -616,15 +620,22 @@ export async function lookupSiteServices(
     const items = [
       ...store.evidence.filter((e) => e.subjectId === fieldId),
       ...evidence.filter((e) => e.subjectId === fieldId),
-    ].filter(
-      (item, index, all) => all.findIndex((o) => o.evidenceId === item.evidenceId) === index,
-    );
+    ]
+      .filter(
+        (item, index, all) => all.findIndex((o) => o.evidenceId === item.evidenceId) === index,
+      )
+      // Walk in evidence-ID order so the value kept for a within-tolerance
+      // group does not depend on what is already stored; otherwise a re-run
+      // renders the same conflictId with different text and the store rejects it.
+      .sort((a, b) => (a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0));
     const distinct: string[] = [];
     for (const item of items) {
       if (!distinct.some((v) => sameValue(kind, v, item.fact.value)))
         distinct.push(item.fact.value);
     }
     if (distinct.length < 2) continue;
+    // A fixed display order too, so the text never depends on arrival order.
+    distinct.sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     const evidenceIds = items.map((item) => item.evidenceId).sort();
     // Accurate wording (items sharing a value within tolerance are not extra
     // dissenting sources) and truncated values, so the description can never

@@ -20,9 +20,9 @@ the caller stores the proposals.
   address, county, state, coordinates, and the requested GIS fields) and
   returns raw JSON, which the stage validates with `GisResolverOutput`.
 
-`options`: `resolver`, `locationPath` (PB-024's artifact), `retrievedOn`
-(required, never defaulted to the clock), and `now` (optional clock for
-`recordedAt`).
+`options`: `resolver`, `locationPath` (PB-024's artifact), and `retrievedOn`
+(required, never defaulted to the clock). `retrievedOn` is also every stored
+record's `recordedAt`.
 
 No network access happens in this module. `scripts/fixture-gis.mjs` is a
 deterministic offline resolver with fictional data, for tests and demos.
@@ -119,6 +119,8 @@ covers two GIS layers that disagree, and a GIS value that disagrees with
 evidence already in the store for the same field, such as PB-025's assessor
 acreage. To compare with assessor evidence, store PB-025's proposals before
 running PB-026.
+The record's values are listed in a fixed order, so re-running the lookup
+and appending again reproduces the same record instead of colliding with it.
 
 Numbers within 1% (`GIS_NUMBER_TOLERANCE`) count as agreeing, so rounding
 between a polygon's area and an assessor record is not a conflict. This is a
