@@ -545,12 +545,13 @@ recording both launches; a dry run that launches and writes nothing; a failed
 launch reported with its usage while the next field proceeds; duplicate fields
 and a live run without a runtime rejected first. 2 in
 `tests/integration/claude-land-use.test.ts` through the PB-045 adapter with a
-synthetic reply. On the branch: typecheck, lint, format, and build pass; 69
-test files, 1,207 tests, 1,200 passing, 3 skipped, 3 pre-existing
-Windows-environment failures in tests I did not touch
-(`verify-installation`, `typed-writers`, `lead-resume`), and one PB-023 OCR
-deadline test that reaches its 5-second limit on my machine during full-suite
-runs and passes when run alone.
+synthetic reply. On the branch at the end of November 1: typecheck, lint,
+format, and build pass; 70 test files, 1,228 tests, 1,221 passing, 3 skipped,
+3 pre-existing Windows-environment failures in tests I did not touch
+(`verify-installation`, `typed-writers`, `lead-resume`), and two tests that
+time out only under full-suite load on my machine and pass alone (the PB-023
+OCR deadline test at its 5-second limit, and a harness boot in the Anthropic
+route-patch test at its 20-second limit).
 
 ### 12.2 PB-033: Development Standards Agent (Kamal)
 
