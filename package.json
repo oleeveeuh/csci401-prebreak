@@ -22,6 +22,7 @@
     "workspace:research-example": "node scripts/create-research-workspace.mjs",
     "document-research:example": "node scripts/demo-document-research.mjs",
     "case-scouts:example": "node scripts/demo-case-scouts.mjs",
+    "planning-history-research:example": "node scripts/demo-planning-history-research.mjs",
     "site-parcel:example": "node scripts/demo-site-parcel-research.mjs"
   },
   "dependencies": {

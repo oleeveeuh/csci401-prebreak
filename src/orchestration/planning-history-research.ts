@@ -1142,6 +1142,8 @@ export function planningHistoryResearchProposals(
     return source;
   };
 
+  /** Each structured finding's stored evidence ID, keyed by fieldId and case key. */
+  const evidenceIdByCase = new Map<string, string>();
   for (const summary of result.fieldSummaries) {
     if (summary.outcome !== 'researched') continue;
     const byField = support.cases.get(summary.fieldId);
@@ -1164,11 +1166,13 @@ export function planningHistoryResearchProposals(
         derivation: 'source-extracted-value',
       };
       facts.push(fact);
+      const evidenceId = evidenceRecordId('evidence', taskId, {
+        fieldId: summary.fieldId,
+        factId: fact.factId,
+      });
+      evidenceIdByCase.set(`${summary.fieldId}\u0000${historyCaseKey(finding.caseRef, finding.sourceIndex)}`, evidenceId);
       evidence.push({
-        evidenceId: evidenceRecordId('evidence', taskId, {
-          fieldId: summary.fieldId,
-          factId: fact.factId,
-        }),
+        evidenceId,
         subjectId: summary.fieldId,
         fact,
         confidence: 'medium',
@@ -1181,17 +1185,38 @@ export function planningHistoryResearchProposals(
     }
   }
 
-  const conflicts: ConflictRecord[] = result.conflicts.map((conflict) => ({
-    conflictId: evidenceRecordId('conflict', taskId, {
-      fieldId: conflict.fieldId,
-      caseRef: conflict.caseRef,
-      evidenceIds: [...conflict.evidenceIds].sort(),
-    }),
-    subjectId: conflict.fieldId,
-    evidenceIds: [...conflict.evidenceIds].sort(),
-    description: conflict.description,
-    recordedAt,
-  }));
+  const conflicts: ConflictRecord[] = result.conflicts.map((conflict) => {
+    // The result echoes PB-030's recorded conflict verbatim; in the store,
+    // its sides are PB-036's own findings for those records, so the stored
+    // conflict references evidence this batch itself carries. A side without
+    // a structured finding keeps PB-030's recorded evidence ID.
+    const recorded = support.conflicts.find(
+      (entry) =>
+        entry.fieldId === conflict.fieldId &&
+        normalizeCaseRefKey(entry.caseRef) === normalizeCaseRefKey(conflict.caseRef),
+    );
+    const resolvedIds = conflict.evidenceIds.map((evidenceId) => {
+      const side = recorded?.sides.find((entry) => entry.evidenceId === evidenceId);
+      if (side === undefined) return evidenceId;
+      return (
+        evidenceIdByCase.get(
+          `${conflict.fieldId}\u0000${historyCaseKey(conflict.caseRef, side.sourceIndex)}`,
+        ) ?? evidenceId
+      );
+    });
+    const evidenceIds = [...new Set(resolvedIds)].sort();
+    return {
+      conflictId: evidenceRecordId('conflict', taskId, {
+        fieldId: conflict.fieldId,
+        caseRef: conflict.caseRef,
+        evidenceIds,
+      }),
+      subjectId: conflict.fieldId,
+      evidenceIds,
+      description: conflict.description,
+      recordedAt,
+    };
+  });
 
   const sources = [...citedSourceIndexes]
     .map((index) => sourcesByIndex.get(index))
