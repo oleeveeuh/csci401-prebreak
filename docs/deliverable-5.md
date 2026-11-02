@@ -21,6 +21,7 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 11. Anthropic model route (Olivia)
 12. In progress: PB-032 (Ian), PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
 13. Test run on made-up data (Jin)
+    - 13A. PB-034: Physical Conditions and Services Agent (Ian)
 14. Conclusion and Next Steps
 15. Deliverable 6 test case and plan (Ian)
 
@@ -738,6 +739,171 @@ runs the real stages through to a saved, contract-valid output.
 
 No AI agents or Workspace Lead (PB-002, PB-012–PB-018), no document reading
 (PB-020, PB-022, PB-023), no calculated fields, and made-up data only.
+
+## 13A. PB-034: Physical Conditions and Services Agent (Ian)
+
+Branch `integration/d5` (feature branch `feat/pb-034-physical-services`,
+merged locally on November 2) · Docs: `docs/physical-services-agent.md`
+
+### 13A.1 Overview
+
+PB-034 turns what PB-027 found about a parcel's utilities, public services,
+and site conditions into a finding for one `physical.*` or `services.*`
+field at a time. It is the only consumer of PB-027's per-field outcomes. The
+agent is implemented on fixtures, on the same footing as PB-031, PB-032,
+PB-035, and PB-037, and `pnpm physical-services:example` demonstrates it end
+to end on a scripted runtime. No model call has been made. A driver calls
+the synthesis step; the Workspace Lead does not route to this specialist
+yet (PB-016).
+
+It covers exactly the 29 fields PB-027 proposes, in PB-027's four groups:
+services (water and sewer provider and service status, stormwater,
+electric, gas, telecom, fire, police, schools, refuse), capacity (water,
+sewer, electric), site conditions (access, road conditions, utility poles,
+overhead and underground lines, pipelines, wells or septic, encroachments,
+trees), and environmental conditions no GIS layer answers (geotechnical,
+drainage, protected species, cultural resources, air quality). Reading the
+merged code corrected two assumptions I started with: `physical.cultural`
+and `physical.air_quality` are PB-027 fields, not unproduced ones, and
+`services.transit` is a PB-026 GIS field that PB-031 already packets. So
+PB-034 does not re-answer any GIS-scoped physical field; a driver gives
+PB-031 the parcel and GIS fields and PB-034 these 29, and a request for any
+other field is a caller error.
+
+### 13A.2 Implementation
+
+- **PB-027's outcome decides the status, and the model cannot move it.**
+  PB-027 gives every requested field one explicit outcome with a reason.
+  The agent carries it into the packet: `supported` becomes `evidenced`
+  (one agreeing value, quoted exactly) or `conflicting` (both candidates
+  kept, one conflict record citing exactly their evidence IDs, no winner);
+  `not-found` stays `not-found`, with the search that came back empty
+  cited in `authoritiesSearched` (the hash-bound PB-027 artifact, naming
+  the resolver and version, plus the source when the resolver named one)
+  and a fixed caveat that a search that found nothing is not a finding that
+  no condition or service exists; `unavailable` stays `unavailable` with a
+  holding source cited (the source the resolver could not read, or the
+  PB-027 lookup record itself with the stated reason), because the export
+  schema and claim verification both need a source behind an unavailable
+  finding; `requires-document` stays `requires-document`, with open
+  questions requesting exactly the documents PB-027 named (a will-serve
+  letter or capacity study for capacity, a site survey or photographs for
+  site conditions, a geotechnical, biological, or cultural report for the
+  rest). PB-027's `unknown` (no source answered, a point-only parcel match,
+  a value that did not fit the field, or an ambiguous parcel) has no honest
+  packet status, so the field is refused before any launch and stays in
+  `remainingFieldIds` with PB-027's reason. `not-applicable` and `derived`
+  are never produced. I chose to allow `not-found` here, where PB-032
+  forbids it, because PB-027 really runs a search and records it in an
+  artifact the packet can cite by path.
+- **Values are PB-027's, never the model's.** Every PB-027 fact is a
+  source-extracted value, so every evidence item is a value candidate; there
+  are no quoted passages or readings. A packet is `evidenced` only with the
+  exact stored value of an agreeing candidate; a restated, normalized, or
+  combined value is rejected, and so is a condition no candidate states.
+  Agreement follows PB-027's own rule (text case-insensitively, numbers
+  within one percent, lists by JSON content), mirrored in
+  `servicesValuesAgree` so the agent and the stage never disagree about a
+  conflict for the same store. A list-kind field keeps the JSON-array
+  string PB-027 proposed. A capacity claim from a service-area map, which
+  PB-027 already declined, sits in PB-027's raw findings and never reaches
+  a packet; the demo checks this by string.
+- **Role and request.** `physical-services-researcher` is a depth-1
+  specialist whose policy grants `read` only; the assignment request
+  narrows that to no tools because the caller supplies PB-027's outcome
+  inline. The role is in `src/harness/tool-permissions.ts`, the matrix in
+  `docs/tool-permissions.md`, and the pinned test. The request carries the
+  assignment, its hash, and an output guide; the result echoes the hash,
+  and the validator rejects a result copied from another assignment,
+  invented usage, an invented source, fact, search, or date (conflicts and
+  open questions must carry `producedAt`), changed source metadata, or any
+  packet-level summary metadata.
+- **Bridge from PB-027.** `buildPhysicalServicesAssignment` reads a PB-027
+  outcome (`result`, `proposals`, and the artifact path, whose header
+  supplies the resolver name and `retrievedOn`) and builds the assignment
+  for one field, or refuses it. Candidates keep PB-027's fact, source, and
+  evidence, fact, and source IDs; a holding source the resolver named is
+  built with PB-027's own source-ID rule, so a later supported answer from
+  the same source shares the ID. PB-027's own conflict record for the
+  field is carried as a limitation. The payload rule is PB-032's: refuse,
+  never truncate, above the adapter's input cap.
+- **Adoption and the synthesis step.** `adoptPhysicalServicesResult`
+  validates again and appends one PB-021 transaction: the per-field task
+  assignment (`physicalServicesTaskId`, the PB-031 and PB-032 convention),
+  every source including a holding source, the facts, PB-027's stored
+  evidence items reused unchanged, and the packet. Adopt PB-027's
+  proposals before the agent result; the reverse collides by design. There
+  is no assessments sidecar: these are site facts, not legal controls.
+  `runPhysicalServicesSynthesis` follows `runLandUseSynthesis`: one
+  outcome per field (`refused`, `planned`, `adopted`, `failed`), a dry run
+  that launches and writes nothing, task jurisdictions defaulted from the
+  saved request's subject, and the runtime owning the budget.
+- **Files.** `src/agents/physical-services.ts`,
+  `src/orchestration/physical-services.ts` (contract and validator),
+  `physical-services-from-services.ts` (bridge), `physical-services-adopt.ts`,
+  `physical-services-run.ts`, `scripts/demo-physical-services.mjs`,
+  `docs/physical-services-agent.md`.
+
+### 13A.3 Verification
+
+36 tests, all offline, in four files, plus the role's row in the
+tool-permissions matrix. 13 in `tests/orchestration/physical-services.test.ts`
+(hand-built assignments): the depth-1 tool-free request and hash; fields
+outside PB-027, GIS fields, and the wrong role refused; evidence, holding
+sources, documents, and the caveat tied to the outcome; the exact
+candidate value evidenced and a restated one rejected; disagreeing
+candidates kept `conflicting` with both cited, a winner, a partial
+citation, and a redated conflict rejected; PB-027's agreement rule; the
+stored list form; `not-found` with the search cited and a claimed,
+dropped, or invented search rejected; the absence of a source never
+reported as `not-applicable`, a value, or an invented empty list;
+`unavailable` with the holding source cited and an open question required;
+a capacity field `requires-document` naming exactly the requested
+document, with the map's claim never a value; a copied result, invented
+usage, an invented source, a changed source date, an invented fact, and
+packet summary metadata rejected. 13 in
+`tests/orchestration/physical-services-from-services.test.ts`, which drive
+the real PB-027 stage over `scripts/fixture-services.mjs`: a supported
+field's candidates with the stage's IDs; the stored list form; both sides
+of a PB-027 conflict with the stage's record carried; the documents for a
+capacity field a map tried to answer, a resolver's own request, and a site
+condition; `not-found` citing the lookup record and, when named, the
+source; `unavailable` citing the lookup record, or the named source under
+PB-027's own ID; whole-lookup `unavailable`, a throwing resolver, and
+whole-lookup `not-found`; every `unknown` outcome refused (no source,
+point-only match, unfit value, ambiguous parcel); an unrequested field
+refused and a wrong field, task, or empty jurisdiction list rejected; the
+byte-cap refusal. 6 in `tests/orchestration/physical-services-adopt.test.ts`:
+the packet appended on PB-027's own stored evidence with a repeat as a
+no-op; a conflicting packet with both candidates and the lifted conflict;
+an unavailable packet with its holding source and no evidence; not-found
+and requires-document packets with no value; evidence created when absent
+and the stage's later append colliding; a tampered result and a missing
+date rejected before any write. 4 in
+`tests/orchestration/physical-services-run.test.ts`, driving the real
+Claude adapter with a scripted reply behind a fake transport: five fields
+built, launched, validated, and adopted with one outcome each (evidenced,
+requires-document, not-found, unavailable, refused), the run budget
+recording four launches, and jurisdictions defaulted from the request; a
+dry run that launches and writes nothing; a failed launch reported with
+its usage while the next field proceeds; duplicate fields and a live run
+without a runtime rejected first.
+
+The demo `pnpm physical-services:example` runs PB-024 and PB-027 (the
+fixture's `conflict` mode) in a throwaway workspace, adopts PB-027's
+proposals, and synthesizes six fields on a scripted runtime, one per
+outcome kind: `services.water_service` evidenced, `services.water_provider`
+conflicting (two maps disagree), `services.water_capacity`
+requires-document (a map claimed capacity; the claim never reaches a
+packet), `services.gas` not-found with the search cited,
+`physical.geotechnical` unavailable with the holding source cited, and
+`physical.drainage` refused (no source answered). Five packets rest on
+PB-027's own three evidence items and three sources. On the branch on
+November 2: typecheck, lint, format, and build pass; 74 test files, 1,270
+tests, 1,263 passing, 3 skipped, the 3 pre-existing Windows-environment
+failures in tests I did not touch (`verify-installation`, `typed-writers`,
+`lead-resume`), and the PB-023 OCR deadline test timing out under
+full-suite load at its 5-second limit, as before. No new failure.
 
 ## 14. Conclusion and Next Steps
 

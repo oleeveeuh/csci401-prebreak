@@ -225,12 +225,29 @@ used.
 
 ## Tests
 
-See the hand-back and the Deliverable 5 section for counts. The suites:
-`tests/orchestration/physical-services.test.ts` (contract and validator),
-`physical-services-from-services.test.ts` (bridge, driven through the real
-PB-027 stage over `scripts/fixture-services.mjs`),
-`physical-services-adopt.test.ts`, `physical-services-run.test.ts`, and the
-role row in `tests/harness/tool-permissions.test.ts`.
+36 offline tests in four files, plus the role's row in the tool-permissions
+matrix (`tests/harness/tool-permissions.test.ts`):
+
+- `tests/orchestration/physical-services.test.ts` (13, hand-built
+  assignments): the request shape and hash; fields outside PB-027 and the
+  wrong role refused; evidence, holding sources, documents, and the caveat
+  tied to the outcome; exact values evidenced and restated ones rejected;
+  conflicts kept with both candidates; PB-027's agreement rule; the stored
+  list form; not-found with the search cited; absence never reported as a
+  condition; unavailable with the holding source; capacity
+  requires-document naming the document; copied, invented, and redated
+  results rejected.
+- `tests/orchestration/physical-services-from-services.test.ts` (13, through
+  the real PB-027 stage over `scripts/fixture-services.mjs`): each outcome
+  bridged, the named-source paths, whole-lookup outcomes, every `unknown`
+  refused, caller errors, and the byte cap.
+- `tests/orchestration/physical-services-adopt.test.ts` (6): stage evidence
+  reused, every status stored, a repeat as a no-op, collisions, and
+  rejections before any write.
+- `tests/orchestration/physical-services-run.test.ts` (4, through the real
+  Claude adapter over a scripted transport): one outcome per field with the
+  budget recording launches, the dry run, a failed launch, and argument
+  checks.
 
 ## Open questions
 
