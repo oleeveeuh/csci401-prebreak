@@ -344,14 +344,13 @@ PB-032 turns the law the lookup stages found into a finding for one
 PB-028's zoning proposals and PB-029's quoted provisions. The agent is
 implemented on fixtures, on the same footing as PB-031, PB-035, and PB-037,
 and `pnpm land-use:example` demonstrates it end to end on a scripted runtime.
-What exists: an assignment builder and result validator; deterministic bridges
-from PB-029's provisions and PB-028's zoning proposals into one assignment,
-with explicit adoption of a validated result into the PB-021 store; a
-validator rule that quoted provisions are evidence rather than competing
-values; and the synthesis step
-a run driver calls, a provisional contract for conclusions drawn from
-passages, the payload rule, and the decision that assessments live in a
-sidecar. No model call has been made. A driver calls the synthesis step;
+What exists: an assignment builder and result validator; deterministic
+bridges from PB-029's provisions and PB-028's zoning proposals into one
+assignment, with explicit adoption of a validated result into the PB-021
+store; a validator rule that quoted provisions are evidence rather than
+competing values; the synthesis step a run driver calls; a provisional
+contract for conclusions drawn from passages; the payload rule; and the
+decision that assessments live in a sidecar. No model call has been made. A driver calls the synthesis step;
 the Workspace Lead does not route to this specialist yet (PB-016).
 
 ### 9.2 Implementation
@@ -806,10 +805,10 @@ usage, the reservation recorded when usage is unknown, a crossing after a
 valid response reported with its usage, and the timeout clamped to the
 remaining run time) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
 plan, one-attempt guard, receipt). Merging `main` into the branch conflicted
-only in the three role lists in
-`src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
-`site-parcel-researcher`, and `land-use-researcher`. Typecheck, lint, format,
-and build pass; the branch's full suite stands at the numbers in section 9.
+only in the three role lists in `src/harness/tool-permissions.ts`, resolved by
+keeping `document-researcher`, `site-parcel-researcher`, and
+`land-use-researcher`. Typecheck, lint, format, and build pass; the suite
+numbers are in the introduction.
 
 #### What remains
 
