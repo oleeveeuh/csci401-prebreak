@@ -33,7 +33,19 @@ jurisdiction proposals, PB-025 parcel-assessor proposals, and PB-026
 parcel-matched GIS layers into validated parcel, ownership, jurisdiction, and
 physical-site packets — with GIS-scoped fields carrying values only from
 parcel-matched PB-026 sources, and staying explicitly unavailable when
-PB-026 has not run. PB-038 adds deterministic
+PB-026 has not run. PB-032 adds the [Land Use and Legal Controls Agent](docs/land-use-agent.md):
+a tool-free specialist that reads PB-028's zoning candidates and PB-029's
+quoted provisions for one `land_use.*` or `standards.*` field at a time,
+keeps quoted passages as evidence rather than values, may draw a verbatim
+reading from a binding passage, and whose validated packet is adopted into
+PB-021 explicitly; `pnpm land-use:example` runs it on fixtures with a
+scripted runtime. PB-034 adds the [Physical Conditions and Services Agent](docs/physical-services-agent.md):
+a tool-free specialist that carries PB-027's outcome for one `physical.*`
+or `services.*` field into a validated packet (evidenced or conflicting from
+supported candidates, not-found with the search cited, unavailable with the
+holding source cited, requires-document naming the customer document), never
+reading the absence of a source as the absence of a condition; `pnpm
+physical-services:example` runs it on fixtures with a scripted runtime. PB-038 adds deterministic
 [claim verification](docs/claim-verification.md): a read-only service that
 re-proves each stored proposal against the PB-020/PB-023 artifacts it cites
 and returns an internal verdict — `verified`, `unsupported`, `contradicted`,
@@ -45,6 +57,13 @@ injected, bounded reviewer boundary, so without one nothing is ever
 results remain separate tasks. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
+
+PB-045 adds an opt-in [direct Claude text-only runtime and connection-test preparation](docs/claude-integration.md).
+`pnpm claude:smoke` prints a dry-run plan without contacting Claude. The live test
+is deferred; model-driven file/web tools and full property runs are not enabled.
+It reads the same `ANTHROPIC_API_KEY` as the harness `anthropic` route described
+under "Run against the real model" below; the two paths differ in what they offer
+(harness tools versus bounded text-only calls with local cost limits), not in setup.
 The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
@@ -217,13 +236,13 @@ Copy the example file and fill in real values. **Never commit `.env`.**
 cp .env.example .env
 ```
 
-| Variable (example names) | Used for                                                                   | Required for tests? |
-| ------------------------ | -------------------------------------------------------------------------- | ------------------- |
-| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                  | No                  |
-| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                  | No                  |
-| `ANTHROPIC_API_KEY`      | Claude models via the harness `anthropic` route (`--provider anthropic`)   | No                  |
-| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself            | No                  |
-| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one | No                  |
+| Variable (example names) | Used for                                                                                                                                          | Required for tests? |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                                                                                         | No                  |
+| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                                                                                         | No                  |
+| `ANTHROPIC_API_KEY`      | Claude models on either path: the harness `anthropic` route (`--provider anthropic`) or the direct text-only adapter (`pnpm claude:smoke --live`) | No                  |
+| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself                                                                                   | No                  |
+| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one                                                                        | No                  |
 
 `.env` is loaded automatically by the example-workspace script. Only an
 allowlisted subset of the parent environment reaches the harness child

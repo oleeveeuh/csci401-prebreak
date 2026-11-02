@@ -126,6 +126,8 @@ export const KnownRoles = z.enum([
   'analyst',
   'document-researcher',
   'site-parcel-researcher',
+  'land-use-researcher',
+  'physical-services-researcher',
   'planning-history-researcher',
   'audit',
   'verification',
@@ -138,6 +140,8 @@ export const ROLE_CATEGORY: Readonly<Record<KnownRole, RoleCategory>> = {
   analyst: 'specialist',
   'document-researcher': 'specialist',
   'site-parcel-researcher': 'specialist',
+  'land-use-researcher': 'specialist',
+  'physical-services-researcher': 'specialist',
   'planning-history-researcher': 'specialist',
   'zoning-scout': 'case-scout',
   'document-scout': 'case-scout',
@@ -220,6 +224,12 @@ export function parseRoleToolPolicies(input: unknown): RoleToolPolicies {
  * - The PB-031 site-parcel-researcher holds exactly `read`, for the same
  *   reason: it interprets the verified PB-024/PB-025 artifacts and returns
  *   its result as the structured session reply.
+ * - The PB-032 land-use-researcher holds exactly `read` as well; its
+ *   assignment request narrows that to no tools because the caller supplies
+ *   the lookup evidence inline (see docs/land-use-agent.md).
+ * - The PB-034 physical-services-researcher holds exactly `read` for the
+ *   same reason: the caller supplies PB-027's outcome inline and the request
+ *   narrows the allowlist to no tools (see docs/physical-services-agent.md).
  * - The PB-036 planning-history-researcher holds exactly `read`, for the
  *   same reason: it interprets the verified PB-030 planning-history
  *   artifact (including the comparables kept aside for it) and returns its
@@ -250,6 +260,14 @@ export function defaultRoleToolPolicies(): RoleToolPolicies {
     },
     {
       role: 'site-parcel-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'land-use-researcher',
+      tools: ['read'],
+    },
+    {
+      role: 'physical-services-researcher',
       tools: ['read'],
     },
     {

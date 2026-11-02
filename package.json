@@ -9,6 +9,7 @@
     "node": ">=22.19.0"
   },
   "scripts": {
+    "claude:smoke": "tsx scripts/claude-smoke.ts",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
@@ -24,6 +25,9 @@
     "case-scouts:example": "node scripts/demo-case-scouts.mjs",
     "planning-history-research:example": "node scripts/demo-planning-history-research.mjs",
     "site-parcel:example": "node scripts/demo-site-parcel-research.mjs",
+    "fixture-run:example": "node scripts/demo-fixture-run.mjs",
+    "land-use:example": "node scripts/demo-land-use.mjs",
+    "physical-services:example": "node scripts/demo-physical-services.mjs",
     "claim-verification:example": "node scripts/demo-claim-verification.mjs",
     "output-contract:example": "node scripts/demo-output-contract.mjs"
   },

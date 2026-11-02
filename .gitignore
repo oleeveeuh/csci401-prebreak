@@ -13,6 +13,8 @@ coverage/
 .env
 .env.*
 !.env.example
+.claude-smoke-attempt.json
+.claude-smoke-receipt.json
 
 # DeepSeek Harness homes and generated project workspaces
 .dsh-home/
