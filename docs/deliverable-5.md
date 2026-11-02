@@ -19,9 +19,10 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 9. PB-035: Documents and Title Research Agent (Olivia)
 10. PB-037: Configurable Case Scout agents (Olivia)
 11. Anthropic model route (Olivia)
-12. In progress: PB-032 (Ian), PB-033 (Kamal), PB-038 (Olivia)
+12. In progress: PB-032 (Ian), PB-033 (Kamal), PB-038 (Olivia), PB-045 (Ian)
 13. Test run on made-up data (Jin)
 14. Conclusion and Next Steps
+15. Deliverable 6 test case and plan (Ian)
 
 ## 1. Introduction
 
@@ -273,7 +274,109 @@ PR #45
 
 ### 12.1 PB-032: Land Use and Legal Controls Agent (Ian)
 
-<!-- Status, what works so far, what remains. Builds on PB-029's quotations. -->
+Branch `integration/claude-land-use` (unmerged; `fd0ba95`, which includes
+`main` at `58d637b` merged on November 1) · Docs: `docs/land-use-agent.md`
+
+#### Overview
+
+PB-032 turns the law the lookup stages found into a finding for one
+`land_use.*` or `standards.*` field at a time. It is the only consumer of
+PB-028's zoning proposals and PB-029's quoted provisions. What exists is the
+contract and the plumbing, not the agent running under the Workspace Lead: an
+assignment builder and result validator (October 26), a deterministic bridge
+from PB-029's output to an assignment (November 1), and a validator change so
+that quoted provisions are evidence rather than competing values (November 1).
+No model call has been made.
+
+#### Implementation
+
+- **Assignment and validation (October 26).** `buildLandUseRequest` turns a
+  one-field assignment (task, jurisdictions, and evidence items that each
+  carry a `ProposedFact`, its `SourceRecord`, and an assessment
+  `{ evidenceId, treatment, effectiveOn? }`) into a tool-free, depth-1 request
+  for the `land-use-researcher` role. `validateLandUseResult` rejects a result
+  that changes any fact, source, date, or treatment, cites a search it did not
+  run, drops a candidate, or picks a winner between disagreeing values.
+  Treatment is `binding-requirement`, `guidance`, `inference`, or
+  `unresolved`; a binding label needs a statute, regulation, or municipal code
+  behind it, and unresolved applicability forces a legal-counsel question.
+- **Bridge from PB-029 (November 1).** `buildLandUseAssignmentFromLaw` reads
+  a PB-029 outcome and builds the assignment for one field: each current
+  provision PB-029 proposed under that field becomes one evidence item, with
+  the verbatim text as the fact and passage, the pin cite as locator, the
+  stage's source, and PB-029's own evidence, fact, and source IDs, so PB-021
+  adoption can refer to the same records. PB-029 `binding` maps to
+  `binding-requirement` and `guidance` to `guidance`. I chose to exclude
+  PB-029 `summary` provisions (secondary sources, commercial databases)
+  rather than relabel them as `inference`: a blog's summary is not evidence of
+  the law, and the exclusion is written into the assignment's limitations.
+  Superseded and not-yet-effective provisions are reported as excluded;
+  effective dates come only from the provision. When PB-029 found nothing, was
+  unavailable, or recorded no current provision for the field, the bridge
+  refuses and the field stays in `remainingFieldIds`.
+- **Passages are evidence, not values (November 1).** PB-029 quotes
+  provisions verbatim and, by design, never produces field values; my October
+  validator would have treated two different provision texts as a conflict.
+  Now a fact is a value candidate or a quoted passage by its `derivation`:
+  `direct-source-quotation` is a passage that survives verbatim in
+  `supportingPassages` and never competes; anything else (PB-028's
+  `source-extracted-value`) is a candidate. Conflicts are detected only among
+  candidates, after trimming and whitespace collapse, and must cite exactly
+  the competing candidates' evidence IDs. I used the derivation rather than a
+  new flag because PB-021 already stores it and it cannot drift from the fact.
+- **No packet without evidence.** The October rule produced an `unavailable`
+  packet with zero sources when no evidence was supplied. The export schema
+  (`UnavailableFinding` needs a source ID) and Olivia's claim verification (an
+  `unavailable` packet must name its holding source) both reject that, so an
+  empty assignment now fails the schema before any launch and the field stays
+  in `remainingFieldIds`. Evidence that is only passages, or is `unresolved`,
+  stays `unavailable` with every holding source cited, a limitation, and an
+  open question.
+- **Locators for saved documents.** Claim verification can re-prove only
+  locators of the form `document:<id>;sha256:<hash>;page:N` whose citation
+  equals the `document:<id>;sha256:<hash>` token. The fixture's
+  `Sec. 17.20.040.A` locators are `unverifiable` by design; the saved-source
+  resolvers over the Fresno County ordinance (PB-047) must quote with page
+  locators.
+- **Treatment and effective date** stay in the result's `assessments`,
+  because PB-021's `EvidenceBatch` and `EvidenceItem` have no field for them.
+  Their storage home (a schema extension agreed with Olivia, or a sidecar
+  artifact keyed by evidence ID) is open.
+- **Files.** `src/orchestration/land-use.ts`,
+  `src/orchestration/land-use-from-law.ts`, `src/agents/land-use.ts`,
+  `docs/land-use-agent.md`.
+
+#### What remains
+
+Workspace Lead dispatch; explicit PB-021 adoption of validated packets; a
+conclusion drawn from passages (a field value with its own status, shared
+with PB-033) so that `standards.allowed_uses` is answered from Table 2-2
+instead of left `unavailable` with the passage attached; a PB-028 consumer;
+and real sources through the new PB-046 (saved public sources) and PB-047
+(saved-source resolvers) cards. An assignment may hold 32 passages of up to
+8,192 characters while the direct adapter caps input at 16 KB by default, so
+evidence must be chunked per field or the caps raised before the live step.
+
+#### Verification
+
+26 tests, all offline. 15 in `tests/orchestration/land-use.test.ts`: request
+shape and hash; exact support; invented sources, dates, quotations, and
+treatments rejected; wrong jurisdiction and unsupported binding treatment;
+both sides of a conflict kept, with a passage beside a conflict not counted
+as a third side; complementary passages kept verbatim with no conflict;
+passages alone `unavailable` with the holding sources cited;
+whitespace-normalized agreement; the no-evidence refusal; legal-counsel
+escalation; invented usage and claimed searches rejected. 9 in
+`tests/orchestration/land-use-from-law.test.ts`, which drive the real PB-029
+stage over `scripts/fixture-code-statute.mjs`: one provision; several
+complementary provisions; superseded, summary, and other-field provisions
+excluded; a wrong-field request rejected; a pending provision, `not-found`,
+and `unavailable` refused; a text disagreement carried as a limitation. 2 in
+`tests/integration/claude-land-use.test.ts` through the PB-045 adapter with a
+synthetic reply. On the branch after tonight's merge: typecheck and lint
+pass; 65 test files, 1,178 tests, 1,172 passing, 3 skipped, and 3
+pre-existing Windows-environment failures in tests I did not touch
+(`verify-installation`, `typed-writers`, `lead-resume`).
 
 ### 12.2 PB-033: Development Standards Agent (Kamal)
 
@@ -284,6 +387,64 @@ PR #45
 PR #49 (open)
 
 <!-- Status, what works so far, what remains. -->
+
+### 12.4 PB-045: direct Claude adapter and run guard (Ian)
+
+Branch `integration/claude-land-use` (unmerged) · Docs:
+`docs/claude-integration.md` · Renumbered from PB-038 to PB-045 on the board
+on November 1, because PB-038 is Olivia's verification card.
+
+#### Overview
+
+A text-only adapter for the Anthropic Messages API behind the shared
+`HarnessRuntime` interface, so a research stage can make one bounded
+synthesis call per delegation without going through the harness. It is the
+path I chose for the few text-only calls the first real run needs (section
+15). The harness's Anthropic route (section 11) stays the path for giving
+agents the harness's tools later.
+
+#### Implementation
+
+- **One request per delegation.** Built on native `fetch`: no SDK, no tools,
+  no retries, no prompt caching, no provider fallback. A reply is rejected
+  unless `stop_reason` is `end_turn`, so a truncated or tool-use reply never
+  becomes data.
+- **Models and prices.** `claude-sonnet-5-5` (default) and
+  `claude-haiku-5-5`, at $2/$10 and $0.10/$0.50 per million input/output
+  tokens, checked against the official pricing page on November 1. Only these
+  two IDs are accepted.
+- **Limits**, validated and lowerable, with hard maxima: `maxInputBytes`
+  16,384 (max 32,768); `maxOutputTokens` 2,048 (max 4,096);
+  `maxRequestCostUsd` 1; `maxTotalCostUsd` 5; `maxRequests` 1 (max 100).
+  Cost is reserved before HTTP from a conservative estimate and charged from
+  the provider's reported usage afterwards; unknown usage is never counted as
+  zero.
+- **Durable smoke test.** `pnpm claude:smoke` plans one synthetic request. An
+  attempt file written before HTTP prevents a second paid call, and a receipt
+  records usage afterward. The dry run reserves $0.031736 against the $1
+  per-request cap. The live test has not been run, and no key has been used.
+- **Relation to the harness route (section 11).** Olivia's route reads the
+  same `ANTHROPIC_API_KEY` and will give agents the harness's tools; web tools
+  stay on the DeepSeek route; its per-delegation limits are accepted by the
+  interface but not forwarded, and cost is not computed. Mine offers no tools
+  and computes and caps estimated cost locally. The two differ in purpose, not
+  setup; `.env.example` and the README now explain the variable once.
+- **Files.** `src/harness/claude-adapter.ts`, `src/harness/claude-config.ts`,
+  `src/harness/claude-smoke.ts`, `scripts/claude-smoke.ts`.
+
+#### Verification
+
+34 tests, all offline with a fake transport: 27 in
+`tests/harness/claude-adapter.test.ts` (request wiring, model routing,
+permissions and depth, byte and cost limits, synchronous reservation under
+concurrency, truncated and malformed replies, usage preservation, missing
+credentials, timeout) and 7 in `tests/harness/claude-smoke.test.ts` (dry-run
+plan, one-attempt guard, receipt). On November 1 I merged `main` at `58d637b`
+into the branch; the only conflicts were the three role lists in
+`src/harness/tool-permissions.ts`, resolved by keeping `document-researcher`,
+`site-parcel-researcher`, and `land-use-researcher`. After the merge and
+tonight's PB-032 commits, typecheck and lint pass and the branch's full suite
+stands at the numbers in section 12.1.
 
 ## 13. Test run on made-up data (Jin)
 
@@ -381,4 +542,136 @@ remaining specialist agents (PB-032, PB-033, PB-034, PB-036); claim
 verification (PB-038) and real source retrieval (PB-039); storing agent
 results (PB-040); conflict review (PB-041); and running the test run's path
 through the Workspace Lead, first on made-up data and then on a real
-property such as the sponsor's example APN in Los Angeles County.
+property: the Sanger four-parcel assemblage in Fresno County (section 15).
+
+## 15. Deliverable 6 test case and plan (Ian)
+
+Plan written November 1. No run exists yet; everything below is planned, and
+the only outputs that exist today are the fixture run in section 13 and the
+offline tests above.
+
+### 15.1 The test case
+
+The Sanger four-parcel assemblage from the stakeholder's September 2026
+consulting report: APNs **332-080-39, 332-100-04, 332-100-22, 332-100-23**,
+"E Central Ave at S Bethel Ave", unincorporated Fresno County, outside all
+city limits and inside the City of Sanger sphere of influence; zoning AE20
+(Exclusive Agricultural) on all four; about 187 acres; three parcels
+contiguous and one detached across the S Indianola right-of-way. The report's
+values are used only when writing the comparison, never as input, and the
+report itself is never in the source bundle.
+
+The request contract takes one subject per request, and the report's site
+findings only make sense across the assemblage, so the case is staged as:
+
+- **Request S (site)**, anchored on 332-100-04 (the 80-acre central parcel,
+  which carries a Williamson Act contract), with `jurisdiction` and `county`
+  both exactly "Fresno County" (PB-024 resolves county-level permitting only
+  when they match), state CA, "City of Sanger" passed to PB-029 as a related
+  jurisdiction for the annexation path, and the four APNs plus the
+  one-site instruction in `projectContext.notes`.
+- **Requests P1 to P3** for 332-080-39, 332-100-22, and 332-100-23, with
+  deterministic parcel-identity fields only (`parcel.apn`,
+  `parcel.gross_acres`, `parcel.county`, `parcel.state`,
+  `ownership.vesting_owner`, `land_use.overlay_zones`,
+  `jurisdiction.sphere_or_annexation`) and no model calls. 332-080-39 is the
+  negative case: no Williamson Act contract of record, and the engine must not
+  invent one.
+- **An assemblage manifest** linking the four task IDs and their roles, so
+  the four exports roll up into one comparison table without changing the
+  engine contract. Adjacency is checked from parcel geometry by the roll-up
+  script, not asserted by a model.
+
+### 15.2 Requested fields, tiered
+
+Tier 1, required for the first output, each with a public source:
+
+| Field(s)                                                                                               | Producer                            | Source to save                                                       | Model call?   |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------- | -------------------------------------------------------------------- | ------------- |
+| `parcel.apn`, `parcel.gross_acres`, `parcel.county`, `parcel.state`                                    | PB-025 over a saved-source resolver | Fresno County parcel layer export; DOC Williamson Act 2025 features  | No            |
+| `jurisdiction.controlling_entity`, `jurisdiction.planning_agency`, `jurisdiction.sphere_or_annexation` | PB-024 / PB-026                     | County city-limits layer; Fresno LAFCo sphere-of-influence map       | No            |
+| `land_use.base_zoning_code`, `land_use.base_zoning_name`, `land_use.general_plan_designation`          | PB-028                              | County zoning layer; Article 2 Table 2-1; County General Plan map    | No            |
+| `land_use.overlay_zones`                                                                               | PB-026 / PB-028                     | DOC Williamson Act 2025 enrollment; County contract attribute; FMMP  | No            |
+| `standards.allowed_uses`                                                                               | PB-029 provisions + PB-032          | Article 2 Table 2-2 (AE row, single-family dwelling), Sec. 808.2.020 | Yes, bounded  |
+| `standards.max_density`, `min_lot_area`, `front/side/rear_setback`, `max_height`, `max_lot_coverage`   | PB-029 provisions + PB-033 mapping  | Article 2 Table 2-3 (AE column), text in the March 2026 PDF          | Preferably no |
+| `physical.flood_zone`                                                                                  | PB-026                              | FEMA NFHL query for the parcel polygon                               | No            |
+
+If the County parcel layer reports three Williamson Act contracts and the
+State's 2025 layer records none, as the report notes, the engine should
+reproduce that as a `conflicting` finding rather than choose. Tier 2, if the
+source is captured: `ownership.vesting_owner` (expected `unavailable`;
+ownership is not online), `physical.wetlands`, the `services.*` utility
+fields, `standards.parking` and `standards.landscaping`, `parcel.boundary`.
+Outside the first run: `history.*` precedents, the annexation route and
+timeline, market acceptance, and statutory by-right analysis (left as an open
+question with the legal-counsel flag).
+
+### 15.3 Sources
+
+Collected by a person, saved under a manifest (URL, retrieval time, SHA-256,
+publisher, as-of date, licence note), with no source bytes edited and every
+finding citing a manifest entry. Verified publicly reachable on November 1:
+the Fresno County Zoning Ordinance Article 2, "Final Zoning Ordinance, March
+2026" PDF (Chapter 808.2, with Table 2-2, Table 2-3, and 808.2.030 Williamson
+Act Contracts; native text, about 137 pages, so PB-020's default page cap
+must be raised); the City of Sanger 2035 General Plan page and land use map;
+the California Department of Conservation Williamson Act Enrollment 2025
+FeatureServer; the Fresno County GIS Online portal and shapefile hub; and
+Fresno LAFCo. Standard public services still to be captured: FEMA NFHL, USFWS
+NWI, FMMP 2022, CEC utility territories, the County General Plan (February
+2024).
+
+### 15.4 Board mapping
+
+- **PB-046** (new): the Sanger request bundle and saved public sources. The
+  first tranche is the ordinance PDF, the parcel, zoning, and city-limit
+  exports, the Williamson Act features, the FEMA query, and the General Plan
+  maps.
+- **PB-047** (new): saved-source resolvers for PB-024, PB-025, PB-026,
+  PB-028, and PB-029 over the bundle, through the existing resolver contracts,
+  with no live HTTP and no stage code changes; PB-029 provisions quoted with
+  `document:<id>;sha256:<hash>;page:N` locators.
+- **PB-043**: the run driver, built on Jin's `scripts/demo-fixture-run.mjs`
+  with the fixture resolvers swapped for PB-047's, adding `prepare`,
+  `lookups`, `standards`, `synthesis --dry-run|--live`, `adopt`, `verify`, and
+  `export`, a run record (stage outcomes, artifact hashes, model receipts,
+  unattempted fields), and a live step that refuses to run without an
+  authorization file naming the ceiling.
+- **PB-039, PB-040, PB-042, PB-044**: first-run slices only, as commented on
+  those cards on November 1: adopt the dry run's proposals through PB-021
+  with conflicts preserved and no winner; move every requested field to an
+  honest attempted or remaining outcome; freeze the provisional output
+  encoding for the run; score the run against the report field by field,
+  classifying each disagreement (scope, date, project assumption, source
+  change, our error, possible report error).
+- **PB-032 and PB-045** (mine, sections 12.1 and 12.4): the synthesis
+  contract and the bounded live call.
+
+### 15.5 Checkpoints and spending
+
+Deliverable 6 is assumed due November 16; the checkpoints move with it.
+
+| Window       | Work                                                                                                                 | Checkpoint                                                 |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| Nov 2        | D5 and Status Report 9 submitted; board reflects this plan                                                           | D5 in                                                      |
+| Nov 3 to 5   | PB-046 first tranche; PB-045 decision record; claim-verification review (the PB-032 validator fix landed Nov 1)      | Nov 5: bundle hashed and listed                            |
+| Nov 6 to 9   | PB-047 resolvers; PB-033 Table 2-3 mapping; PB-039 and PB-040 slices; PB-043 `prepare` and `lookups`                 | Nov 9: lookups dry run writes artifacts for all four tasks |
+| Nov 10 to 11 | PB-043 `standards`, `adopt`, `verify`, `export` with no model; findings view draft; credit check; authorization file | Nov 11: **run-00** (deterministic only) exported           |
+| Nov 12 to 13 | `--live` synthesis at or under $5: **run-01**; verification; export                                                  | Nov 13: run-01 exported with receipts                      |
+| Nov 14 to 15 | Comparison notes; D6 package; team review                                                                            | Nov 15: D6 ready                                           |
+
+Run-00 is the minimum route to output and the fallback if the live step
+slips: every Tier 1 field except `standards.allowed_uses` is deterministic,
+and that field is shown `unavailable` with the Table 2-2 passage attached. The
+live step uses `claude-sonnet-5-5` through the PB-045 adapter, serially, one
+attempt per field, with `maxRequests` set to the number of synthesis fields
+(one to five), $1 per request and $5 per run as local ceilings, and an
+order-of-magnitude cost near $0.20 for five calls. Before any call I will
+confirm the run budget with the credit administrator and record the Console
+balance before and after; the ceiling is a local estimate, not a
+provider-enforced cap. Success means every Tier 1 field has a cited value or
+an explicit status with a reason, at least one real conflict is preserved or
+both sources are shown to agree, no finding cites the report or a fixture,
+deterministic artifacts are byte-identical on rerun, verification verdicts
+are shown per field with `unverifiable` allowed and explained, and the run
+cost is recorded within the authorized ceiling.
