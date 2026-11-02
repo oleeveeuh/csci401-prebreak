@@ -204,7 +204,7 @@ claims capacity), and the stage correctly refuses it.
 A follow-up, PR #52, makes re-running PB-026 or PB-027 and storing the
 results again work cleanly. Before it, the evidence store rejected the
 second save as a duplicate with different content. #52 adds one regression
-test to each suite. It is not yet merged.
+test to each suite. It was merged to `main` on November 1 (`8a64401`).
 
 ## 5. PB-028: Zoning and planning document lookup (Kamal)
 
