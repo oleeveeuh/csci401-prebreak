@@ -436,15 +436,61 @@ PR #44 · Docs: `docs/site-parcel-research.md`
 
 ### 8.1 Overview
 
-<!-- What the agent does and which fields it covers. -->
+PB-031 is the first specialist that turns the lookup stages' evidence into
+research findings. It interprets what the completed stages made available —
+the saved request subject, PB-024's jurisdiction proposals, PB-025's parcel
+and assessor proposals, PB-026's parcel-matched GIS layers, and any existing
+PB-021 evidence records — for specific requested field IDs, and returns one
+validated research packet per field. It covers the parcel, ownership,
+assessment, transfer, jurisdiction, and GIS-scoped fields of the catalog.
+
+Like every agent in the pipeline, it proposes; it never certifies. Verification
+stays a later stage, and the caller appends its output to the evidence store
+explicitly.
 
 ### 8.2 Implementation
 
-<!-- Key decisions and how they work. Main files. -->
+- **One established pattern, nothing new.** Only the Workspace Lead launches
+  the `site-parcel-researcher`, exactly one level deep, with an allowlist of
+  exactly `read`. Its budget is PB-014's controller; an exhausted budget means
+  the specialist is never launched. PB-031 adds no new framework, permission
+  layer, budget system, or evidence store.
+- **The assignment is bound by hash.** Deterministic orchestration builds the
+  assignment from verified metadata only: task identity, requested fields,
+  saved subject, tools, budget, expected result format, PB-024/PB-025/PB-026
+  proposals, and existing PB-021 records for those fields. A reply echoing a
+  different assignment hash is rejected whole.
+- **Only canonical text is quotable.** Every source must match the canonical
+  source derived from a verified artifact, and every fact must quote an exact
+  field-bound provenance entry. PB-031 reuses the dependencies' deterministic
+  identities so citations collapse onto earlier PB-021 records instead of
+  creating duplicates.
+- **The GIS boundary is enforced, not imitated.** GIS-exclusive fields such as
+  parcel boundary, frontage, terrain, and hazards can carry only values PB-026
+  proposed from parcel-matched layers. If PB-026 has not run or recorded a
+  coverage gap, PB-031 reports that exact limitation; a gap is never treated
+  as a clear condition. `parcel.location` and `parcel.gross_acres` remain
+  dual-scope and can be supported by PB-025.
+- **Disagreements remain visible.** A result that disagrees with existing
+  PB-021 evidence becomes `conflicting` and cites both sides; no winner is
+  selected. Invalid replies publish and store nothing. Content-derived
+  identities make identical findings and appends repeat-safe.
+- **Files.** `src/schemas/site-parcel-research.ts`,
+  `src/orchestration/site-parcel-research.ts`,
+  `src/agents/site-parcel-researcher.ts`,
+  `scripts/demo-site-parcel-research.mjs`, `docs/site-parcel-research.md`.
 
 ### 8.3 Verification
 
-<!-- Number of tests and what they cover; demo command (`pnpm site-parcel:example`). -->
+45 focused tests in `tests/schemas/site-parcel-research.test.ts` (27) and
+`tests/orchestration/site-parcel-research.test.ts` (18) cover the assignment
+contract and deterministic identities, verbatim quotations, field-bound
+provenance, both PB-026 dependency states, assessor-only runs, conflicts with
+existing evidence, the deterministic PB-021 handoff, budget gating, child-
+agent refusal, and reject-whole paths. The merged PR's complete suite passed
+965 tests across 55 files. `pnpm site-parcel:example` runs PB-024 → PB-025 →
+PB-026 → one bounded delegation → explicit PB-021 append and includes a
+rejected GIS claim.
 
 ## 9. PB-032: Land Use and Legal Controls Agent (Ian)
 
