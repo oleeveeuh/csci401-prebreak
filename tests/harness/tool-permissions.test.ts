@@ -49,6 +49,8 @@ const MATRIX: Record<string, ReadonlySet<string>> = {
   // PB-031: reads its assignment's verified PB-024/PB-025 artifacts; every
   // write path stays with the orchestration around it.
   'site-parcel-researcher': new Set(['read']),
+  // PB-032: reads only; its inline-evidence request narrows that to no tools.
+  'land-use-researcher': new Set(['read']),
   audit: new Set(['read', 'inspect_workspace']),
   verification: new Set(['read', 'inspect_workspace', 'write_verification_record']),
 };
@@ -221,6 +223,8 @@ describe('role categories', () => {
     expect(ROLE_CATEGORY['workspace-lead']).toBe('workspace-lead');
     expect(ROLE_CATEGORY.analyst).toBe('specialist');
     expect(ROLE_CATEGORY['document-researcher']).toBe('specialist');
+    expect(ROLE_CATEGORY['site-parcel-researcher']).toBe('specialist');
+    expect(ROLE_CATEGORY['land-use-researcher']).toBe('specialist');
     expect(ROLE_CATEGORY['zoning-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY['document-scout']).toBe('case-scout');
     expect(ROLE_CATEGORY.audit).toBe('audit');

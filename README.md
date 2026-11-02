@@ -39,6 +39,13 @@ separate tasks. All stored evidence stays a proposal until an explicit
 verification stage exists. Prebreak owns final dossier assembly and
 publication.
 See [the request contract](docs/research-request.md) for the current engine boundary.
+
+PB-045 adds an opt-in [direct Claude text-only runtime and connection-test preparation](docs/claude-integration.md).
+`pnpm claude:smoke` prints a dry-run plan without contacting Claude. The live test
+is deferred; model-driven file/web tools and full property runs are not enabled.
+It reads the same `ANTHROPIC_API_KEY` as the harness `anthropic` route described
+under "Run against the real model" below; the two paths differ in what they offer
+(harness tools versus bounded text-only calls with local cost limits), not in setup.
 The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
@@ -204,13 +211,13 @@ Copy the example file and fill in real values. **Never commit `.env`.**
 cp .env.example .env
 ```
 
-| Variable (example names) | Used for                                                                   | Required for tests? |
-| ------------------------ | -------------------------------------------------------------------------- | ------------------- |
-| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                  | No                  |
-| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                  | No                  |
-| `ANTHROPIC_API_KEY`      | Claude models via the harness `anthropic` route (`--provider anthropic`)   | No                  |
-| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself            | No                  |
-| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one | No                  |
+| Variable (example names) | Used for                                                                                                                                          | Required for tests? |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `DEEPSEEK_API_KEY`       | Model calls, web search, web fetch in the harness runtime                                                                                         | No                  |
+| `DEEPSEEK_BASE_URL`      | Optional endpoint override (e.g. a proxy)                                                                                                         | No                  |
+| `ANTHROPIC_API_KEY`      | Claude models on either path: the harness `anthropic` route (`--provider anthropic`) or the direct text-only adapter (`pnpm claude:smoke --live`) | No                  |
+| `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself                                                                                   | No                  |
+| `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one                                                                        | No                  |
 
 `.env` is loaded automatically by the example-workspace script. Only an
 allowlisted subset of the parent environment reaches the harness child
