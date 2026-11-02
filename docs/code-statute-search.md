@@ -152,9 +152,11 @@ since they aren't places the engine looked for this subject.
 - `outOfScope`: field IDs a provision names that aren't catalog fields, aren't
   in `land_use`/`standards`, or weren't requested.
 
-`PROVISIONAL(Q3)`: `authorityLevel` on export sources comes from the issuing
+`authorityLevel` on export sources comes from the issuing
 jurisdiction's level: `city` → `municipal`, `county` → `county`, `state` →
-`state`, `federal` → `federal`, `other` → `regional`.
+`state`, `federal` → `federal`, `other` → `regional` — the final internal
+rule from [ADR 0001](adr/0001-output-contract.md); publicly it attaches to
+`authoritySearches` entries, never to sources or findings.
 
 ## Handoff to PB-032
 

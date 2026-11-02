@@ -641,9 +641,10 @@ explicit preparation, coverage, export, and reload using synthetic inputs.
 It checks that both conflicting zoning values survive and that the original
 document and manifest remain unchanged. The demonstration makes the caller's
 handoffs explicit; connecting the Lead's accepted packets to evidence and
-export is still separate integration work. Non-text value encodings,
-controls/authority-search shapes, and prior-finding handling retain their
-existing provisional definitions.
+export is still separate integration work. Non-text value encodings and
+controls/authority-search shapes were provisional when this was written and
+are now finalized by [ADR 0001](adr/0001-output-contract.md);
+prior-finding handling (Q7) remains provisional.
 
 ## PB-022 – PB-024: dispatch, OCR, subject location (Olivia)
 

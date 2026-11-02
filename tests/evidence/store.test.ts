@@ -92,7 +92,7 @@ function preparation() {
           })),
         }),
         evidenceIds: ['e-map', 'e-lookup'],
-        packetIds: [],
+        packetIds: [] as string[],
         valueMappings: batch.evidence.map((e) => ({
           evidenceId: e.evidenceId,
           value: { kind: 'text' as const, value: e.fact.value },
@@ -359,5 +359,50 @@ describe('explicit evidence-to-output handoff', () => {
       ],
     });
     expect(prepared.dossierPatches[0]!.facts).toEqual([finding]);
+  });
+  it('carries authority searches from cited packets verbatim, sorted and deduplicated', () => {
+    const path = workspace();
+    const batch = fixture();
+    const recorder = {
+      name: 'Example County Recorder',
+      authority: 'primary-document' as const,
+      jurisdiction: 'US-CA',
+      query: 'grantor-grantee index by APN',
+      found: true,
+    };
+    const portal = {
+      name: 'City of Example Planning Portal',
+      authority: 'agency-database' as const,
+      query: 'planning case search by address',
+      found: false,
+    };
+    batch.packets = [
+      ResearchPacket.parse({
+        ...packet(),
+        // An identical entry appears twice; equal entries collapse.
+        authoritiesSearched: [recorder, portal, portal],
+      }),
+    ];
+    appendEvidence(path, batch);
+    const input = preparation();
+    input.decisions[0]!.packetIds = [batch.packets[0]!.packetId];
+    const prepared = prepareEvidenceOutput(path, batch.taskId, input);
+    // Sorted by canonical JSON: "agency-database" sorts before "primary-document".
+    expect(prepared.dossierPatches[0]!.authoritySearches).toEqual([{ ...portal }, { ...recorder }]);
+    // The catalog's authority level attaches only when explicitly known; it is
+    // never inferred from a classification or jurisdiction during preparation.
+    expect(
+      prepared.dossierPatches[0]!.authoritySearches.every((s) => s.authorityLevel === undefined),
+    ).toBe(true);
+    expect(prepared.dossierPatches[0]!.controls).toEqual([]);
+    expect(prepareEvidenceOutput(path, batch.taskId, input)).toEqual(prepared);
+  });
+  it('emits empty authority searches and controls when no packet records searches', () => {
+    const path = workspace();
+    const batch = fixture();
+    appendEvidence(path, batch);
+    const prepared = prepareEvidenceOutput(path, batch.taskId, preparation());
+    expect(prepared.dossierPatches[0]!.authoritySearches).toEqual([]);
+    expect(prepared.dossierPatches[0]!.controls).toEqual([]);
   });
 });

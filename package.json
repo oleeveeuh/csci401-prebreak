@@ -23,7 +23,9 @@
     "document-research:example": "node scripts/demo-document-research.mjs",
     "case-scouts:example": "node scripts/demo-case-scouts.mjs",
     "planning-history-research:example": "node scripts/demo-planning-history-research.mjs",
-    "site-parcel:example": "node scripts/demo-site-parcel-research.mjs"
+    "site-parcel:example": "node scripts/demo-site-parcel-research.mjs",
+    "claim-verification:example": "node scripts/demo-claim-verification.mjs",
+    "output-contract:example": "node scripts/demo-output-contract.mjs"
   },
   "dependencies": {
     "@deepseek-ai/dsh": "0.1.5-rc.2",

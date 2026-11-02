@@ -162,7 +162,7 @@ export class DocumentResearchValidationError extends Error {
 }
 
 /** Whitespace-insensitive comparison: PDF text order/spacing is not visual layout. */
-const normalizeQuoted = (text: string): string => text.replace(/\s+/g, ' ').trim();
+export const normalizeQuoted = (text: string): string => text.replace(/\s+/g, ' ').trim();
 
 /**
  * Key-order-insensitive JSON comparison, shared with the site-parcel
