@@ -28,17 +28,27 @@ intact. No source truth, review approval or legal conclusion is established.
 
 The builder is deterministic for identical ordered inputs. Array order is
 preserved (including candidates); equivalent object key orders produce identical
-saved bytes. Provisional controls and authority searches must be JSON, but their
-shapes are deliberately not invented. PB-004 `PROVISIONAL(Q2/Q3)` and PB-011 Q7
-remain open. Prior input findings do not automatically complete coverage.
+saved bytes. Value encodings, `controls`, and `authoritySearches` are finalized
+by [ADR 0001](adr/0001-output-contract.md): `controls` is always an empty
+array, `authoritySearches` entries are typed, and the provisional PB-004
+encodings are no longer writable. PB-011 Q7 (prior findings on a resumed run)
+remains open. Prior input findings do not automatically complete coverage.
 
 ## Storage
 
-Internal file: `output/research-result-<sha256>.json`, a `research-result-1`
-envelope containing task ID, normalized request hash, coverage snapshot and
-public `output`. The wire response is the `output` member, with the existing
-six public properties unchanged. This envelope is a team storage choice, not a
-new sponsor contract. Saving never writes input, plan or coverage files.
+Internal file: `output/research-result-<sha256>.json`, an envelope containing
+task ID, normalized request hash, coverage snapshot and public `output`. New
+saves write `formatVersion: research-result-2`, validated under the finalized
+finalized output rules. The reader accepts `research-result-1` — the provisional
+PB-019 envelope — and validates its output under the exact rules it was
+written with, so prior immutable snapshots stay readable without
+reinterpretation; it fails closed on any other version. Legacy snapshots are
+never rewritten or upgraded. The wire response is the `output` member, with
+the same five public properties (`summary`, `dossierPatches`,
+`attemptedFieldIds`, `remainingFieldIds`, `supportingPaths`). This envelope is
+a team storage choice, not a
+new sponsor contract (the stakeholder's external version stays 1). Saving
+never writes input, plan or coverage files.
 
 Shared [artifact publication](post-d3-integration.md#shared-artifact-boundary)
 provides exclusive flushed publication and identical retries. Each changed

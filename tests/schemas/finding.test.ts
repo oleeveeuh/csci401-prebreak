@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { FINDING_STATUSES, Finding, FindingValue, VALUE_KINDS } from '../../src/schemas/index.js';
+import {
+  FINDING_STATUSES,
+  Finding,
+  FindingValue,
+  LegacyFindingValue,
+  VALUE_KINDS,
+} from '../../src/schemas/index.js';
 
 const text = (value: string) => ({ kind: 'text' as const, value });
 
@@ -237,5 +243,89 @@ describe('FindingValue', () => {
     expect(FindingValue.safeParse({ kind: 'range', value: { min: 20, max: 10 } }).success).toBe(
       false,
     );
+  });
+
+  it('accepts the finalized encoding of every kind, verbatim and unitless', () => {
+    const values = [
+      // Verbatim text, including leading zeros and internal separators.
+      text('  0123-456-789  '),
+      { kind: 'number', value: 0.25 },
+      { kind: 'number', value: -3 },
+      { kind: 'boolean', value: true },
+      { kind: 'date', value: '2020-02-29' },
+      { kind: 'list', value: ['attached garage', 'second unit'] },
+      { kind: 'range', value: { min: -1.5, max: 4 } },
+      { kind: 'location', value: { lat: -33.865, lon: 151.209 } },
+    ];
+    for (const value of values) {
+      expect(FindingValue.safeParse(value).success, JSON.stringify(value)).toBe(true);
+    }
+  });
+
+  it('rejects a non-finite number or range bound', () => {
+    expect(
+      FindingValue.safeParse({ kind: 'number', value: Number.POSITIVE_INFINITY }).success,
+    ).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'number', value: Number.NaN }).success).toBe(false);
+    expect(
+      FindingValue.safeParse({ kind: 'range', value: { min: 0, max: Number.POSITIVE_INFINITY } })
+        .success,
+    ).toBe(false);
+  });
+
+  it('rejects a timestamp or impossible calendar date', () => {
+    expect(FindingValue.safeParse({ kind: 'date', value: '2020-06-15T10:00:00Z' }).success).toBe(
+      false,
+    );
+    expect(FindingValue.safeParse({ kind: 'date', value: '2020-06-15 10:00' }).success).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'date', value: '2021-02-30' }).success).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'date', value: 'June 15, 2020' }).success).toBe(false);
+  });
+
+  it('accepts real calendar dates in two-digit years', () => {
+    // Date.UTC maps years 0-99 onto 1900+year; the calendar check must not.
+    expect(FindingValue.safeParse({ kind: 'date', value: '0050-06-15' }).success).toBe(true);
+    expect(FindingValue.safeParse({ kind: 'date', value: '0050-02-30' }).success).toBe(false);
+  });
+
+  it('rejects blank text but never trims or reformats it', () => {
+    expect(FindingValue.safeParse({ kind: 'text', value: '' }).success).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'text', value: '   ' }).success).toBe(false);
+    const verbatim = FindingValue.parse({ kind: 'text', value: '  pad  ' });
+    expect(verbatim).toEqual({ kind: 'text', value: '  pad  ' });
+  });
+
+  it('rejects blank list items while preserving item order', () => {
+    expect(FindingValue.safeParse({ kind: 'list', value: ['a', ''] }).success).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'list', value: [' '] }).success).toBe(false);
+    expect(FindingValue.safeParse({ kind: 'list', value: [] }).success).toBe(true);
+    expect(FindingValue.parse({ kind: 'list', value: ['b', 'a'] })).toEqual({
+      kind: 'list',
+      value: ['b', 'a'],
+    });
+  });
+});
+
+describe('LegacyFindingValue', () => {
+  it('still accepts the provisional encodings that research-result-1 snapshots used', () => {
+    const values = [
+      { kind: 'date', value: '2020-06-15T10:00:00Z' },
+      { kind: 'date', value: '2020-06-15 10:00' },
+      { kind: 'text', value: ' ' },
+      { kind: 'list', value: [' '] },
+    ];
+    for (const value of values) {
+      expect(LegacyFindingValue.safeParse(value).success, JSON.stringify(value)).toBe(true);
+    }
+  });
+
+  it('rejects structural garbage exactly like the finalized schema', () => {
+    expect(LegacyFindingValue.safeParse({ kind: 'number', value: '12' }).success).toBe(false);
+    expect(LegacyFindingValue.safeParse({ kind: 'range', value: { min: 9, max: 1 } }).success).toBe(
+      false,
+    );
+    expect(
+      LegacyFindingValue.safeParse({ kind: 'location', value: { lat: 95, lon: 0 } }).success,
+    ).toBe(false);
   });
 });

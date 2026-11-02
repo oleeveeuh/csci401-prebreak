@@ -5,6 +5,7 @@ import { ZodError } from 'zod';
 import {
   OutputValidationError,
   fieldCatalog,
+  parseLegacyOutput,
   parseOutput,
   sponsorContractPath,
 } from '../../src/schemas/index.js';
@@ -179,5 +180,119 @@ describe('research output', () => {
     const output = exampleOutput();
     fact(output, 'conflicting').candidates.pop();
     expect(() => parseOutput(output)).toThrow(ZodError);
+  });
+});
+
+describe('finalized patch collections', () => {
+  // `controls` is reserved by the sponsor format and never defined by it, so
+  // the finalized contract pins it to the empty array the examples show.
+  it('accepts the sponsor example with its empty controls and authority searches', () => {
+    const output = parseOutput(exampleOutput());
+    expect(output.dossierPatches[0]!.controls).toEqual([]);
+    expect(output.dossierPatches[0]!.authoritySearches).toEqual([]);
+  });
+
+  it('rejects any controls content', () => {
+    const output = exampleOutput();
+    (output.dossierPatches[0] as unknown as { controls: unknown[] }).controls = [
+      { invented: true },
+    ];
+    expect(() => parseOutput(output)).toThrow(/controls has no stakeholder-defined content/);
+  });
+
+  it('parses a populated, explicitly-sourced authority search', () => {
+    const output = exampleOutput();
+    (
+      output.dossierPatches[0] as unknown as {
+        authoritySearches: unknown[];
+      }
+    ).authoritySearches = [
+      {
+        name: 'Example County Recorder',
+        query: 'grantor-grantee index by APN 0123-456-789',
+        found: false,
+        jurisdiction: 'US-CA',
+        authority: 'primary-document',
+        authorityLevel: 'county',
+      },
+    ];
+    const parsed = parseOutput(output);
+    expect(parsed.dossierPatches[0]!.authoritySearches[0]).toEqual({
+      name: 'Example County Recorder',
+      query: 'grantor-grantee index by APN 0123-456-789',
+      found: false,
+      jurisdiction: 'US-CA',
+      authority: 'primary-document',
+      authorityLevel: 'county',
+    });
+  });
+
+  it.each([
+    ['missing name', { query: 'q', found: true }],
+    ['missing query', { name: 'n', found: true }],
+    ['missing found', { name: 'n', query: 'q' }],
+    ['unknown extra key', { name: 'n', query: 'q', found: true, url: 'https://x.test' }],
+    ['unknown authority classification', { name: 'n', query: 'q', found: true, authority: 'law' }],
+    ['unknown authority level', { name: 'n', query: 'q', found: true, authorityLevel: 'galactic' }],
+  ])('rejects an invalid authority search: %s', (_label, entry) => {
+    const output = exampleOutput();
+    (
+      output.dossierPatches[0] as unknown as {
+        authoritySearches: unknown[];
+      }
+    ).authoritySearches = [entry];
+    expect(() => parseOutput(output)).toThrow(ZodError);
+  });
+});
+
+describe('finalized finding placement', () => {
+  it('rejects candidates on a finding that is not conflicting', () => {
+    const output = exampleOutput();
+    const evidenced = fact(output, 'evidenced');
+    evidenced.candidates.push({
+      value: { kind: 'text', value: '0123-456-789' },
+      sourceIds: ['county-assessor'],
+    });
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('carries candidates without conflicting status'),
+    );
+  });
+
+  it('rejects a conflicting finding whose sourceIds drop a candidate citation', () => {
+    const output = exampleOutput();
+    fact(output, 'conflicting').sourceIds = ['city-zoning-map'];
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('sourceIds must retain all candidate citations'),
+    );
+  });
+
+  it('rejects input facts on a status that does not define them', () => {
+    const output = exampleOutput();
+    fact(output, 'evidenced').inputFactIds = ['land_use.base_zoning_code'];
+    expect(issuesOf(output)).toContainEqual(
+      expect.stringContaining('carries input facts without derived or not-applicable status'),
+    );
+  });
+
+  it('still accepts input facts on derived and not-applicable findings', () => {
+    expect(() => parseOutput(extendedOutput())).not.toThrow();
+  });
+
+  it('keeps validating legacy snapshots without the finalized placement rules', () => {
+    // A provisional-era shape that PB-019 accepted and must stay readable:
+    // blank-looking text and unrestricted collections.
+    const legacy = exampleOutput();
+    (fact(legacy, 'evidenced') as unknown as { value: unknown }).value = {
+      kind: 'text',
+      value: ' ',
+    };
+    (
+      legacy.dossierPatches[0] as unknown as {
+        authoritySearches: unknown[];
+        controls: unknown[];
+      }
+    ).authoritySearches = [{ anything: 'goes' }];
+    expect(() => parseLegacyOutput(legacy)).not.toThrow();
+    expect(() => parseOutput(legacy as unknown as RawOutput)).toThrow();
   });
 });
