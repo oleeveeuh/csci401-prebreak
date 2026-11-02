@@ -274,8 +274,9 @@ PR #45
 
 ### 12.1 PB-032: Land Use and Legal Controls Agent (Ian)
 
-Branch `integration/claude-land-use` (unmerged; `fd0ba95`, which includes
-`main` at `58d637b` merged on November 1) · Docs: `docs/land-use-agent.md`
+Branch `integration/d5` (unmerged; it carries `main` at `58d637b` merged on
+November 1 and the land-use branch `integration/claude-land-use`) · Docs:
+`docs/land-use-agent.md`
 
 #### Overview
 
@@ -283,10 +284,11 @@ PB-032 turns the law the lookup stages found into a finding for one
 `land_use.*` or `standards.*` field at a time. It is the only consumer of
 PB-028's zoning proposals and PB-029's quoted provisions. What exists is the
 contract and the plumbing, not the agent running under the Workspace Lead: an
-assignment builder and result validator (October 26), a deterministic bridge
-from PB-029's output to an assignment (November 1), and a validator change so
-that quoted provisions are evidence rather than competing values (November 1).
-No model call has been made.
+assignment builder and result validator (October 26); deterministic bridges
+from PB-029's provisions and PB-028's zoning proposals into one assignment,
+with explicit adoption of a validated result into the PB-021 store (November
+1); and a validator change so that quoted provisions are evidence rather than
+competing values (November 1). No model call has been made.
 
 #### Implementation
 
@@ -314,6 +316,26 @@ No model call has been made.
   effective dates come only from the provision. When PB-029 found nothing, was
   unavailable, or recorded no current provision for the field, the bridge
   refuses and the field stays in `remainingFieldIds`.
+- **Value candidates from PB-028 (November 1).** `landUseEvidenceFromZoning`
+  turns each PB-028 evidence item for the field into a value candidate,
+  unchanged, with PB-028's IDs. Treatment follows the source's legal weight by
+  one shared rule: a value read from the zoning code is a
+  `binding-requirement`, a value read from an agency record or GIS layer is
+  `guidance` because the record reports the law without being it, and a
+  secondary-source or commercial-database value is excluded. Only a PB-028
+  date marked `effective` becomes `effectiveOn`. `buildLandUseAssignment`
+  joins the two bridges, so one assignment holds PB-028's "R-1" beside
+  PB-029's prezoning provision; a stage that supplied nothing contributes its
+  reason as a limitation, and when neither stage has evidence the field is
+  refused.
+- **Explicit PB-021 adoption (November 1).** `adoptLandUseResult` validates
+  the result again and appends one transaction with the task, sources, facts,
+  evidence, and packet. Evidence IDs are the stages' own: items the store
+  already holds (because the driver adopted PB-028's and PB-029's proposals
+  first, as Jin's fixture run does) are reused unchanged, and a tampered
+  result is rejected before any write. The assessments, which the store's
+  schema cannot hold, are published as a hash-bound sidecar under
+  `research/land-use/` and read back with `readLandUseAssessments`.
 - **Passages are evidence, not values (November 1).** PB-029 quotes
   provisions verbatim and, by design, never produces field values; my October
   validator would have treated two different provision texts as a conflict.
@@ -348,18 +370,21 @@ No model call has been made.
 
 #### What remains
 
-Workspace Lead dispatch; explicit PB-021 adoption of validated packets; a
-conclusion drawn from passages (a field value with its own status, shared
-with PB-033) so that `standards.allowed_uses` is answered from Table 2-2
-instead of left `unavailable` with the passage attached; a PB-028 consumer;
-and real sources through the new PB-046 (saved public sources) and PB-047
-(saved-source resolvers) cards. An assignment may hold 32 passages of up to
+Workspace Lead dispatch (selecting the field, calling the stages, launching
+the specialist, adopting the result, and recording usage); a conclusion drawn
+from passages (a field value with its own status, shared with PB-033) so that
+`standards.allowed_uses` is answered from Table 2-2 instead of left
+`unavailable` with the passage attached; a schema home for the assessments the
+sidecar holds today; and real sources through the new PB-046 (saved public
+sources) and PB-047 (saved-source resolvers) cards. The card's research items
+(zoning, plans, overlays, entitlements, approvals, pathways, environmental
+review) therefore stay open until a real run exists. An assignment may hold 32 passages of up to
 8,192 characters while the direct adapter caps input at 16 KB by default, so
 evidence must be chunked per field or the caps raised before the live step.
 
 #### Verification
 
-26 tests, all offline. 15 in `tests/orchestration/land-use.test.ts`: request
+43 tests, all offline. 15 in `tests/orchestration/land-use.test.ts`: request
 shape and hash; exact support; invented sources, dates, quotations, and
 treatments rejected; wrong jurisdiction and unsupported binding treatment;
 both sides of a conflict kept, with a passage beside a conflict not counted
@@ -371,12 +396,27 @@ escalation; invented usage and claimed searches rejected. 9 in
 stage over `scripts/fixture-code-statute.mjs`: one provision; several
 complementary provisions; superseded, summary, and other-field provisions
 excluded; a wrong-field request rejected; a pending provision, `not-found`,
-and `unavailable` refused; a text disagreement carried as a limitation. 2 in
+and `unavailable` refused; a text disagreement carried as a limitation. 9 in
+`tests/orchestration/land-use-from-zoning.test.ts`, which drive the real
+PB-028 stage over `scripts/fixture-zoning.mjs`: one candidate with its IDs,
+source weight, and effective date; the stored overlay form; both sides of a
+PB-028 conflict kept and validated as `conflicting`; ambiguous, split-zoned,
+wrong-jurisdiction, not-found, and unavailable outcomes refused; an
+unproposed field refused. 5 in `tests/orchestration/land-use-assembly.test.ts`:
+a PB-028 candidate beside a PB-029 passage; a stage refusal carried as a
+limitation; joint refusal; task mismatch, missing handoff, and wrong field
+rejected; the law-only form unchanged. 3 in
+`tests/orchestration/land-use-adopt.test.ts`: stored stage evidence reused
+with the packet and sidecar written and a repeat as a no-op; evidence created
+when absent and a later stage append colliding; a tampered result and a
+missing date rejected before any write. 2 in
 `tests/integration/claude-land-use.test.ts` through the PB-045 adapter with a
-synthetic reply. On the branch after tonight's merge: typecheck and lint
-pass; 65 test files, 1,178 tests, 1,172 passing, 3 skipped, and 3
-pre-existing Windows-environment failures in tests I did not touch
-(`verify-installation`, `typed-writers`, `lead-resume`).
+synthetic reply. On the branch: typecheck, lint, format, and build pass; 69
+test files, 1,207 tests, 1,200 passing, 3 skipped, 3 pre-existing
+Windows-environment failures in tests I did not touch
+(`verify-installation`, `typed-writers`, `lead-resume`), and one PB-023 OCR
+deadline test that reaches its 5-second limit on my machine during full-suite
+runs and passes when run alone.
 
 ### 12.2 PB-033: Development Standards Agent (Kamal)
 

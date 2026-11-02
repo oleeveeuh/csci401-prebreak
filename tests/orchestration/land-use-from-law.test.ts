@@ -9,11 +9,11 @@ import {
   type CodeStatuteOutcome,
   type CodeStatuteResolver,
 } from '../../src/orchestration/code-statute-search.js';
+import { LAW_TREATMENT_TO_ASSESSMENT } from '../../src/orchestration/land-use-from-law.js';
 import {
-  LAW_TREATMENT_TO_ASSESSMENT,
   buildLandUseAssignmentFromLaw,
-  type LandUseFromLaw,
-} from '../../src/orchestration/land-use-from-law.js';
+  type LandUseAssembly,
+} from '../../src/orchestration/land-use-assembly.js';
 import { buildLandUseRequest, landUseAssignmentHash } from '../../src/orchestration/land-use.js';
 import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -90,11 +90,11 @@ function options(taskId: string, fieldId: string, extra: Record<string, unknown>
   };
 }
 
-function assigned(result: LandUseFromLaw) {
+function assigned(result: LandUseAssembly) {
   if (result.kind !== 'assignment') throw new Error(`expected an assignment, got ${result.reason}`);
   return result;
 }
-function refused(result: LandUseFromLaw) {
+function refused(result: LandUseAssembly) {
   if (result.kind !== 'refused') throw new Error('expected a refusal, got an assignment');
   return result;
 }
