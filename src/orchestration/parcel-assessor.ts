@@ -186,11 +186,12 @@ export interface ParcelAssessorOptions {
   locationPath: string;
   /**
    * Required; never defaulted to wall clock so identical inputs reproduce
-   * identical artifact bytes and idempotent proposal batches.
+   * identical artifact bytes and idempotent proposal batches. Also pinned as
+   * every EvidenceItem/ConflictRecord `recordedAt`, so a re-run of the same
+   * lookup re-appends cleanly instead of colliding with the earlier records
+   * (same rule as PB-026 and PB-027).
    */
   retrievedOn: IsoDate;
-  /** Injectable clock for EvidenceItem.recordedAt. */
-  now?: () => Date;
 }
 
 // ─── Artifact and outcome types ───────────────────────────────────────────────
@@ -500,7 +501,7 @@ export async function lookupParcelAssessor(
 
   const { root, request } = readTaskContext(workspacePath, taskId);
   const requestSha256 = artifactHash(canonicalJson(request));
-  const recordedAt = options.now ? options.now().toISOString() : options.retrievedOn;
+  const recordedAt = options.retrievedOn;
 
   // Read PB-024 artifact.
   const location = readSubjectLocation(workspacePath, taskId, options.locationPath);
@@ -622,6 +623,22 @@ function processFound(
   const artifactConflicts: ParcelConflict[] = [];
   const outOfScope: OutOfScopeEntry[] = [];
 
+  // Only requested fields may be proposed: PB-021 rejects a batch with
+  // evidence outside the task's scope, and a real assessor returns its whole
+  // record. Fields with a more specific reason (customer document, PB-026)
+  // stay in so the loop below records that reason instead.
+  const requested = new Set(request.requestedFieldIds);
+  const fields: typeof resolverOutput.fields = {};
+  for (const [fieldId, candidates] of Object.entries(resolverOutput.fields)) {
+    if (
+      requested.has(fieldId) ||
+      REQUIRES_DOCUMENT_FIELDS.has(fieldId) ||
+      GIS_SCOPE_FIELDS.has(fieldId)
+    )
+      fields[fieldId] = candidates;
+    else outOfScope.push({ fieldId, reason: 'not requested by this task' });
+  }
+
   function collect(
     result: ReturnType<typeof processField>,
     fieldId: string,
@@ -645,7 +662,7 @@ function processFound(
   }
 
   // Standard fields (not cross-check, not gross_acres).
-  for (const [fieldId, candidates] of Object.entries(resolverOutput.fields)) {
+  for (const [fieldId, candidates] of Object.entries(fields)) {
     if (REQUIRES_DOCUMENT_FIELDS.has(fieldId)) {
       outOfScope.push({ fieldId, reason: 'requires a customer document' });
       continue;
@@ -668,7 +685,7 @@ function processFound(
   }
 
   // gross_acres: cross-check against existingFindings.
-  const grossCandidates = resolverOutput.fields['parcel.gross_acres'];
+  const grossCandidates = fields['parcel.gross_acres'];
   if (grossCandidates !== undefined) {
     const existing = request.existingFindings.find(
       (
@@ -706,7 +723,7 @@ function processFound(
         });
         artifactConflicts.push({
           fieldId: 'parcel.gross_acres',
-          sourceIds: grossCandidates.map((_c, i) => sourceRecords[i]?.sourceId ?? ''),
+          sourceIds: grossCandidates.map((c) => sourceRecords[c.sourceIndex]?.sourceId ?? ''),
           values: [String(existingAcres), conflicting.value],
           description:
             `Assessor gross_acres (${conflicting.value}) conflicts with existing finding ` +
@@ -746,7 +763,7 @@ function processFound(
   const store = readEvidenceStore(root, taskId);
 
   for (const fieldId of PB024_CROSSCHECK_FIELDS) {
-    const candidates = resolverOutput.fields[fieldId];
+    const candidates = fields[fieldId];
     if (candidates === undefined || candidates.length === 0) continue;
 
     const rationale =

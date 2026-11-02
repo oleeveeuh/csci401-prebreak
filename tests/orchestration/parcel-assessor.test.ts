@@ -12,7 +12,7 @@ import {
 import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
-import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
+import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../../src/evidence/store.js';
 // @ts-expect-error plain ESM
 import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
 // @ts-expect-error plain ESM
@@ -61,6 +61,7 @@ function buildWorkspace(
   taskId: string,
   subjectOverrides: Record<string, unknown> = {},
   existingFindings: unknown[] = [],
+  requestedFieldIds: string[] = ASSESSOR_FIELDS,
 ) {
   const bundle = tmpRoot();
   const request = {
@@ -76,7 +77,7 @@ function buildWorkspace(
       ...subjectOverrides,
     },
     projectContext: {},
-    requestedFieldIds: ASSESSOR_FIELDS,
+    requestedFieldIds,
     existingFindings,
     documents: [],
   };
@@ -793,5 +794,104 @@ describe('lookupParcelAssessor — conflict value normalization', () => {
       (c) => c.subjectId === 'ownership.vesting_owner',
     );
     expect(conflict).toBeDefined();
+  });
+});
+
+// ─── Review-fix regressions (RishiSujit review on #39) ───────────────────────
+
+describe('lookupParcelAssessor — review-fix regressions', () => {
+  it('proposes only requested fields, so a partial task stores cleanly', async () => {
+    // A real assessor returns its whole record; the task asks for two fields
+    // (one standard, one PB-024 cross-check field).
+    const taskId = 'pa-partial-scope';
+    const requested = ['ownership.vesting_owner', 'parcel.city'];
+    const ws = buildWorkspace(taskId, {}, [], requested);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: fixtureAssessorResolver('found'),
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    if (outcome.result.kind !== 'found') return;
+    expect(new Set(outcome.proposals.evidence.map((e) => e.subjectId))).toEqual(new Set(requested));
+    const notRequested = outcome.result.outOfScope.find((e) => e.fieldId === 'parcel.gross_acres');
+    expect(notRequested?.reason).toMatch(/not requested/);
+    expect(() => appendEvidence(ws, outcome.proposals)).not.toThrow();
+  });
+
+  it('pins recordedAt to retrievedOn, so a re-run re-appends cleanly', async () => {
+    const taskId = 'pa-rerun';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const run = () =>
+      lookupParcelAssessor(ws, taskId, {
+        resolver: fixtureAssessorResolver('conflict'),
+        locationPath,
+        ...CLOCK,
+      });
+    const first = await run();
+    const recordedAts = [
+      ...first.proposals.evidence.map((e) => e.recordedAt),
+      ...first.proposals.conflicts.map((c) => c.recordedAt),
+    ];
+    expect(new Set(recordedAts)).toEqual(new Set(['2026-10-18']));
+    appendEvidence(ws, first.proposals);
+    const again = await run();
+    expect(again.proposals).toEqual(first.proposals);
+    expect(() => appendEvidence(ws, again.proposals)).not.toThrow();
+  });
+
+  it('names the source a gross_acres candidate actually cites in the artifact conflict', async () => {
+    const taskId = 'pa-acres-source';
+    const ws = buildWorkspace(taskId, {}, [
+      {
+        fieldId: 'parcel.gross_acres',
+        status: 'evidenced',
+        value: { kind: 'number', value: 0.5 },
+        sourceIds: ['prior-source-id'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      },
+    ]);
+    const locationPath = await runLocation(ws, taskId);
+    const base = fixtureAssessorResolver('found');
+    const extra = {
+      citation: 'Synthetic second assessor extract (fictional)',
+      publisher: 'Example County Assessor',
+      outputSource: {
+        sourceType: 'county-assessor',
+        title: 'Second extract (fictional)',
+        locator: 'fixture://assessor/example/second',
+        primary: false,
+      },
+    };
+    // The only gross_acres candidate cites source 1, not source 0.
+    const resolver: AssessorResolver = {
+      name: base.name,
+      version: base.version,
+      async resolve(query: AssessorQuery) {
+        const out = (await base.resolve(query)) as {
+          sources: unknown[];
+          fields: Record<string, unknown>;
+        };
+        return {
+          ...out,
+          sources: [...out.sources, extra],
+          fields: { ...out.fields, 'parcel.gross_acres': [{ value: '0.25', sourceIndex: 1 }] },
+        };
+      },
+    };
+    const outcome = await lookupParcelAssessor(ws, taskId, { resolver, locationPath, ...CLOCK });
+    if (outcome.result.kind !== 'found') throw new Error(outcome.result.kind);
+    const conflict = outcome.result.conflicts.find((c) => c.fieldId === 'parcel.gross_acres');
+    const expected = evidenceRecordId('source', taskId, {
+      resolverName: base.name,
+      sourceIndex: 1,
+      citation: extra.citation,
+      retrievedOn: CLOCK.retrievedOn,
+    });
+    expect(conflict?.sourceIds).toEqual([expected]);
   });
 });
