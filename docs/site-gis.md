@@ -119,6 +119,8 @@ covers two GIS layers that disagree, and a GIS value that disagrees with
 evidence already in the store for the same field, such as PB-025's assessor
 acreage. To compare with assessor evidence, store PB-025's proposals before
 running PB-026.
+The record's values are listed in a fixed order, so re-running the lookup
+and appending again reproduces the same record instead of colliding with it.
 
 Numbers within 1% (`GIS_NUMBER_TOLERANCE`) count as agreeing, so rounding
 between a polygon's area and an assessor record is not a conflict. This is a

@@ -463,6 +463,26 @@ describe('PB-026: conflicts', () => {
   });
 });
 
+describe('PB-026: re-runs', () => {
+  it('re-runs and re-appends cleanly with the same conflict text', async () => {
+    // Several task IDs, because the stored order of evidence follows its
+    // hashed ID: one ID alone can pass by luck.
+    for (const taskId of ['gis-rerun-a', 'gis-rerun-b', 'gis-rerun-c', 'gis-rerun-d']) {
+      const { ws, locationPath, outcome } = await lookup(taskId, 'conflict');
+      expect(outcome.proposals.conflicts).toHaveLength(1);
+      appendEvidence(ws, outcome.proposals);
+      const again = await lookupSiteGis(ws, taskId, {
+        resolver: fixtureGisResolver({ mode: 'conflict' }) as GisResolver,
+        locationPath,
+        ...CLOCK,
+      });
+      expect(again.proposals.conflicts).toEqual(outcome.proposals.conflicts);
+      expect(() => appendEvidence(ws, again.proposals)).not.toThrow();
+      expect(readEvidenceStore(ws, taskId).conflicts).toHaveLength(1);
+    }
+  });
+});
+
 describe('PB-026: artifacts', () => {
   it('is idempotent: the same inputs publish the same artifact once', async () => {
     const { ws, locationPath, outcome } = await lookup('gis-repeat');
