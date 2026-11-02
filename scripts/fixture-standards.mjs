@@ -15,17 +15,17 @@
 function cityCode() {
   return {
     citation:
-      'Synthetic Neighborville Municipal Code, Title 18 Development Standards (fictional), ' +
+      'Synthetic Example Municipal Code, Title 18 Development Standards (fictional), ' +
       'current through Ord. 2026-07',
-    publisher: 'Neighborville City Clerk (fictional)',
+    publisher: 'Example City Clerk (fictional)',
     authority: 'municipal-code',
-    jurisdiction: { name: 'City of Neighborville', level: 'city' },
+    jurisdiction: { name: 'City of Example', level: 'city' },
     asOf: '2026-08-01',
-    url: 'https://codes.neighborville.example/title-18',
+    url: 'https://codes.example.gov/title-18',
     outputSource: {
       sourceType: 'municipal-code',
-      title: 'Neighborville Municipal Code Title 18 (fictional)',
-      locator: 'fixture://standards/neighborville/title-18',
+      title: 'Example Municipal Code Title 18 (fictional)',
+      locator: 'fixture://standards/example/title-18',
       primary: true,
     },
   };
@@ -34,16 +34,16 @@ function cityCode() {
 function waiverMemo() {
   return {
     citation:
-      'Synthetic Neighborville variance procedures memo (fictional), ' +
+      'Synthetic Example variance procedures memo (fictional), ' +
       'Director of Planning memo, August 2025',
-    publisher: 'Neighborville Planning Department (fictional)',
+    publisher: 'Example Planning Department (fictional)',
     authority: 'standard-of-practice',
-    jurisdiction: { name: 'City of Neighborville', level: 'city' },
+    jurisdiction: { name: 'City of Example', level: 'city' },
     publishedOn: '2025-08-01',
     outputSource: {
       sourceType: 'agency-guidance',
-      title: 'Neighborville Variance Procedures Memo (fictional)',
-      locator: 'fixture://standards/neighborville/variance-memo',
+      title: 'Example Variance Procedures Memo (fictional)',
+      locator: 'fixture://standards/example/variance-memo',
       primary: false,
     },
   };
