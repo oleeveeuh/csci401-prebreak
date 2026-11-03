@@ -4,3 +4,6 @@ coverage/
 pnpm-lock.yaml
 # Preserve the supplied sponsor JSON byte-for-byte.
 examples/sponsor/*.json
+# Saved public sources stay byte-for-byte; the manifest is written by scripts/sanger-bundle.mjs.
+examples/evaluation/sanger-run-01/sources/
+examples/evaluation/sanger-run-01/sources.manifest.json

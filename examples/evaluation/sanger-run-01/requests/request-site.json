@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689",
+  "objective": "Research the requested fields for this four-parcel site using authoritative public sources and the supplied documents.",
+  "subject": {
+    "apn": "332-100-04",
+    "jurisdiction": "Fresno County",
+    "county": "Fresno County",
+    "state": "CA"
+  },
+  "projectContext": {
+    "developmentIntent": "Evaluate the four-parcel assemblage as one development site.",
+    "notes": [
+      "The site is four parcels in unincorporated Fresno County: APNs 332-080-39, 332-100-04, 332-100-22, and 332-100-23. Treat them as one site; 332-100-04 is the anchor parcel.",
+      "The City of Sanger is the sphere-of-influence city for this site. Search Sanger sources only for the annexation path; Fresno County is the permitting jurisdiction.",
+      "The other three parcels have their own parcel-identity requests in this bundle."
+    ]
+  },
+  "requestedFieldIds": [
+    "parcel.apn",
+    "parcel.gross_acres",
+    "parcel.county",
+    "parcel.state",
+    "parcel.boundary",
+    "ownership.vesting_owner",
+    "jurisdiction.controlling_entity",
+    "jurisdiction.planning_agency",
+    "jurisdiction.sphere_or_annexation",
+    "land_use.base_zoning_code",
+    "land_use.base_zoning_name",
+    "land_use.general_plan_designation",
+    "land_use.overlay_zones",
+    "standards.allowed_uses",
+    "standards.max_density",
+    "standards.min_lot_area",
+    "standards.front_setback",
+    "standards.side_setback",
+    "standards.rear_setback",
+    "standards.max_height",
+    "standards.max_lot_coverage",
+    "physical.flood_zone"
+  ],
+  "existingFindings": [],
+  "documents": [
+    {
+      "id": "46777430-4396-427f-9113-7dbd5de7fd29",
+      "name": "Fresno County Zoning Ordinance, Article 2 (March 2026).pdf",
+      "path": "sources/fresno-county/fresno-county-zoning-ordinance-article-2.pdf"
+    }
+  ]
+}

@@ -25,3 +25,9 @@ tmp/
 # Editor and OS noise
 .DS_Store
 *.log
+
+# PB-046 sources whose licence or size keeps them out of git; the manifest keeps their URL and hash
+examples/evaluation/sanger-run-01/sources/fresno-county/county-parcels.geojson
+examples/evaluation/sanger-run-01/sources/doc/williamson-act-2025-*
+examples/evaluation/sanger-run-01/sources/sanger/sanger-2035-gp-land-use-map-2023-10-02.pdf
+examples/evaluation/sanger-run-01/sources/fresno-county/fresno-county-general-plan-2024-02.pdf
