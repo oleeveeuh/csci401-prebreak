@@ -76,6 +76,8 @@ decisions from recommendations, pending matters, and unstated outcomes;
 preserves conflicts; and requires passage-grounded comparable relevance.
 Validated results remain unverified PB-021 proposals, with no coverage or
 export side effects.
+PB-047 adds [saved-source resolvers for the Sanger case](docs/sanger-resolvers.md),
+which run the lookup stages offline over the PB-046 bundle of real Fresno County records.
 
 ## Quickstart: run and test on your machine
 
