@@ -19,7 +19,7 @@ import { coverageFieldLists } from '../orchestration/field-coverage.js';
 import {
   artifactHash,
   canonicalJson,
-  publishArtifact,
+  publishArtifactOnce,
   readArtifactBytes,
   readArtifactJson,
   readTaskContext,
@@ -160,7 +160,12 @@ const KNOWN_FORMAT_VERSIONS: ReadonlySet<string> = new Set(
   ResultSnapshot.options.map((option) => option.shape.formatVersion.value),
 );
 
-/** Save against current persisted coverage; older immutable exports stay readable. */
+/**
+ * Save against current persisted coverage; older immutable exports stay
+ * readable. Identical inputs reproduce identical bytes at the same path, so
+ * a repeated save is reported via `repeated` instead of accumulating
+ * duplicate artifacts; earlier exports are never overwritten.
+ */
 export function saveResearchResult(workspacePath: string, preparedInput: unknown) {
   const prepared = PreparedResults.parse(preparedInput);
   const { root, request } = readTaskContext(workspacePath, prepared.taskId);
@@ -176,8 +181,8 @@ export function saveResearchResult(workspacePath: string, preparedInput: unknown
   });
   const bytes = canonicalJson(snapshot);
   const relativePath = `output/research-result-${artifactHash(bytes)}.json`;
-  const path = publishArtifact(root, relativePath, bytes);
-  return { path, relativePath, output };
+  const { path, repeated } = publishArtifactOnce(root, relativePath, bytes);
+  return { path, relativePath, output, repeated };
 }
 
 /**
