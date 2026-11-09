@@ -1,0 +1,51 @@
+{
+  "formatVersion": "run-reference-1",
+  "caseId": "fixture-run",
+  "description": "FICTIONAL reference for scoring the fixture run (pnpm fixture-run:example). Every value is made up to exercise the scorer: some agree with the fixtures, one disagrees, one is a field no stage covers, and one is a limitation. It is not a real report.",
+  "referenceAsOf": "2026-09-01",
+  "fictional": true,
+  "entries": [
+    {
+      "fieldId": "parcel.apn",
+      "outcome": "value",
+      "values": [{ "kind": "text", "value": "0123-456-789" }],
+      "referenceLocator": "Fictional report, Table 1"
+    },
+    {
+      "fieldId": "parcel.gross_acres",
+      "outcome": "value",
+      "values": [{ "kind": "number", "value": 0.52 }],
+      "referenceLocator": "Fictional report, Table 1"
+    },
+    {
+      "fieldId": "physical.flood_zone",
+      "outcome": "value",
+      "values": [{ "kind": "text", "value": "Zone X (area of minimal flood hazard)" }],
+      "referenceLocator": "Fictional report, section 4.2"
+    },
+    {
+      "fieldId": "land_use.base_zoning_code",
+      "outcome": "value",
+      "values": [{ "kind": "text", "value": "R-2" }],
+      "referenceLocator": "Fictional report, section 3.1",
+      "note": "Deliberately disagrees with the fixture's R-1."
+    },
+    {
+      "fieldId": "title.easements",
+      "outcome": "value",
+      "values": [{ "kind": "text", "value": "Public utility easement along the north 10 feet" }],
+      "referenceLocator": "Fictional report, section 5"
+    },
+    {
+      "fieldId": "services.water_capacity",
+      "outcome": "requires-document",
+      "referenceLocator": "Fictional report, section 6.1",
+      "note": "The fictional report also says a will-serve letter is needed."
+    },
+    {
+      "fieldId": "ownership.vesting_owner",
+      "outcome": "not-addressed",
+      "referenceLocator": "Fictional report (silent)"
+    }
+  ]
+}
