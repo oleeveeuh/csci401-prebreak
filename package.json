@@ -30,6 +30,7 @@
     "physical-services:example": "node scripts/demo-physical-services.mjs",
     "claim-verification:example": "node scripts/demo-claim-verification.mjs",
     "output-contract:example": "node scripts/demo-output-contract.mjs",
+    "evaluation:run": "node scripts/run-evaluation-case.mjs",
     "verified-release:example": "node scripts/demo-verified-release.mjs"
   },
   "dependencies": {

@@ -1,0 +1,740 @@
+/**
+ * PB-043 evaluation runner. Offline: the synthetic case runs on the fictional
+ * fixture resolvers, the Sanger case on PB-047's saved-source resolvers, and
+ * live mode on a scripted runtime that never reaches a network.
+ */
+import { createHash } from 'node:crypto';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  EvaluationCaseError,
+  EvaluationInterrupt,
+  LiveModeRefused,
+  SANGER_CASE_CONFIG,
+  loadEvaluationCase,
+  readEvaluationRunRecord,
+  requireLiveAuthorization,
+  runEvaluationCase,
+  sangerCaseResolvers,
+  type CaseResolvers,
+  type RunEvaluationCaseOptions,
+} from '../../src/evaluation/run-case.js';
+import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
+import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
+import {
+  EvaluationRunRecord,
+  Metric,
+  RunEvent,
+  parseEvaluationRunRecord,
+} from '../../src/schemas/evaluation-run.js';
+import { tempRoots } from '../helpers/lead-fixtures.js';
+import { syntheticResult } from '../helpers/land-use-fixtures.js';
+// @ts-expect-error plain ESM
+import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
+// @ts-expect-error plain ESM
+import { fixtureAssessorResolver } from '../../scripts/fixture-assessor.mjs';
+// @ts-expect-error plain ESM
+import { fixtureGisResolver } from '../../scripts/fixture-gis.mjs';
+// @ts-expect-error plain ESM
+import { fixtureZoningResolver } from '../../scripts/fixture-zoning.mjs';
+// @ts-expect-error plain ESM
+import { fixtureCodeStatuteResolver } from '../../scripts/fixture-code-statute.mjs';
+
+const roots = tempRoots('pb043-run-');
+afterEach(roots.cleanupRoots);
+
+const RUN_DATE = '2026-11-08';
+const fixedClock = () => new Date('2026-11-08T21:30:00.000Z');
+const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+
+const SYNTHETIC_FIELDS = [
+  'parcel.apn',
+  'parcel.gross_acres',
+  'land_use.base_zoning_code',
+  'standards.max_height',
+  'services.water_provider',
+];
+
+/** A two-request case on the fixture subject, with one saved source and one kept out of git. */
+function syntheticCase(name = 'synthetic-case'): string {
+  const dir = join(roots.newRoot(), name);
+  mkdirSync(join(dir, 'requests'), { recursive: true });
+  mkdirSync(join(dir, 'sources'));
+  const note = '{"fixture":true}\n';
+  writeFileSync(join(dir, 'sources/note.json'), note);
+  const source = (id: string, file: string, inGit: boolean, hash: string) => ({
+    id,
+    file,
+    title: `fixture ${id}`,
+    publisher: 'test fixture',
+    url: `https://example.invalid/${id}`,
+    retrievedAt: '2026-11-01T00:00:00.000Z',
+    sha256: hash,
+    bytes: 0,
+    asOf: { value: null, basis: 'none' },
+    licence: 'fixture',
+    inGit,
+  });
+  writeFileSync(
+    join(dir, 'sources.manifest.json'),
+    JSON.stringify({
+      version: 1,
+      case: name,
+      sources: [
+        source('note', 'sources/note.json', true, sha256(note)),
+        source('absent', 'sources/absent.json', false, '0'.repeat(64)),
+      ],
+    }),
+  );
+  for (const [file, taskId] of [
+    ['request-a.json', 'eval-task-a'],
+    ['request-b.json', 'eval-task-b'],
+  ] as const) {
+    writeFileSync(
+      join(dir, 'requests', file),
+      JSON.stringify({
+        version: 1,
+        taskId,
+        objective: 'Synthetic PB-043 case (fictional)',
+        subject: {
+          apn: '0123-456-789',
+          address: '100 Main Street, Example, CA 90000',
+          jurisdiction: 'City of Example',
+          county: 'Example County',
+          state: 'CA',
+        },
+        projectContext: { developmentIntent: 'Four single-family homes' },
+        requestedFieldIds: SYNTHETIC_FIELDS,
+        existingFindings: [],
+        documents: [],
+      }),
+    );
+  }
+  return dir;
+}
+
+function fixtureResolvers(overrides: Partial<CaseResolvers> = {}): CaseResolvers {
+  return {
+    name: 'fixture',
+    jurisdiction: () => fixtureJurisdictionResolver({ mode: 'resolved' }),
+    assessor: () => fixtureAssessorResolver('found'),
+    gis: () => fixtureGisResolver(),
+    zoning: () => fixtureZoningResolver(),
+    law: () => fixtureCodeStatuteResolver(),
+    ...overrides,
+  };
+}
+
+function baseOptions(caseDir: string, outputRoot: string): RunEvaluationCaseOptions {
+  return {
+    caseDir,
+    outputRoot,
+    mode: 'dry-run',
+    resolvers: fixtureResolvers(),
+    runDate: RUN_DATE,
+    clock: fixedClock,
+    gitHead: 'abcdef0123456789',
+    synthesisLimits: { maxElapsedMs: 5_000, maxOutputTokens: 2_048 },
+  };
+}
+
+const readEvents = (runDir: string) =>
+  readFileSync(join(runDir, 'events.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => RunEvent.parse(JSON.parse(line)));
+
+const field = (record: EvaluationRunRecord, index: number, fieldId: string) =>
+  record.tasks[index]!.fields.find((entry) => entry.fieldId === fieldId)!;
+
+/**
+ * A scripted specialist: a value candidate becomes an evidenced packet, quoted
+ * provisions alone an unavailable packet with an open question. Usage is
+ * scripted so the record's totals can be checked.
+ */
+function scriptedRuntime(
+  usage = { inputTokens: 1000, outputTokens: 200, estimatedCostUsd: 0.004 },
+) {
+  const launches: SubagentRequest[] = [];
+  return {
+    launches,
+    async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+      launches.push(request);
+      const task = JSON.parse(request.task) as { assignment: unknown };
+      const assignment = LandUseAssignment.parse(task.assignment);
+      const candidate = assignment.evidence.find((item) => isValueCandidate(item.fact));
+      const reply = candidate
+        ? syntheticResult(assignment, { value: candidate.fact.value })
+        : syntheticResult(assignment, {
+            resolutionStatus: 'unavailable',
+            inputLimitations: ['Only quoted provisions were supplied; no reading was drawn.'],
+            openQuestions: [
+              {
+                questionId: `q-${assignment.task.catalogRowId}`,
+                subjectId: assignment.task.catalogRowId!,
+                question: 'Which value follows from the quoted provisions?',
+                blocker: 'No value candidate',
+                requestedDocuments: [],
+                raisedAt: assignment.producedAt,
+              },
+            ],
+          });
+      return {
+        finalText: JSON.stringify(reply),
+        structured: request.outputSchema!.parse(reply),
+        sessionId: `scripted-${launches.length}`,
+        childSessionIds: [],
+        usage: { toolCalls: 0, elapsedMs: 5, ...usage },
+      };
+    },
+  };
+}
+
+describe('PB-043 run record schema', { timeout: 120_000 }, () => {
+  it('labels every unknown metric unavailable with a reason, never 0', () => {
+    expect(Metric.safeParse({ value: 'unavailable', reason: 'not measured' }).success).toBe(true);
+    expect(Metric.safeParse({ value: 'unavailable' }).success).toBe(false);
+    expect(Metric.safeParse({ value: 0 }).success).toBe(true);
+    expect(Metric.safeParse({ value: -1 }).success).toBe(false);
+    expect(Metric.safeParse({ value: 12, floor: true, note: 'a floor' }).success).toBe(true);
+  });
+
+  it('refuses a completed run with a failed task and a dry run with an authorization', async () => {
+    const out = roots.newRoot();
+    const { record } = await runEvaluationCase(baseOptions(syntheticCase(), out));
+    expect(parseEvaluationRunRecord(record)).toEqual(record);
+    const tasks = record.tasks.map((task, index) =>
+      index === 0 ? { ...task, status: 'failed' as const } : task,
+    );
+    expect(EvaluationRunRecord.safeParse({ ...record, tasks }).success).toBe(false);
+    expect(
+      EvaluationRunRecord.safeParse({
+        ...record,
+        configuration: { ...record.configuration, authorizationSha256: 'a'.repeat(64) },
+      }).success,
+    ).toBe(false);
+  });
+});
+
+describe('PB-043 case loading', () => {
+  it('reads requests unchanged, verifies present files, and records absent not-in-git files', () => {
+    const dir = syntheticCase();
+    const loaded = loadEvaluationCase(dir);
+    expect(loaded.caseId).toBe('synthetic-case');
+    expect(loaded.requests.map((entry) => [entry.file, entry.role])).toEqual([
+      ['request-a.json', 'anchor'],
+      ['request-b.json', 'identity'],
+    ]);
+    expect(loaded.anchorRule).toMatch(/first request file/);
+    expect(loaded.requests[0]!.request.requestedFieldIds).toEqual(SYNTHETIC_FIELDS);
+    expect(loaded.sources.map((source) => [source.id, source.status])).toEqual([
+      ['note', 'verified'],
+      ['absent', 'absent'],
+    ]);
+  });
+
+  it('refuses a missing manifest, a changed committed file, and a missing committed file', () => {
+    const dir = syntheticCase();
+    writeFileSync(join(dir, 'sources/note.json'), '{"fixture":"changed"}\n');
+    expect(() => loadEvaluationCase(dir)).toThrow(EvaluationCaseError);
+    expect(() => loadEvaluationCase(dir)).toThrow(/SHA-256/);
+
+    const missing = syntheticCase('missing-file');
+    writeFileSync(
+      join(missing, 'sources.manifest.json'),
+      JSON.stringify({
+        version: 1,
+        sources: [{ id: 'gone', file: 'sources/gone.json', sha256: '0'.repeat(64), inGit: true }],
+      }),
+    );
+    expect(() => loadEvaluationCase(missing)).toThrow(/missing from this checkout/);
+
+    const bare = join(roots.newRoot(), 'bare-case');
+    mkdirSync(join(bare, 'requests'), { recursive: true });
+    expect(() => loadEvaluationCase(bare)).toThrow(/no sources.manifest.json/);
+  });
+});
+
+describe('PB-043 dry run on the synthetic case', { timeout: 120_000 }, () => {
+  it('writes a complete record, result snapshots, verification records, and events', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const { record, runDir, recordPath } = await runEvaluationCase(baseOptions(caseDir, out));
+
+    expect(record.runId).toMatch(/^20261108T213000Z-[a-f0-9]{8}$/);
+    expect(runDir).toBe(join(out, 'synthetic-case', record.runId));
+    expect(readEvaluationRunRecord(runDir)).toEqual(record);
+    expect(existsSync(recordPath)).toBe(true);
+    expect(record.status).toBe('completed');
+    expect(record.mode).toBe('dry-run');
+    expect(record.priorRunIds).toEqual([]);
+    expect(record.engine).toMatchObject({ packageName: 'prebreak', gitHead: 'abcdef0123456789' });
+    expect(record.harness).toEqual({
+      packageName: '@deepseek-ai/dsh',
+      packageVersion: '0.1.5-rc.2',
+    });
+    expect(record.provider.adapter).toBeNull();
+    expect(record.tools.stagesRun).toEqual([
+      'PB-020',
+      'PB-024',
+      'PB-025',
+      'PB-026',
+      'PB-028',
+      'PB-029',
+    ]);
+    expect(record.tools.resolvers.map((resolver) => resolver.stage)).toEqual([
+      'PB-024',
+      'PB-025',
+      'PB-026',
+      'PB-028',
+      'PB-029',
+    ]);
+    expect(record.tools.synthesisStepsRun).toEqual([
+      'PB-032 runLandUseSynthesis',
+      'PB-033 runStandardsSynthesis',
+    ]);
+    expect(record.configuration.authorizationSha256).toBeNull();
+    expect(record.configuration.budget).toBeNull();
+    expect(record.comparison).toMatchObject({ status: 'not-executed', reference: 'not supplied' });
+
+    expect(record.tasks).toHaveLength(2);
+    for (const task of record.tasks) {
+      expect(task.status).toBe('completed');
+      const ws = join(runDir, task.workspacePath!);
+      expect(task.resultPath).toMatch(/^output\/research-result-[a-f0-9]{64}\.json$/);
+      expect(task.verificationPath).toMatch(/^verification\/claim-[a-f0-9]{64}\.json$/);
+      expect(existsSync(join(ws, task.resultPath!))).toBe(true);
+      expect(existsSync(join(ws, task.verificationPath!))).toBe(true);
+      expect(existsSync(join(ws, task.extraction!.relativePath))).toBe(true);
+      expect(task.verification).toMatchObject({ reviewer: null, counts: { verified: 0 } });
+      expect(task.stages.map((stage) => [stage.card, stage.status])).toEqual([
+        ['PB-024', 'completed'],
+        ['PB-025', 'completed'],
+        ['PB-026', 'completed'],
+        ['PB-028', 'completed'],
+        ['PB-029', 'completed'],
+      ]);
+      expect(task.synthesis.map((step) => [step.step, step.status, step.dryRun])).toEqual([
+        ['PB-032 runLandUseSynthesis', 'completed', true],
+        ['PB-033 runStandardsSynthesis', 'completed', true],
+      ]);
+      expect(task.attemptedFieldIds.length + task.remainingFieldIds.length).toBe(
+        SYNTHETIC_FIELDS.length,
+      );
+    }
+    // Two fixtures disagree about acreage: 0.25 (assessor) vs 0.52 (GIS).
+    expect(field(record, 0, 'parcel.gross_acres')).toMatchObject({
+      outcome: 'conflicting',
+      producers: ['PB-025', 'PB-026'],
+    });
+    expect(field(record, 0, 'land_use.base_zoning_code')).toMatchObject({
+      outcome: 'evidenced',
+      synthesis: 'PB-032 planned',
+    });
+    expect(field(record, 0, 'standards.max_height')).toMatchObject({
+      outcome: 'remaining',
+      synthesis: 'PB-033 planned',
+    });
+    expect(field(record, 0, 'standards.max_height').reason).toMatch(/only PB-029 quotations/);
+    const services = field(record, 0, 'services.water_provider');
+    expect(services.outcome).toBe('remaining');
+    expect(services.reason).toMatch(
+      /no producing stage or resolver: .*no PB-027 services resolver/,
+    );
+    expect(record.tasks[0]!.remainingFieldIds).toContain('services.water_provider');
+
+    // Unavailable metrics are labelled, never zero.
+    expect(record.metrics.modelRequests).toMatchObject({ value: 0 });
+    for (const name of ['inputTokens', 'outputTokens', 'estimatedCostUsd'] as const) {
+      expect(record.metrics[name]).toMatchObject({
+        value: 'unavailable',
+        reason: expect.stringMatching(/dry run/) as string,
+      });
+    }
+    expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: 'unavailable' });
+    expect(record.metrics.retries).toMatchObject({ value: 0 });
+    expect(record.metrics.failures).toMatchObject({ value: 0 });
+    expect(record.metrics.wallTimeMs).toMatchObject({ value: 0 });
+
+    const events = readEvents(runDir);
+    expect(events[0]!.event).toBe('run-started');
+    expect(events.at(-1)!.event).toBe('run-completed');
+    expect(events.filter((event) => event.event === 'stage-completed')).toHaveLength(10);
+    expect(events.every((event) => event.runId === record.runId)).toBe(true);
+
+    const assemblage = JSON.parse(readFileSync(join(runDir, 'assemblage.json'), 'utf8')) as {
+      tasks: { taskId: string; role: string; workspacePath: string }[];
+    };
+    expect(assemblage.tasks.map((task) => [task.taskId, task.role])).toEqual([
+      ['eval-task-a', 'anchor'],
+      ['eval-task-b', 'identity'],
+    ]);
+    expect(assemblage.tasks[0]!.workspacePath).toBe(record.tasks[0]!.workspacePath);
+  });
+
+  it('never reuses a run directory, and lists the prior runs of the case', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const first = await runEvaluationCase(baseOptions(caseDir, out));
+    const second = await runEvaluationCase(baseOptions(caseDir, out));
+    expect(second.runId).not.toBe(first.runId);
+    expect(second.record.priorRunIds).toEqual([first.runId]);
+    expect(readdirSync(join(out, 'synthetic-case')).sort()).toEqual(
+      [first.runId, second.runId].sort(),
+    );
+    // The first run's record is untouched by the second.
+    expect(readEvaluationRunRecord(first.runDir)).toEqual(first.record);
+  });
+
+  it('records a stage that throws, continues with the next request, and ends failed-partial', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: fixtureResolvers({
+        gis: ({ request }) => {
+          if (request.taskId === 'eval-task-a') throw new Error('GIS stub exploded');
+          return fixtureGisResolver();
+        },
+      }),
+    });
+    expect(record.status).toBe('failed-partial');
+    const [a, b] = record.tasks;
+    expect(a!.status).toBe('failed');
+    expect(a!.error).toMatch(/PB-026 site GIS failed: GIS stub exploded/);
+    expect(a!.stages.map((stage) => [stage.card, stage.status])).toEqual([
+      ['PB-024', 'completed'],
+      ['PB-025', 'completed'],
+      ['PB-026', 'failed'],
+    ]);
+    expect(a!.stages[2]!.error).toBe('GIS stub exploded');
+    expect(a!.resultPath).toBeNull();
+    expect(b!.status).toBe('completed');
+    expect(b!.resultPath).not.toBeNull();
+    expect(record.metrics.failures).toMatchObject({ value: 1 });
+  });
+
+  it('leaves an interrupted record and its events when the sequence is killed after stage two', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const options = {
+      ...baseOptions(caseDir, out),
+      resolvers: fixtureResolvers({
+        gis: () => {
+          throw new EvaluationInterrupt('simulated kill after stage two');
+        },
+      }),
+    };
+    await expect(runEvaluationCase(options)).rejects.toThrow(EvaluationInterrupt);
+    const [runId] = readdirSync(join(out, 'synthetic-case'));
+    const runDir = join(out, 'synthetic-case', runId!);
+    const record = readEvaluationRunRecord(runDir);
+    expect(record.status).toBe('interrupted');
+    expect(record.finishedAt).not.toBeNull();
+    expect(record.error).toBe('simulated kill after stage two');
+    expect(record.mode).toBe('dry-run');
+    expect(record.configuration.runDate).toBe(RUN_DATE);
+    expect(record.tasks[0]!.status).toBe('interrupted');
+    expect(record.tasks[0]!.stages.map((stage) => stage.card)).toEqual(['PB-024', 'PB-025']);
+    expect(record.tasks[1]!.status).toBe('pending');
+    const events = readEvents(runDir);
+    expect(events.filter((event) => event.event === 'stage-completed')).toHaveLength(2);
+    expect(events.at(-1)).toMatchObject({
+      event: 'run-interrupted',
+      detail: { error: 'simulated kill after stage two' },
+    });
+  });
+
+  it('stops at an aborted signal between stages', async () => {
+    const out = roots.newRoot();
+    const controller = new AbortController();
+    const options: RunEvaluationCaseOptions = {
+      ...baseOptions(syntheticCase(), out),
+      signal: controller.signal,
+      onEvent: (event) => {
+        if (event.event === 'stage-completed' && event.detail['card'] === 'PB-028') {
+          controller.abort();
+        }
+      },
+    };
+    await expect(runEvaluationCase(options)).rejects.toThrow(EvaluationInterrupt);
+    const [runId] = readdirSync(join(out, 'synthetic-case'));
+    const record = readEvaluationRunRecord(join(out, 'synthetic-case', runId!));
+    expect(record.status).toBe('interrupted');
+    expect(record.tasks[0]!.stages.map((stage) => stage.card)).toEqual([
+      'PB-024',
+      'PB-025',
+      'PB-026',
+      'PB-028',
+    ]);
+  });
+});
+
+describe('PB-043 live mode', { timeout: 120_000 }, () => {
+  const authorization = (caseId: string) => ({
+    caseId,
+    ceilingUsd: 2,
+    maxRequests: 10,
+    model: 'claude-sonnet-5-5',
+    authorizedBy: 'test fixture',
+    date: RUN_DATE,
+  });
+
+  it('refuses live mode without an authorization, or with one for another case, before writing', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    await expect(runEvaluationCase({ ...baseOptions(caseDir, out), mode: 'live' })).rejects.toThrow(
+      LiveModeRefused,
+    );
+    const runtime = scriptedRuntime();
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(caseDir, out),
+        mode: 'live',
+        live: {
+          runtime,
+          authorization: authorization('another-case'),
+          provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+        },
+      }),
+    ).rejects.toThrow(/for case another-case, not synthetic-case/);
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(caseDir, out),
+        mode: 'live',
+        live: {
+          runtime,
+          authorization: { caseId: 'synthetic-case' },
+          provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+        },
+      }),
+    ).rejects.toThrow(/does not parse/);
+    expect(existsSync(join(out, 'synthetic-case'))).toBe(false);
+    expect(runtime.launches).toHaveLength(0);
+    expect(() => requireLiveAuthorization('synthetic-case', authorization('x'))).toThrow(
+      LiveModeRefused,
+    );
+    expect(requireLiveAuthorization('synthetic-case', authorization('synthetic-case'))).toEqual(
+      authorization('synthetic-case'),
+    );
+  });
+
+  it('runs the synthesis steps on a scripted runtime, adopts, and records usage and the guard files', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const runtime = scriptedRuntime();
+    const authorizationBytes = Buffer.from(JSON.stringify(authorization('synthetic-case')));
+    const referencePath = join(roots.newRoot(), 'reference.json');
+    writeFileSync(
+      referencePath,
+      '{"formatVersion":"run-reference-1","private":"PRIVATE-SENTINEL-4471"}',
+    );
+    let recordedCost = 0;
+    const { record, runDir } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      mode: 'live',
+      referencePath,
+      live: {
+        runtime,
+        authorization: JSON.parse(String(authorizationBytes)) as unknown,
+        authorizationBytes,
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+        budget: {
+          snapshot: () => {
+            recordedCost = runtime.launches.length * 0.004;
+            return { inputTokens: 0, outputTokens: 0, estimatedCostUsd: recordedCost };
+          },
+        },
+      },
+    });
+    expect(record.status).toBe('completed');
+    expect(record.mode).toBe('live');
+    expect(record.provider).toMatchObject({
+      adapter: { name: 'scripted-runtime' },
+      models: ['claude-sonnet-5-5'],
+    });
+    expect(record.configuration.authorizationSha256).toBe(sha256(authorizationBytes));
+    expect(record.configuration.budget).toEqual({ ceilingUsd: 2, maxRequests: 10 });
+
+    // Each task launched PB-032 for base_zoning_code and PB-033 for max_height.
+    expect(runtime.launches).toHaveLength(4);
+    for (const task of record.tasks) {
+      const landUse = task.synthesis.find((step) => step.step.startsWith('PB-032'))!;
+      expect(landUse.outcomes).toEqual([
+        { fieldId: 'land_use.base_zoning_code', kind: 'adopted', detail: expect.any(String) },
+      ]);
+      expect(landUse.usage).toEqual({
+        inputTokens: 1000,
+        outputTokens: 200,
+        estimatedCostUsd: 0.004,
+        incomplete: false,
+      });
+      const standards = task.synthesis.find((step) => step.step.startsWith('PB-033'))!;
+      expect(standards.outcomes).toEqual([
+        { fieldId: 'standards.max_height', kind: 'adopted', detail: expect.any(String) },
+      ]);
+      expect(standards.outcomes[0]!.detail).toMatch(/resolutionStatus unavailable/);
+    }
+    expect(field(record, 0, 'land_use.base_zoning_code')).toMatchObject({
+      outcome: 'evidenced',
+      synthesis: 'PB-032 adopted',
+    });
+    expect(field(record, 0, 'standards.max_height').reason).toMatch(/PB-033 adopted/);
+    expect(record.limitations.some((text) => /PB-040/.test(text))).toBe(true);
+
+    expect(record.metrics.modelRequests).toMatchObject({ value: 4 });
+    expect(record.metrics.inputTokens).toMatchObject({ value: 4000, floor: false });
+    expect(record.metrics.outputTokens).toMatchObject({ value: 800, floor: false });
+    expect(record.metrics.estimatedCostUsd).toMatchObject({ value: 0.016, floor: false });
+    expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: recordedCost });
+    expect(record.metrics.retries).toMatchObject({ value: 0 });
+
+    // The durable guard files from the smoke-test pattern.
+    expect(record.artifacts).toMatchObject({
+      liveAttempt: 'live-attempt.json',
+      liveReceipt: 'live-receipt.json',
+    });
+    const attempt = JSON.parse(readFileSync(join(runDir, 'live-attempt.json'), 'utf8')) as {
+      runId: string;
+      authorizationSha256: string;
+      firstRequest: { role: string };
+    };
+    expect(attempt.runId).toBe(record.runId);
+    expect(attempt.authorizationSha256).toBe(sha256(authorizationBytes));
+    expect(attempt.firstRequest.role).toBe('land-use-researcher');
+    const receipt = JSON.parse(readFileSync(join(runDir, 'live-receipt.json'), 'utf8')) as {
+      status: string;
+      requests: number;
+      usage: { floor: boolean };
+    };
+    expect(receipt).toMatchObject({ status: 'completed', requests: 4, usage: { floor: false } });
+
+    // The comparison slot points at the reference without reading it.
+    expect(record.comparison.reference).toEqual({
+      path: referencePath.replaceAll('\\', '/'),
+      sha256: sha256(readFileSync(referencePath)),
+      contentsRead: false,
+    });
+    expect(JSON.stringify(record)).not.toContain('PRIVATE-SENTINEL-4471');
+  });
+
+  it('marks token and cost totals as floors when a launch reports no usage', async () => {
+    const out = roots.newRoot();
+    const runtime = scriptedRuntime();
+    const bare = {
+      launchSubagent: async (request: SubagentRequest) => {
+        const result = await runtime.launchSubagent(request);
+        return { ...result, usage: { toolCalls: 0, elapsedMs: 5 } };
+      },
+    };
+    const { record } = await runEvaluationCase({
+      ...baseOptions(syntheticCase(), out),
+      mode: 'live',
+      live: {
+        runtime: bare,
+        authorization: authorization('synthetic-case'),
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    expect(record.status).toBe('completed');
+    expect(record.metrics.inputTokens).toMatchObject({
+      value: 0,
+      floor: true,
+      note: expect.stringMatching(/floor/) as string,
+    });
+    expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: 'unavailable' });
+  });
+});
+
+describe('PB-043 dry run over the Sanger case', () => {
+  const BUNDLE = resolve('examples/evaluation/sanger-run-01');
+  const hasParcels = existsSync(join(BUNDLE, 'sources/fresno-county/county-parcels.geojson'));
+
+  it('produces four result snapshots and runs every stage the saved files allow', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'pb043-sanger-'));
+    const { record, runDir } = await runEvaluationCase({
+      caseDir: BUNDLE,
+      outputRoot: out,
+      mode: 'dry-run',
+      resolvers: sangerCaseResolvers(),
+      config: SANGER_CASE_CONFIG,
+      runDate: RUN_DATE,
+      clock: fixedClock,
+    });
+    expect(record.status).toBe('completed');
+    expect(record.caseId).toBe('sanger-run-01');
+    expect(record.tasks).toHaveLength(4);
+    expect(record.tasks.map((task) => task.role)).toEqual([
+      'identity',
+      'identity',
+      'identity',
+      'anchor',
+    ]);
+    for (const task of record.tasks) {
+      expect(task.status).toBe('completed');
+      expect(existsSync(join(runDir, task.workspacePath!, task.resultPath!))).toBe(true);
+      expect(existsSync(join(runDir, task.workspacePath!, task.verificationPath!))).toBe(true);
+    }
+    const parcels = record.configuration.sources.find((source) => source.id === 'county-parcels')!;
+    expect(parcels).toMatchObject({ inGit: false, status: hasParcels ? 'verified' : 'absent' });
+    expect(
+      record.configuration.sources.every((s) => s.inGit === false || s.status === 'verified'),
+    ).toBe(true);
+
+    const site = record.tasks[3]!;
+    expect(site.requestFile).toBe('request-site.json');
+    expect(site.extraction!.documents).toEqual([
+      { documentId: '46777430-4396-427f-9113-7dbd5de7fd29', status: 'success' },
+    ]);
+    const stage = (card: string) => site.stages.find((entry) => entry.card === card)!;
+    expect(stage('PB-024').outcome).toBe('permittingJurisdiction:resolved');
+    expect(stage('PB-026').outcome).toBe('found');
+    expect(stage('PB-028')).toMatchObject({ outcome: 'found', stored: 2 });
+    expect(stage('PB-029')).toMatchObject({ outcome: 'found' });
+    expect(stage('PB-029').note).toMatch(/zoningDistricts \["AE20"\] \(from PB-028\)/);
+    expect(stage('PB-029').stored).toBeGreaterThan(5);
+    expect(stage('PB-025').outcome).toBe(hasParcels ? 'found' : 'unavailable');
+
+    const siteField = (fieldId: string) => field(record, 3, fieldId);
+    expect(siteField('land_use.base_zoning_code').outcome).toBe('evidenced');
+    expect(siteField('land_use.base_zoning_name').outcome).toBe('evidenced');
+    expect(siteField('physical.flood_zone').outcome).toBe('evidenced');
+    expect(siteField('parcel.apn').outcome).toBe('evidenced');
+    expect(siteField('standards.max_height')).toMatchObject({
+      outcome: 'remaining',
+      synthesis: 'PB-033 planned',
+    });
+    expect(siteField('ownership.vesting_owner').reason).toMatch(
+      /no producing stage or resolver: the County does not publish ownership/,
+    );
+    expect(siteField('jurisdiction.sphere_or_annexation').reason).toMatch(
+      /no producing stage or resolver/,
+    );
+    if (hasParcels) {
+      expect(siteField('parcel.gross_acres').outcome).toBe('evidenced');
+    } else {
+      expect(siteField('parcel.gross_acres')).toMatchObject({ outcome: 'remaining' });
+      expect(siteField('parcel.gross_acres').reason).toMatch(/not in this checkout/);
+    }
+    // The parcel-identity requests ask for no land_use.* or standards.* field beyond overlays.
+    const parcel = record.tasks[0]!;
+    expect(parcel.stages.find((entry) => entry.card === 'PB-029')!.status).toBe('completed');
+    expect(field(record, 0, 'parcel.county').outcome).toBe('evidenced');
+    expect(record.comparison.status).toBe('not-executed');
+  }, 180_000);
+});

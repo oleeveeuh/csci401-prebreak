@@ -84,6 +84,14 @@ Validated results remain unverified PB-021 proposals, with no coverage or
 export side effects.
 PB-047 adds [saved-source resolvers for the Sanger case](docs/sanger-resolvers.md),
 which run the lookup stages offline over the PB-046 bundle of real Fresno County records.
+PB-043 adds the [evaluation runner](docs/evaluation-run.md): `pnpm build && pnpm
+evaluation:run` takes every request in a case through PB-020, the lookup stages
+on the case's resolvers, PB-039 ingestion, the PB-032 and PB-033 synthesis steps
+(planned in the default dry run; launched only with a matching authorization
+file), the fixed finding rules, the PB-019 result, and the PB-038 verification
+record, and writes a validated `evaluation-run-1` record under
+`tmp/evaluation/<caseId>/<runId>/` for PB-044 to score. The comparison system is
+never executed; the record keeps a slot for the externally supplied reference.
 
 ## Quickstart: run and test on your machine
 

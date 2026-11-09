@@ -1,0 +1,1472 @@
+/**
+ * PB-043: run one evaluation case through the engine and record the run.
+ *
+ * A case is a directory of stakeholder requests (`requests/*.json`) and a
+ * `sources.manifest.json` of saved public records (PB-046). For each request,
+ * in file order, the runner builds a stakeholder workspace, extracts the
+ * supplied documents (PB-020), runs the lookup stages on the case's offline
+ * resolvers (PB-024, PB-025, PB-026, PB-028, PB-029; PB-047 for Sanger),
+ * stores their proposals through PB-039, runs the land-use (PB-032) and
+ * standards (PB-033) synthesis steps, decides findings with the fixed rules
+ * Jin's fixture driver uses, exports a PB-019 result snapshot, and writes a
+ * PB-038 verification record. The run record names every path PB-044's
+ * `scoreSavedRun` needs.
+ *
+ * Decisions:
+ *
+ *   - "Both systems" means our run plus a comparison-record slot. The
+ *     comparison system (the stakeholder's report) is never executed here; a
+ *     person supplies its RunReference file later. The slot records that it
+ *     was not executed and, when given, the reference file's path and
+ *     SHA-256. The file is hashed, never parsed, and never copied.
+ *   - No clock reaches a workspace artifact. Every stage receives
+ *     `configuration.runDate`; the run record alone carries wall-clock stamps.
+ *   - A stage that throws fails its task; the run goes on to the next request
+ *     and ends `failed-partial`. An `EvaluationInterrupt` (or an aborted
+ *     signal) stops the run at once and leaves the record `interrupted`.
+ *   - Dry-run mode plans every synthesis assignment and launches nothing.
+ *     Live mode needs a runtime and a matching authorization; the first
+ *     launch writes a durable attempt marker, the end a receipt.
+ *   - Synthesis adoption goes through `runLandUseSynthesis` and
+ *     `runStandardsSynthesis`, which adopt with `adoptLandUseResult` (the
+ *     function `ingestResearchBatch('land-use-result')` wraps); PB-039's
+ *     precondition holds because every stage batch was ingested first. The
+ *     steps expose no hook to route adoption through PB-039 itself.
+ *   - Metrics that were not measured are `unavailable` with a reason, never 0.
+ *     The adapter's `incomplete` flag marks token and cost totals as floors.
+ *
+ * No stage, resolver, agent, or store module is changed by this file.
+ */
+import { createHash, randomBytes } from 'node:crypto';
+import {
+  appendFileSync,
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, isAbsolute, join, relative, resolve } from 'node:path';
+import { z } from 'zod';
+import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents/extraction.js';
+import { decideFindings, limitToRequested } from '../evidence/finding-rules.js';
+import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
+import { readEvidenceStore } from '../evidence/store.js';
+import { verifyTaskClaims } from '../evidence/verify-claims.js';
+import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
+import {
+  RelatedJurisdiction,
+  searchCodesAndStatutes,
+  type CodeStatuteOutcome,
+  type CodeStatuteResolver,
+} from '../orchestration/code-statute-search.js';
+import { buildDocumentManifestFromRequest } from '../orchestration/document-manifest.js';
+import {
+  initializeFieldCoverage,
+  markUnfinishedRemaining,
+  saveFieldCoverage,
+  transitionField,
+} from '../orchestration/field-coverage.js';
+import type { LandUseHandoffs } from '../orchestration/land-use-assembly.js';
+import {
+  runLandUseSynthesis,
+  type LandUseFieldOutcome,
+  type LandUseSynthesis,
+} from '../orchestration/land-use-run.js';
+import { ingestResearchBatch } from '../orchestration/packet-ingestion.js';
+import {
+  lookupParcelAssessor,
+  type AssessorResolver,
+  type ParcelAssessorOutcome,
+} from '../orchestration/parcel-assessor.js';
+import { lookupSiteGis, type GisResolver, type SiteGisOutcome } from '../orchestration/site-gis.js';
+import { initializeStakeholderWorkspace } from '../orchestration/stakeholder-workspace.js';
+import {
+  runStandardsSynthesis,
+  type StandardsFieldOutcome,
+  type StandardsSynthesis,
+} from '../orchestration/standards-stage.js';
+import {
+  normalizeSubjectLocation,
+  type JurisdictionResolver,
+  type SubjectLocationOutcome,
+} from '../orchestration/subject-location.js';
+import {
+  lookupZoningPlanning,
+  type ZoningPlanningOutcome,
+  type ZoningPlanningResolver,
+} from '../orchestration/zoning-planning.js';
+import { readResearchResult, saveResearchResult } from '../output/research-result.js';
+import {
+  AssemblageManifest,
+  EVALUATION_RUN_FORMAT,
+  EvaluationRunRecord,
+  LiveAuthorization,
+  RunEvent,
+  type EvaluationRunMode,
+  type FieldOutcome,
+  type Metric,
+  type StageRecord,
+  type SynthesisRecord,
+  type TaskRecord,
+} from '../schemas/evaluation-run.js';
+import { getField } from '../schemas/field-catalog.js';
+import { IsoDate, Jurisdiction } from '../schemas/project-input.js';
+import { parseResearchRequest, type ResearchRequest } from '../schemas/research-request.js';
+import {
+  sangerAssessorResolver,
+  sangerCodeStatuteResolver,
+  sangerGisResolver,
+  sangerJurisdictionResolver,
+  sangerZoningResolver,
+} from './sanger-resolvers.js';
+
+// ─── Errors ──────────────────────────────────────────────────────────────────
+
+/** A case directory the runner refuses: missing manifest, changed bytes, bad request. */
+export class EvaluationCaseError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EvaluationCaseError';
+  }
+}
+
+/**
+ * Stops the run where it is. A stage, resolver, or hook throws it (or the
+ * caller aborts the signal) to leave the run `interrupted` instead of letting
+ * the runner record a stage failure and move on.
+ */
+export class EvaluationInterrupt extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EvaluationInterrupt';
+  }
+}
+
+/** Live mode refused before anything was written. */
+export class LiveModeRefused extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LiveModeRefused';
+  }
+}
+
+// ─── Case configuration and resolvers ────────────────────────────────────────
+
+/** Per-case knobs the runner cannot read from the requests themselves. */
+export const EvaluationCaseConfig = z.strictObject({
+  /** The request file that is the site's anchor; the others are parcel identities. */
+  anchorRequestFile: z.string().trim().min(1).default('request-site.json'),
+  /** Zoning districts for PB-029 when PB-028 proposed no base zoning code. */
+  fallbackZoningDistricts: z.array(z.string().trim().min(1).max(64)).max(10).default([]),
+  relatedJurisdictions: z.array(RelatedJurisdiction).max(10).default([]),
+  /** Jurisdictions the synthesis assignments list before source jurisdictions are added. */
+  jurisdictions: z.array(Jurisdiction).max(32).default([]),
+  /** Why a requested field has no producing stage or resolver in this case. */
+  fieldNotes: z.record(z.string(), z.string().trim().min(1).max(1024)).default({}),
+  /** The manifest id of the ordinance PDF the zoning and law resolvers quote. */
+  ordinanceSourceId: z.string().trim().min(1).optional(),
+});
+export type EvaluationCaseConfig = z.infer<typeof EvaluationCaseConfig>;
+export type EvaluationCaseConfigInput = z.input<typeof EvaluationCaseConfig>;
+
+export interface CaseSourceStatus {
+  id: string;
+  file: string;
+  inGit: boolean;
+  status: 'verified' | 'absent';
+  sha256: string;
+}
+
+export interface CaseResolverContext {
+  caseDir: string;
+  request: ResearchRequest;
+  /** PB-020 results for the request's documents, in manifest order. */
+  extractions: readonly DocumentExtraction[];
+  sources: readonly CaseSourceStatus[];
+  config: EvaluationCaseConfig;
+}
+
+/**
+ * The resolvers a case runs its stages on. Each is built per request inside
+ * the stage's own failure scope, so a resolver that cannot be built fails that
+ * stage and nothing else.
+ */
+export interface CaseResolvers {
+  name: string;
+  jurisdiction(context: CaseResolverContext): JurisdictionResolver;
+  assessor(context: CaseResolverContext): AssessorResolver;
+  gis(context: CaseResolverContext): GisResolver;
+  zoning(context: CaseResolverContext): ZoningPlanningResolver;
+  law(context: CaseResolverContext): CodeStatuteResolver;
+}
+
+export const SANGER_CASE_ID = 'sanger-run-01';
+
+/** What the Sanger bundle cannot answer, from docs/sanger-resolvers.md. */
+export const SANGER_CASE_CONFIG: EvaluationCaseConfigInput = {
+  anchorRequestFile: 'request-site.json',
+  fallbackZoningDistricts: ['AE20'],
+  relatedJurisdictions: [
+    {
+      name: 'City of Sanger',
+      level: 'city',
+      reason: 'sphere-of-influence city for the annexation path',
+    },
+  ],
+  jurisdictions: [],
+  fieldNotes: {
+    'ownership.vesting_owner':
+      'the County does not publish ownership online (Government Code section 6254.21), so no saved source answers it',
+    'land_use.general_plan_designation':
+      'the bundle holds the General Plan as PDFs, not a layer, and a designation read off a countywide map by eye would not be a checkable source',
+    'land_use.overlay_zones':
+      "the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it",
+    'jurisdiction.sphere_or_annexation':
+      'no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read',
+    'jurisdiction.controlling_entity':
+      'PB-024 maps the permitting jurisdiction to jurisdiction.planning_agency only',
+  },
+  ordinanceSourceId: 'county-zoning-ordinance-article-2',
+};
+
+/** PB-047's resolvers over the bundle, with the Article 2 extraction found by its recorded hash. */
+export function sangerCaseResolvers(): CaseResolvers {
+  const ordinance = (context: CaseResolverContext): DocumentExtraction | undefined => {
+    const id = context.config.ordinanceSourceId;
+    const sha256 = context.sources.find((source) => source.id === id)?.sha256;
+    return context.extractions.find(
+      (result) => result.status === 'success' && result.baseline.sha256 === sha256,
+    );
+  };
+  return {
+    name: 'sanger-saved',
+    jurisdiction: ({ caseDir }) => sangerJurisdictionResolver(caseDir),
+    assessor: ({ caseDir }) => sangerAssessorResolver(caseDir),
+    gis: ({ caseDir }) => sangerGisResolver(caseDir),
+    zoning: (context) => sangerZoningResolver(context.caseDir, ordinance(context)),
+    law: (context) => sangerCodeStatuteResolver(context.caseDir, ordinance(context)),
+  };
+}
+
+/** The resolver set and configuration for a case the repository knows. */
+export function knownCaseSetup(
+  caseId: string,
+): { resolvers: CaseResolvers; config: EvaluationCaseConfigInput } | undefined {
+  if (caseId === SANGER_CASE_ID) {
+    return { resolvers: sangerCaseResolvers(), config: SANGER_CASE_CONFIG };
+  }
+  return undefined;
+}
+
+// ─── Case loading ────────────────────────────────────────────────────────────
+
+const SourcesManifest = z.looseObject({
+  case: z.string().optional(),
+  sources: z.array(
+    z.looseObject({
+      id: z.string().min(1),
+      file: z.string().min(1),
+      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      inGit: z.boolean(),
+    }),
+  ),
+});
+
+export interface LoadedCaseRequest {
+  file: string;
+  request: ResearchRequest;
+  role: 'anchor' | 'identity';
+  apn: string | null;
+}
+
+export interface LoadedCase {
+  caseId: string;
+  caseDir: string;
+  requests: LoadedCaseRequest[];
+  sources: CaseSourceStatus[];
+  anchorRule: string;
+}
+
+const sha256Of = (bytes: Buffer | string): string =>
+  createHash('sha256').update(bytes).digest('hex');
+
+/**
+ * Read a case directory: every request unchanged, and every manifest entry
+ * checked against its SHA-256 when the file is present. Files kept out of
+ * git may be absent; a committed file that is missing or changed refuses the
+ * case.
+ */
+export function loadEvaluationCase(
+  caseDirInput: string,
+  configInput: EvaluationCaseConfigInput = {},
+): LoadedCase {
+  const config = EvaluationCaseConfig.parse(configInput);
+  const caseDir = resolve(caseDirInput);
+  if (!existsSync(caseDir) || !statSync(caseDir).isDirectory()) {
+    throw new EvaluationCaseError(`case directory ${caseDir} does not exist`);
+  }
+  const caseId = basename(caseDir);
+  const manifestPath = join(caseDir, 'sources.manifest.json');
+  if (!existsSync(manifestPath)) {
+    throw new EvaluationCaseError(`case ${caseId} has no sources.manifest.json`);
+  }
+  let manifest: z.infer<typeof SourcesManifest>;
+  try {
+    manifest = SourcesManifest.parse(JSON.parse(readFileSync(manifestPath, 'utf8')));
+  } catch (error) {
+    throw new EvaluationCaseError(`sources.manifest.json is unreadable: ${describe(error)}`);
+  }
+  if (manifest.case !== undefined && manifest.case !== caseId) {
+    throw new EvaluationCaseError(
+      `sources.manifest.json names case ${manifest.case}, but the directory is ${caseId}`,
+    );
+  }
+  const sources: CaseSourceStatus[] = [];
+  for (const entry of manifest.sources) {
+    if (isAbsolute(entry.file) || entry.file.split(/[\\/]/).includes('..')) {
+      throw new EvaluationCaseError(`manifest entry ${entry.id} has an unsafe path`);
+    }
+    const path = join(caseDir, entry.file);
+    if (!existsSync(path)) {
+      if (entry.inGit) {
+        throw new EvaluationCaseError(
+          `committed source ${entry.file} (${entry.id}) is missing from this checkout`,
+        );
+      }
+      sources.push({ ...pick(entry), status: 'absent' });
+      continue;
+    }
+    if (sha256Of(readFileSync(path)) !== entry.sha256) {
+      throw new EvaluationCaseError(
+        `source ${entry.file} (${entry.id}) no longer matches its recorded SHA-256`,
+      );
+    }
+    sources.push({ ...pick(entry), status: 'verified' });
+  }
+
+  const requestsDir = join(caseDir, 'requests');
+  if (!existsSync(requestsDir)) throw new EvaluationCaseError(`case ${caseId} has no requests/`);
+  const files = readdirSync(requestsDir)
+    .filter((name) => name.endsWith('.json'))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  if (files.length === 0) throw new EvaluationCaseError(`case ${caseId} has no request files`);
+  const anchorFile = files.includes(config.anchorRequestFile)
+    ? config.anchorRequestFile
+    : files[0]!;
+  const anchorRule = files.includes(config.anchorRequestFile)
+    ? `the configured anchor request file (${config.anchorRequestFile})`
+    : `the first request file in name order (${anchorFile}); the configured anchor ${config.anchorRequestFile} is not in this case`;
+  const requests: LoadedCaseRequest[] = [];
+  const seen = new Set<string>();
+  for (const file of files) {
+    let request: ResearchRequest;
+    try {
+      request = parseResearchRequest(JSON.parse(readFileSync(join(requestsDir, file), 'utf8')));
+    } catch (error) {
+      throw new EvaluationCaseError(`requests/${file} is not a valid request: ${describe(error)}`);
+    }
+    if (seen.has(request.taskId)) {
+      throw new EvaluationCaseError(`task ${request.taskId} appears in two request files`);
+    }
+    seen.add(request.taskId);
+    requests.push({
+      file,
+      request,
+      role: file === anchorFile ? 'anchor' : 'identity',
+      apn: request.subject.apn ?? null,
+    });
+  }
+  return { caseId, caseDir, requests, sources, anchorRule };
+}
+
+function pick(entry: {
+  id: string;
+  file: string;
+  sha256: string;
+  inGit: boolean;
+}): Omit<CaseSourceStatus, 'status'> {
+  return { id: entry.id, file: entry.file, sha256: entry.sha256, inGit: entry.inGit };
+}
+
+// ─── Run options ─────────────────────────────────────────────────────────────
+
+/** The only runtime capability the synthesis steps need. */
+export type EvaluationRuntime = {
+  launchSubagent(request: SubagentRequest): Promise<SubagentResult>;
+};
+
+export interface EvaluationBudgetView {
+  snapshot(): { inputTokens: number; outputTokens: number; estimatedCostUsd: number };
+}
+
+export interface RunEvaluationCaseOptions {
+  caseDir: string;
+  /** Where runs are written; the run lands in `<outputRoot>/<caseId>/<runId>/`. */
+  outputRoot: string;
+  mode: EvaluationRunMode;
+  resolvers: CaseResolvers;
+  config?: EvaluationCaseConfigInput;
+  /** The date every workspace artifact carries; defaults to the clock's UTC date. */
+  runDate?: IsoDate;
+  /** Wall clock for the run record and events only. */
+  clock?: () => Date;
+  /** `git rev-parse HEAD` as the CLI read it; "unknown" otherwise. */
+  gitHead?: string;
+  extraction?: { maxPages?: number; timeoutMs?: number };
+  synthesisLimits?: { maxElapsedMs: number; maxOutputTokens?: number };
+  /** Live mode: the runtime, its authorization, and what to call the provider. */
+  live?: {
+    runtime: EvaluationRuntime;
+    authorization: unknown;
+    /** Bytes of the authorization file, for its hash; the parsed object alone otherwise. */
+    authorizationBytes?: Buffer | string;
+    provider: { adapter: { name: string; version: string; profile: string }; models: string[] };
+    budget?: EvaluationBudgetView;
+  };
+  /** The externally supplied RunReference file: hashed, never read. */
+  referencePath?: string;
+  signal?: AbortSignal;
+  onEvent?: (event: RunEvent) => void;
+}
+
+export interface RunEvaluationCaseResult {
+  runId: string;
+  runDir: string;
+  recordPath: string;
+  record: EvaluationRunRecord;
+}
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+const packageInfo = (() => {
+  const raw = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+    name: string;
+    version: string;
+    dependencies?: Record<string, string>;
+  };
+  return {
+    name: raw.name,
+    version: raw.version,
+    harnessVersion: raw.dependencies?.['@deepseek-ai/dsh'] ?? 'unknown',
+  };
+})();
+
+const stamp = (date: Date): string => `${date.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
+
+/** Exclusive create + fsync, the smoke test's rule: never silently reuse an attempt. */
+function writeOnce(path: string, value: unknown): void {
+  const descriptor = openSync(path, 'wx', 0o600);
+  try {
+    writeFileSync(descriptor, `${JSON.stringify(value, null, 2)}\n`);
+    fsyncSync(descriptor);
+  } finally {
+    closeSync(descriptor);
+  }
+}
+
+function writeJson(path: string, value: unknown): void {
+  const temporary = `${path}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`);
+  renameSync(temporary, path);
+}
+
+const toPosix = (path: string): string => path.replaceAll('\\', '/');
+
+const unavailable = (reason: string): Metric => ({ value: 'unavailable', reason });
+const measured = (value: number, note?: string, floor = false): Metric => ({
+  value,
+  floor,
+  ...(note !== undefined ? { note } : {}),
+});
+
+const LAW_DOMAINS = new Set(['land_use', 'standards']);
+
+/** The lookup stages that can propose each catalog domain, for the per-field reasons. */
+const STAGE_DOMAINS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['parcel', ['PB-024', 'PB-025', 'PB-026']],
+  ['ownership', ['PB-025']],
+  ['assessment', ['PB-025']],
+  ['jurisdiction', ['PB-024']],
+  ['physical', ['PB-026']],
+  ['land_use', ['PB-028', 'PB-029']],
+  ['standards', ['PB-029']],
+]);
+
+const summarizeStageOutcome = (result: unknown): string => {
+  if (typeof result !== 'object' || result === null) return 'unknown';
+  if ('kind' in result && typeof result.kind === 'string') return result.kind;
+  if ('aspects' in result && Array.isArray(result.aspects)) {
+    const permitting = (result.aspects as { aspect: string; outcome: string }[]).find(
+      (aspect) => aspect.aspect === 'permittingJurisdiction',
+    );
+    return permitting ? `permittingJurisdiction:${permitting.outcome}` : 'normalized';
+  }
+  return 'unknown';
+};
+
+type StageOutcome =
+  | SubjectLocationOutcome
+  | ParcelAssessorOutcome
+  | SiteGisOutcome
+  | ZoningPlanningOutcome
+  | CodeStatuteOutcome;
+
+function landUseDetail(outcome: LandUseFieldOutcome): string {
+  switch (outcome.kind) {
+    case 'refused':
+      return outcome.reason;
+    case 'planned':
+      return `${outcome.evidenceCount} evidence item(s), ${outcome.requestBytes} request bytes; assignment ${outcome.assignmentSha256}`;
+    case 'adopted':
+      return `resolutionStatus ${outcome.resolutionStatus}${outcome.requiresLegalCounsel ? '; legal counsel requested' : ''}; ${outcome.adoption.reusedEvidenceIds.length}/${outcome.adoption.evidenceIds.length} evidence reused`;
+    case 'failed':
+      return `${outcome.stage}: ${outcome.reason}`;
+  }
+}
+
+function standardsDetail(outcome: StandardsFieldOutcome): string {
+  switch (outcome.kind) {
+    case 'waiver-only':
+    case 'refused':
+    case 'precondition-failed':
+      return outcome.reason;
+    case 'planned':
+      return `${outcome.evidenceCount} evidence item(s), ${outcome.requestBytes} request bytes; assignment ${outcome.assignmentSha256}`;
+    case 'adopted':
+      return `resolutionStatus ${outcome.resolutionStatus}${outcome.requiresLegalCounsel ? '; legal counsel requested' : ''}; ${outcome.adoption.reusedEvidenceIds.length}/${outcome.adoption.evidenceIds.length} evidence reused`;
+    case 'waiver-reading-rejected':
+      return `reading rested only on waiver evidence ${outcome.waiverEvidenceIds.join(', ')}`;
+    case 'failed':
+      return `${outcome.stage}: ${outcome.reason}`;
+  }
+}
+
+const STANDARDS_LAUNCHED = new Set<StandardsFieldOutcome['kind']>([
+  'adopted',
+  'waiver-reading-rejected',
+  'failed',
+]);
+
+/** Usage totals from a standards synthesis, which reports none of its own. */
+function standardsUsage(synthesis: StandardsSynthesis): {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  incomplete: boolean;
+} {
+  const totals = {
+    requests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedCostUsd: 0,
+    incomplete: false,
+  };
+  for (const outcome of synthesis.outcomes) {
+    if (!STANDARDS_LAUNCHED.has(outcome.kind)) continue;
+    totals.requests += 1;
+    const usage: UsageSnapshot | undefined = 'usage' in outcome ? outcome.usage : undefined;
+    if (usage === undefined || usage.inputTokens === undefined) totals.incomplete = true;
+    totals.inputTokens += usage?.inputTokens ?? 0;
+    totals.outputTokens += usage?.outputTokens ?? 0;
+    totals.estimatedCostUsd =
+      Math.round((totals.estimatedCostUsd + (usage?.estimatedCostUsd ?? 0)) * 1e6) / 1e6;
+  }
+  return totals;
+}
+
+// ─── The run ─────────────────────────────────────────────────────────────────
+
+/**
+ * Run the case. Resolves with the final record for `completed` and
+ * `failed-partial` runs; rejects after writing an `interrupted` record when
+ * the run could not go on.
+ */
+export async function runEvaluationCase(
+  options: RunEvaluationCaseOptions,
+): Promise<RunEvaluationCaseResult> {
+  const clock = options.clock ?? (() => new Date());
+  const config = EvaluationCaseConfig.parse(options.config ?? {});
+  const loaded = loadEvaluationCase(options.caseDir, config);
+  const runDate = IsoDate.parse(options.runDate ?? clock().toISOString().slice(0, 10));
+  const extraction = { maxPages: options.extraction?.maxPages ?? 500 };
+  const extractionTimeoutMs = options.extraction?.timeoutMs ?? 30_000;
+  const synthesisLimits = options.synthesisLimits ?? {
+    maxElapsedMs: 30_000,
+    maxOutputTokens: 2048,
+  };
+
+  // Live mode is refused before any directory exists.
+  let authorization: LiveAuthorization | null = null;
+  let authorizationSha256: string | null = null;
+  if (options.mode === 'live') {
+    if (options.live === undefined) {
+      throw new LiveModeRefused(
+        'live mode needs a runtime and an authorization; none was supplied',
+      );
+    }
+    const parsed = LiveAuthorization.safeParse(options.live.authorization);
+    if (!parsed.success) {
+      throw new LiveModeRefused(
+        `the authorization does not parse: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`,
+      );
+    }
+    if (parsed.data.caseId !== loaded.caseId) {
+      throw new LiveModeRefused(
+        `the authorization is for case ${parsed.data.caseId}, not ${loaded.caseId}`,
+      );
+    }
+    authorization = parsed.data;
+    authorizationSha256 = sha256Of(
+      options.live.authorizationBytes ?? JSON.stringify(options.live.authorization),
+    );
+  } else if (options.live !== undefined) {
+    throw new LiveModeRefused('a dry run takes no live runtime; drop `live` or set mode to live');
+  }
+
+  // The comparison slot: hash the reference file, never read it.
+  let reference: EvaluationRunRecord['comparison']['reference'] = 'not supplied';
+  if (options.referencePath !== undefined) {
+    const path = resolve(options.referencePath);
+    if (!existsSync(path) || !statSync(path).isFile()) {
+      throw new EvaluationCaseError(`reference file ${path} does not exist`);
+    }
+    reference = { path: toPosix(path), sha256: sha256Of(readFileSync(path)), contentsRead: false };
+  }
+
+  // Run directory: a new id every time, never reused.
+  const caseRoot = join(resolve(options.outputRoot), loaded.caseId);
+  mkdirSync(caseRoot, { recursive: true });
+  const priorRunIds = readdirSync(caseRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory() && /^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(entry.name))
+    .map((entry) => entry.name)
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const startedAtDate = clock();
+  let runId = '';
+  let runDir = '';
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    runId = `${stamp(startedAtDate)}-${randomBytes(4).toString('hex')}`;
+    runDir = join(caseRoot, runId);
+    try {
+      mkdirSync(runDir);
+      break;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt === 7) throw error;
+    }
+  }
+  const eventsPath = join(runDir, 'events.jsonl');
+  const recordPath = join(runDir, 'run-record.json');
+  const assemblagePath = join(runDir, 'assemblage.json');
+  const attemptPath = join(runDir, 'live-attempt.json');
+  const receiptPath = join(runDir, 'live-receipt.json');
+  const workspacesRoot = join(runDir, 'workspaces');
+  mkdirSync(workspacesRoot);
+
+  const emit = (
+    event: RunEvent['event'],
+    taskId: string | null,
+    detail: Record<string, unknown> = {},
+  ): void => {
+    const line = RunEvent.parse({ at: clock().toISOString(), runId, event, taskId, detail });
+    appendFileSync(eventsPath, `${JSON.stringify(line)}\n`);
+    options.onEvent?.(line);
+  };
+
+  const resolversUsed = new Map<string, { stage: string; name: string; version: string }>();
+  const stagesRun = new Set<string>();
+  const synthesisStepsRun = new Set<string>();
+  const limitations = new Set<string>([
+    'The comparison system was not executed; its reference is supplied externally and read only by PB-044 scoring.',
+    'Findings come from the fixed rules in src/evidence/finding-rules.ts (decideFindings), which read value evidence only; PB-040 field discipline may replace them.',
+    'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.',
+  ]);
+  const usage = {
+    requests: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    estimatedCostUsd: 0,
+    incomplete: false,
+  };
+  let failures = 0;
+  let attempted = false;
+
+  const tasks: TaskRecord[] = loaded.requests.map((entry) => ({
+    taskId: entry.request.taskId,
+    requestFile: entry.file,
+    role: entry.role,
+    apn: entry.apn,
+    status: 'pending',
+    workspacePath: null,
+    extraction: null,
+    stages: [],
+    synthesis: [],
+    fields: [],
+    attemptedFieldIds: [],
+    remainingFieldIds: [],
+    resultPath: null,
+    verificationPath: null,
+    verification: null,
+    error: null,
+  }));
+
+  let status: EvaluationRunRecord['status'] = 'running';
+  let finishedAt: string | null = null;
+  let runError: string | null = null;
+
+  const record = (): EvaluationRunRecord => {
+    const dryRun = options.mode === 'dry-run';
+    const floorNote = usage.incomplete
+      ? 'a floor: at least one launch reported no usage, so the adapter counted its reservation and this total is a lower bound'
+      : undefined;
+    const tokens = (value: number): Metric =>
+      dryRun
+        ? unavailable('dry run: no request was sent, so there is no usage to measure')
+        : measured(value, floorNote, usage.incomplete);
+    return EvaluationRunRecord.parse({
+      formatVersion: EVALUATION_RUN_FORMAT,
+      caseId: loaded.caseId,
+      runId,
+      mode: options.mode,
+      status,
+      startedAt: startedAtDate.toISOString(),
+      finishedAt,
+      priorRunIds,
+      engine: {
+        packageName: packageInfo.name,
+        packageVersion: packageInfo.version,
+        gitHead: options.gitHead ?? 'unknown',
+      },
+      harness: { packageName: '@deepseek-ai/dsh', packageVersion: packageInfo.harnessVersion },
+      provider: dryRun
+        ? {
+            adapter: null,
+            models: [],
+            note: 'dry run: no model adapter was constructed and nothing was launched',
+          }
+        : {
+            adapter: options.live!.provider.adapter,
+            models: options.live!.provider.models,
+            note: 'model IDs are those of the configuration the runtime was built with',
+          },
+      tools: {
+        resolvers: [...resolversUsed.values()],
+        stagesRun: [...stagesRun],
+        synthesisStepsRun: [...synthesisStepsRun],
+        findingRules: 'decideFindings (src/evidence/finding-rules.ts), excluding PB-029 quotations',
+        verification: 'PB-038 verifyTaskClaims without a support reviewer',
+      },
+      configuration: {
+        caseDir: toPosix(loaded.caseDir),
+        runDate,
+        extraction,
+        synthesisLimits,
+        fallbackZoningDistricts: config.fallbackZoningDistricts,
+        budget:
+          authorization === null
+            ? null
+            : { ceilingUsd: authorization.ceilingUsd, maxRequests: authorization.maxRequests },
+        authorizationSha256,
+        sources: loaded.sources,
+      },
+      tasks,
+      metrics: {
+        wallTimeMs: measured(
+          Math.max(
+            0,
+            (finishedAt ? Date.parse(finishedAt) : clock().getTime()) - startedAtDate.getTime(),
+          ),
+          finishedAt ? undefined : 'the run is still in progress',
+        ),
+        modelRequests: measured(
+          usage.requests,
+          dryRun ? 'dry run: nothing was launched' : 'launches the synthesis steps attempted',
+        ),
+        inputTokens: tokens(usage.inputTokens),
+        outputTokens: tokens(usage.outputTokens),
+        estimatedCostUsd: tokens(usage.estimatedCostUsd),
+        retries: measured(0, 'by design: the Claude adapter never retries'),
+        failures: measured(failures, 'stages, synthesis steps, and tasks that threw'),
+        budgetRecordedCostUsd: dryRun
+          ? unavailable('dry run: no budget controller was constructed')
+          : options.live!.budget === undefined
+            ? unavailable('no budget controller was supplied to the runner')
+            : measured(
+                options.live!.budget.snapshot().estimatedCostUsd,
+                'what the PB-014 controller recorded: measured usage, or the reservation when the provider reported none',
+              ),
+      },
+      limitations: [...limitations],
+      comparison: {
+        status: 'not-executed',
+        note: 'The comparison system (the stakeholder report) was not executed; its reference is supplied externally as a PB-044 RunReference file, whose contents the engine never reads.',
+        reference,
+      },
+      artifacts: {
+        events: 'events.jsonl',
+        assemblage: 'assemblage.json',
+        liveAttempt: existsSync(attemptPath) ? 'live-attempt.json' : null,
+        liveReceipt: existsSync(receiptPath) ? 'live-receipt.json' : null,
+      },
+      error: runError,
+    });
+  };
+
+  const save = (): EvaluationRunRecord => {
+    const current = record();
+    writeJson(recordPath, current);
+    return current;
+  };
+  const saveAssemblage = (): void => {
+    writeJson(
+      assemblagePath,
+      AssemblageManifest.parse({
+        formatVersion: 'evaluation-assemblage-1',
+        caseId: loaded.caseId,
+        runId,
+        anchorRule: loaded.anchorRule,
+        tasks: tasks.map((task) => ({
+          taskId: task.taskId,
+          role: task.role,
+          apn: task.apn,
+          requestFile: task.requestFile,
+          workspacePath: task.workspacePath,
+        })),
+      }),
+    );
+  };
+
+  emit('run-started', null, { mode: options.mode, caseDir: toPosix(loaded.caseDir), runDate });
+  emit('case-loaded', null, {
+    requests: loaded.requests.map((entry) => entry.file),
+    sources: loaded.sources.map((source) => ({ id: source.id, status: source.status })),
+  });
+  save();
+  saveAssemblage();
+
+  // The live runtime, guarded by the durable attempt marker.
+  const runtime: EvaluationRuntime | undefined =
+    options.live === undefined
+      ? undefined
+      : {
+          launchSubagent: async (request) => {
+            if (options.signal?.aborted) throw new EvaluationInterrupt('aborted before a launch');
+            if (!attempted) {
+              writeOnce(attemptPath, {
+                formatVersion: 1,
+                caseId: loaded.caseId,
+                runId,
+                recordedAt: clock().toISOString(),
+                authorization,
+                authorizationSha256,
+                firstRequest: { role: request.role, limits: request.limits },
+              });
+              attempted = true;
+            }
+            return options.live!.runtime.launchSubagent(request);
+          },
+        };
+
+  const checkInterrupt = (): void => {
+    if (options.signal?.aborted) throw new EvaluationInterrupt('the run was aborted');
+  };
+  const isInterrupt = (error: unknown): boolean =>
+    error instanceof EvaluationInterrupt || options.signal?.aborted === true;
+
+  try {
+    for (const [index, entry] of loaded.requests.entries()) {
+      checkInterrupt();
+      const task = tasks[index]!;
+      task.status = 'running';
+      emit('task-started', task.taskId, { requestFile: entry.file, role: entry.role });
+      save();
+      try {
+        await runTask(entry, task);
+        task.status = 'completed';
+        emit('task-completed', task.taskId, {
+          attempted: task.attemptedFieldIds.length,
+          remaining: task.remainingFieldIds.length,
+        });
+      } catch (error) {
+        if (isInterrupt(error)) {
+          task.status = 'interrupted';
+          task.error = describe(error);
+          throw error;
+        }
+        // A failed stage already counted itself.
+        if (task.error === null) failures += 1;
+        task.status = 'failed';
+        task.error = task.error ?? describe(error);
+        emit('task-failed', task.taskId, { error: task.error });
+      }
+      save();
+      saveAssemblage();
+    }
+    status = tasks.every((task) => task.status === 'completed') ? 'completed' : 'failed-partial';
+    finishedAt = clock().toISOString();
+    if (options.live !== undefined) writeReceipt();
+    emit('run-completed', null, { status, failures });
+    const final = save();
+    return { runId, runDir, recordPath, record: final };
+  } catch (error) {
+    status = 'interrupted';
+    finishedAt = clock().toISOString();
+    runError = describe(error);
+    if (options.live !== undefined && attempted) writeReceipt();
+    emit('run-interrupted', null, { error: runError });
+    save();
+    throw error;
+  }
+
+  function writeReceipt(): void {
+    if (existsSync(receiptPath)) return;
+    writeOnce(receiptPath, {
+      formatVersion: 1,
+      caseId: loaded.caseId,
+      runId,
+      status,
+      recordedAt: clock().toISOString(),
+      requests: usage.requests,
+      usage: {
+        inputTokens: usage.inputTokens,
+        outputTokens: usage.outputTokens,
+        estimatedCostUsd: usage.estimatedCostUsd,
+        floor: usage.incomplete,
+      },
+      budgetRecorded: options.live?.budget?.snapshot() ?? null,
+    });
+  }
+
+  // ─── One request ──────────────────────────────────────────────────────────
+
+  async function runTask(entry: LoadedCaseRequest, task: TaskRecord): Promise<void> {
+    const { request } = entry;
+    const taskId = request.taskId;
+    const requested = request.requestedFieldIds;
+
+    // Workspace in the stakeholder format the stages require.
+    const built = buildDocumentManifestFromRequest(request, loaded.caseDir, {
+      now: () => new Date(`${runDate.slice(0, 10)}T00:00:00.000Z`),
+    });
+    if (!built.ok) throw new Error(`document manifest failed: ${JSON.stringify(built.errors)}`);
+    const initialized = initializeStakeholderWorkspace(request, built.manifest, workspacesRoot, {
+      now: () => new Date(`${runDate.slice(0, 10)}T00:00:00.000Z`),
+    });
+    if (!initialized.ok) {
+      throw new Error(`workspace initialization failed: ${JSON.stringify(initialized.errors)}`);
+    }
+    const ws = initialized.workspacePath;
+    task.workspacePath = toPosix(relative(runDir, ws));
+    save();
+
+    // PB-020 runs for every request so PB-038 has an extraction snapshot to bind to.
+    checkInterrupt();
+    const extracted = await extractWorkspaceDocuments(ws, taskId, loaded.caseDir, {
+      maxPages: extraction.maxPages,
+      timeoutMs: extractionTimeoutMs,
+    });
+    task.extraction = {
+      relativePath: extracted.relativePath,
+      documents: extracted.results.map((result) => ({
+        documentId: result.baseline.documentId,
+        status: result.status,
+      })),
+    };
+    stagesRun.add('PB-020');
+    emit('extraction-completed', taskId, {
+      relativePath: extracted.relativePath,
+      documents: task.extraction.documents,
+    });
+    save();
+
+    const context: CaseResolverContext = {
+      caseDir: loaded.caseDir,
+      request,
+      extractions: extracted.results,
+      sources: loaded.sources,
+      config,
+    };
+    const stageArtifacts: string[] = [];
+    /** Which cards stored evidence for each field. */
+    const producers = new Map<string, Set<string>>();
+    /** Why a stage could not answer: per field (GIS coverage gaps) and per stage (unavailable, not-found). */
+    const fieldNotes = new Map<string, string[]>();
+    const stageNotes: { card: string; text: string }[] = [];
+    let lawEvidenceIds = new Set<string>();
+
+    const runStage = async <R extends { name: string; version: string }, T extends StageOutcome>(
+      card: string,
+      name: string,
+      build: () => R,
+      lookup: (resolver: R) => Promise<T>,
+    ): Promise<T> => {
+      checkInterrupt();
+      const stage: StageRecord = {
+        card,
+        name,
+        status: 'completed',
+        resolver: null,
+        outcome: null,
+        artifactPath: null,
+        stored: 0,
+        dropped: 0,
+        conflicts: 0,
+        note: null,
+        error: null,
+      };
+      try {
+        const resolver = build();
+        stage.resolver = { name: resolver.name, version: resolver.version };
+        resolversUsed.set(`${card}:${resolver.name}`, {
+          stage: card,
+          name: resolver.name,
+          version: resolver.version,
+        });
+        const outcome = await lookup(resolver);
+        stage.outcome = summarizeStageOutcome(outcome.result);
+        stage.artifactPath = outcome.relativePath;
+        stageArtifacts.push(outcome.relativePath);
+        const { batch, droppedFieldIds } = limitToRequested(outcome.proposals, requested);
+        stage.dropped = droppedFieldIds.length;
+        if (batch.sources.length || batch.facts.length) {
+          const ingested = ingestResearchBatch(ws, taskId, {
+            kind: 'stage-proposals',
+            proposals: batch,
+          });
+          if (ingested.kind === 'stage-proposals') stage.conflicts = ingested.conflicts.length;
+          stage.stored = batch.evidence.length;
+          for (const item of batch.evidence) {
+            const set = producers.get(item.subjectId) ?? new Set<string>();
+            set.add(card);
+            producers.set(item.subjectId, set);
+          }
+        }
+        if ('searchNote' in outcome.result) stage.note = outcome.result.searchNote;
+        else if ('reason' in outcome.result) stage.note = outcome.result.reason;
+        if (stage.note !== null && stage.outcome !== null && !stage.outcome.startsWith('found')) {
+          stageNotes.push({ card, text: `${card} ${stage.outcome}: ${stage.note}` });
+        }
+        if ('coverageGaps' in outcome.result) {
+          for (const gap of outcome.result.coverageGaps) {
+            for (const fieldId of gap.fieldIds) {
+              const notes = fieldNotes.get(fieldId) ?? [];
+              notes.push(`${card} layer ${gap.layer} ${gap.coverage}: ${gap.note ?? 'no note'}`);
+              fieldNotes.set(fieldId, notes);
+            }
+          }
+          for (const layer of outcome.result.unconfirmed) {
+            for (const fieldId of layer.fieldIds) {
+              const notes = fieldNotes.get(fieldId) ?? [];
+              notes.push(`${card} layer ${layer.layer} unconfirmed: ${layer.reason}`);
+              fieldNotes.set(fieldId, notes);
+            }
+          }
+        }
+        stagesRun.add(card);
+        task.stages.push(stage);
+        emit('stage-completed', taskId, {
+          card,
+          outcome: stage.outcome,
+          stored: stage.stored,
+          dropped: stage.dropped,
+          conflicts: stage.conflicts,
+        });
+        save();
+        return outcome;
+      } catch (error) {
+        if (isInterrupt(error)) throw error;
+        stage.status = 'failed';
+        stage.error = describe(error);
+        task.stages.push(stage);
+        failures += 1;
+        emit('stage-failed', taskId, { card, error: stage.error });
+        save();
+        task.error = `${card} ${name} failed: ${stage.error}`;
+        throw error;
+      }
+    };
+
+    const location = await runStage(
+      'PB-024',
+      'subject location',
+      () => options.resolvers.jurisdiction(context),
+      (resolver) => normalizeSubjectLocation(ws, taskId, { resolver, retrievedOn: runDate }),
+    );
+    const common = { locationPath: location.relativePath, retrievedOn: runDate };
+    await runStage(
+      'PB-025',
+      'parcel assessor',
+      () => options.resolvers.assessor(context),
+      (resolver) => lookupParcelAssessor(ws, taskId, { ...common, resolver }),
+    );
+    await runStage(
+      'PB-026',
+      'site GIS',
+      () => options.resolvers.gis(context),
+      (resolver) => lookupSiteGis(ws, taskId, { ...common, resolver }),
+    );
+    const zoning = await runStage(
+      'PB-028',
+      'zoning and planning',
+      () => options.resolvers.zoning(context),
+      (resolver) => lookupZoningPlanning(ws, taskId, { ...common, resolver }),
+    );
+
+    const lawFields = requested.filter((id) => LAW_DOMAINS.has(getField(id)?.domain ?? ''));
+    let law: CodeStatuteOutcome | undefined;
+    if (lawFields.length > 0) {
+      const fromZoning = [
+        ...new Set(
+          zoning.proposals.evidence
+            .filter((item) => item.subjectId === 'land_use.base_zoning_code')
+            .map((item) => item.fact.value),
+        ),
+      ];
+      const zoningDistricts = fromZoning.length > 0 ? fromZoning : config.fallbackZoningDistricts;
+      law = await runStage(
+        'PB-029',
+        'code and statute search',
+        () => options.resolvers.law(context),
+        (resolver) =>
+          searchCodesAndStatutes(ws, taskId, {
+            ...common,
+            resolver,
+            zoningDistricts,
+            relatedJurisdictions: config.relatedJurisdictions,
+          }),
+      );
+      const lawStage = task.stages.at(-1)!;
+      lawStage.note = [
+        lawStage.note,
+        `zoningDistricts ${JSON.stringify(zoningDistricts)} (${fromZoning.length > 0 ? 'from PB-028' : 'case fallback'})`,
+      ]
+        .filter((part) => part !== null)
+        .join('; ');
+      lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
+    } else {
+      task.stages.push({
+        card: 'PB-029',
+        name: 'code and statute search',
+        status: 'skipped',
+        resolver: null,
+        outcome: null,
+        artifactPath: null,
+        stored: 0,
+        dropped: 0,
+        conflicts: 0,
+        note: 'the request asks for no land_use.* or standards.* field',
+        error: null,
+      });
+    }
+
+    // Synthesis: PB-032 for land_use.*, PB-033 for standards.*.
+    const handoffs: LandUseHandoffs = { zoning, ...(law !== undefined ? { law } : {}) };
+    const synthesisByField = new Map<string, { step: string; kind: string; detail: string }>();
+    const dryRun = options.mode === 'dry-run';
+    const synthesisOptions = {
+      dryRun,
+      producedAt: runDate,
+      recordedAt: runDate,
+      jurisdictions: config.jurisdictions,
+      limits: synthesisLimits,
+    };
+    const landUseFields = requested.filter((id) => getField(id)?.domain === 'land_use');
+    if (landUseFields.length > 0) {
+      const step = 'PB-032 runLandUseSynthesis';
+      checkInterrupt();
+      try {
+        const synthesis: LandUseSynthesis = await runLandUseSynthesis(
+          ws,
+          taskId,
+          { handoffs, ...(runtime !== undefined ? { runtime } : {}) },
+          { ...synthesisOptions, fieldIds: landUseFields },
+        );
+        synthesisStepsRun.add(step);
+        usage.requests += synthesis.usage.requests;
+        usage.inputTokens += synthesis.usage.inputTokens;
+        usage.outputTokens += synthesis.usage.outputTokens;
+        usage.estimatedCostUsd =
+          Math.round((usage.estimatedCostUsd + synthesis.usage.estimatedCostUsd) * 1e6) / 1e6;
+        usage.incomplete ||= synthesis.usage.incomplete;
+        for (const outcome of synthesis.outcomes) {
+          synthesisByField.set(outcome.fieldId, {
+            step: 'PB-032',
+            kind: outcome.kind,
+            detail: landUseDetail(outcome),
+          });
+        }
+        task.synthesis.push({
+          step,
+          status: 'completed',
+          dryRun,
+          outcomes: synthesis.outcomes.map((outcome) => ({
+            fieldId: outcome.fieldId,
+            kind: outcome.kind,
+            detail: landUseDetail(outcome),
+          })),
+          requests: synthesis.usage.requests,
+          usage: dryRun
+            ? null
+            : {
+                inputTokens: synthesis.usage.inputTokens,
+                outputTokens: synthesis.usage.outputTokens,
+                estimatedCostUsd: synthesis.usage.estimatedCostUsd,
+                incomplete: synthesis.usage.incomplete,
+              },
+          note: dryRun
+            ? 'dry run: assignments were built and measured; nothing was launched or written'
+            : 'adopted through adoptLandUseResult inside the step (the function ingestResearchBatch("land-use-result") wraps); stage proposals were ingested first',
+          error: null,
+        });
+        emit('synthesis-completed', taskId, {
+          step,
+          outcomes: synthesis.outcomes.map((outcome) => `${outcome.fieldId}:${outcome.kind}`),
+        });
+      } catch (error) {
+        if (isInterrupt(error)) throw error;
+        failures += 1;
+        task.synthesis.push(failedSynthesis(step, dryRun, error));
+        emit('synthesis-failed', taskId, { step, error: describe(error) });
+      }
+      save();
+    }
+    const standardsFields = requested.filter((id) => getField(id)?.domain === 'standards');
+    if (standardsFields.length > 0) {
+      const step = 'PB-033 runStandardsSynthesis';
+      checkInterrupt();
+      if (law === undefined) {
+        task.synthesis.push({
+          step,
+          status: 'skipped',
+          dryRun,
+          outcomes: [],
+          requests: null,
+          usage: null,
+          note: 'PB-029 did not run, so there is no law handoff',
+          error: null,
+        });
+      } else {
+        try {
+          const synthesis = await runStandardsSynthesis(
+            ws,
+            taskId,
+            { handoffs: { law }, ...(runtime !== undefined ? { runtime } : {}) },
+            { ...synthesisOptions, requestedFieldIds: requested },
+          );
+          synthesisStepsRun.add(step);
+          const totals = standardsUsage(synthesis);
+          usage.requests += totals.requests;
+          usage.inputTokens += totals.inputTokens;
+          usage.outputTokens += totals.outputTokens;
+          usage.estimatedCostUsd =
+            Math.round((usage.estimatedCostUsd + totals.estimatedCostUsd) * 1e6) / 1e6;
+          usage.incomplete ||= totals.incomplete;
+          for (const outcome of synthesis.outcomes) {
+            synthesisByField.set(outcome.fieldId, {
+              step: 'PB-033',
+              kind: outcome.kind,
+              detail: standardsDetail(outcome),
+            });
+          }
+          task.synthesis.push({
+            step,
+            status: 'completed',
+            dryRun,
+            outcomes: synthesis.outcomes.map((outcome) => ({
+              fieldId: outcome.fieldId,
+              kind: outcome.kind,
+              detail: standardsDetail(outcome),
+            })),
+            requests: totals.requests,
+            usage: dryRun
+              ? null
+              : {
+                  inputTokens: totals.inputTokens,
+                  outputTokens: totals.outputTokens,
+                  estimatedCostUsd: totals.estimatedCostUsd,
+                  incomplete: totals.incomplete,
+                },
+            note: dryRun
+              ? 'dry run: assignments were built and measured; nothing was launched or written'
+              : 'adopted through adoptLandUseResult inside the step; the step reports no usage totals, so these are summed from its per-field outcomes',
+            error: null,
+          });
+          emit('synthesis-completed', taskId, {
+            step,
+            outcomes: synthesis.outcomes.map((outcome) => `${outcome.fieldId}:${outcome.kind}`),
+          });
+        } catch (error) {
+          if (isInterrupt(error)) throw error;
+          failures += 1;
+          task.synthesis.push(failedSynthesis(step, dryRun, error));
+          emit('synthesis-failed', taskId, { step, error: describe(error) });
+        }
+      }
+      save();
+    }
+
+    // Findings, coverage, result.
+    checkInterrupt();
+    const state = readEvidenceStore(ws, taskId);
+    const { decisions, skipped } = decideFindings(state, requested, {
+      exclude: {
+        evidenceIds: lawEvidenceIds,
+        reason: 'only PB-029 quotations; interpreting them is PB-032/PB-033 work',
+      },
+    });
+    const decided = new Map(decisions.map((decision) => [decision.finding.fieldId, decision]));
+    const skippedReasons = new Map(skipped.map((entry) => [entry.fieldId, entry.reason]));
+    task.fields = requested.map((fieldId): FieldOutcome => {
+      const cards = [...(producers.get(fieldId) ?? [])];
+      const synthesis = synthesisByField.get(fieldId);
+      const decision = decided.get(fieldId);
+      if (decision !== undefined) {
+        return {
+          fieldId,
+          outcome: decision.finding.status === 'conflicting' ? 'conflicting' : 'evidenced',
+          producers: cards,
+          synthesis: synthesis ? `${synthesis.step} ${synthesis.kind}` : null,
+          reason: decision.rationale,
+        };
+      }
+      const ruleReason = skippedReasons.get(fieldId) ?? 'no decision';
+      const parts: string[] = [];
+      if (cards.length === 0) {
+        const domain = getField(fieldId)?.domain ?? '';
+        const note =
+          domain === 'services'
+            ? 'this case has no PB-027 services resolver, so PB-034 physical-services synthesis cannot run'
+            : config.fieldNotes[fieldId];
+        parts.push(
+          note !== undefined
+            ? `no producing stage or resolver: ${note}`
+            : 'no producing stage or resolver proposed evidence for this field in this case',
+        );
+        parts.push(...(fieldNotes.get(fieldId) ?? []));
+        const serving = STAGE_DOMAINS.get(domain) ?? [];
+        parts.push(
+          ...stageNotes.filter((entry) => serving.includes(entry.card)).map((e) => e.text),
+        );
+      } else {
+        parts.push(ruleReason);
+      }
+      if (synthesis !== undefined) {
+        parts.push(`${synthesis.step} ${synthesis.kind}: ${synthesis.detail}`);
+        if (synthesis.kind === 'adopted') {
+          parts.push(
+            'the adopted packet is in the store and its assessments sidecar, but the fixed finding rules read value evidence only, so it does not reach the result snapshot until PB-040 replaces them',
+          );
+          limitations.add(
+            'Adopted synthesis packets stay out of the result snapshot: decideFindings reads value evidence only (PB-040 field discipline is the planned replacement).',
+          );
+        }
+      }
+      return {
+        fieldId,
+        outcome: 'remaining',
+        producers: cards,
+        synthesis: synthesis ? `${synthesis.step} ${synthesis.kind}` : null,
+        reason: parts.join(' | '),
+      };
+    });
+
+    const prepared =
+      decisions.length > 0
+        ? prepareEvidenceOutput(ws, taskId, { patchId: 'evaluation-run', decisions })
+        : { dossierPatches: [], supportingPaths: [] as string[] };
+    const coverageInit = initializeFieldCoverage(ws);
+    if (!coverageInit.ok) {
+      throw new Error(`coverage initialization failed: ${JSON.stringify(coverageInit.errors)}`);
+    }
+    let coverage = coverageInit.coverage;
+    for (const { finding } of decisions) {
+      coverage = transitionField(coverage, finding.fieldId, 'assigned');
+      coverage = transitionField(coverage, finding.fieldId, 'attempted');
+      coverage = transitionField(coverage, finding.fieldId, 'completed', finding.status);
+    }
+    saveFieldCoverage(ws, markUnfinishedRemaining(coverage));
+
+    const count = (status: string) =>
+      decisions.filter((decision) => decision.finding.status === status).length;
+    const summary =
+      `Evaluation run over case ${loaded.caseId}: ${requested.length} field(s) requested, ` +
+      `${count('evidenced')} evidenced, ${count('conflicting')} conflicting, ` +
+      `${skipped.length} remaining. Values come from saved public sources read offline by the ` +
+      `case resolvers; synthesis ran in ${dryRun ? 'dry-run mode (planned only)' : 'live mode'}.`;
+    const saved = saveResearchResult(ws, {
+      taskId,
+      summary,
+      dossierPatches: prepared.dossierPatches,
+      supportingPaths: [
+        ...new Set([...prepared.supportingPaths, ...stageArtifacts, extracted.relativePath]),
+      ],
+    });
+    const output = readResearchResult(ws, taskId, saved.relativePath);
+    task.resultPath = saved.relativePath;
+    task.attemptedFieldIds = output.attemptedFieldIds;
+    task.remainingFieldIds = output.remainingFieldIds;
+    save();
+
+    // PB-038 without a reviewer: nothing is verified, and the record says so.
+    checkInterrupt();
+    const verification = verifyTaskClaims(ws, {
+      taskId,
+      extractionPath: extracted.relativePath,
+      verifiedOn: runDate,
+    });
+    task.verificationPath = verification.recordRelativePath;
+    task.verification = {
+      recordPath: verification.recordRelativePath,
+      verifiedOn: runDate,
+      reviewer: null,
+      counts: verification.record.counts,
+      note: 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only',
+    };
+    save();
+  }
+
+  function failedSynthesis(step: string, dryRun: boolean, error: unknown): SynthesisRecord {
+    return {
+      step,
+      status: 'failed',
+      dryRun,
+      outcomes: [],
+      requests: null,
+      usage: null,
+      note: null,
+      error: describe(error),
+    };
+  }
+}
+
+// ─── Reading a run back ──────────────────────────────────────────────────────
+
+/** Read and validate a saved run record. */
+export function readEvaluationRunRecord(runDir: string): EvaluationRunRecord {
+  return EvaluationRunRecord.parse(
+    JSON.parse(readFileSync(join(runDir, 'run-record.json'), 'utf8')),
+  );
+}
+
+/** Parse and check a live authorization against the case it must name. */
+export function requireLiveAuthorization(caseId: string, input: unknown): LiveAuthorization {
+  const parsed = LiveAuthorization.safeParse(input);
+  if (!parsed.success) {
+    throw new LiveModeRefused(
+      `the authorization does not parse: ${parsed.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`,
+    );
+  }
+  if (parsed.data.caseId !== caseId) {
+    throw new LiveModeRefused(`the authorization is for case ${parsed.data.caseId}, not ${caseId}`);
+  }
+  return parsed.data;
+}
