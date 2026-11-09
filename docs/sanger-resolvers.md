@@ -47,6 +47,16 @@ await searchCodesAndStatutes(ws, taskId, {
 Run the compiled build under plain `node`. Under `tsx`, the PDF worker runs out
 of its 128 MB heap on this file.
 
+The PB-043 evaluation runner ([docs/evaluation-run.md](evaluation-run.md)) is
+the driver that runs this sequence for every request in the bundle:
+`pnpm build && pnpm evaluation:run` builds a stakeholder workspace per request,
+runs PB-020 and the five stages above on these resolvers, stores the proposals,
+plans (or, with authorization, runs) the PB-032 and PB-033 synthesis steps,
+saves the PB-019 result and PB-038 verification record, and writes a run record
+under `tmp/evaluation/sanger-run-01/<runId>/` that PB-044 scores. Files kept out
+of git are reported as absent in the record, exactly as these resolvers report
+them unavailable.
+
 ## Rules they follow
 
 - **Saved bytes only.** Every read is checked against the SHA-256 in
