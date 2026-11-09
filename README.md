@@ -68,7 +68,13 @@ The [Deliverable 4 summary](docs/deliverable-4.md) lists every card with its
 status and docs, including [requested-field coverage](docs/field-coverage.md)
 and the [execution budget](docs/execution-budget.md).
 PB-030 adds [planning case and comparables search](docs/planning-history.md)
-for the `history.*` fields. PB-036 adds the bounded
+for the `history.*` fields. PB-042 adds the
+[verified-release boundary](docs/verified-release.md): one entry point
+assembles a comparison-ready PB-019 response from an eligible PB-021
+evidence snapshot and returns it only after the contract, invariant,
+completion, claim-verification, and audited-review gates pass — stopping
+with a structured `review-unavailable` result at the PB-041 gate until the
+real audit reader is integrated. PB-036 adds the bounded
 [Planning History and Comparables Research Agent](docs/planning-history-research.md):
 the Workspace Lead delegates interpretation of PB-030's verified artifact to
 a read-only specialist, then parent-side validation distinguishes confirmed
@@ -78,6 +84,14 @@ Validated results remain unverified PB-021 proposals, with no coverage or
 export side effects.
 PB-047 adds [saved-source resolvers for the Sanger case](docs/sanger-resolvers.md),
 which run the lookup stages offline over the PB-046 bundle of real Fresno County records.
+PB-043 adds the [evaluation runner](docs/evaluation-run.md): `pnpm build && pnpm
+evaluation:run` takes every request in a case through PB-020, the lookup stages
+on the case's resolvers, PB-039 ingestion, the PB-032 and PB-033 synthesis steps
+(planned in the default dry run; launched only with a matching authorization
+file), the fixed finding rules, the PB-019 result, and the PB-038 verification
+record, and writes a validated `evaluation-run-1` record under
+`tmp/evaluation/<caseId>/<runId>/` for PB-044 to score. The comparison system is
+never executed; the record keeps a slot for the externally supplied reference.
 
 ## Quickstart: run and test on your machine
 
@@ -324,13 +338,19 @@ Only the last one points at the harness or this repository's code.
 
 ## Current limitations
 
-- **Research execution, extraction, resume, producing/exporting results,
-  calculators, and external source retrieval remain unimplemented.** PB-005's full
+- **Research execution, extraction, resume, calculators, and external source
+  retrieval remain unimplemented.** PB-005's full
   catalog loader is connected to intake; PB-004's result schemas are included.
   PB-038 adds deterministic [claim verification](docs/claim-verification.md)
   over stored document-anchored proposals, but claims citing sources outside
   the saved manifest stay `unverifiable` until PB-039, and nothing verifies
-  without an injected support reviewer. Research planning/routing remains
+  without an injected support reviewer. PB-042 adds the
+  [verified-release boundary](docs/verified-release.md): the production path
+  assembles and validates a PB-019 response through every contract,
+  invariant, completion, and claim-verification gate, then stops honestly
+  at the PB-041 audit gate (`review-unavailable`, candidate preserved)
+  until PB-041's review reader is integrated — the end-to-end production
+  release path is not complete yet. Research planning/routing remains
   future work. The legacy mock workspace uses an
   explicitly labeled two-row development fixture. Prebreak owns final dossier
   assembly and publication.
