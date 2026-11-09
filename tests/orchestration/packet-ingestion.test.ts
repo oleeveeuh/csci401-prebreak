@@ -195,6 +195,7 @@ describe('stage-proposals', () => {
     expect(stateA.evidence).toEqual(stateB.evidence);
     expect(stateA.sources).toEqual(stateB.sources);
     expect(stateA.facts).toEqual(stateB.facts);
+    expect(stateA.conflicts).toEqual(stateB.conflicts);
   });
 
   it('stores an explicit ConflictRecord and surfaces it in the ingest result', async () => {
@@ -226,33 +227,45 @@ describe('stage-proposals', () => {
     expect(transactionFiles(w.ws)).toHaveLength(0);
   });
 
-  it('interrupted transaction (stubbed fs failure) leaves prior evidence unchanged', async () => {
-    const { w, zoning, law } = await stageWorkspace('ingest-interrupt');
+  // chmod(0o555) on a directory does not block writes for root (Unix) and is a
+  // no-op on win32, so the simulated failure would not occur on those platforms.
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'interrupted transaction (stubbed fs failure) leaves prior evidence unchanged',
+    async () => {
+      const { w, zoning, law } = await stageWorkspace('ingest-interrupt');
 
-    // Write batch A successfully so there is prior state to protect.
-    ingestResearchBatch(w.ws, w.taskId, { kind: 'stage-proposals', proposals: zoning.proposals });
-    const countBefore = transactionFiles(w.ws).length;
-    const stateBefore = readEvidenceStore(w.ws, w.taskId);
+      // Write batch A successfully so there is prior state to protect.
+      ingestResearchBatch(w.ws, w.taskId, { kind: 'stage-proposals', proposals: zoning.proposals });
+      // Capture filenames — transaction files are content-addressed (sequence-sha256.json),
+      // so identical names imply identical bytes.
+      const filesBefore = transactionFiles(w.ws);
+      const stateBefore = readEvidenceStore(w.ws, w.taskId);
 
-    // Make the transactions directory read-only to simulate a mid-write failure.
-    // The lock file lives one level up (store-1/write.lock) so lock acquisition
-    // succeeds; the actual transaction write then fails with EACCES.
-    const txDir = transactionsDir(w.ws);
-    chmodSync(txDir, 0o555);
+      // Make the transactions directory read-only to simulate a mid-write failure.
+      // The lock file lives one level up (store-1/write.lock) so lock acquisition
+      // succeeds; the actual transaction write then fails with EACCES.
+      const txDir = transactionsDir(w.ws);
+      chmodSync(txDir, 0o555);
 
-    try {
-      expect(() =>
-        ingestResearchBatch(w.ws, w.taskId, { kind: 'stage-proposals', proposals: law.proposals }),
-      ).toThrow();
-    } finally {
-      chmodSync(txDir, 0o755);
-    }
+      try {
+        // Assert the write actually failed.
+        expect(() =>
+          ingestResearchBatch(w.ws, w.taskId, {
+            kind: 'stage-proposals',
+            proposals: law.proposals,
+          }),
+        ).toThrow();
+      } finally {
+        chmodSync(txDir, 0o755);
+      }
 
-    // The store must be unchanged: same transaction count, same evidence state.
-    expect(transactionFiles(w.ws)).toHaveLength(countBefore);
-    const stateAfter = readEvidenceStore(w.ws, w.taskId);
-    expect(stateAfter.evidence).toEqual(stateBefore.evidence);
-  });
+      // Prior evidence must be byte-identical: same content-addressed filenames,
+      // same parsed evidence state.
+      expect(transactionFiles(w.ws)).toEqual(filesBefore);
+      const stateAfter = readEvidenceStore(w.ws, w.taskId);
+      expect(stateAfter.evidence).toEqual(stateBefore.evidence);
+    },
+  );
 });
 
 // ---------------------------------------------------------------------------
@@ -325,10 +338,17 @@ describe('output snapshot guard', () => {
     expect(snapshots).toHaveLength(0);
   });
 
-  it('saveResearchResult throws without a coverage file, blocking direct specialist export', async () => {
-    // A specialist/scout that bypasses the field-coverage workflow and calls
-    // saveResearchResult directly cannot write a snapshot: the coverage file
-    // is a required precondition that the ingestion layer does not write.
+  it('saveResearchResult requires coverage/field-coverage.json, which the ingestion layer never writes', async () => {
+    // saveResearchResult reads coverage/field-coverage.json before writing any
+    // snapshot. The ingestion layer (ingestResearchBatch) does not write that
+    // file — only the field-coverage workflow (transitionField, called from the
+    // workspace lead) does. Without it, saveResearchResult throws (ENOENT) before
+    // any write occurs.
+    //
+    // This is an operational dependency, not an identity-based access control.
+    // There is no code-level restriction on the caller type: code that also writes
+    // a valid coverage file could call saveResearchResult successfully. The
+    // architectural guarantee is that only the lead calls transitionField.
     const w = await prepareLookupWorkspace('ingest-snapshot-guard', {
       requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
     });
