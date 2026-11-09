@@ -6,6 +6,7 @@ export * from './project-input.js';
 export * from './research-request.js';
 export * from './document-manifest.js';
 export * from './evidence.js';
+export * from './entitlement-audit.js';
 export * from './research-packet.js';
 export * from './catalog.js';
 export * from './document-research.js';
