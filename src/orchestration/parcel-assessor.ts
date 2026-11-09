@@ -361,9 +361,15 @@ function buildFactAndEvidence(
     sourceId: source.sourceId,
     value: candidate.value,
   });
+  // parcel.gross_acres: assessors report acreage; normalize so readAssemblageAcres
+  // can sum without depending on the GIS layer being present.
+  const grossAcresNumeric = fieldId === 'parcel.gross_acres' ? parseFloat(candidate.value) : NaN;
   const fact = ProposedFact.parse({
     factId,
     value: candidate.value,
+    ...(Number.isFinite(grossAcresNumeric)
+      ? { normalizedValue: { numeric: grossAcresNumeric, unit: 'acres' } }
+      : {}),
     supportingPassage: candidate.supportingPassage ?? `${fieldId} from ${source.publisher}`,
     ...(candidate.supportingLocator !== undefined
       ? { supportingLocator: candidate.supportingLocator }

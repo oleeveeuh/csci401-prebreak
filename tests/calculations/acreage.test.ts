@@ -152,8 +152,10 @@ describe("readAssemblageAcres unit allowlist — PB-026 / sanger evidence uses '
   });
 
   it("returns indeterminate('missing-value') when normalizedValue is absent", () => {
-    // PB-025 / parcel-assessor.ts pattern: buildFactAndEvidence (line 364) never
-    // sets normalizedValue, so assessor-sourced facts arrive without it.
+    // Before the PB-025 fix, parcel-assessor.ts never set normalizedValue.
+    // This test documents the behaviour that the fix eliminates; it also acts
+    // as a regression guard: if a caller omits normalizedValue the function
+    // must still return missing-value rather than silently skipping the item.
     const ws = makeWorkspace();
     seedWithoutNormalizedValue(ws);
     expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
@@ -169,5 +171,173 @@ describe("readAssemblageAcres unit allowlist — PB-026 / sanger evidence uses '
       kind: 'indeterminate',
       reason: 'incompatible-unit',
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readAssemblageAcres — both PB-025 (assessor) and PB-026 (GIS) present
+// ---------------------------------------------------------------------------
+
+describe('readAssemblageAcres — both assessor and GIS items present for the same parcel', () => {
+  it('agreeing stages: returns ok with totalAcres counted once, not doubled', () => {
+    // PB-025 fix: assessor now sets normalizedValue {numeric:5, unit:'acres'}.
+    // PB-026 / sanger sets normalizedValue {numeric:5, unit:'acre'}.
+    // Both have fact.value '5', so dedup-by-value collapses them to one item.
+    const ws = makeWorkspace();
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-assessor-agree',
+          citation: 'County Assessor APN 001',
+          publisher: 'County Assessor',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-assessor-agree',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-assessor-agree',
+            value: '5',
+            normalizedValue: { numeric: 5, unit: 'acres' },
+            supportingPassage: 'Assessor gross acres: 5',
+            sourceId: 'src-assessor-agree',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'medium',
+          confidenceRationale: 'Assessor record',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-gis-agree',
+          citation: 'County GIS layer',
+          publisher: 'County GIS',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-gis-agree',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-gis-agree',
+            value: '5',
+            normalizedValue: { numeric: 5, unit: 'acre' },
+            supportingPassage: 'GIS gross acres: 5',
+            sourceId: 'src-gis-agree',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'high',
+          confidenceRationale: 'GIS layer',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    const result = readAssemblageAcres(ws, TASK_ID);
+    expect(result).toMatchObject({ kind: 'ok', totalAcres: 5 });
+  });
+
+  it('disagreeing stages: returns indeterminate when a ConflictRecord is present', () => {
+    // The evidence store never auto-creates ConflictRecords; the ingestion
+    // pipeline must create them explicitly when two stages disagree.
+    // This test simulates that by seeding an explicit ConflictRecord.
+    const ws = makeWorkspace();
+    // Seed assessor item first (no conflict yet — GIS item doesn't exist yet).
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-assessor-dis',
+          citation: 'County Assessor APN 002',
+          publisher: 'County Assessor',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-assessor-dis',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-assessor-dis',
+            value: '5',
+            normalizedValue: { numeric: 5, unit: 'acres' },
+            supportingPassage: 'Assessor gross acres: 5',
+            sourceId: 'src-assessor-dis',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'medium',
+          confidenceRationale: 'Assessor record',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    // Seed GIS item + ConflictRecord together: the store validates that all
+    // evidenceIds in a ConflictRecord exist in the merged state, so the
+    // ConflictRecord must be committed in the same batch as the last missing
+    // evidence item (ev-gis-dis). ev-assessor-dis is already in the store.
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-gis-dis',
+          citation: 'County GIS layer',
+          publisher: 'County GIS',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-gis-dis',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-gis-dis',
+            value: '5.2',
+            normalizedValue: { numeric: 5.2, unit: 'acre' },
+            supportingPassage: 'GIS gross acres: 5.2',
+            sourceId: 'src-gis-dis',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'high',
+          confidenceRationale: 'GIS layer',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+      conflicts: [
+        {
+          conflictId: 'conflict-dis-001',
+          subjectId: 'parcel.gross_acres',
+          evidenceIds: ['ev-assessor-dis', 'ev-gis-dis'],
+          description: 'Assessor reports 5 acres; GIS reports 5.2 acres.',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
+      kind: 'indeterminate',
+      reason: 'conflicting-acres',
+    });
+  });
+
+  it('assessor-only after PB-025 fix: returns ok without requiring GIS layer', () => {
+    // Before PB-025 fix this would return missing-value; after the fix
+    // parcel-assessor.ts sets normalizedValue {unit:'acres'} so it works alone.
+    const ws = makeWorkspace();
+    seedWithUnit(ws, 'acres');
+    expect(readAssemblageAcres(ws, TASK_ID)).toMatchObject({ kind: 'ok', totalAcres: 5 });
   });
 });

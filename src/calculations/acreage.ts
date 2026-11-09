@@ -6,6 +6,13 @@
  * integer-order arithmetic to avoid float precision issues when density is
  * expressed as a rational number (e.g., 1 unit per 20 acres).
  *
+ * When PB-025 (assessor) and PB-026 (GIS) both run on the same parcel they each
+ * produce a parcel.gross_acres evidence item. readAssemblageAcres deduplicates by
+ * fact.value string so that corroborating items from multiple stages are counted
+ * once, not summed. Each distinct value string is treated as a distinct parcel.
+ * Known limitation: two different physical parcels with identical reported acreage
+ * will be merged into one; that case requires parcel identity in the evidence struct.
+ *
  * Version constant for use by callers building Derived findings (PB-043).
  * Derivation string stays exactly 'arithmetic-from-cited-inputs' (Zod enum
  * in evidence.ts); the version is returned to callers, not persisted.
@@ -17,9 +24,8 @@ export const ACREAGE_CALC_VERSION = 'pb040-v1';
 
 /**
  * Unit strings accepted as acres for parcel.gross_acres evidence.
- * PB-026 / sanger-resolvers.ts stores unit 'acre' (singular).
- * PB-025 / parcel-assessor.ts never sets normalizedValue, so those
- * facts arrive with normalizedValue === undefined and return missing-value.
+ * PB-026 / sanger-resolvers.ts stores 'acre' (singular).
+ * PB-025 / parcel-assessor.ts stores 'acres' (plural) after the PB-025 normalizedValue fix.
  */
 const ACRES_UNITS = new Set(['acre', 'acres']);
 
@@ -34,6 +40,12 @@ export type AcreageResult =
  * Sum gross_acres evidence across all parcels in the site evidence store.
  * Returns indeterminate when any parcel is missing, has no normalizedValue,
  * carries a non-acres unit, or is involved in a conflict record.
+ *
+ * Bug fix: deduplicates items by fact.value string before summing. When PB-025
+ * (assessor) and PB-026 (GIS) both produce items for the same parcel and they
+ * agree, their shared value string deduplicates to one entry. When they disagree,
+ * the ingestion pipeline is expected to create a ConflictRecord; the hasConflict
+ * check catches it.
  */
 export function readAssemblageAcres(workspacePath: string, taskId: string): AcreageResult {
   const store = readEvidenceStore(workspacePath, taskId);
@@ -52,8 +64,18 @@ export function readAssemblageAcres(workspacePath: string, taskId: string): Acre
     return { kind: 'indeterminate', reason: 'conflicting-acres' };
   }
 
-  const values: number[] = [];
+  // Deduplicate by fact.value: corroborating items for the same parcel share a
+  // value string. Keep one representative item per distinct value.
+  const seenValues = new Map<string, (typeof parcelItems)[number]>();
   for (const item of parcelItems) {
+    if (!seenValues.has(item.fact.value)) {
+      seenValues.set(item.fact.value, item);
+    }
+  }
+  const dedupedItems = [...seenValues.values()];
+
+  const values: number[] = [];
+  for (const item of dedupedItems) {
     if (item.fact.normalizedValue === undefined) {
       return { kind: 'indeterminate', reason: 'missing-value' };
     }
@@ -64,7 +86,7 @@ export function readAssemblageAcres(workspacePath: string, taskId: string): Acre
   }
 
   const totalAcres = values.reduce((sum, v) => sum + v, 0);
-  return { kind: 'ok', totalAcres, evidenceIds: parcelItems.map((item) => item.evidenceId) };
+  return { kind: 'ok', totalAcres, evidenceIds: dedupedItems.map((item) => item.evidenceId) };
 }
 
 /**
