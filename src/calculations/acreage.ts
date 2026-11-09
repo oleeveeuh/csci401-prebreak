@@ -5,20 +5,35 @@
  * and sums the numeric values across all parcels. calcMaxUnitsRatio performs
  * integer-order arithmetic to avoid float precision issues when density is
  * expressed as a rational number (e.g., 1 unit per 20 acres).
+ *
+ * Version constant for use by callers building Derived findings (PB-043).
+ * Derivation string stays exactly 'arithmetic-from-cited-inputs' (Zod enum
+ * in evidence.ts); the version is returned to callers, not persisted.
  */
 import { readEvidenceStore } from '../evidence/store.js';
+
+/** Caller version label — embed in Finding.Derived.method when building DossierPatch. */
+export const ACREAGE_CALC_VERSION = 'pb040-v1';
+
+/**
+ * Unit strings accepted as acres for parcel.gross_acres evidence.
+ * PB-026 / sanger-resolvers.ts stores unit 'acre' (singular).
+ * PB-025 / parcel-assessor.ts never sets normalizedValue, so those
+ * facts arrive with normalizedValue === undefined and return missing-value.
+ */
+const ACRES_UNITS = new Set(['acre', 'acres']);
 
 export type AcreageResult =
   | { kind: 'ok'; totalAcres: number; evidenceIds: string[] }
   | {
       kind: 'indeterminate';
-      reason: 'no-parcel-evidence' | 'missing-value' | 'conflicting-acres';
+      reason: 'no-parcel-evidence' | 'missing-value' | 'incompatible-unit' | 'conflicting-acres';
     };
 
 /**
  * Sum gross_acres evidence across all parcels in the site evidence store.
  * Returns indeterminate when any parcel is missing, has no normalizedValue,
- * or is involved in a conflict record.
+ * carries a non-acres unit, or is involved in a conflict record.
  */
 export function readAssemblageAcres(workspacePath: string, taskId: string): AcreageResult {
   const store = readEvidenceStore(workspacePath, taskId);
@@ -41,6 +56,9 @@ export function readAssemblageAcres(workspacePath: string, taskId: string): Acre
   for (const item of parcelItems) {
     if (item.fact.normalizedValue === undefined) {
       return { kind: 'indeterminate', reason: 'missing-value' };
+    }
+    if (!ACRES_UNITS.has(item.fact.normalizedValue.unit)) {
+      return { kind: 'indeterminate', reason: 'incompatible-unit' };
     }
     values.push(item.fact.normalizedValue.numeric);
   }
