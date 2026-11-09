@@ -1,0 +1,223 @@
+# Evaluation runner (PB-043)
+
+One command that takes an evaluation case through the engine and leaves a
+record PB-044 can score. A case is a directory such as
+`examples/evaluation/sanger-run-01/`: `requests/*.json` (one stakeholder
+request per task) and `sources.manifest.json` (the saved public records, with
+URL, retrieval time, SHA-256, publisher, as-of date, licence, and whether the
+file is in git). The runner lives in `src/evaluation/run-case.ts`; the CLI is
+`scripts/run-evaluation-case.mjs`.
+
+```bash
+pnpm build
+pnpm evaluation:run                                                  # Sanger case, dry run
+pnpm evaluation:run -- --reference /private/sanger-reference.json    # record the reference's hash
+pnpm evaluation:run -- --live --authorization /private/authorization.json
+```
+
+Run it under plain `node` on the compiled build, as the PB-047 doc says: under
+`tsx` the PDF worker runs out of heap on the 138-page Article 2 ordinance.
+
+## What "both systems" means
+
+We cannot execute the comparison system. The stakeholder's consulting report is
+that system's output, and we have no way to run it. "Both systems" here means:
+
+1. **Our engine's run** over the case, saved per task as a stakeholder
+   workspace with its PB-019 result snapshot and PB-038 verification record.
+2. **A comparison-record slot** that points at a PB-044 `RunReference` file a
+   person transcribes later from the private report. The runner records the
+   file's path and SHA-256 and that the comparison system was
+   `not-executed; reference supplied externally`. The engine never reads the
+   file's contents, and the file is never committed.
+
+The record says this in `comparison` and in `limitations`, so a reader cannot
+mistake the run for a head-to-head execution.
+
+## What the runner does, per request
+
+In file order (`request-p1.json`, `request-p2.json`, `request-p3.json`,
+`request-site.json` for Sanger):
+
+1. `buildDocumentManifestFromRequest` + `initializeStakeholderWorkspace` under
+   `workspaces/` in the run directory. Requests are loaded unchanged.
+2. PB-020 `extractWorkspaceDocuments` with `maxPages: 500` (Article 2 has 138
+   pages; the default limit is 100). It runs even for a request without
+   documents, because PB-038 binds to an extraction snapshot.
+3. PB-024, PB-025, PB-026, PB-028 on the case's resolvers, then PB-029 when the
+   request asks for any `land_use.*` or `standards.*` field. PB-029's
+   `zoningDistricts` come from PB-028's `land_use.base_zoning_code` proposals,
+   falling back to the case configuration (`['AE20']` for Sanger).
+4. After each stage, `limitToRequested` drops evidence for unrequested fields
+   and `ingestResearchBatch('stage-proposals')` (PB-039) stores the batch.
+5. `runLandUseSynthesis` (PB-032) for requested `land_use.*` fields and
+   `runStandardsSynthesis` (PB-033) for requested `standards.*` fields, from
+   the PB-028 and PB-029 outcomes. In dry-run mode both plan their assignments
+   (bytes, evidence count, hash) and launch nothing. In live mode they launch
+   on the supplied runtime and adopt validated results with
+   `adoptLandUseResult`, the function `ingestResearchBatch('land-use-result')`
+   wraps; PB-039's precondition holds because every stage batch was ingested
+   first. The steps expose no hook to route adoption through PB-039 itself.
+6. Fields no stage covers get a per-field reason: `no producing stage or
+resolver: ...`, with the case note (ownership, general plan, overlays,
+   sphere, controlling entity for Sanger), the GIS coverage gap, or the
+   stage's `unavailable`/`not-found` note. `services.*` fields say that this
+   case has no PB-027 resolver, so PB-034 cannot run.
+7. `decideFindings` over the store, excluding PB-029 quotation evidence (the
+   rule Jin's fixture driver applies; PB-040 may replace it), then
+   `prepareEvidenceOutput`, PB-011 coverage transitions, `saveResearchResult`,
+   and `readResearchResult` to prove the snapshot reads back.
+8. `verifyTaskClaims` with `verifiedOn` = the run date and no reviewer. Nothing
+   is `verified`; verdicts are `unverifiable`, `unsupported`, or
+   `contradicted`, and the record says so.
+9. `assemblage.json` links the task IDs with roles `anchor` (the configured
+   anchor request file, `request-site.json`) and `identity`.
+
+A stage that throws is recorded with its error, the task is marked `failed`,
+and the run continues with the next request; the run ends `failed-partial`.
+An `EvaluationInterrupt` (or an aborted `signal`) stops the run at once; the
+record is written with status `interrupted` and the error, and `events.jsonl`
+shows which stages completed.
+
+## Layout
+
+```
+tmp/evaluation/<caseId>/<runId>/
+  run-record.json          evaluation-run-1, rewritten after every stage
+  events.jsonl             one line per event, appended as the run goes
+  assemblage.json          evaluation-assemblage-1: task IDs and roles
+  live-attempt.json        live mode only: written before the first launch
+  live-receipt.json        live mode only: written when the run ends
+  workspaces/<task dir>/   one stakeholder workspace per request
+    output/research-result-<sha256>.json
+    verification/claim-<sha256>.json
+    research/...           stage artifacts, extraction snapshot, land-use sidecars
+    evidence/...           the PB-021 store
+```
+
+`runId` is `<UTC stamp>-<8 hex>`, e.g. `20261108T213000Z-3fa9c0d1`. A run never
+reuses or overwrites a directory; a second run of the same case gets a new ID
+and lists the earlier ones in `priorRunIds`. `tmp/` is gitignored.
+
+## The record
+
+`src/schemas/evaluation-run.ts` validates `run-record.json`
+(`formatVersion: 'evaluation-run-1'`). Fields:
+
+| Field                               | What it holds                                                                                                                                                                                                                                              |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `caseId`, `runId`, `mode`, `status` | `dry-run` or `live`; `running`, `completed`, `failed-partial`, or `interrupted`                                                                                                                                                                            |
+| `startedAt`, `finishedAt`           | Wall-clock stamps from the CLI's clock. Workspace artifacts never see the clock; they carry `configuration.runDate`.                                                                                                                                       |
+| `priorRunIds`                       | Earlier runs of the case found in the output root                                                                                                                                                                                                          |
+| `engine`                            | `package.json` name and version, and the git HEAD the CLI read (`git rev-parse HEAD`, or `unknown`)                                                                                                                                                        |
+| `harness`                           | `@deepseek-ai/dsh` and its version from `package.json`                                                                                                                                                                                                     |
+| `provider`                          | The adapter's name, version, and profile and the model IDs of the configuration actually used; `null`/empty in a dry run                                                                                                                                   |
+| `tools`                             | Resolvers by name and version, stages run, synthesis steps run, the finding rules, the verifier                                                                                                                                                            |
+| `configuration`                     | Case directory, run date, extraction and synthesis limits, fallback zoning districts, the budget ceiling and authorization hash (live), every manifest source as `verified` or `absent`                                                                    |
+| `tasks[]`                           | Per request: workspace path, extraction, stages (resolver, outcome, stored/dropped/conflicts, error), synthesis outcomes per field, per-field outcome and reason, attempted and remaining field IDs, `resultPath`, `verificationPath`, verification counts |
+| `metrics`                           | Wall time, model requests, input/output tokens, estimated cost, retries, failures, and the cost the PB-014 controller recorded                                                                                                                             |
+| `limitations`                       | What this run could not do, in sentences                                                                                                                                                                                                                   |
+| `comparison`                        | `status: 'not-executed'`, the note, and the reference slot                                                                                                                                                                                                 |
+| `artifacts`                         | The run's own files, relative to the run directory                                                                                                                                                                                                         |
+
+### The meaning of `unavailable`
+
+Every metric is either a measured number or
+`{ "value": "unavailable", "reason": "..." }`. Nothing unknown is written as 0.
+In a dry run `modelRequests` is 0 (nothing was launched, which is known) while
+tokens and cost are `unavailable` (no request was sent, so there is no usage to
+measure). In live mode the totals come from the usage the runtime reported;
+when the adapter's `incomplete` flag says a launch reported no usage, the token
+and cost totals carry `"floor": true` and a note, because the adapter charged
+its reservation to the budget and the recorded total is a lower bound.
+`retries` is always 0 by design: the Claude adapter never retries.
+`budgetRecordedCostUsd` is what the PB-014 controller saw (measured usage, or
+the reservation when the provider reported none); it is `unavailable` in a dry
+run.
+
+### Per-field outcomes
+
+`tasks[].fields[]` gives every requested field one of `evidenced`,
+`conflicting`, or `remaining`, the cards whose stored evidence bears on it, the
+synthesis step's outcome when one ran (`PB-032 planned`, `PB-033 refused`,
+`PB-033 adopted`, ...), and a reason. Remaining fields say why: the fixed
+rule's reason (`only PB-029 quotations; ...`), the synthesis refusal (for
+example `standards.allowed_uses` exceeds the 32,768-byte payload cap because
+Table 2-2 spans eight pages), or `no producing stage or resolver: ...`.
+
+In live mode an adopted packet whose value was read from quotations stays out
+of the result snapshot: `decideFindings` reads value evidence only. The field's
+reason and `limitations` say so; PB-040 field discipline is the planned
+replacement.
+
+## How PB-044 consumes a run
+
+`scoreSavedRun(workspacePath, taskId, { resultPath, verificationPath, reference })`
+reads one task. From the record:
+
+- `workspacePath` = `<run dir>/` + `tasks[i].workspacePath`
+- `taskId` = `tasks[i].taskId`
+- `resultPath` = `tasks[i].resultPath` (`output/research-result-<sha256>.json`)
+- `verificationPath` = `tasks[i].verificationPath` (`verification/claim-<sha256>.json`)
+- `reference` = the `RunReference` file whose path and hash are in
+  `comparison.reference`; the scorer, not the runner, parses it.
+
+The Sanger reference is transcribed from the private report and is never
+committed. Keep it outside the repository (or under the gitignored `tmp/`) and
+pass its path with `--reference` so the record names the exact bytes scored.
+
+## Dry run and live step
+
+The default is a dry run: no model adapter is constructed, no key is read, and
+the synthesis steps plan without launching. Its output is the complete record
+above plus four result snapshots and verification records for Sanger.
+
+Live mode spends shared credits and is gated:
+
+1. `--live` needs `--authorization <file>`. The file is
+   `{ caseId, ceilingUsd, maxRequests, model, authorizedBy, date }`; its
+   `caseId` must match the case, or nothing runs. Its SHA-256 goes in
+   `configuration.authorizationSha256`.
+2. `ANTHROPIC_API_KEY` comes from the environment or a local `.env`
+   (gitignored). The CLI builds a `ClaudeHarnessRuntime` with
+   `defaultModel` = the authorized model, `maxRequests` and `maxTotalCostUsd`
+   from the authorization, `maxInputBytes: 32768` (the assembly's payload cap),
+   and a PB-014 `BudgetController` whose `maxEstimatedCostUsd` is the ceiling.
+   `ClaudeConfig` refuses a ceiling above its own caps (5 USD, 100 requests)
+   rather than lowering it silently.
+3. Before the first launch the runner writes `live-attempt.json` with an
+   exclusive create and fsync (the `claude:smoke` pattern), so an attempt is
+   never silently reused. When the run ends it writes `live-receipt.json` with
+   the launch count and usage totals.
+
+Tests drive live mode with a scripted runtime that returns synthetic results
+and usage, exactly as the PB-032 and PB-045 tests do; no test reaches a
+network. The live step itself has not been run as of this card.
+
+## What the Sanger dry run shows
+
+On a checkout without the files kept out of git (`county-parcels.geojson`, the
+Williamson Act exports, the two large PDFs):
+
+- Site request (anchor): `parcel.apn`, `parcel.county`, `parcel.state`,
+  `jurisdiction.planning_agency`, `land_use.base_zoning_code` (AE20),
+  `land_use.base_zoning_name` (Exclusive Agricultural), and
+  `physical.flood_zone` are evidenced. `parcel.gross_acres` and
+  `parcel.boundary` need the parcel export. Seven `standards.*` fields are
+  planned for PB-033; `standards.allowed_uses` is refused by the payload cap.
+  Ownership, general plan, overlays, sphere, and controlling entity have no
+  producing stage or resolver.
+- Parcel-identity requests: `parcel.apn`, `parcel.county`, `parcel.state` are
+  evidenced; acreage needs the parcel export; ownership, overlays, and sphere
+  have no producing stage.
+
+With `node scripts/sanger-bundle.mjs fetch` run first, PB-025 finds each APN
+and PB-026 computes acreage from the parcel layer.
+
+## Boundaries
+
+- No stage, resolver, agent, or store module changes. The runner only calls
+  them.
+- No scoring (PB-044), field discipline (PB-040), or audit (PB-041).
+- No live model call in tests or CI. No network.
+- The stakeholder report is never read, transcribed, or bundled.
