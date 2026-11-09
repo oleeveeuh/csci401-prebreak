@@ -1,0 +1,284 @@
+{
+  "version": 1,
+  "case": "sanger-run-01",
+  "sources": [
+    {
+      "id": "county-parcels",
+      "file": "sources/fresno-county/county-parcels.geojson",
+      "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+      "retrievedAt": "2026-11-02T16:15:32.933Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 2275,
+      "sha256": "51733e7f6cec521ebd4caf3b2d80c693d2d339b0cae2f1cbb19ff4e865eb5819",
+      "asOf": {
+        "value": "2026-10-30T22:18:28.424Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "No licence stated on the layer item. Not committed to git. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": false
+    },
+    {
+      "id": "county-zoning-site",
+      "file": "sources/fresno-county/county-zoning-site.json",
+      "title": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:36.769Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 2137,
+      "sha256": "655874f235c386190c4621325875ddd2f5ace49593aa04a38a3cdf026e492104",
+      "asOf": {
+        "value": "2026-10-30T22:14:13.410Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "Layer item licence: CC0. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": true
+    },
+    {
+      "id": "county-city-limits-33208039",
+      "file": "sources/fresno-county/county-city-limits-33208039.json",
+      "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-080-39",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+      "method": "POST",
+      "requestBody": "where=1%3D1&outFields=*&geometry=%7B%22rings%22%3A%5B%5B%5B-119.574414024348%2C36.6867817941679%5D%2C%5B-119.574430029541%2C36.6849504766372%5D%2C%5B-119.574817516784%2C36.6849468772492%5D%2C%5B-119.578898276968%2C36.6849280324901%5D%2C%5B-119.578899938648%2C36.685608302134%5D%2C%5B-119.578887839669%2C36.6867609057149%5D%2C%5B-119.574414024348%2C36.6867817941679%5D%5D%5D%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPolygon&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:37.204Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1322,
+      "sha256": "6b89c27c0c411f290975c2eca9204faca667d86a025883bd0616368d6048d7cf",
+      "asOf": {
+        "value": "2026-10-30T22:13:06.377Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "Layer item licence: CC0. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": true
+    },
+    {
+      "id": "county-city-limits-33210004",
+      "file": "sources/fresno-county/county-city-limits-33210004.json",
+      "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-04",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+      "method": "POST",
+      "requestBody": "where=1%3D1&outFields=*&geometry=%7B%22rings%22%3A%5B%5B%5B-119.578898276968%2C36.6849280324901%5D%2C%5B-119.574817516784%2C36.6849468772492%5D%2C%5B-119.574430029541%2C36.6849504766372%5D%2C%5B-119.574460863294%2C36.6813092966184%5D%2C%5B-119.583334445858%2C36.6813097133633%5D%2C%5B-119.583293003762%2C36.6849292234702%5D%2C%5B-119.578898276968%2C36.6849280324901%5D%5D%5D%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPolygon&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:37.511Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1182,
+      "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c",
+      "asOf": {
+        "value": "2026-10-30T22:13:06.377Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "Layer item licence: CC0. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": true
+    },
+    {
+      "id": "county-city-limits-33210022",
+      "file": "sources/fresno-county/county-city-limits-33210022.json",
+      "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-22",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+      "method": "POST",
+      "requestBody": "where=1%3D1&outFields=*&geometry=%7B%22rings%22%3A%5B%5B%5B-119.574460863294%2C36.6813092966184%5D%2C%5B-119.574488102553%2C36.6778662072193%5D%2C%5B-119.574568083107%2C36.6777985318818%5D%2C%5B-119.580676000765%2C36.6777782592679%5D%2C%5B-119.580672637488%2C36.6784686576979%5D%2C%5B-119.581710888825%2C36.6784600208288%5D%2C%5B-119.58170222118%2C36.6777745574186%5D%2C%5B-119.583282080829%2C36.6777690750506%5D%2C%5B-119.583343837217%2C36.6778182173178%5D%2C%5B-119.583334445858%2C36.6813097133633%5D%2C%5B-119.574460863294%2C36.6813092966184%5D%5D%5D%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPolygon&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:37.719Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1182,
+      "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c",
+      "asOf": {
+        "value": "2026-10-30T22:13:06.377Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "Layer item licence: CC0. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": true
+    },
+    {
+      "id": "county-city-limits-33210023",
+      "file": "sources/fresno-county/county-city-limits-33210023.json",
+      "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-23",
+      "publisher": "County of Fresno",
+      "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+      "method": "POST",
+      "requestBody": "where=1%3D1&outFields=*&geometry=%7B%22rings%22%3A%5B%5B%5B-119.583543353885%2C36.6794841013778%5D%2C%5B-119.583548273429%2C36.6777814104083%5D%2C%5B-119.583561810119%2C36.6777676098508%5D%2C%5B-119.585616875234%2C36.6777447990099%5D%2C%5B-119.58559937223%2C36.6794820131243%5D%2C%5B-119.583543353885%2C36.6794841013778%5D%5D%5D%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPolygon&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:37.877Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=utf-8",
+      "bytes": 1182,
+      "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c",
+      "asOf": {
+        "value": "2026-10-30T22:13:06.377Z",
+        "basis": "layer editingInfo.dataLastEditDate"
+      },
+      "licence": "Layer item licence: CC0. County of Fresno Data Sharing hub terms (https://datasharing-cofgisonline.hub.arcgis.com/pages/our-data): provided as is, no warranty, not for official or illegal purposes; downloading accepts these terms.",
+      "inGit": true
+    },
+    {
+      "id": "doc-williamson-act-2025-apns",
+      "file": "sources/doc/williamson-act-2025-apns.json",
+      "title": "DOC Williamson Act Enrollment 2025, records with the four site APNs",
+      "publisher": "California Department of Conservation, Division of Land Resource Protection",
+      "url": "https://gis.conservation.ca.gov/server/rest/services/DLRP/CaliforniaWilliamsonActEnrollment_2025/FeatureServer/9/query?where=APN_Number+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:38.219Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json; charset=UTF-8",
+      "bytes": 185,
+      "sha256": "d797e756bcce1ca1481dece90e9c7442e52466e03f9f45513ded4c23c9430582",
+      "asOf": {
+        "value": "2025",
+        "basis": "enrollment year in the service title"
+      },
+      "licence": "California Department of Conservation: fair use for non-commercial, educational, research, or scientific purposes; no reproduction or distribution without written permission from the Division of Land Resource Protection. Not committed to git.",
+      "inGit": false
+    },
+    {
+      "id": "doc-williamson-act-2025-site",
+      "file": "sources/doc/williamson-act-2025-site.geojson",
+      "title": "DOC Williamson Act Enrollment 2025, features intersecting the site bounding box",
+      "publisher": "California Department of Conservation, Division of Land Resource Protection",
+      "url": "https://gis.conservation.ca.gov/server/rest/services/DLRP/CaliforniaWilliamsonActEnrollment_2025/FeatureServer/9/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&f=geojson",
+      "retrievedAt": "2026-11-02T16:15:38.375Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/geo+json; charset=UTF-8",
+      "bytes": 42,
+      "sha256": "ed778c73ea51338d6576fb5992b189f2b94d9f3d5e199f46c1af520d6b0b3e6c",
+      "asOf": {
+        "value": "2025",
+        "basis": "enrollment year in the service title"
+      },
+      "licence": "California Department of Conservation: fair use for non-commercial, educational, research, or scientific purposes; no reproduction or distribution without written permission from the Division of Land Resource Protection. Not committed to git.",
+      "inGit": false
+    },
+    {
+      "id": "fema-nfhl-flood-zones-site",
+      "file": "sources/fema/nfhl-flood-zones-site.json",
+      "title": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box",
+      "publisher": "Federal Emergency Management Agency",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:39.772Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json;charset=UTF-8",
+      "bytes": 3089,
+      "sha256": "f0eb022823ff73e7df5f133da8b06bfd8fe5f3d39aebc3e802247d28d4e800bb",
+      "asOf": {
+        "value": null,
+        "basis": "not stated by the layer"
+      },
+      "licence": "US federal government work; public domain.",
+      "inGit": true
+    },
+    {
+      "id": "fema-nfhl-firm-panels-site",
+      "file": "sources/fema/nfhl-firm-panels-site.json",
+      "title": "FEMA National Flood Hazard Layer, FIRM panels intersecting the site bounding box",
+      "publisher": "Federal Emergency Management Agency",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/3/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+      "retrievedAt": "2026-11-02T16:15:39.966Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/json;charset=UTF-8",
+      "bytes": 2608,
+      "sha256": "fee0665c9a8f1b2098af1f8f5285c02a8bf14e693162ef6c5c503f792b8f9562",
+      "asOf": {
+        "value": null,
+        "basis": "not stated by the layer"
+      },
+      "licence": "US federal government work; public domain.",
+      "inGit": true
+    },
+    {
+      "id": "doc-fmmp-2022-site",
+      "file": "sources/doc/fmmp-2022-site.geojson",
+      "title": "DOC Farmland Mapping and Monitoring Program 2022, polygons intersecting the site bounding box",
+      "publisher": "California Department of Conservation, Division of Land Resource Protection",
+      "url": "https://gis.conservation.ca.gov/server/rest/services/DLRP/CaliforniaImportantFarmland_2022/FeatureServer/0/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&f=geojson",
+      "retrievedAt": "2026-11-02T16:15:40.263Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/geo+json; charset=UTF-8",
+      "bytes": 147682,
+      "sha256": "4fe189ff70e3d5bbf12477688361126549e5e1fcf325b2abbe5b440eb37f928a",
+      "asOf": {
+        "value": "2022",
+        "basis": "mapping year in the service title"
+      },
+      "licence": "No reuse restriction stated in the service item; the Department makes no warranty and the data is not for parcel-specific planning (10-acre minimum mapping unit).",
+      "inGit": true
+    },
+    {
+      "id": "lafco-sanger-sphere-map",
+      "file": "sources/lafco/fresno-lafco-sanger-2023-08-07.pdf",
+      "title": "Fresno LAFCo, City of Sanger city limits and sphere of influence map (Sanger_080723.pdf)",
+      "publisher": "Fresno Local Agency Formation Commission",
+      "url": "https://fresnolafco.specialdistrict.org/files/3dbaf81a8/Sanger_080723.pdf",
+      "retrievedAt": "2026-11-02T16:15:40.706Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/pdf; charset=utf-8",
+      "bytes": 442182,
+      "sha256": "bba0d40a812e08a503269bea919ff1d57c183f0d77b13cb56b4de4c7fb21c641",
+      "asOf": {
+        "value": "2023-08-07",
+        "basis": "date in the file name and the Last-Modified header"
+      },
+      "licence": "Public agency document; no licence stated.",
+      "inGit": true
+    },
+    {
+      "id": "sanger-2035-gp-land-use-map",
+      "file": "sources/sanger/sanger-2035-gp-land-use-map-2023-10-02.pdf",
+      "title": "City of Sanger 2035 General Plan Land Use Map (2035 GP Land Use Map 10 02 2023.pdf)",
+      "publisher": "City of Sanger",
+      "url": "https://www.ci.sanger.ca.us/DocumentCenter/View/2912/City-of-Sanger-2035-General-Plan-Land-Use-Map",
+      "retrievedAt": "2026-11-02T16:15:43.082Z",
+      "retrieval": "scripted (scripts/sanger-bundle.mjs)",
+      "contentType": "application/pdf",
+      "bytes": 25823226,
+      "sha256": "d0130c6ebaf2c506ed3ab9cb81e145a92d767b0a5e85c1b15f70cbdd15e069d5",
+      "asOf": {
+        "value": "2023-10-02",
+        "basis": "date in the published file name"
+      },
+      "licence": "Public agency document; no licence stated. Not committed to git (about 25 MB).",
+      "inGit": false
+    },
+    {
+      "id": "county-zoning-ordinance-article-2",
+      "file": "sources/fresno-county/fresno-county-zoning-ordinance-article-2.pdf",
+      "title": "Fresno County Zoning Ordinance, Article 2: Zones, Allowable Land Uses, and Zone Specific Standards (March 2026)",
+      "publisher": "County of Fresno, Department of Public Works and Planning",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf",
+      "retrievedAt": "2026-11-02T16:16:12.310Z",
+      "retrieval": "manual browser download; retrievedAt is the modification time of the saved file",
+      "contentType": "application/pdf",
+      "bytes": 2066996,
+      "sha256": "6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+      "asOf": {
+        "value": "2026-03",
+        "basis": "'2026-march' in the published file name; the County's zoning ordinance page says it was updated March 25, 2026"
+      },
+      "licence": "Public agency document; no licence stated.",
+      "inGit": true
+    },
+    {
+      "id": "county-general-plan-2024",
+      "file": "sources/fresno-county/fresno-county-general-plan-2024-02.pdf",
+      "title": "Fresno County General Plan, final February 2024 (includes the land use map)",
+      "publisher": "County of Fresno, Department of Public Works and Planning",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/development-services/planning-and-land-use/general-plan/fcgpr_general-plan_county_final_2024_02.pdf",
+      "retrievedAt": "2026-11-02T16:21:16.446Z",
+      "retrieval": "manual browser download; retrievedAt is the modification time of the saved file",
+      "contentType": "application/pdf",
+      "bytes": 10626238,
+      "sha256": "31e3891271b7305261940c303864e66af3d96c91e6ee05bfd4a2505ad427a293",
+      "asOf": {
+        "value": "2024-02",
+        "basis": "date in the published file name"
+      },
+      "licence": "Public agency document; no licence stated. Not committed to git (about 10 MB).",
+      "inGit": false
+    }
+  ]
+}
