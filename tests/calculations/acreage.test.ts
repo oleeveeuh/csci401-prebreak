@@ -152,10 +152,8 @@ describe("readAssemblageAcres unit allowlist — PB-026 / sanger evidence uses '
   });
 
   it("returns indeterminate('missing-value') when normalizedValue is absent", () => {
-    // Before the PB-025 fix, parcel-assessor.ts never set normalizedValue.
-    // This test documents the behaviour that the fix eliminates; it also acts
-    // as a regression guard: if a caller omits normalizedValue the function
-    // must still return missing-value rather than silently skipping the item.
+    // Regression guard: if a caller omits normalizedValue, the function must
+    // surface missing-value rather than silently skipping the item.
     const ws = makeWorkspace();
     seedWithoutNormalizedValue(ws);
     expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
@@ -175,14 +173,110 @@ describe("readAssemblageAcres unit allowlist — PB-026 / sanger evidence uses '
 });
 
 // ---------------------------------------------------------------------------
+// readAssemblageAcres — numeric dedup ('5' vs '5.0' vs '5.00')
+// ---------------------------------------------------------------------------
+
+describe('readAssemblageAcres — numeric dedup collapses same-value string variants', () => {
+  it("'5', '5.0', '5.00' all have numeric=5 and collapse to totalAcres=5 with 3 evidenceIds", () => {
+    // Dedup must compare normalizedValue.numeric, not fact.value strings.
+    const ws = makeWorkspace();
+    for (const [tag, valueStr] of [
+      ['v1', '5'],
+      ['v2', '5.0'],
+      ['v3', '5.00'],
+    ] as const) {
+      appendEvidence(ws, {
+        taskId: TASK_ID,
+        sources: [
+          {
+            sourceId: `src-dedup-${tag}`,
+            citation: `Source ${tag}`,
+            publisher: 'County Assessor',
+            authority: 'agency-database',
+            retrievedOn: RECORDED_AT,
+          },
+        ],
+        evidence: [
+          {
+            evidenceId: `ev-dedup-${tag}`,
+            subjectId: 'parcel.gross_acres',
+            fact: {
+              factId: `fact-dedup-${tag}`,
+              value: valueStr,
+              normalizedValue: { numeric: 5, unit: 'acre' },
+              supportingPassage: `Gross acres: ${valueStr}`,
+              sourceId: `src-dedup-${tag}`,
+              claimType: 'measured-quantity',
+              derivation: 'source-extracted-value',
+            },
+            confidence: 'high',
+            confidenceRationale: 'Direct record.',
+            recordedAt: RECORDED_AT,
+          },
+        ],
+      });
+    }
+    const result = readAssemblageAcres(ws, TASK_ID);
+    expect(result).toMatchObject({ kind: 'ok', totalAcres: 5 });
+    if (result.kind !== 'ok') return;
+    expect(result.evidenceIds).toHaveLength(3);
+    expect(result.parcelFactIds).toHaveLength(3);
+  });
+
+  it("'5' and '5.5' have different numerics and return indeterminate('conflicting-values')", () => {
+    const ws = makeWorkspace();
+    for (const [tag, num] of [
+      ['a', 5],
+      ['b', 5.5],
+    ] as const) {
+      appendEvidence(ws, {
+        taskId: TASK_ID,
+        sources: [
+          {
+            sourceId: `src-distinct-${tag}`,
+            citation: `Source ${tag}`,
+            publisher: 'County Assessor',
+            authority: 'agency-database',
+            retrievedOn: RECORDED_AT,
+          },
+        ],
+        evidence: [
+          {
+            evidenceId: `ev-distinct-${tag}`,
+            subjectId: 'parcel.gross_acres',
+            fact: {
+              factId: `fact-distinct-${tag}`,
+              value: String(num),
+              normalizedValue: { numeric: num, unit: 'acre' },
+              supportingPassage: `Gross acres: ${num}`,
+              sourceId: `src-distinct-${tag}`,
+              claimType: 'measured-quantity',
+              derivation: 'source-extracted-value',
+            },
+            confidence: 'high',
+            confidenceRationale: 'Direct record.',
+            recordedAt: RECORDED_AT,
+          },
+        ],
+      });
+    }
+    expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
+      kind: 'indeterminate',
+      reason: 'conflicting-values',
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
 // readAssemblageAcres — both PB-025 (assessor) and PB-026 (GIS) present
 // ---------------------------------------------------------------------------
 
 describe('readAssemblageAcres — both assessor and GIS items present for the same parcel', () => {
-  it('agreeing stages: returns ok with totalAcres counted once, not doubled', () => {
-    // PB-025 fix: assessor now sets normalizedValue {numeric:5, unit:'acres'}.
+  it('agreeing stages: returns ok with totalAcres counted once and both IDs in parcelFactIds', () => {
+    // PB-025 fix: assessor now sets normalizedValue {numeric:5, unit:'acre'}.
     // PB-026 / sanger sets normalizedValue {numeric:5, unit:'acre'}.
-    // Both have fact.value '5', so dedup-by-value collapses them to one item.
+    // Both have numeric=5, so dedup-by-numeric collapses them to one group.
+    // Both evidenceIds and parcelFactIds must include both items for citation.
     const ws = makeWorkspace();
     appendEvidence(ws, {
       taskId: TASK_ID,
@@ -202,7 +296,7 @@ describe('readAssemblageAcres — both assessor and GIS items present for the sa
           fact: {
             factId: 'fact-assessor-agree',
             value: '5',
-            normalizedValue: { numeric: 5, unit: 'acres' },
+            normalizedValue: { numeric: 5, unit: 'acre' },
             supportingPassage: 'Assessor gross acres: 5',
             sourceId: 'src-assessor-agree',
             claimType: 'measured-quantity',
@@ -246,14 +340,18 @@ describe('readAssemblageAcres — both assessor and GIS items present for the sa
     });
     const result = readAssemblageAcres(ws, TASK_ID);
     expect(result).toMatchObject({ kind: 'ok', totalAcres: 5 });
+    if (result.kind !== 'ok') return;
+    expect(result.evidenceIds).toContain('ev-assessor-agree');
+    expect(result.evidenceIds).toContain('ev-gis-agree');
+    expect(result.parcelFactIds).toContain('fact-assessor-agree');
+    expect(result.parcelFactIds).toContain('fact-gis-agree');
   });
 
-  it('disagreeing stages: returns indeterminate when a ConflictRecord is present', () => {
-    // The evidence store never auto-creates ConflictRecords; the ingestion
-    // pipeline must create them explicitly when two stages disagree.
-    // This test simulates that by seeding an explicit ConflictRecord.
+  it('disagreeing stages with ConflictRecord: returns indeterminate', () => {
+    // The store validates that all conflict evidenceIds exist in the merged state,
+    // so the ConflictRecord must be committed in the same batch as the last missing
+    // evidence item (ev-gis-dis); ev-assessor-dis is already in the store.
     const ws = makeWorkspace();
-    // Seed assessor item first (no conflict yet — GIS item doesn't exist yet).
     appendEvidence(ws, {
       taskId: TASK_ID,
       sources: [
@@ -272,7 +370,7 @@ describe('readAssemblageAcres — both assessor and GIS items present for the sa
           fact: {
             factId: 'fact-assessor-dis',
             value: '5',
-            normalizedValue: { numeric: 5, unit: 'acres' },
+            normalizedValue: { numeric: 5, unit: 'acre' },
             supportingPassage: 'Assessor gross acres: 5',
             sourceId: 'src-assessor-dis',
             claimType: 'measured-quantity',
@@ -284,10 +382,6 @@ describe('readAssemblageAcres — both assessor and GIS items present for the sa
         },
       ],
     });
-    // Seed GIS item + ConflictRecord together: the store validates that all
-    // evidenceIds in a ConflictRecord exist in the merged state, so the
-    // ConflictRecord must be committed in the same batch as the last missing
-    // evidence item (ev-gis-dis). ev-assessor-dis is already in the store.
     appendEvidence(ws, {
       taskId: TASK_ID,
       sources: [
@@ -329,15 +423,84 @@ describe('readAssemblageAcres — both assessor and GIS items present for the sa
     });
     expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
       kind: 'indeterminate',
-      reason: 'conflicting-acres',
+      reason: 'conflicting-values',
     });
+  });
+
+  it('disagreeing stages with NO ConflictRecord: still returns indeterminate, never sums', () => {
+    // Even without an explicit ConflictRecord, two items with distinct numeric
+    // values must surface a conflict rather than silently sum or pick one.
+    const ws = makeWorkspace();
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-no-cr-a',
+          citation: 'Source A',
+          publisher: 'County Assessor',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-no-cr-a',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-no-cr-a',
+            value: '0.25',
+            normalizedValue: { numeric: 0.25, unit: 'acre' },
+            supportingPassage: 'Acres: 0.25',
+            sourceId: 'src-no-cr-a',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'medium',
+          confidenceRationale: 'Record A',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    appendEvidence(ws, {
+      taskId: TASK_ID,
+      sources: [
+        {
+          sourceId: 'src-no-cr-b',
+          citation: 'Source B',
+          publisher: 'County Assessor',
+          authority: 'agency-database',
+          retrievedOn: RECORDED_AT,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: 'ev-no-cr-b',
+          subjectId: 'parcel.gross_acres',
+          fact: {
+            factId: 'fact-no-cr-b',
+            value: '0.52',
+            normalizedValue: { numeric: 0.52, unit: 'acre' },
+            supportingPassage: 'Acres: 0.52',
+            sourceId: 'src-no-cr-b',
+            claimType: 'measured-quantity',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'medium',
+          confidenceRationale: 'Record B',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+    const result = readAssemblageAcres(ws, TASK_ID);
+    expect(result).toEqual({ kind: 'indeterminate', reason: 'conflicting-values' });
+    // Specifically not: totalAcres = 0.77 (a sum) or totalAcres = 0.25 (picking one)
   });
 
   it('assessor-only after PB-025 fix: returns ok without requiring GIS layer', () => {
     // Before PB-025 fix this would return missing-value; after the fix
-    // parcel-assessor.ts sets normalizedValue {unit:'acres'} so it works alone.
+    // parcel-assessor.ts sets normalizedValue {unit:'acre'} so it works alone.
     const ws = makeWorkspace();
-    seedWithUnit(ws, 'acres');
+    seedWithUnit(ws, 'acre');
     expect(readAssemblageAcres(ws, TASK_ID)).toMatchObject({ kind: 'ok', totalAcres: 5 });
   });
 });

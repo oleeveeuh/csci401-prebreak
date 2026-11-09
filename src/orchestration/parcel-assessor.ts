@@ -368,7 +368,7 @@ function buildFactAndEvidence(
     factId,
     value: candidate.value,
     ...(Number.isFinite(grossAcresNumeric)
-      ? { normalizedValue: { numeric: grossAcresNumeric, unit: 'acres' } }
+      ? { normalizedValue: { numeric: grossAcresNumeric, unit: 'acre' } }
       : {}),
     supportingPassage: candidate.supportingPassage ?? `${fieldId} from ${source.publisher}`,
     ...(candidate.supportingLocator !== undefined

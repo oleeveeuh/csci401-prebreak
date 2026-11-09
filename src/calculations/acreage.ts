@@ -1,17 +1,21 @@
 /**
  * PB-040: assemblage acreage helpers.
  *
- * readAssemblageAcres reads parcel.gross_acres evidence from a site workspace
- * and sums the numeric values across all parcels. calcMaxUnitsRatio performs
- * integer-order arithmetic to avoid float precision issues when density is
- * expressed as a rational number (e.g., 1 unit per 20 acres).
+ * readAssemblageAcres reads parcel.gross_acres evidence from a site workspace.
+ * calcMaxUnitsRatio performs integer-order arithmetic to avoid float precision
+ * issues when density is expressed as a rational number (e.g., 1 unit per 20 acres).
  *
  * When PB-025 (assessor) and PB-026 (GIS) both run on the same parcel they each
- * produce a parcel.gross_acres evidence item. readAssemblageAcres deduplicates by
- * fact.value string so that corroborating items from multiple stages are counted
- * once, not summed. Each distinct value string is treated as a distinct parcel.
- * Known limitation: two different physical parcels with identical reported acreage
- * will be merged into one; that case requires parcel identity in the evidence struct.
+ * produce a parcel.gross_acres evidence item. readAssemblageAcres groups items by
+ * normalizedValue.numeric (within DEDUP_TOLERANCE) so corroborating items for the
+ * same parcel are counted once. Items whose string representations differ ('5' vs
+ * '5.0') but whose numeric values agree collapse to one group.
+ *
+ * Items with distinct numeric values return indeterminate('conflicting-values'),
+ * whether or not a ConflictRecord exists. Without parcel identity in the evidence
+ * struct there is no safe way to distinguish two sources disagreeing on one parcel
+ * from two distinct parcels in an assemblage; the conservative choice is to surface
+ * the ambiguity rather than silently sum or silently pick one.
  *
  * Version constant for use by callers building Derived findings (PB-043).
  * Derivation string stays exactly 'arithmetic-from-cited-inputs' (Zod enum
@@ -25,27 +29,36 @@ export const ACREAGE_CALC_VERSION = 'pb040-v1';
 /**
  * Unit strings accepted as acres for parcel.gross_acres evidence.
  * PB-026 / sanger-resolvers.ts stores 'acre' (singular).
- * PB-025 / parcel-assessor.ts stores 'acres' (plural) after the PB-025 normalizedValue fix.
+ * PB-025 / parcel-assessor.ts stores 'acre' (singular) after the PB-025 normalizedValue fix.
  */
 const ACRES_UNITS = new Set(['acre', 'acres']);
 
+/** Float tolerance for treating two normalizedValue.numeric values as equal. */
+const DEDUP_TOLERANCE = 1e-9;
+
 export type AcreageResult =
-  | { kind: 'ok'; totalAcres: number; evidenceIds: string[] }
+  | {
+      kind: 'ok';
+      totalAcres: number;
+      /** evidenceIds for all items that contributed (including corroborating duplicates). */
+      evidenceIds: string[];
+      /** factIds for all items that contributed (including corroborating duplicates). */
+      parcelFactIds: string[];
+    }
   | {
       kind: 'indeterminate';
-      reason: 'no-parcel-evidence' | 'missing-value' | 'incompatible-unit' | 'conflicting-acres';
+      reason: 'no-parcel-evidence' | 'missing-value' | 'incompatible-unit' | 'conflicting-values';
     };
 
 /**
- * Sum gross_acres evidence across all parcels in the site evidence store.
- * Returns indeterminate when any parcel is missing, has no normalizedValue,
- * carries a non-acres unit, or is involved in a conflict record.
+ * Read gross_acres evidence from the site evidence store.
  *
- * Bug fix: deduplicates items by fact.value string before summing. When PB-025
- * (assessor) and PB-026 (GIS) both produce items for the same parcel and they
- * agree, their shared value string deduplicates to one entry. When they disagree,
- * the ingestion pipeline is expected to create a ConflictRecord; the hasConflict
- * check catches it.
+ * Returns indeterminate when any item is missing normalizedValue, carries a
+ * non-acres unit, is involved in a ConflictRecord, or when items carry distinct
+ * numeric acreage values (even without a ConflictRecord).
+ *
+ * On success, all items are in a single numeric-agreement group; both evidenceIds
+ * and parcelFactIds list every contributing item so callers can cite all sources.
  */
 export function readAssemblageAcres(workspacePath: string, taskId: string): AcreageResult {
   const store = readEvidenceStore(workspacePath, taskId);
@@ -61,32 +74,52 @@ export function readAssemblageAcres(workspacePath: string, taskId: string): Acre
       c.subjectId === 'parcel.gross_acres' && c.evidenceIds.some((id) => parcelEvidenceIds.has(id)),
   );
   if (hasConflict) {
-    return { kind: 'indeterminate', reason: 'conflicting-acres' };
+    return { kind: 'indeterminate', reason: 'conflicting-values' };
   }
 
-  // Deduplicate by fact.value: corroborating items for the same parcel share a
-  // value string. Keep one representative item per distinct value.
-  const seenValues = new Map<string, (typeof parcelItems)[number]>();
+  // Validate normalizedValue for every item before grouping.
   for (const item of parcelItems) {
-    if (!seenValues.has(item.fact.value)) {
-      seenValues.set(item.fact.value, item);
-    }
-  }
-  const dedupedItems = [...seenValues.values()];
-
-  const values: number[] = [];
-  for (const item of dedupedItems) {
     if (item.fact.normalizedValue === undefined) {
       return { kind: 'indeterminate', reason: 'missing-value' };
     }
     if (!ACRES_UNITS.has(item.fact.normalizedValue.unit)) {
       return { kind: 'indeterminate', reason: 'incompatible-unit' };
     }
-    values.push(item.fact.normalizedValue.numeric);
   }
 
-  const totalAcres = values.reduce((sum, v) => sum + v, 0);
-  return { kind: 'ok', totalAcres, evidenceIds: dedupedItems.map((item) => item.evidenceId) };
+  // Group by normalizedValue.numeric with tolerance.
+  // Items within DEDUP_TOLERANCE of an existing group's value are treated as
+  // corroborating evidence for the same parcel.
+  type ItemType = (typeof parcelItems)[number];
+  const groups: Array<{ acres: number; items: ItemType[] }> = [];
+  for (const item of parcelItems) {
+    const acres = item.fact.normalizedValue!.numeric;
+    const group = groups.find((g) => Math.abs(g.acres - acres) < DEDUP_TOLERANCE);
+    if (group) {
+      group.items.push(item);
+    } else {
+      groups.push({ acres, items: [item] });
+    }
+  }
+
+  // Multiple distinct groups: cannot safely sum without parcel identity.
+  if (groups.length !== 1) {
+    return { kind: 'indeterminate', reason: 'conflicting-values' };
+  }
+
+  // groups.length === 1 is established; the type narrowing for index access
+  // requires an explicit guard rather than groups[0] with noUncheckedIndexedAccess.
+  const group = groups.find(() => true);
+  if (group === undefined) {
+    return { kind: 'indeterminate', reason: 'conflicting-values' };
+  }
+
+  return {
+    kind: 'ok',
+    totalAcres: group.acres,
+    evidenceIds: group.items.map((item) => item.evidenceId),
+    parcelFactIds: group.items.map((item) => item.fact.factId),
+  };
 }
 
 /**
