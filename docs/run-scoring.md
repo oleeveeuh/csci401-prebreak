@@ -1,0 +1,126 @@
+# PB-044: scoring a run against a reference (phase 1)
+
+Scores one saved research run against an independent reference, field by
+field, and prints the first-run comparison table: our value, the
+reference's, the result, and why they differ.
+
+Phase 1 is offline and read-only: no model, no network, and nothing in the
+workspace changes. Failure injection and recovery scoring come in phase 2,
+on top of the PB-043 run driver.
+
+## Running it
+
+```bash
+pnpm build
+pnpm fixture-run:example                      # prints "Result artifact: …"
+node scripts/score-run.mjs <result-artifact> examples/evaluation/fixture-reference.json
+```
+
+Optional third and fourth arguments:
+
+- the PB-038 verification record, relative to the workspace, which turns
+  support checks on;
+- a JSON array of classifications, `{ fieldId, category, note }`, from the
+  person reviewing the table.
+
+From code: `scoreSavedRun(workspacePath, taskId, options)` reads a saved
+run, and `scoreRun(input)` is the pure core. Both live in
+`src/evaluation/score-run.ts`. `renderComparisonTable(scorecard)` renders
+the table.
+
+## The reference
+
+`run-reference-1` (`src/schemas/run-scoring.ts`) lists, per catalog field,
+what the reference says:
+
+| `outcome`                                                         | `values`                                   |
+| ----------------------------------------------------------------- | ------------------------------------------ |
+| `value`                                                           | one or more acceptable encodings           |
+| `conflicting`                                                     | the competing values (at least two)        |
+| `not-found`, `unavailable`, `requires-document`, `not-applicable` | none                                       |
+| `not-addressed`                                                   | none; the reference is silent on the field |
+
+Each entry has a `referenceLocator` (page, section, or table). The file
+also gives the reference's own date (`referenceAsOf`) and whether it is
+`fictional`.
+
+A reference is never an engine input. `examples/evaluation/fixture-reference.json`
+is a made-up reference for the fixture run. Its values deliberately include
+agreements, a disagreement, a conflict, a field no stage covers, and a
+limitation.
+
+**The Sanger reference stays out of git.** It is transcribed from the
+stakeholder's private consulting report. Keep it outside the repository,
+or in a git-ignored file, the way PB-046 keeps unlicensed sources out.
+
+## What is scored
+
+The scores are kept separate on purpose.
+
+- **Contract gate.** Does the output pass the sponsor contract? This is
+  pass/fail with the issues, and never part of a quality score. A run whose
+  shape is valid but breaks a cross-field rule fails the gate and is still
+  scored. Only an unreadable shape stops scoring.
+- **Accuracy**, against the reference:
+
+  | Result                        | Meaning                                                                                         |
+  | ----------------------------- | ----------------------------------------------------------------------------------------------- |
+  | `agree`                       | Same value, same conflict, or same limitation status                                            |
+  | `disagree`                    | A different value, a single value where the reference has a conflict, or a different limitation |
+  | `conflict-includes-reference` | The run kept a conflict, and one candidate is the reference value                               |
+  | `missed`                      | The reference has a value; the run reported a limitation                                        |
+  | `not-attempted`               | The field is remaining, or was not requested                                                    |
+  | `no-reference`                | The reference does not cover the field                                                          |
+
+  Text ignores case and spacing, and lists ignore order. Numbers, ranges,
+  and coordinates agree within 1% (`numberTolerance`).
+
+- **Support**, from PB-038, without looking at the reference: the best
+  verdict among the cited evidence (`verified`, `contradicted`,
+  `unsupported`, `unverifiable`). It is `not-checked` without a
+  verification record.
+- **Claim class**, which combines the two: `supported-and-correct`,
+  `supported-but-wrong`, `supported-no-reference`, `correct-but-uncited`,
+  `unsupported`, `unverifiable`.
+- **Coverage:** requested, attempted, and remaining fields. **Recoverable**
+  counts fields the reference answers that the run missed or did not attempt.
+- **Citations:**
+  - coverage: value claims that cite a source;
+  - accuracy: cited sources with verified evidence;
+  - the authority mix of cited sources.
+- **Uncertainty:** for each conflict or limitation the reference records,
+  whether the run reported the same one; also how often the run reported
+  each non-value status.
+
+## The comparison table
+
+There is one row for each field the reference covers, with disagreements
+first. Fields with no reference entry are counted, not listed. A row needs
+a person's classification when the run and reference differ, or when the
+reference covers a field the run did not attempt. The categories are
+`scope`, `date`, `project-assumption`, `source-change`, `our-error`, and
+`possible-report-error`.
+
+The scorer suggests a category only when a fixed rule decides:
+
+| Rule                                                        | Suggests                |
+| ----------------------------------------------------------- | ----------------------- |
+| The field was not requested                                 | `scope`                 |
+| PB-038 found the cited evidence unsupported or contradicted | `our-error`             |
+| A cited source is dated after the reference                 | `date`                  |
+| The run's value is verified and still disagrees             | `possible-report-error` |
+
+Otherwise the row says "to classify". A supplied classification is shown
+in bold. A classification for a field with no difference is listed as
+unused, not applied.
+
+## Limitations
+
+- The fixture run does not run PB-038, so support shows `not-checked`.
+  Even with PB-038, lookup-stage evidence stays `unverifiable` until PB-039
+  verifies those sources.
+- The fixture run's finding rules never export `requires-document` or
+  `unavailable`, so a field like `services.water_capacity` scores as `not-attempted`
+  even though PB-027 produced a `requires-document` outcome. The table
+  surfaces this.
+- Failure injection and recovery scoring are phase 2.

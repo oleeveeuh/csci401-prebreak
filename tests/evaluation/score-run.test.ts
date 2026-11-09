@@ -1,0 +1,465 @@
+/**
+ * PB-044 phase 1 tests. Offline: unit tests score the sponsor's example
+ * output against hand-written fictional references; one end-to-end test
+ * scores a real saved fixture run, verified by PB-038.
+ */
+import { afterEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import {
+  renderComparisonTable,
+  scoreRun,
+  scoreSavedRun,
+  valuesAgree,
+  type ScoreRunInput,
+} from '../../src/evaluation/score-run.js';
+import { RunReference, type ReferenceEntry } from '../../src/schemas/run-scoring.js';
+import type { EvidenceState } from '../../src/evidence/store.js';
+import type { ClaimVerificationRecord } from '../../src/schemas/verification.js';
+import { decideFindings, limitToRequested } from '../../src/evidence/finding-rules.js';
+import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
+import { prepareEvidenceOutput } from '../../src/evidence/prepare-output.js';
+import { verifyTaskClaims } from '../../src/evidence/verify-claims.js';
+import { extractWorkspaceDocuments } from '../../src/documents/extraction.js';
+import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
+import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
+import { normalizeSubjectLocation } from '../../src/orchestration/subject-location.js';
+import { lookupParcelAssessor } from '../../src/orchestration/parcel-assessor.js';
+import { lookupSiteGis } from '../../src/orchestration/site-gis.js';
+import {
+  initializeFieldCoverage,
+  markUnfinishedRemaining,
+  saveFieldCoverage,
+  transitionField,
+} from '../../src/orchestration/field-coverage.js';
+import { saveResearchResult } from '../../src/output/research-result.js';
+// @ts-expect-error plain ESM
+import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
+// @ts-expect-error plain ESM
+import { fixtureAssessorResolver } from '../../scripts/fixture-assessor.mjs';
+// @ts-expect-error plain ESM
+import { fixtureGisResolver } from '../../scripts/fixture-gis.mjs';
+
+const roots: string[] = [];
+afterEach(() => {
+  for (const dir of roots.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+// The sponsor example: apn evidenced, zoning conflicting (R-4 vs MU-2),
+// pending applications not-found, easements requires-document, water
+// capacity remaining.
+const EXAMPLE = JSON.parse(readFileSync('examples/sponsor/output.example.json', 'utf8'));
+const REQUESTED = [...EXAMPLE.attemptedFieldIds, ...EXAMPLE.remainingFieldIds] as string[];
+const text = (value: string) => ({ kind: 'text' as const, value });
+const entry = (fieldId: string, outcome: ReferenceEntry['outcome'], values: string[] = []) => ({
+  fieldId,
+  outcome,
+  values: values.map(text),
+  referenceLocator: `Fictional report, row ${fieldId}`,
+});
+const reference = (entries: ReturnType<typeof entry>[], referenceAsOf = '2026-09-01') =>
+  RunReference.parse({
+    formatVersion: 'run-reference-1',
+    caseId: 'sponsor-example',
+    description: 'Fictional reference for the sponsor example output',
+    referenceAsOf,
+    fictional: true,
+    entries,
+  });
+
+/** A store and PB-038 record where each source's evidence has the given verdict. */
+function verified(verdicts: Record<string, string>, asOf: Record<string, string> = {}) {
+  const evidence = Object.keys(verdicts).map((key) => {
+    const [subjectId, sourceId] = key.split('@') as [string, string];
+    return { evidenceId: `ev-${key}`, subjectId, fact: { sourceId } };
+  });
+  const sources = [...new Set(evidence.map((e) => e.fact.sourceId))].map((sourceId) => ({
+    sourceId,
+    authority: sourceId === 'county-assessor' ? 'agency-database' : 'municipal-code',
+    ...(asOf[sourceId] ? { asOf: asOf[sourceId] } : {}),
+  }));
+  const state = { evidence, sources, conflicts: [] } as unknown as EvidenceState;
+  const verification = {
+    subjects: [
+      {
+        candidates: Object.entries(verdicts).map(([key, verdict]) => ({
+          evidenceId: `ev-${key}`,
+          verdict,
+        })),
+      },
+    ],
+  } as unknown as ClaimVerificationRecord;
+  return { state, verification };
+}
+
+const score = (ref: RunReference, extra: Partial<ScoreRunInput> = {}) =>
+  scoreRun({ requestedFieldIds: REQUESTED, output: EXAMPLE, reference: ref, ...extra });
+const row = (card: ReturnType<typeof scoreRun>, fieldId: string) =>
+  card.fields!.find((f) => f.fieldId === fieldId)!;
+
+describe('PB-044: contract compliance is a separate gate', () => {
+  it('passes a valid output and scores it', () => {
+    const card = score(reference([entry('parcel.apn', 'value', ['0123-456-789'])]));
+    expect(card.gate).toEqual({ passed: true, issues: [] });
+    expect(card.scores!.accuracy).toMatchObject({ compared: 1, agree: 1 });
+  });
+
+  it('fails the gate on a cross-field error but still scores the run', () => {
+    const broken = structuredClone(EXAMPLE);
+    broken.remainingFieldIds.push('parcel.apn'); // both attempted and remaining
+    const card = score(reference([entry('parcel.apn', 'value', ['0123-456-789'])]), {
+      output: broken,
+    });
+    expect(card.gate.passed).toBe(false);
+    expect(card.gate.issues.join(' ')).toMatch(/both attempted and remaining/);
+    expect(card.scores!.accuracy.agree).toBe(1);
+  });
+
+  it('fails the gate and scores nothing when the shape is unreadable', () => {
+    const card = score(reference([]), { output: { summary: 'not an output' } });
+    expect(card).toMatchObject({ gate: { passed: false }, fields: null, scores: null });
+    expect(renderComparisonTable(card)).toMatch(/Contract gate failed/);
+  });
+});
+
+describe('PB-044: accuracy is scored separately from support', () => {
+  it('separates supported-but-wrong, correct-but-uncited, unsupported, and unverifiable', () => {
+    // apn is verified but the reference disagrees: supported but wrong.
+    const wrong = score(reference([entry('parcel.apn', 'value', ['9999-000-111'])]), {
+      ...verified({ 'parcel.apn@county-assessor': 'verified' }),
+    });
+    expect(row(wrong, 'parcel.apn')).toMatchObject({
+      accuracy: 'disagree',
+      support: 'verified',
+      claimClass: 'supported-but-wrong',
+    });
+
+    // The same correct value, with support unsupported, then unverifiable.
+    const ref = reference([entry('parcel.apn', 'value', ['0123-456-789'])]);
+    expect(
+      row(score(ref, verified({ 'parcel.apn@county-assessor': 'unsupported' })), 'parcel.apn')
+        .claimClass,
+    ).toBe('unsupported');
+    expect(
+      row(score(ref, verified({ 'parcel.apn@county-assessor': 'unverifiable' })), 'parcel.apn')
+        .claimClass,
+    ).toBe('unverifiable');
+    expect(
+      row(score(ref, verified({ 'parcel.apn@county-assessor': 'verified' })), 'parcel.apn')
+        .claimClass,
+    ).toBe('supported-and-correct');
+
+    // Correct but citing nothing.
+    const uncited = structuredClone(EXAMPLE);
+    const apn = uncited.dossierPatches[0].facts[0];
+    Object.assign(apn, {
+      status: 'derived',
+      sourceIds: [],
+      inputFactIds: ['parcel.apn'],
+      method: 'copied',
+    });
+    const card = score(ref, { output: uncited, ...verified({}) });
+    expect(row(card, 'parcel.apn').claimClass).toBe('correct-but-uncited');
+  });
+
+  it('reports support as not checked when no verification is supplied', () => {
+    const card = score(reference([entry('parcel.apn', 'value', ['0123-456-789'])]));
+    expect(row(card, 'parcel.apn')).toMatchObject({
+      support: 'not-checked',
+      claimClass: 'support-not-checked',
+    });
+    expect(card.scores!.citations.accuracy).toBeNull();
+  });
+
+  it('compares typed values with tolerance and normalization', () => {
+    expect(valuesAgree(text(' R-4 '), text('r-4'))).toBe(true);
+    expect(valuesAgree({ kind: 'number', value: 187 }, { kind: 'number', value: 188.5 })).toBe(
+      true,
+    );
+    expect(valuesAgree({ kind: 'number', value: 187 }, { kind: 'number', value: 195 })).toBe(false);
+    expect(
+      valuesAgree({ kind: 'list', value: ['A', 'b'] }, { kind: 'list', value: ['B', 'a'] }),
+    ).toBe(true);
+    expect(valuesAgree(text('187'), { kind: 'number', value: 187 })).toBe(false);
+  });
+});
+
+describe('PB-044: conflicts, unavailable sources, requires-document, and unknowns', () => {
+  it('credits a run that keeps a conflict the reference also records', () => {
+    const card = score(
+      reference([entry('land_use.base_zoning_code', 'conflicting', ['R-4', 'MU-2'])]),
+    );
+    expect(row(card, 'land_use.base_zoning_code').accuracy).toBe('agree');
+    expect(card.scores!.uncertainty.expected.conflicting).toEqual({ expected: 1, matched: 1 });
+  });
+
+  it('flags a conflict that includes the reference value, and one that misses it', () => {
+    expect(
+      row(
+        score(reference([entry('land_use.base_zoning_code', 'value', ['MU-2'])])),
+        'land_use.base_zoning_code',
+      ).accuracy,
+    ).toBe('conflict-includes-reference');
+    expect(
+      row(
+        score(reference([entry('land_use.base_zoning_code', 'value', ['C-1'])])),
+        'land_use.base_zoning_code',
+      ).accuracy,
+    ).toBe('disagree');
+  });
+
+  it('matches explicit limitations, and counts a missed value as recoverable', () => {
+    const card = score(
+      reference([
+        entry('land_use.pending_applications', 'not-found'),
+        entry('title.easements', 'value', ['Utility easement, north 10 ft']),
+        entry('services.water_capacity', 'value', ['Adequate']),
+      ]),
+    );
+    expect(row(card, 'land_use.pending_applications').accuracy).toBe('agree');
+    expect(row(card, 'title.easements').accuracy).toBe('missed');
+    expect(row(card, 'services.water_capacity').accuracy).toBe('not-attempted');
+    expect(card.scores!.recoverable).toEqual({
+      count: 2,
+      fieldIds: ['title.easements', 'services.water_capacity'],
+    });
+    expect(card.scores!.uncertainty.reported).toEqual({
+      conflicting: 1,
+      'not-found': 1,
+      'requires-document': 1,
+    });
+  });
+
+  it('counts a different limitation as a disagreement', () => {
+    const card = score(
+      reference([
+        entry('land_use.pending_applications', 'unavailable'),
+        entry('title.easements', 'requires-document'),
+      ]),
+    );
+    expect(row(card, 'land_use.pending_applications').accuracy).toBe('disagree');
+    expect(row(card, 'title.easements').accuracy).toBe('agree');
+    expect(card.scores!.uncertainty.expected).toEqual({
+      unavailable: { expected: 1, matched: 0 },
+      'requires-document': { expected: 1, matched: 1 },
+    });
+  });
+
+  it('treats a field the reference does not address as unscored', () => {
+    const card = score(reference([entry('parcel.apn', 'not-addressed')]));
+    expect(row(card, 'parcel.apn').accuracy).toBe('no-reference');
+    expect(card.scores!.accuracy.compared).toBe(0);
+    expect(card.scores!.accuracy.agreementRate).toBeNull();
+  });
+});
+
+describe('PB-044: coverage, citations, and authority', () => {
+  it('scores attempted and remaining fields and citation quality', () => {
+    const card = score(
+      reference([]),
+      verified({
+        'parcel.apn@county-assessor': 'verified',
+        'land_use.base_zoning_code@city-zoning-map': 'verified',
+        'land_use.base_zoning_code@city-parcel-lookup': 'unverifiable',
+      }),
+    );
+    expect(card.scores!.coverage).toEqual({
+      requested: 5,
+      attempted: 4,
+      remaining: 1,
+      notReported: 0,
+      attemptedRate: 0.8,
+    });
+    expect(card.scores!.citations).toEqual({
+      valueClaims: 2,
+      citedClaims: 2,
+      coverage: 1,
+      citedSources: 3,
+      verifiedSources: 2,
+      accuracy: 2 / 3,
+      authorities: { 'agency-database': 1, 'municipal-code': 2 },
+    });
+  });
+});
+
+describe('PB-044: first-run disagreement table', () => {
+  it('suggests a category only where a rule decides, and a person classifies the rest', () => {
+    const ref = reference([
+      entry('parcel.apn', 'value', ['9999-000-111']),
+      entry('land_use.base_zoning_code', 'value', ['C-1']),
+      entry('physical.flood_zone', 'value', ['Zone AE']),
+      entry('title.easements', 'value', ['Utility easement']),
+    ]);
+    const card = score(ref, {
+      ...verified({
+        'parcel.apn@county-assessor': 'verified',
+        'land_use.base_zoning_code@city-zoning-map': 'contradicted',
+      }),
+      classifications: [
+        {
+          fieldId: 'title.easements',
+          category: 'project-assumption',
+          note: 'report assumed a title report',
+        },
+        {
+          fieldId: 'parcel.apn',
+          category: 'possible-report-error',
+          note: 'confirmed against the roll',
+        },
+      ],
+    });
+    expect(row(card, 'parcel.apn')).toMatchObject({
+      suggestedCategory: 'possible-report-error',
+      classification: { category: 'possible-report-error' },
+    });
+    expect(row(card, 'land_use.base_zoning_code').suggestedCategory).toBe('our-error');
+    expect(row(card, 'physical.flood_zone')).toMatchObject({
+      requested: false,
+      suggestedCategory: 'scope',
+    });
+    expect(row(card, 'title.easements')).toMatchObject({
+      accuracy: 'missed',
+      suggestedCategory: null,
+      classification: { category: 'project-assumption' },
+    });
+    const table = renderComparisonTable(card);
+    expect(table.split('\n')[2]).toMatch(/disagree/); // disagreements first
+    expect(table).toMatch(/\*\*project-assumption\*\*/);
+  });
+
+  it('suggests a date difference when a cited source is newer than the reference', () => {
+    const card = score(reference([entry('parcel.apn', 'value', ['9999-000-111'])], '2026-01-01'), {
+      ...verified(
+        { 'parcel.apn@county-assessor': 'unverifiable' },
+        { 'county-assessor': '2026-06-30' },
+      ),
+    });
+    expect(row(card, 'parcel.apn').suggestedCategory).toBe('date');
+  });
+
+  it('reports a classification for a field that has no disagreement', () => {
+    const card = score(reference([entry('parcel.apn', 'value', ['0123-456-789'])]), {
+      classifications: [{ fieldId: 'parcel.apn', category: 'our-error', note: 'stale' }],
+    });
+    expect(row(card, 'parcel.apn').classification).toBeNull();
+    expect(card.unusedClassifications).toEqual(['parcel.apn']);
+  });
+});
+
+describe('PB-044: reference format', () => {
+  it('rejects entries whose values do not fit their outcome, unknown fields, and duplicates', () => {
+    const parse = (entries: unknown[]) =>
+      RunReference.safeParse({
+        formatVersion: 'run-reference-1',
+        caseId: 'c',
+        description: 'd',
+        referenceAsOf: '2026-01-01',
+        fictional: true,
+        entries,
+      }).success;
+    expect(parse([entry('parcel.apn', 'value')])).toBe(false);
+    expect(parse([entry('parcel.apn', 'conflicting', ['a'])])).toBe(false);
+    expect(parse([entry('parcel.apn', 'not-found', ['a'])])).toBe(false);
+    expect(parse([entry('parcel.not_a_field', 'not-found')])).toBe(false);
+    expect(parse([entry('parcel.apn', 'not-found'), entry('parcel.apn', 'not-found')])).toBe(false);
+    expect(parse([entry('parcel.apn', 'value', ['x'])])).toBe(true);
+  });
+
+  it('accepts the committed fictional fixture reference', () => {
+    const fixture = RunReference.parse(
+      JSON.parse(readFileSync('examples/evaluation/fixture-reference.json', 'utf8')),
+    );
+    expect(fixture.fictional).toBe(true);
+  });
+});
+
+describe('PB-044: scoring a saved run end to end', () => {
+  it('scores a real fixture run, verified by PB-038, without changing it', async () => {
+    const TASK = '22222222-2222-4222-8222-222222222222';
+    const bundle = mkdtempSync(join(tmpdir(), 'pb044-'));
+    roots.push(bundle);
+    const requestedFieldIds = [
+      'parcel.apn',
+      'parcel.gross_acres',
+      'physical.flood_zone',
+      'title.easements',
+    ];
+    const built = buildDocumentManifestFromDocuments({ taskId: TASK, documents: [] }, bundle);
+    if (!built.ok) throw new Error(JSON.stringify(built));
+    const init = initializeStakeholderWorkspace(
+      {
+        version: 1,
+        taskId: TASK,
+        objective: 'PB-044 scoring test',
+        subject: {
+          apn: '0123-456-789',
+          address: '100 Main Street, Example, CA 90000',
+          jurisdiction: 'City of Example',
+          county: 'Example County',
+          state: 'CA',
+        },
+        projectContext: {},
+        requestedFieldIds,
+        existingFindings: [],
+        documents: [],
+      },
+      built.manifest,
+      bundle,
+    );
+    if (!init.ok) throw new Error(JSON.stringify(init));
+    const ws = init.workspacePath;
+    const retrievedOn = '2026-11-01' as const;
+    const location = await normalizeSubjectLocation(ws, TASK, {
+      resolver: fixtureJurisdictionResolver(),
+      retrievedOn,
+    });
+    const common = { locationPath: location.relativePath, retrievedOn };
+    for (const outcome of [
+      location,
+      await lookupParcelAssessor(ws, TASK, { ...common, resolver: fixtureAssessorResolver() }),
+      await lookupSiteGis(ws, TASK, { ...common, resolver: fixtureGisResolver() }),
+    ]) {
+      const scoped = limitToRequested(outcome.proposals, requestedFieldIds);
+      if (scoped.batch.sources.length) appendEvidence(ws, scoped.batch);
+    }
+    const { decisions } = decideFindings(readEvidenceStore(ws, TASK), requestedFieldIds);
+    const prepared = prepareEvidenceOutput(ws, TASK, { patchId: 'chain', decisions });
+    const coverageInit = initializeFieldCoverage(ws);
+    if (!coverageInit.ok) throw new Error(JSON.stringify(coverageInit));
+    let coverage = coverageInit.coverage;
+    for (const { finding } of decisions) {
+      coverage = transitionField(coverage, finding.fieldId, 'assigned');
+      coverage = transitionField(coverage, finding.fieldId, 'attempted');
+      coverage = transitionField(coverage, finding.fieldId, 'completed', finding.status);
+    }
+    saveFieldCoverage(ws, markUnfinishedRemaining(coverage));
+    const saved = saveResearchResult(ws, { ...prepared, summary: 'PB-044 scoring test.' });
+    const extraction = await extractWorkspaceDocuments(ws, TASK, bundle);
+    const verification = verifyTaskClaims(ws, {
+      taskId: TASK,
+      extractionPath: extraction.relativePath,
+      verifiedOn: retrievedOn,
+    });
+    const storeBefore = JSON.stringify(readEvidenceStore(ws, TASK));
+
+    const card = scoreSavedRun(ws, TASK, {
+      resultPath: saved.relativePath,
+      verificationPath: verification.recordRelativePath,
+      reference: RunReference.parse(
+        JSON.parse(readFileSync('examples/evaluation/fixture-reference.json', 'utf8')),
+      ),
+    });
+    expect(card.gate.passed).toBe(true);
+    expect(row(card, 'parcel.apn')).toMatchObject({ accuracy: 'agree', support: 'unverifiable' });
+    expect(row(card, 'parcel.gross_acres').accuracy).toBe('conflict-includes-reference');
+    expect(row(card, 'title.easements')).toMatchObject({
+      accuracy: 'not-attempted',
+      suggestedCategory: null,
+      suggestionReason: expect.stringMatching(/no stage produced it/),
+    });
+    // Lookup sources are outside the saved documents, so nothing is verified yet (PB-039).
+    expect(card.scores!.support.verified).toBe(0);
+    expect(JSON.stringify(readEvidenceStore(ws, TASK))).toBe(storeBefore);
+  });
+});
