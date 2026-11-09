@@ -1,2 +1,4 @@
 # Stakeholder-controlled contract files: keep them byte-for-byte as delivered.
 examples/sponsor/** -text
+# Saved public sources: keep them byte-for-byte so their SHA-256 still matches.
+examples/evaluation/sanger-run-01/sources/** -text

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "taskId": "615b36bf-1179-44a7-959c-167e6fb89db6",
+  "objective": "Research the parcel-identity fields for this parcel using authoritative public sources.",
+  "subject": {
+    "apn": "332-100-23",
+    "jurisdiction": "Fresno County",
+    "county": "Fresno County",
+    "state": "CA"
+  },
+  "projectContext": {
+    "developmentIntent": "Confirm the identity of one parcel in a four-parcel development site.",
+    "notes": [
+      "This parcel is one of four in a site anchored on APN 332-100-04 (request-site.json in this bundle). Research this parcel only."
+    ]
+  },
+  "requestedFieldIds": [
+    "parcel.apn",
+    "parcel.gross_acres",
+    "parcel.county",
+    "parcel.state",
+    "ownership.vesting_owner",
+    "land_use.overlay_zones",
+    "jurisdiction.sphere_or_annexation"
+  ],
+  "existingFindings": [],
+  "documents": []
+}
