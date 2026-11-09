@@ -1,0 +1,134 @@
+# PB-041: entitlement audit and review (phase 1)
+
+Turns a [PB-038 claim-verification](claim-verification.md) record into an
+audit of what the evidence does and does not establish, then reviews that
+audit. Each review returns a structured `pass`, `redo`, or `escalate`
+verdict, with correction requests for anything to redo.
+
+Phase 1 is deterministic and offline: no model, no network, no spending.
+Routing corrections through bounded retries ([PB-018](retry-resume.md)) and
+a live model judge come in phase 2, after the first D6 run (PB-043), real
+source retrieval (PB-039), and stored agent results (PB-040).
+
+The sponsor's output contract has no slot for an audit, so audits and
+reviews are internal artifacts under `audit/`.
+
+## API
+
+`src/orchestration/entitlement-audit.ts`:
+
+- `buildEntitlementAudit(workspacePath, taskId, { verificationPath, auditedOn, proposedConclusions? })`
+  publishes `audit/audit-<sha256>.json`.
+- `reviewAuditEvidence(workspacePath, taskId, { auditPath, reviewedOn, relatedJurisdictions? })`
+  is the read-only evidence verifier. It publishes `audit/review-<sha256>.json`.
+- `reviewAuditWithJudge(workspacePath, taskId, { auditPath, reviewedOn, judge, maxConclusions? })`
+  sends conclusions to an injected legal and calibration judge, and
+  publishes its review.
+- `readEntitlementAudit` and `readAuditReview` read artifacts back, checking
+  the content hash and task.
+
+Schemas are in `src/schemas/entitlement-audit.ts`. `scripts/fixture-audit-judge.mjs`
+is an offline judge with fixed rules, for tests.
+
+All three steps read the evidence store and refuse to run if it changed
+after PB-038 verified it ("verify again before auditing"). None of them
+writes to the store, the verification record, or the export. Every date is
+supplied by the caller, so identical inputs give identical artifacts.
+
+## The audit
+
+**Sufficiency, for every requested field:**
+
+| Level          | Meaning                                                                                |
+| -------------- | -------------------------------------------------------------------------------------- |
+| `sufficient`   | PB-038 verified the field, with at least one verified evidence item and no conflict    |
+| `conflicting`  | A recorded conflict, a contradicted claim, or more than one verified value             |
+| `insufficient` | Evidence is stored but not verified (for example a lookup source PB-039 must retrieve) |
+| `no-evidence`  | Nothing was stored                                                                     |
+
+**Conclusions.** Every conclusion names its section (`sufficiency`,
+`limitation`, `approval-framing`, `path`, `question`, `warning`,
+`recommendation`), the fields it is about, the evidence it relies on, and its
+basis:
+
+- `deterministic`: drawn by fixed rules. Approval framing, paths, and
+  recommendations can never be deterministic.
+- `observed`: states what verified evidence says. It must cite evidence.
+- `flagged-judgment`: an inference. It must carry a `judgmentNote` saying
+  what it infers, so it is never read as fact.
+
+The audit itself draws only rule-based conclusions:
+
+- a sufficiency statement for each verified field;
+- a warning for each conflict (every value kept, none chosen);
+- a limitation for unverified evidence;
+- an open question for each unverified or missing field.
+
+Approval framing, paths, and recommendations are only ever proposed by a
+caller (later, a model synthesis step). The schema checks their form: a
+conclusion may cite only evidence stored for its own fields. Whether that
+evidence supports it is left to the reviewers.
+
+## Evidence verifier
+
+Checks only conclusions that rely on evidence (`observed` and
+`flagged-judgment`). Deterministic conclusions cite evidence as their
+subject, not their support. A conflict warning, for example, cites both
+sides.
+
+| Finding                      | When                                                                             | Severity, correction |
+| ---------------------------- | -------------------------------------------------------------------------------- | -------------------- |
+| `unsupported-claim`          | Cited evidence that PB-038 found unsupported                                     | redo, research       |
+| `contradicted-claim`         | Cited evidence that PB-038 found contradicted                                    | redo, research       |
+| `unverified-evidence-cited`  | An `observed` conclusion cites evidence PB-038 did not verify                    | redo, synthesis      |
+| `unsupported-recommendation` | Approval framing, a path, or a recommendation with no verified evidence          | redo, synthesis      |
+| `picked-conflict-winner`     | A conclusion cites only one side of a conflicting field                          | redo, synthesis      |
+| `parcel-identity-mismatch`   | `parcel.apn` evidence names a parcel other than the subject's                    | escalate             |
+| `jurisdiction-mismatch`      | A source governs a jurisdiction that is not the subject's or a named related one | escalate             |
+| `missing-evidence`           | Fields with no evidence, or with only unverified evidence                        | note                 |
+
+Missing evidence is an honest outcome, so it is reported, not forced into a
+retry. Related jurisdictions (for example, a sphere-of-influence city
+for an annexation path) are passed in with a reason, the way PB-029 takes them.
+
+## Legal and calibration judge
+
+The judge sees each non-deterministic conclusion with its cited evidence:
+value, passage, PB-038 verdict, and the source's authority, publisher,
+dates, and jurisdiction. It gets no tools, filesystem, or network. It
+returns raw JSON, which is validated:
+
+- `sound`;
+- `redo`, with a code, rationale, and instruction;
+- `escalate`, with a code and rationale.
+
+Codes: `authority-level`, `effective-date`, `approval-reasoning`,
+`environmental-reasoning`, `fact-inference-boundary`, `timeline-calibration`.
+
+A judge that throws or returns an invalid answer produces a `judge-failed`
+escalation, never a pass. At most `maxConclusions` (default 20) are judged.
+Any beyond the limit are escalated unjudged.
+
+## Reviews
+
+An `audit-review-1` record holds the reviewer, findings, correction
+requests, and the verdict. The verdict is derived from the findings: any
+`escalate` finding makes it `escalate`; otherwise any `redo` finding makes
+it `redo`; otherwise `pass`. The schema rejects a verdict that does not
+match. It also rejects a `redo` finding without a correction, and a
+correction that does not answer a `redo` finding.
+
+A correction targets either `research` (re-research the field) or
+`synthesis` (rewrite the conclusion), and names the field and conclusion.
+
+## Limitations
+
+- PB-038 can verify only claims backed by saved documents. Until PB-039,
+  lookup-stage evidence is `unverifiable`, so most fields of a real task
+  audit as `insufficient`.
+- Corrections are produced but not yet acted on; routing them through
+  PB-018 retries, with a retry limit and escalation, is phase 2.
+- The only judge is the offline fixture. A model-backed judge through
+  PB-045 needs an approved budget.
+- Parcel identity is checked only on `parcel.apn` evidence, against the
+  request's APN.
