@@ -142,8 +142,8 @@ run.
 synthesis step's outcome when one ran (`PB-032 planned`, `PB-033 refused`,
 `PB-033 adopted`, ...), and a reason. Remaining fields say why: the fixed
 rule's reason (`only PB-029 quotations; ...`), the synthesis refusal (for
-example `standards.allowed_uses` exceeds the 32,768-byte payload cap because
-Table 2-2 spans eight pages), or `no producing stage or resolver: ...`.
+example an assignment over the 32,768-byte payload cap), or
+`no producing stage or resolver: ...`.
 
 In live mode an adopted packet whose value was read from quotations stays out
 of the result snapshot: `decideFindings` reads value evidence only. The field's
@@ -203,8 +203,9 @@ Williamson Act exports, the two large PDFs):
   `jurisdiction.planning_agency`, `land_use.base_zoning_code` (AE20),
   `land_use.base_zoning_name` (Exclusive Agricultural), and
   `physical.flood_zone` are evidenced. `parcel.gross_acres` and
-  `parcel.boundary` need the parcel export. Seven `standards.*` fields are
-  planned for PB-033; `standards.allowed_uses` is refused by the payload cap.
+  `parcel.boundary` need the parcel export. All eight `standards.*` fields are
+  planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
+  residential pages so its request fits the payload cap.
   Ownership, general plan, overlays, sphere, and controlling entity have no
   producing stage or resolver.
 - Parcel-identity requests: `parcel.apn`, `parcel.county`, `parcel.state` are
