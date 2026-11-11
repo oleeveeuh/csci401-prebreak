@@ -79,12 +79,33 @@ const HEIGHT_WAIVER_GUIDANCE = {
   status: 'current',
 };
 
+const COVERAGE_BINDING = {
+  sourceIndex: 0,
+  locator: 'Sec. 18.10.050.A',
+  heading: 'Maximum parcel coverage — agricultural zones',
+  // Fictional text mirroring Table 2-3 AE structure; "None" with a footnote
+  // reference is intentionally used so the normalization gate fires.
+  text: 'No maximum parcel coverage is established for parcels in the AE zone. See note (10) for applicable definition (fictional).',
+  fieldIds: ['standards.max_lot_coverage'],
+  status: 'current',
+  effectiveOn: '2026-01-01',
+};
+
 function foundOutput() {
   return {
     kind: 'found',
     sources: [cityCode()],
     provisions: [HEIGHT_BINDING, LOT_AREA_BINDING],
     searches: [{ sourceIndex: 0, terms: 'height limit R-2 residential', resultCount: 2 }],
+  };
+}
+
+function withCoverageOutput() {
+  return {
+    kind: 'found',
+    sources: [cityCode()],
+    provisions: [COVERAGE_BINDING],
+    searches: [{ sourceIndex: 0, terms: 'lot coverage AE zone', resultCount: 1 }],
   };
 }
 
@@ -119,6 +140,8 @@ export function fixtureStandardsResolver(options = {}) {
           return waiverOnlyOutput();
         case 'base-plus-waiver':
           return basePlusWaiverOutput();
+        case 'with-coverage':
+          return withCoverageOutput();
         case 'not-found':
           return {
             kind: 'not-found',

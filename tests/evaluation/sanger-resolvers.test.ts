@@ -294,9 +294,29 @@ describe('PB-047 resolver contracts', () => {
     expect(await lawResolver.resolve(lawQuery({ zoningDistricts: ['R1'] }))).toMatchObject({
       kind: 'not-found',
     });
+    // AL-20 is not an AE zone; the saved provisions cover only AE
+    expect(await lawResolver.resolve(lawQuery({ zoningDistricts: ['AL-20'] }))).toMatchObject({
+      kind: 'not-found',
+    });
     expect(
       await lawResolver.resolve(lawQuery({ requestedFieldIds: ['standards.parking'] })),
     ).toMatchObject({ kind: 'not-found' });
+  });
+
+  it('isAeZone variants: AE, AE-20, AE-40 all resolve; AE20 (no hyphen) already tested above', async () => {
+    // isAeZone is not exported; test through resolver behaviour.
+    // Bare AE: /^AE-?\d*$/i matches because \d* allows zero digits.
+    expect(await lawResolver.resolve(lawQuery({ zoningDistricts: ['AE'] }))).toMatchObject({
+      kind: 'found',
+    });
+    // AE-20 with hyphen
+    expect(await lawResolver.resolve(lawQuery({ zoningDistricts: ['AE-20'] }))).toMatchObject({
+      kind: 'found',
+    });
+    // AE-40 with hyphen
+    expect(await lawResolver.resolve(lawQuery({ zoningDistricts: ['AE-40'] }))).toMatchObject({
+      kind: 'found',
+    });
   });
 
   it('code and statute: needs an extraction of the saved PDF', async () => {

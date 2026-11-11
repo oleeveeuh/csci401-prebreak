@@ -546,6 +546,8 @@ function standardsDetail(outcome: StandardsFieldOutcome): string {
       return `resolutionStatus ${outcome.resolutionStatus}${outcome.requiresLegalCounsel ? '; legal counsel requested' : ''}; ${outcome.adoption.reusedEvidenceIds.length}/${outcome.adoption.evidenceIds.length} evidence reused`;
     case 'waiver-reading-rejected':
       return `reading rested only on waiver evidence ${outcome.waiverEvidenceIds.join(', ')}`;
+    case 'normalization-rejected':
+      return `normalization-rejected: ${outcome.reason}`;
     case 'failed':
       return `${outcome.stage}: ${outcome.reason}`;
   }
