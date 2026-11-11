@@ -38,6 +38,7 @@ import {
 import { adoptLandUseResult, type LandUseAdoption } from './land-use-adopt.js';
 import { landUseEvidenceFromLaw, type LawHandoff } from './land-use-from-law.js';
 import { readEvidenceStore } from '../evidence/store.js';
+import { normalizeDevelopmentStandard } from '../calculations/standards-normalize.js';
 
 export const STANDARDS_DOMAIN = 'standards' as const;
 
@@ -71,6 +72,12 @@ export interface StandardsSynthesisInputs {
   packetIdFor?: (fieldId: string) => string;
   /** Question per field; default names the catalog label. */
   questionFor?: (fieldId: string) => string;
+  /**
+   * Zone designation code for the site (e.g. 'AE-20', 'AE20').
+   * Required for normalization of standards.max_density and standards.min_lot_area;
+   * omitting it causes those fields to remain after normalization.
+   */
+  zoneDesignation?: string;
 }
 
 export type StandardsFieldOutcome =
@@ -98,6 +105,14 @@ export type StandardsFieldOutcome =
       kind: 'waiver-reading-rejected';
       assignmentSha256: string;
       waiverEvidenceIds: string[];
+      usage: UsageSnapshot;
+    }
+  | {
+      fieldId: string;
+      kind: 'normalization-rejected';
+      assignmentSha256: string;
+      /** The indeterminate reason from normalizeDevelopmentStandard. */
+      reason: string;
       usage: UsageSnapshot;
     }
   | {
@@ -326,6 +341,41 @@ export async function runStandardsSynthesis(
       });
       remainingFieldIds.push(fieldId);
       continue;
+    }
+
+    // Normalization gate (PB-033): block adoption for fields whose deterministic
+    // value cannot be established from the saved source.  Must run BEFORE adoption
+    // because the evidence store is append-only; a post-adoption correction is not
+    // possible.
+    //
+    // standards.max_lot_coverage is always blocked: Table 2-3 says "None (10)" but
+    // footnote (10) is not in the saved Article 2 source.
+    //
+    // For all other numeric standards fields: only run when the model returned an
+    // evidenced value.  Unavailable or conflicting results proceed to adoption so
+    // that the finding status is recorded in the store.
+    {
+      const alwaysBlock = fieldId === 'standards.max_lot_coverage';
+      const hasEvidencedValue =
+        result.packet.resolutionStatus === 'evidenced' && result.packet.value !== undefined;
+      if (alwaysBlock || hasEvidencedValue) {
+        const normResult = normalizeDevelopmentStandard(
+          fieldId,
+          result.packet.value ?? '',
+          inputs.zoneDesignation,
+        );
+        if (normResult.kind === 'indeterminate') {
+          outcomes.push({
+            fieldId,
+            kind: 'normalization-rejected',
+            assignmentSha256,
+            reason: normResult.reason,
+            usage: run.usage,
+          });
+          remainingFieldIds.push(fieldId);
+          continue;
+        }
+      }
     }
 
     try {

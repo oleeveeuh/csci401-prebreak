@@ -439,6 +439,46 @@ describe('[F] idempotent re-run', () => {
   });
 });
 
+// ─── [I] Normalization gate ───────────────────────────────────────────────────
+
+describe('[I] normalization gate', () => {
+  it('max_lot_coverage is always normalization-rejected (footnote (10) not in saved source)', async () => {
+    // The gate runs regardless of the model's resolutionStatus because
+    // standards.max_lot_coverage uses the alwaysBlock path in the hook.
+    // Uses 'with-coverage' mode so the fixture resolver returns a provision;
+    // without it composeLandUseAssignment would refuse before the gate fires.
+    // The scripted runtime returns unavailable; the hook still fires.
+    const taskId = 'pb033-coverage-block';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_lot_coverage'],
+    });
+    const law = await searchCodesAndStatutes(w.ws, w.taskId, {
+      resolver: fixtureStandardsResolver({ mode: 'with-coverage' }) as CodeStatuteResolver,
+      locationPath: w.locationPath,
+      retrievedOn: RETRIEVED_ON,
+      now,
+    });
+    appendEvidence(w.ws, law.proposals);
+    const runtime = scriptedRuntime(w);
+    await runtime.start();
+
+    const result = await runStandardsSynthesis(
+      w.ws,
+      taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_lot_coverage']),
+    );
+
+    const rejected = result.outcomes.find((o) => o.kind === 'normalization-rejected');
+    expect(rejected).toBeDefined();
+    if (rejected?.kind === 'normalization-rejected') {
+      expect(rejected.reason).toMatch(/footnote \(10\)/);
+    }
+    expect(result.remainingFieldIds).toContain('standards.max_lot_coverage');
+    expect(result.attemptedFieldIds).not.toContain('standards.max_lot_coverage');
+  });
+});
+
 // ─── dryRun skips store and adoption ─────────────────────────────────────────
 
 describe('dryRun', () => {
