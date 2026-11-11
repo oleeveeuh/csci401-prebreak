@@ -11,6 +11,11 @@ import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import { decideFindings, limitToRequested } from '../../src/evidence/finding-rules.js';
 import { buildClaimVerificationSupport } from '../../src/evidence/verify-claims.js';
 import {
+  SANGER_CASE_CONFIG,
+  runEvaluationCase,
+  sangerCaseResolvers,
+} from '../../src/evaluation/run-case.js';
+import {
   ARTICLE_2_PROVISIONS,
   SANGER_APNS,
   acresFromSquareFeet,
@@ -576,4 +581,40 @@ describe('PB-047 stages over the bundle', () => {
       expect(finding('parcel.gross_acres')).toMatchObject({ value: { value: 78.76 } });
     }
   });
+});
+
+describe('PB-047 allowed-uses quotations', () => {
+  it('quote the residential rows of Table 2-2 with their column header', async () => {
+    const found = LawResolverOutput.parse(
+      await lawResolver.resolve(lawQuery({ requestedFieldIds: ['standards.allowed_uses'] })),
+    );
+    if (found.kind !== 'found') throw new Error('expected found');
+    expect(found.provisions.map((p) => Number(p.locator.split('page:')[1]))).toEqual([9, 13, 15]);
+    const [, residential, continued] = found.provisions.map((p) => p.text);
+    for (const table of [residential!, continued!]) {
+      expect(table.startsWith('TABLE 2-2')).toBe(true);
+      expect(table).toMatch(/AE\s+AL\s+A-1/);
+    }
+    expect(residential).toContain('Residential Uses');
+    expect(continued).toMatch(/Single-Family Dwelling\s+P\s+P\s+P\s+P/);
+    expect(continued).toContain('Key to Permit Requirements');
+  });
+
+  it('fit every PB-033 standards request under the payload cap in a PB-043 dry run', async () => {
+    const { record } = await runEvaluationCase({
+      caseDir: BUNDLE,
+      outputRoot: tempDir(),
+      mode: 'dry-run',
+      resolvers: sangerCaseResolvers(),
+      config: SANGER_CASE_CONFIG,
+      runDate: RETRIEVED_ON,
+      clock: () => new Date(`${RETRIEVED_ON}T00:00:00.000Z`),
+    });
+    const anchor = record.tasks.find((task) => task.role === 'anchor')!;
+    const standards = anchor.fields.filter((entry) => entry.fieldId.startsWith('standards.'));
+    expect(standards).toHaveLength(8);
+    for (const entry of standards) {
+      expect(entry.synthesis, entry.fieldId).toBe('PB-033 planned');
+    }
+  }, 180_000);
 });
