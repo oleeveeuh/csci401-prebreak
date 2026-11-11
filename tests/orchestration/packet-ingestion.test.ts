@@ -7,9 +7,11 @@
 import { chmodSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { evidenceRecordId, readEvidenceStore } from '../../src/evidence/store.js';
+import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../../src/evidence/store.js';
 import { buildLandUseAssignment } from '../../src/orchestration/land-use-assembly.js';
 import type { LandUseAssignment } from '../../src/orchestration/land-use.js';
+import { buildPhysicalServicesAssignment } from '../../src/orchestration/physical-services-from-services.js';
+import type { PhysicalServicesAssignment } from '../../src/orchestration/physical-services.js';
 import {
   ingestResearchBatch,
   PreconditionError,
@@ -24,8 +26,18 @@ import {
   runZoning,
   syntheticResult,
 } from '../helpers/land-use-fixtures.js';
+import {
+  assignmentOptions as servicesAssignmentOptions,
+  cleanupServicesWorkspaces,
+  prepareServicesWorkspace,
+  runServices,
+  syntheticResult as servicesSyntheticResult,
+} from '../helpers/physical-services-fixtures.js';
 
-afterEach(cleanupLookupWorkspaces);
+afterEach(() => {
+  cleanupLookupWorkspaces();
+  cleanupServicesWorkspaces();
+});
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -367,5 +379,405 @@ describe('output snapshot guard', () => {
       ? readdirSync(outputDir).filter((n) => n.startsWith('research-result-'))
       : [];
     expect(snapshots).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Helpers for new kinds
+// ---------------------------------------------------------------------------
+
+const WATER_FIELD = 'services.water_provider';
+const PS_RECORDED_AT = '2026-11-11T00:00:00Z';
+
+async function preparedServices(taskId: string, fieldId = WATER_FIELD) {
+  const w = await prepareServicesWorkspace(taskId);
+  const services = await runServices(w);
+  const built = buildPhysicalServicesAssignment(
+    w.ws,
+    w.taskId,
+    services,
+    servicesAssignmentOptions(w, fieldId),
+  );
+  if (built.kind !== 'assignment') throw new Error(built.reason);
+  return { w, services, assignment: built.assignment as PhysicalServicesAssignment };
+}
+
+function minimalProposalBatch(taskId: string, tag: string): unknown {
+  const srcId = evidenceRecordId('source', taskId, `src-${tag}`);
+  const factId = evidenceRecordId('fact', taskId, `fact-${tag}`);
+  const evId = evidenceRecordId('evidence', taskId, `ev-${tag}`);
+  const src = {
+    sourceId: srcId,
+    citation: `Test citation ${tag}`,
+    publisher: 'Test Publisher',
+    authority: 'municipal-code' as const,
+    retrievedOn: '2026-11-01',
+  };
+  const fact = {
+    factId,
+    value: `value-${tag}`,
+    supportingPassage: `Passage ${tag}`,
+    sourceId: srcId,
+    claimType: 'regulatory-standard' as const,
+    derivation: 'direct-source-quotation' as const,
+  };
+  return {
+    taskId,
+    sources: [src],
+    facts: [fact],
+    evidence: [
+      {
+        evidenceId: evId,
+        subjectId: 'services.gas',
+        fact,
+        confidence: 'high' as const,
+        confidenceRationale: `Rationale ${tag}`,
+        recordedAt: '2026-11-01T00:00:00Z',
+      },
+    ],
+  };
+}
+
+function minimalSourceBatch(taskId: string, tag: string): unknown {
+  const srcId = evidenceRecordId('source', taskId, `scout-src-${tag}`);
+  return {
+    taskId,
+    sources: [
+      {
+        sourceId: srcId,
+        citation: `Scout citation ${tag}`,
+        publisher: 'Scout Publisher',
+        authority: 'municipal-code' as const,
+        retrievedOn: '2026-11-01',
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// physical-services-result
+// ---------------------------------------------------------------------------
+
+describe('physical-services-result', () => {
+  it('succeeds when PB-027 proposals are in the store first', async () => {
+    const { w, services, assignment } = await preparedServices('ps-ingest-ok');
+    appendEvidence(w.ws, services.proposals);
+
+    const r = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'physical-services-result',
+      assignment,
+      result: servicesSyntheticResult(assignment),
+      options: { recordedAt: PS_RECORDED_AT },
+    });
+    expect(r.kind).toBe('physical-services-result');
+    if (r.kind !== 'physical-services-result') return;
+    expect(r.adoption.evidence.repeated).toBe(false);
+    expect(r.adoption.evidenceIds.length).toBeGreaterThan(0);
+
+    const state = readEvidenceStore(w.ws, w.taskId);
+    expect(state.packets.map((p) => p.packetId)).toContain(assignment.packetId);
+    expect(state.evidence.some((e) => e.subjectId === WATER_FIELD)).toBe(true);
+  });
+
+  it('throws PreconditionError when PB-027 stage proposals are not yet in the store', async () => {
+    const { w, assignment } = await preparedServices('ps-ingest-precond');
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'physical-services-result',
+        assignment,
+        result: servicesSyntheticResult(assignment),
+        options: { recordedAt: PS_RECORDED_AT },
+      }),
+    ).toThrow(PreconditionError);
+  });
+
+  it('duplicate write is a no-op', async () => {
+    const { w, services, assignment } = await preparedServices('ps-ingest-dup');
+    appendEvidence(w.ws, services.proposals);
+    const result = servicesSyntheticResult(assignment);
+
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'physical-services-result',
+      assignment,
+      result,
+      options: { recordedAt: PS_RECORDED_AT },
+    });
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'physical-services-result',
+      assignment,
+      result,
+      options: { recordedAt: PS_RECORDED_AT },
+    });
+    if (r2.kind !== 'physical-services-result') throw new Error('unexpected kind');
+    expect(r2.adoption.evidence.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+  });
+
+  it('malformed input throws without writing prior evidence', async () => {
+    const { w, services } = await preparedServices('ps-ingest-bad');
+    appendEvidence(w.ws, services.proposals);
+    const before = readEvidenceStore(w.ws, w.taskId);
+
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'physical-services-result',
+        assignment: { bad: true },
+        result: { also: 'bad' },
+        options: { recordedAt: PS_RECORDED_AT },
+      }),
+    ).toThrow();
+
+    const after = readEvidenceStore(w.ws, w.taskId);
+    expect(after.evidence).toEqual(before.evidence);
+    expect(after.packets).toEqual(before.packets);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// document-research-result
+// ---------------------------------------------------------------------------
+
+describe('document-research-result', () => {
+  it('appends batch and stored items are readable via readEvidenceStore', async () => {
+    const w = await prepareServicesWorkspace('dr-ingest-ok');
+
+    const r = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'document-research-result',
+      proposals: minimalProposalBatch(w.taskId, 'dr1'),
+    });
+    expect(r.kind).toBe('document-research-result');
+    if (r.kind !== 'document-research-result') return;
+    expect(r.repeated).toBe(false);
+    expect(readEvidenceStore(w.ws, w.taskId).evidence.length).toBeGreaterThan(0);
+  });
+
+  it('duplicate write is a no-op', async () => {
+    const w = await prepareServicesWorkspace('dr-ingest-dup');
+    const batch = minimalProposalBatch(w.taskId, 'dr2');
+
+    ingestResearchBatch(w.ws, w.taskId, { kind: 'document-research-result', proposals: batch });
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'document-research-result',
+      proposals: batch,
+    });
+    if (r2.kind !== 'document-research-result') throw new Error('unexpected kind');
+    expect(r2.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+  });
+
+  it('malformed input leaves prior evidence unchanged', async () => {
+    const w = await prepareServicesWorkspace('dr-ingest-bad');
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'document-research-result',
+      proposals: minimalProposalBatch(w.taskId, 'dr-good'),
+    });
+    const before = readEvidenceStore(w.ws, w.taskId);
+
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'document-research-result',
+        proposals: { bad: true },
+      }),
+    ).toThrow();
+
+    expect(readEvidenceStore(w.ws, w.taskId).evidence).toEqual(before.evidence);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'interrupted transaction leaves prior evidence unchanged',
+    async () => {
+      const w = await prepareServicesWorkspace('dr-ingest-interrupt');
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'document-research-result',
+        proposals: minimalProposalBatch(w.taskId, 'dr-int-a'),
+      });
+      const filesBefore = transactionFiles(w.ws);
+      const stateBefore = readEvidenceStore(w.ws, w.taskId);
+
+      const txDir = transactionsDir(w.ws);
+      chmodSync(txDir, 0o555);
+      try {
+        expect(() =>
+          ingestResearchBatch(w.ws, w.taskId, {
+            kind: 'document-research-result',
+            proposals: minimalProposalBatch(w.taskId, 'dr-int-b'),
+          }),
+        ).toThrow();
+      } finally {
+        chmodSync(txDir, 0o755);
+      }
+
+      expect(transactionFiles(w.ws)).toEqual(filesBefore);
+      expect(readEvidenceStore(w.ws, w.taskId).evidence).toEqual(stateBefore.evidence);
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// planning-history-result
+// ---------------------------------------------------------------------------
+
+describe('planning-history-result', () => {
+  it('appends batch and stored items are readable via readEvidenceStore', async () => {
+    const w = await prepareServicesWorkspace('ph-ingest-ok');
+
+    const r = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'planning-history-result',
+      proposals: minimalProposalBatch(w.taskId, 'ph1'),
+    });
+    expect(r.kind).toBe('planning-history-result');
+    if (r.kind !== 'planning-history-result') return;
+    expect(r.repeated).toBe(false);
+    expect(readEvidenceStore(w.ws, w.taskId).evidence.length).toBeGreaterThan(0);
+  });
+
+  it('duplicate write is a no-op', async () => {
+    const w = await prepareServicesWorkspace('ph-ingest-dup');
+    const batch = minimalProposalBatch(w.taskId, 'ph2');
+
+    ingestResearchBatch(w.ws, w.taskId, { kind: 'planning-history-result', proposals: batch });
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'planning-history-result',
+      proposals: batch,
+    });
+    if (r2.kind !== 'planning-history-result') throw new Error('unexpected kind');
+    expect(r2.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+  });
+
+  it('malformed input leaves prior evidence unchanged', async () => {
+    const w = await prepareServicesWorkspace('ph-ingest-bad');
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'planning-history-result',
+      proposals: minimalProposalBatch(w.taskId, 'ph-good'),
+    });
+    const before = readEvidenceStore(w.ws, w.taskId);
+
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'planning-history-result',
+        proposals: { bad: true },
+      }),
+    ).toThrow();
+
+    expect(readEvidenceStore(w.ws, w.taskId).evidence).toEqual(before.evidence);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// case-scout-result
+// ---------------------------------------------------------------------------
+
+describe('case-scout-result', () => {
+  it('appends proposals and surfaces ineligibleProposals in the result', async () => {
+    const w = await prepareServicesWorkspace('cs-ingest-ok');
+    const ineligible = [{ candidateId: 'bad-candidate', reason: 'missing retrievedOn' }];
+
+    const r = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'case-scout-result',
+      proposals: minimalSourceBatch(w.taskId, 'cs1'),
+      ineligibleProposals: ineligible,
+    });
+    expect(r.kind).toBe('case-scout-result');
+    if (r.kind !== 'case-scout-result') return;
+    expect(r.repeated).toBe(false);
+    expect(r.ineligibleProposals).toEqual(ineligible);
+    expect(readEvidenceStore(w.ws, w.taskId).sources.length).toBeGreaterThan(0);
+  });
+
+  it('duplicate write is a no-op', async () => {
+    const w = await prepareServicesWorkspace('cs-ingest-dup');
+    const batch = minimalSourceBatch(w.taskId, 'cs2');
+
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'case-scout-result',
+      proposals: batch,
+      ineligibleProposals: [],
+    });
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'case-scout-result',
+      proposals: batch,
+      ineligibleProposals: [],
+    });
+    if (r2.kind !== 'case-scout-result') throw new Error('unexpected kind');
+    expect(r2.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+  });
+
+  it('malformed input leaves prior evidence unchanged', async () => {
+    const w = await prepareServicesWorkspace('cs-ingest-bad');
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'case-scout-result',
+      proposals: minimalSourceBatch(w.taskId, 'cs-good'),
+      ineligibleProposals: [],
+    });
+    const before = readEvidenceStore(w.ws, w.taskId);
+
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'case-scout-result',
+        proposals: { bad: true },
+        ineligibleProposals: [],
+      }),
+    ).toThrow();
+
+    expect(readEvidenceStore(w.ws, w.taskId).sources).toEqual(before.sources);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Order independence across kinds
+// ---------------------------------------------------------------------------
+
+describe('order independence across kinds', () => {
+  it('physical-services + document-research: A→B and B→A produce identical stored state', async () => {
+    // Two fresh workspaces share the same taskId so evidenceRecordId yields
+    // identical IDs; we append kinds in opposite order and compare stored sets.
+    const psA = await preparedServices('ps-ord-ind');
+    const psB = await preparedServices('ps-ord-ind'); // same taskId → same IDs
+    appendEvidence(psA.w.ws, psA.services.proposals);
+    appendEvidence(psB.w.ws, psB.services.proposals);
+
+    const docBatch = minimalProposalBatch('ps-ord-ind', 'ord-doc');
+    const resultA = servicesSyntheticResult(psA.assignment);
+    const resultB = servicesSyntheticResult(psB.assignment);
+
+    // A: physical-services → document-research
+    ingestResearchBatch(psA.w.ws, psA.w.taskId, {
+      kind: 'physical-services-result',
+      assignment: psA.assignment,
+      result: resultA,
+      options: { recordedAt: PS_RECORDED_AT },
+    });
+    ingestResearchBatch(psA.w.ws, psA.w.taskId, {
+      kind: 'document-research-result',
+      proposals: docBatch,
+    });
+
+    // B: document-research → physical-services (reversed)
+    ingestResearchBatch(psB.w.ws, psB.w.taskId, {
+      kind: 'document-research-result',
+      proposals: docBatch,
+    });
+    ingestResearchBatch(psB.w.ws, psB.w.taskId, {
+      kind: 'physical-services-result',
+      assignment: psB.assignment,
+      result: resultB,
+      options: { recordedAt: PS_RECORDED_AT },
+    });
+
+    const stateA = readEvidenceStore(psA.w.ws, psA.w.taskId);
+    const stateB = readEvidenceStore(psB.w.ws, psB.w.taskId);
+    expect(stateA.evidence).toEqual(stateB.evidence);
+    expect(stateA.sources).toEqual(stateB.sources);
+    expect(stateA.packets).toEqual(stateB.packets);
   });
 });
