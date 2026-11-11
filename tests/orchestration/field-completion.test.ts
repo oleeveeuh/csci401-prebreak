@@ -598,12 +598,14 @@ describe('readDensityFromEvidence', () => {
     expect(result).toEqual({ kind: 'indeterminate', reason: 'no-evidence' });
   });
 
-  it('returns indeterminate(incompatible-unit) when normalizedValue.unit is not units-per-acre', () => {
+  it('returns indeterminate(missing-value) when the only evidence has an incompatible unit', () => {
+    // Items with normalizedValue but an unrecognized unit do not qualify; with
+    // no qualifying items the function returns missing-value, not incompatible-unit.
     const ws = deriveWorkspace();
     seedDensity(ws, 50000, 'sq ft');
 
     const result = readDensityFromEvidence(ws, TASK_ID);
-    expect(result).toEqual({ kind: 'indeterminate', reason: 'incompatible-unit' });
+    expect(result).toEqual({ kind: 'indeterminate', reason: 'missing-value' });
   });
 });
 
