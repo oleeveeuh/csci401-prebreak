@@ -19,7 +19,7 @@ import {
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
-import { readAssemblageAcres } from '../../src/calculations/acreage.js';
+import { readAssemblageAcres, ACREAGE_CALC_VERSION } from '../../src/calculations/acreage.js';
 import { saveResearchResult } from '../../src/output/research-result.js';
 import type { FieldCoverage } from '../../src/schemas/field-coverage.js';
 import { fieldCatalog, getField } from '../../src/schemas/field-catalog.js';
@@ -763,5 +763,9 @@ describe('deriveAssemblageMaxUnits', () => {
     expect(derivedItem!.fact.sourceId).not.toBe('assessor-src-p1');
     expect(derivedItem!.fact.claimType).toBe('calculated-quantity');
     expect(derivedItem!.fact.derivation).toBe('arithmetic-from-cited-inputs');
+    // Calculation provenance fields.
+    expect(derivedItem!.fact.calculationVersion).toBe(ACREAGE_CALC_VERSION);
+    expect(derivedItem!.fact.assumptions).toBeDefined();
+    expect(derivedItem!.fact.assumptions!.length).toBeGreaterThan(0);
   });
 });

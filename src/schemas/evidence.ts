@@ -101,6 +101,10 @@ export const ProposedFact = z.strictObject({
   sourceId: Id,
   claimType: ClaimType,
   derivation: DerivationMethod,
+  /** Assumptions the derivation relied on; present only for calculated facts. */
+  assumptions: z.array(z.string().trim().min(1).max(1024)).optional(),
+  /** Version string identifying the calculation formula used. */
+  calculationVersion: z.string().trim().min(1).max(64).optional(),
 });
 export type ProposedFact = z.infer<typeof ProposedFact>;
 
@@ -118,17 +122,38 @@ export const EvidenceItem = z.strictObject({
 export type EvidenceItem = z.infer<typeof EvidenceItem>;
 
 /** Two or more evidence items that disagree on the same subject. */
-export const ConflictRecord = z.strictObject({
-  conflictId: Id,
-  subjectId: Id,
-  /** The evidence ids in conflict. */
-  evidenceIds: z.array(Id).min(2),
-  /** Description of the disagreement. */
-  description: z.string().trim().min(1).max(4096),
-  /** How the conflict could be resolved, when known. */
-  suggestedResolution: z.string().trim().max(4096).optional(),
-  recordedAt: IsoDate,
-});
+export const ConflictRecord = z
+  .strictObject({
+    conflictId: Id,
+    subjectId: Id,
+    /** The evidence ids in conflict. */
+    evidenceIds: z.array(Id).min(2),
+    /** Description of the disagreement. */
+    description: z.string().trim().min(1).max(4096),
+    /** How the conflict could be resolved, when known. */
+    suggestedResolution: z.string().trim().max(4096).optional(),
+    recordedAt: IsoDate,
+    /** Id of the agent or rule that resolved this conflict. */
+    resolvedBy: z.string().trim().min(1).max(256).optional(),
+    /** Reasoning behind the resolution decision. */
+    decisionBasis: z.string().trim().min(1).max(4096).optional(),
+    /** When the conflict was resolved. */
+    resolvedAt: IsoDate.optional(),
+    /** Evidence items retained after resolution (min 1 when present). */
+    retainedCandidateIds: z.array(Id).min(1).optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (
+      val.resolvedAt !== undefined &&
+      (val.resolvedBy === undefined || val.decisionBasis === undefined)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'resolvedBy and decisionBasis are required when resolvedAt is present',
+        path: ['resolvedAt'],
+      });
+    }
+  });
 export type ConflictRecord = z.infer<typeof ConflictRecord>;
 
 /** A question that research could not answer and a human must resolve. */
