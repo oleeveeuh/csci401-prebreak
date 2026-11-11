@@ -498,16 +498,32 @@ function seedDensity(ws: string, density: number, unit: string): void {
 }
 
 describe('readAssemblageAcres', () => {
-  it('sums gross_acres across multiple parcel evidence items', () => {
+  it('returns ok with evidenceIds and parcelFactIds for corroborating items with same value', () => {
+    // Two items for the same parcel (same numeric value) collapse to one entry
+    // but all evidenceIds and parcelFactIds must be reported for citation.
+    const ws = deriveWorkspace();
+    seedParcelAcres(ws, 100, 'p1');
+    seedParcelAcres(ws, 100, 'p1-b');
+
+    const result = readAssemblageAcres(ws, TASK_ID);
+    expect(result).toMatchObject({ kind: 'ok', totalAcres: 100 });
+    if (result.kind !== 'ok') return;
+    expect(result.evidenceIds).toHaveLength(2);
+    expect(result.parcelFactIds).toHaveLength(2);
+  });
+
+  it('returns indeterminate when two items have distinct numeric values (no ConflictRecord)', () => {
+    // Without parcel identity in the evidence struct there is no safe way to
+    // distinguish two sources disagreeing on one parcel from two distinct parcels.
+    // Conservative choice: surface the ambiguity as conflicting-values.
     const ws = deriveWorkspace();
     seedParcelAcres(ws, 100, 'p1');
     seedParcelAcres(ws, 87, 'p2');
 
-    const result = readAssemblageAcres(ws, TASK_ID);
-    expect(result.kind).toBe('ok');
-    if (result.kind !== 'ok') return;
-    expect(result.totalAcres).toBe(187);
-    expect(result.evidenceIds).toHaveLength(2);
+    expect(readAssemblageAcres(ws, TASK_ID)).toEqual({
+      kind: 'indeterminate',
+      reason: 'conflicting-values',
+    });
   });
 
   it('returns indeterminate when no parcel.gross_acres evidence exists', () => {
@@ -516,7 +532,7 @@ describe('readAssemblageAcres', () => {
     expect(result).toEqual({ kind: 'indeterminate', reason: 'no-parcel-evidence' });
   });
 
-  it('returns indeterminate when a parcel evidence item has a conflict', () => {
+  it('returns indeterminate when a parcel evidence item has a ConflictRecord', () => {
     const ws = deriveWorkspace();
     seedParcelAcres(ws, 100, 'p1');
     appendEvidence(ws, {
@@ -560,7 +576,7 @@ describe('readAssemblageAcres', () => {
     });
 
     const result = readAssemblageAcres(ws, TASK_ID);
-    expect(result).toEqual({ kind: 'indeterminate', reason: 'conflicting-acres' });
+    expect(result).toEqual({ kind: 'indeterminate', reason: 'conflicting-values' });
   });
 });
 
