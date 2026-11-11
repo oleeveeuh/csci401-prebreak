@@ -37,8 +37,136 @@ import {
 } from './land-use-assembly.js';
 import { adoptLandUseResult, type LandUseAdoption } from './land-use-adopt.js';
 import { landUseEvidenceFromLaw, type LawHandoff } from './land-use-from-law.js';
-import { readEvidenceStore } from '../evidence/store.js';
+import { readEvidenceStore, evidenceRecordId } from '../evidence/store.js';
+import { ingestResearchBatch } from './packet-ingestion.js';
 import { normalizeDevelopmentStandard } from '../calculations/standards-normalize.js';
+
+// ---------------------------------------------------------------------------
+// PB-033: deterministic density ingestion
+// ---------------------------------------------------------------------------
+
+/**
+ * Phrase that must appear in a standards.max_density quotation before we can
+ * derive a numeric density arithmetically. The AE-zone row of Table 2-3 uses
+ * "zone designation" to describe the denominator (e.g. "1 DU/zone designation
+ * number"). Any quotation that does not contain this phrase came from a
+ * different section and must not be used for arithmetic derivation.
+ */
+const DENSITY_ZONE_PHRASE = /zone\s+designation/i;
+
+export type DeterministicDensityResult =
+  | { kind: 'derived'; evidenceId: string }
+  | { kind: 'idempotent'; evidenceId: string }
+  | { kind: 'skipped'; reason: string };
+
+/**
+ * Derive a numeric standards.max_density evidence item from the PB-029
+ * direct-source-quotation already in the store.
+ *
+ * Guards:
+ *  - Exactly one quotation item must exist (zero or several → skipped).
+ *  - The quotation text must contain "zone designation" (phrase guard).
+ *  - normalizeDevelopmentStandard must return ok for the given zoneDesignation.
+ *
+ * The derived item uses derivation 'arithmetic-from-cited-inputs' (not
+ * 'source-extracted-value', which would claim the numeric is verbatim in the
+ * source, and not 'computed-by-tool', which is for black-box tools). The same
+ * sourceId and page locator as the PB-029 quotation are preserved. Idempotent:
+ * re-running with the same inputs adds nothing and returns {kind:'idempotent'}.
+ */
+export function ingestDeterministicDensity(
+  workspacePath: string,
+  taskId: string,
+  zoneDesignation: string | undefined,
+): DeterministicDensityResult {
+  if (zoneDesignation === undefined || zoneDesignation.trim() === '') {
+    return { kind: 'skipped', reason: 'no zone designation provided' };
+  }
+
+  const store = readEvidenceStore(workspacePath, taskId);
+  const quotationItems = store.evidence.filter(
+    (item) =>
+      item.subjectId === 'standards.max_density' &&
+      item.fact.derivation === 'direct-source-quotation',
+  );
+
+  if (quotationItems.length === 0) {
+    return { kind: 'skipped', reason: 'no standards.max_density quotation in store' };
+  }
+  if (quotationItems.length > 1) {
+    return {
+      kind: 'skipped',
+      reason: `${quotationItems.length} standards.max_density quotation items in store; expected exactly 1`,
+    };
+  }
+
+  const quotation = quotationItems[0]!;
+  const quotedText = quotation.fact.value;
+
+  if (!DENSITY_ZONE_PHRASE.test(quotedText)) {
+    return {
+      kind: 'skipped',
+      reason:
+        'quotation text does not contain "zone designation"; ' +
+        'cannot derive density arithmetically from this passage',
+    };
+  }
+
+  const normResult = normalizeDevelopmentStandard(
+    'standards.max_density',
+    quotedText,
+    zoneDesignation,
+  );
+  if (normResult.kind === 'indeterminate') {
+    return { kind: 'skipped', reason: `normalization failed: ${normResult.reason}` };
+  }
+
+  const { numeric, unit } = normResult.normalizedValue;
+
+  const factId = evidenceRecordId('fact', taskId, {
+    fieldId: 'standards.max_density',
+    derivedFrom: quotation.evidenceId,
+    numeric,
+    unit,
+  });
+  const evidenceId = evidenceRecordId('evidence', taskId, { factId });
+
+  // Idempotent: re-running with the same inputs must add nothing.
+  if (store.evidence.some((item) => item.evidenceId === evidenceId)) {
+    return { kind: 'idempotent', evidenceId };
+  }
+
+  const derivedFact = {
+    factId,
+    value: `${numeric} ${unit}`,
+    normalizedValue: { numeric, unit },
+    supportingPassage:
+      `Density ${numeric} ${unit} derived arithmetically: 1 / ${zoneDesignation} zone designation number. ` +
+      `Source quotation evidence: ${quotation.evidenceId}.`,
+    ...(quotation.fact.supportingLocator !== undefined
+      ? { supportingLocator: quotation.fact.supportingLocator }
+      : {}),
+    sourceId: quotation.fact.sourceId,
+    claimType: 'regulatory-standard' as const,
+    derivation: 'arithmetic-from-cited-inputs' as const,
+  };
+
+  const derivedEvidence = {
+    evidenceId,
+    subjectId: 'standards.max_density' as const,
+    fact: derivedFact,
+    confidence: 'high' as const,
+    confidenceRationale: `Deterministic arithmetic: 1 unit per zone designation number for zone ${zoneDesignation}.`,
+    recordedAt: quotation.recordedAt,
+  };
+
+  ingestResearchBatch(workspacePath, taskId, {
+    kind: 'stage-proposals',
+    proposals: { taskId, evidence: [derivedEvidence] },
+  });
+
+  return { kind: 'derived', evidenceId };
+}
 
 export const STANDARDS_DOMAIN = 'standards' as const;
 

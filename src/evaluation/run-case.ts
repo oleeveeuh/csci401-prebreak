@@ -87,6 +87,7 @@ import {
 import { lookupSiteGis, type GisResolver, type SiteGisOutcome } from '../orchestration/site-gis.js';
 import { initializeStakeholderWorkspace } from '../orchestration/stakeholder-workspace.js';
 import {
+  ingestDeterministicDensity,
   runStandardsSynthesis,
   type StandardsFieldOutcome,
   type StandardsSynthesis,
@@ -1154,6 +1155,7 @@ export async function runEvaluationCase(
         .filter((part) => part !== null)
         .join('; ');
       lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
+      ingestDeterministicDensity(ws, taskId, zoningDistricts[0]);
     } else {
       task.stages.push({
         card: 'PB-029',
