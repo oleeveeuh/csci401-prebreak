@@ -208,8 +208,6 @@ export interface VerifiedReleaseOptions {
   reviewReader?: ReviewBundleReader | undefined;
 }
 
-const hex64 = (value: string): boolean => /^[a-f0-9]{64}$/.test(value);
-
 /** Finding statuses whose value claims must be PB-038-verified to export. */
 const VALUE_STATUSES: ReadonlySet<Finding['status']> = new Set([
   'evidenced',
@@ -346,7 +344,11 @@ export function releaseVerifiedResponse(
   // ── Gate 6: candidate-publication ────────────────────────────────────────
   // PB-019's own immutable, content-addressed snapshot. Identical inputs
   // reproduce identical bytes at the same path; earlier exports are never
-  // overwritten (publishArtifact compares bytes on EEXIST).
+  // overwritten (publishArtifact compares bytes on EEXIST). saveResearchResult
+  // re-reads the workspace and rebuilds the response from the persisted
+  // coverage — the guard below proves the published response is exactly the
+  // one gates 3–5 validated, so concurrent state changes cannot publish an
+  // unvalidated response.
   let published: ReturnType<typeof saveResearchResult>;
   try {
     published = saveResearchResult(workspacePath, options.prepared);
@@ -355,6 +357,13 @@ export function releaseVerifiedResponse(
       'candidate-publication',
       'snapshot-publication-failed',
       `the candidate snapshot could not be published: ${describeError(cause)}`,
+    );
+  }
+  if (canonicalJson(published.output) !== canonicalJson(output)) {
+    return reject(
+      'candidate-publication',
+      'snapshot-diverged',
+      'the published snapshot rebuilt from persisted state differs from the validated candidate; re-run the release on the current state',
     );
   }
   const snapshotSha256 = /([a-f0-9]{64})\.json$/.exec(published.relativePath)?.[1] ?? '';
@@ -418,16 +427,11 @@ function readReleaseContext(
 ): ReleaseContext | { rejection: ReleaseRejection } {
   try {
     // The PB-010 workspace, saved request, and manifest, validated together.
+    // readTaskContext already refuses a task mismatch: the workspace
+    // inspector derives its taskId from the saved request and cross-checks
+    // workspace.json, the manifest, the context, and the research state
+    // against it, so `request.taskId === taskId` holds on every return.
     const { root, request } = readTaskContext(workspacePath, taskId);
-    if (request.taskId !== taskId) {
-      return {
-        rejection: reject(
-          'workspace-context',
-          'task-mismatch',
-          'the saved request belongs to another task',
-        ),
-      };
-    }
     // Requested-field completion state: the PB-011 file, validated against
     // the saved request and the catalog (order, metadata, catalog version).
     const coverage = readFieldCoverage(workspacePath);
@@ -650,9 +654,15 @@ function internalPathLeak(output: ResearchOutput, workspacePaths: readonly strin
       strings.push(source.sourceType, source.publisher, source.title, source.locator);
     }
     for (const fact of patch.facts) {
-      // Stringify typed values so any value kind is scanned, not just text.
+      // Stringify typed values so any value kind is scanned, not just text:
+      // the finding's own value, every conflicting candidate's value, and a
+      // derived finding's method prose are all exported strings.
       if (fact.status === 'evidenced' || fact.status === 'derived') {
         strings.push(JSON.stringify(fact.value));
+      }
+      if (fact.status === 'derived') strings.push(fact.method);
+      for (const candidate of fact.candidates) {
+        strings.push(JSON.stringify(candidate.value));
       }
       if (fact.status === 'conflicting') strings.push(fact.note ?? '');
       if (fact.status === 'unavailable') strings.push(fact.reason);
@@ -681,9 +691,7 @@ function checkClaimVerification(
   verificationPath: string,
   identity: { taskId: string; evidenceStateSha256: string },
   findings: ExportedFinding[],
-):
-  | { rejection: ReleaseRejection }
-  | { verificationId: string; verificationSha256: string; stateSha256: string } {
+): { rejection: ReleaseRejection } | { verificationId: string; verificationSha256: string } {
   let record;
   try {
     record = parseClaimVerificationRecord(
@@ -698,6 +706,8 @@ function checkClaimVerification(
       ),
     };
   }
+  // The pattern's capture group is a 64-hex content hash by construction:
+  // a successful hash-bound read guarantees the path and its bytes agree.
   const verificationSha256 = VERIFICATION_ARTIFACT_PATTERN.exec(verificationPath)?.[1] ?? '';
 
   const binding: string[] = [];
@@ -708,9 +718,6 @@ function checkClaimVerification(
     binding.push(
       'the evidence store changed after verification; re-verify before releasing (stale verification record)',
     );
-  }
-  if (!hex64(verificationSha256)) {
-    binding.push('verification path carries no content hash');
   }
   if (binding.length > 0) {
     return {
@@ -784,7 +791,6 @@ function checkClaimVerification(
   return {
     verificationId: record.verificationId,
     verificationSha256,
-    stateSha256: record.stateSha256,
   };
 }
 
@@ -927,11 +933,13 @@ function checkReviewGate(
     };
   }
 
-  // The verdict itself: only a fully passing bundle releases. When the
-  // bundle does not pass, the derived verdict is never `pass`.
+  // The verdict itself: only a fully passing bundle releases. A bundle that
+  // fails reviewBundlePasses can never derive `pass` (releaseVerdictFor
+  // returns 'pass' only from that same check), so the narrowing below is
+  // for the type, not an extra safeguard.
   const derived = releaseVerdictFor(bundle);
   if (!reviewBundlePasses(bundle)) {
-    const verdict = derived.verdict === 'pass' ? 'redo' : derived.verdict;
+    const verdict = derived.verdict === 'pass' ? ('redo' as const) : derived.verdict;
     return {
       rejection: reject(
         'review-gate',

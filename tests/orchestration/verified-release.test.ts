@@ -912,6 +912,89 @@ describe('verified release: contract and invariant gates (PB-042)', () => {
   });
 
   it.each([
+    ['derived method prose', 'derived' as const],
+    ['conflicting candidate value', 'conflicting' as const],
+  ])('rejects a %s that leaks the workspace root', async (_label, status) => {
+    // Regression: the leak scan once covered only summary, source metadata,
+    // top-level values, and status prose — not a derived finding's required
+    // method text or a conflicting candidate's value.
+    const ghost = 'land_use.base_zoning_code';
+    const task = await eligibleTask(`pb042-leak-${status}-task`, {
+      requested: [...REQUESTED, ghost],
+      stored: REQUESTED,
+    });
+    task0 = task;
+    const source = documentSource(task);
+    const coverage = readFieldCoverage(task.ws);
+    saveFieldCoverage(task.ws, {
+      ...coverage,
+      records: coverage.records.map((record) =>
+        record.fieldId === ghost
+          ? { ...record, state: 'completed' as const, findingStatus: status }
+          : record,
+      ),
+    });
+    const { decisions } = decideFindings(readEvidenceStore(task.ws, task.taskId), [
+      ...REQUESTED,
+      ghost,
+    ]);
+    const evidencePrepared = prepareEvidenceOutput(task.ws, task.taskId, {
+      patchId: 'patch-fixture',
+      decisions,
+    });
+    const leaked =
+      status === 'derived'
+        ? Finding.parse({
+            fieldId: ghost,
+            status: 'derived',
+            value: { kind: 'text', value: 'R-2' },
+            sourceIds: [source.sourceId],
+            inputFactIds: [SITUS],
+            candidates: [],
+            documentTypes: [],
+            method: `Derived from evidence rows under ${task.ws}.`,
+          })
+        : Finding.parse({
+            fieldId: ghost,
+            status: 'conflicting',
+            sourceIds: [source.sourceId],
+            inputFactIds: [],
+            candidates: [
+              { value: { kind: 'text', value: 'R-2' }, sourceIds: [source.sourceId] },
+              {
+                value: { kind: 'text', value: `see ${task.ws} for rows` },
+                sourceIds: [source.sourceId],
+              },
+            ],
+            documentTypes: [],
+          });
+    const prepared = {
+      taskId: task.taskId,
+      summary: SUMMARY,
+      dossierPatches: [
+        ...evidencePrepared.dossierPatches,
+        {
+          id: 'patch-leak',
+          facts: [leaked],
+          sources: [exportMetadataFor(source)],
+          controls: [],
+          authoritySearches: [],
+        },
+      ],
+      supportingPaths: evidencePrepared.supportingPaths,
+    };
+    const outcome = releaseVerifiedResponse(task.ws, {
+      taskId: task.taskId,
+      prepared,
+      verificationPath: task.verificationPath,
+    });
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status !== 'rejected') return;
+    expect(outcome.gate).toBe('response-invariants');
+    expect(outcome.issues.join(' ')).toContain('workspace root path');
+  });
+
+  it.each([
     // Absolute and traversal shapes fail PB-019's own path contract first.
     ['absolute path', '/etc/prebreak-escape.json', 'contract-validation'],
     ['traversal path', 'evidence/../escape.json', 'contract-validation'],
