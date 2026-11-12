@@ -92,6 +92,14 @@ file), the fixed finding rules, the PB-019 result, and the PB-038 verification
 record, and writes a validated `evaluation-run-1` record under
 `tmp/evaluation/<caseId>/<runId>/` for PB-044 to score. The comparison system is
 never executed; the record keeps a slot for the externally supplied reference.
+PB-048 adds [structured diagnostics, checkpoints, and recovery](docs/diagnostics.md):
+every orchestration boundary emits validated `diagnostic-event-1` events with
+normalized errors and stable codes to `diagnostics/events.jsonl`, the Lead and
+scouts publish content-addressed `checkpoint-1` records, and
+`pnpm observability:example` demonstrates failure, resume, parallel isolation,
+redaction, and honest terminal limitations end to end — credential-free.
+Setting `LANGFUSE_PUBLIC_KEY`/`LANGFUSE_SECRET_KEY` additionally exports the
+same events to a shared Langfuse trace UI (opt-in, redacted, fail-open).
 
 ## Quickstart: run and test on your machine
 
@@ -259,6 +267,9 @@ cp .env.example .env
 | `ANTHROPIC_API_KEY`      | Claude models on either path: the harness `anthropic` route (`--provider anthropic`) or the direct text-only adapter (`pnpm claude:smoke --live`) | No                  |
 | `DSH_PERMISSION_MODE`    | Harness sandbox mode; the adapter pins `workspace-write` itself                                                                                   | No                  |
 | `DSH_HOME`               | Optional persistent harness home; the adapter defaults to a disposable one                                                                        | No                  |
+| `LANGFUSE_PUBLIC_KEY`    | Optional Langfuse export of diagnostic events ([docs/diagnostics.md](docs/diagnostics.md)); without keys, diagnostics stay local                  | No                  |
+| `LANGFUSE_SECRET_KEY`    | Langfuse secret key; **never commit** — enable the shared trace UI by setting both keys                                                           | No                  |
+| `LANGFUSE_BASE_URL`      | Optional Langfuse API base (self-hosted or EU cloud; defaults to Langfuse cloud)                                                                  | No                  |
 
 `.env` is loaded automatically by the example-workspace script. Only an
 allowlisted subset of the parent environment reaches the harness child
