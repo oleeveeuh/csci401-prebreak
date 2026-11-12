@@ -1,11 +1,21 @@
 /** PB-021: append-only proposed evidence, never automatic verification/adoption. */
 import { closeSync, existsSync, openSync, readdirSync, unlinkSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import { SourceRecord, ProposedFact, EvidenceItem, ConflictRecord } from '../schemas/evidence.js';
 import { parseResearchPacket, ResearchPacket, ResearchTask } from '../schemas/research-packet.js';
 import { AuthorityLevel } from '../schemas/field-catalog.js';
 import { OutputSource } from '../schemas/output.js';
 import { RequestId, type ResearchRequest } from '../schemas/research-request.js';
+import type {
+  NormalizedError,
+  DiagnosticEvent as DiagnosticEventType,
+} from '../schemas/diagnostics.js';
+import {
+  emitEvent,
+  normalizeFailure,
+  type DiagnosticRecorder,
+} from '../orchestration/diagnostics.js';
 import {
   artifactHash,
   artifactPath,
@@ -210,35 +220,105 @@ export function readEvidenceStoreFromContext(
   return loadStore(context.root, context.request).state;
 }
 
-/** Single-writer lock + immutable transaction; failed writes never replace earlier evidence. */
-export function appendEvidence(workspacePath: string, input: unknown) {
-  const batch = normalizeBatch(input);
-  const { root, request } = readTaskContext(workspacePath, batch.taskId);
-  const lockPath = artifactPath(root, `${STORE}/write.lock`, true);
-  // Lock is fail-closed, with no automatic stale-lock stealing.
-  const lock = openSync(lockPath, 'wx');
+/**
+ * Single-writer lock + immutable transaction; failed writes never replace
+ * earlier evidence.
+ *
+ * The optional recorder (PB-048) records the PB-021 boundary's diagnostic
+ * events: append started, committed (with the transaction reference),
+ * repeated (an identical batch collapsed onto its original transaction), or
+ * failed (with a normalized evidence-store-failed error). The store itself
+ * stays deterministic; a recorder failure never changes an append's outcome.
+ */
+export function appendEvidence(
+  workspacePath: string,
+  input: unknown,
+  diagnostics?: DiagnosticRecorder,
+) {
+  const redactRoots = [resolve(workspacePath)];
+  const emit = (
+    status: 'started' | 'completed' | 'repeated' | 'failed',
+    extra: {
+      artifact?: { path: string; sha256?: string };
+      error?: NormalizedError;
+      detail?: NonNullable<DiagnosticEventType['detail']>;
+    } = {},
+  ): void => {
+    if (diagnostics === undefined) return;
+    emitEvent(
+      diagnostics,
+      {
+        severity: status === 'failed' ? 'error' : status === 'started' ? 'debug' : 'info',
+        category: 'evidence',
+        code: `evidence.append.${status}`,
+        status: status === 'repeated' ? 'completed' : status,
+        stage: 'evidence-store',
+        operation: 'appendEvidence',
+        ...(extra.artifact !== undefined ? { artifact: extra.artifact } : {}),
+        ...(extra.error !== undefined ? { error: extra.error } : {}),
+        ...(extra.detail !== undefined ? { detail: extra.detail } : {}),
+        redactRoots,
+      },
+      () => new Date(),
+    );
+  };
+  emit('started');
   try {
-    const loaded = loadStore(root, request);
-    const next = mergeState(loaded.state, batch);
-    validateState(next, request);
-    const batchId = artifactHash(canonicalJson(batch));
-    const prior = loaded.commits.find((commit) => commit.batchId === batchId);
-    if (prior) return { relativePath: prior.relativePath, batchId, repeated: true, state: next };
-    const sequence = loaded.commits.length + 1;
-    if (sequence > 10_000) throw new Error('evidence transaction limit exceeded');
-    const bytes = canonicalJson({
-      formatVersion: 'evidence-store-1',
-      sequence,
-      previousSha256: loaded.previousSha256,
-      requestSha256: artifactHash(canonicalJson(request)),
-      batchId,
-      batch,
-    });
-    const relativePath = `${STORE}/transactions/${String(sequence).padStart(8, '0')}-${artifactHash(bytes)}.json`;
-    publishArtifact(root, relativePath, bytes);
-    return { relativePath, batchId, repeated: false, state: next };
-  } finally {
-    closeSync(lock);
-    unlinkSync(lockPath);
+    const batch = normalizeBatch(input);
+    const { root, request } = readTaskContext(workspacePath, batch.taskId);
+    const lockPath = artifactPath(root, `${STORE}/write.lock`, true);
+    // Lock is fail-closed, with no automatic stale-lock stealing.
+    const lock = openSync(lockPath, 'wx');
+    try {
+      const loaded = loadStore(root, request);
+      const next = mergeState(loaded.state, batch);
+      validateState(next, request);
+      const batchId = artifactHash(canonicalJson(batch));
+      const prior = loaded.commits.find((commit) => commit.batchId === batchId);
+      if (prior) {
+        emit('repeated', {
+          artifact: { path: prior.relativePath },
+          detail: { batchId },
+        });
+        return { relativePath: prior.relativePath, batchId, repeated: true, state: next };
+      }
+      const sequence = loaded.commits.length + 1;
+      if (sequence > 10_000) throw new Error('evidence transaction limit exceeded');
+      const bytes = canonicalJson({
+        formatVersion: 'evidence-store-1',
+        sequence,
+        previousSha256: loaded.previousSha256,
+        requestSha256: artifactHash(canonicalJson(request)),
+        batchId,
+        batch,
+      });
+      const relativePath = `${STORE}/transactions/${String(sequence).padStart(8, '0')}-${artifactHash(bytes)}.json`;
+      publishArtifact(root, relativePath, bytes);
+      emit('completed', {
+        artifact: { path: relativePath, sha256: artifactHash(bytes) },
+        detail: { batchId, sequence },
+      });
+      return { relativePath, batchId, repeated: false, state: next };
+    } finally {
+      closeSync(lock);
+      unlinkSync(lockPath);
+    }
+  } catch (cause) {
+    if (diagnostics !== undefined) {
+      emit('failed', {
+        error: normalizeFailure({
+          cause,
+          stage: 'evidence-store',
+          operation: 'appendEvidence',
+          // Append-only: failed validation leaves every earlier transaction
+          // exactly as it was.
+          partialWorkPreserved: true,
+          suggestedAction:
+            'fix the batch (the validation error names the rule) and re-append; earlier evidence is unchanged',
+          redactRoots,
+        }),
+      });
+    }
+    throw cause;
   }
 }

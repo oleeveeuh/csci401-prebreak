@@ -11,7 +11,7 @@
  */
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
 import { getField, type FindingStatus } from '../schemas/field-catalog.js';
@@ -26,17 +26,26 @@ import {
   type SpecialistRole,
   stepMaxAttempts,
 } from '../schemas/workspace-lead.js';
+import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
+import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import {
+  emitEvent,
+  normalizeFailure,
+  type DiagnosticRecorder,
+  type EmitEventInput,
+} from './diagnostics.js';
 import { acquireLeadLock, LEAD_LOCK_FILE } from './lead-lock.js';
 import { markUnfinishedRemaining, saveFieldCoverage, transitionField } from './field-coverage.js';
-import { buildInitialPlan, saveLeadPlan } from './lead-plan.js';
+import { buildInitialPlan, LEAD_PLAN_FILE, saveLeadPlan } from './lead-plan.js';
 import {
   LEAD_PACKETS_DIR,
   type LeadState,
   type LeadStateIssue,
   loadLeadState,
 } from './lead-state.js';
+import { FIELD_COVERAGE_FILE } from './field-coverage.js';
 
 /** The workspace lock file; see lead-lock.ts (re-exported for existing callers). */
 export { LEAD_LOCK_FILE } from './lead-lock.js';
@@ -95,6 +104,15 @@ export interface LeadStepOptions {
   limits?: BudgetLimits;
   /** Attempt limit used when the first call plans. */
   maxAttemptsPerField?: number;
+  /**
+   * Diagnostic event recorder (PB-048). When set, the step emits structured
+   * events to `diagnostics/events.jsonl` and publishes checkpoints at its
+   * boundaries; a recorder failure never affects the run itself. When
+   * absent, the step behaves exactly as before PB-048.
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events and checkpoints for correlation. */
+  runId?: string;
 }
 
 const describeCause = (cause: unknown): string =>
@@ -221,6 +239,7 @@ export async function runLeadStep(
   runtime: HarnessRuntime,
   options: LeadStepOptions = {},
 ): Promise<LeadStepResult> {
+  const now = options.now ?? (() => new Date());
   const lock = acquireLeadLock(workspacePath, options.now);
   if (!lock.ok) {
     return {
@@ -239,6 +258,32 @@ export async function runLeadStep(
     return await runLocked(workspacePath, runtime, options, reclaimed);
   } catch (cause) {
     if (cause instanceof WriteError) {
+      // Diagnostics fail open: a recorder failure never changes the result.
+      emitEvent(
+        options.diagnostics,
+        {
+          severity: 'error',
+          category: 'artifact',
+          code: 'lead.step.write-failed',
+          status: 'failed',
+          stage: 'lead-step',
+          operation: 'save',
+          ...(options.runId !== undefined ? { runId: options.runId } : {}),
+          error: normalizeFailure({
+            code: 'publication-failed',
+            cause,
+            stage: 'lead-step',
+            operation: 'save',
+            // Coverage is saved before the plan, so earlier work survives.
+            partialWorkPreserved: true,
+            references: [{ path: FIELD_COVERAGE_FILE }, { path: LEAD_PLAN_FILE }],
+            suggestedAction:
+              'resume with the next runLeadStep call; it reconciles coverage (saved first) with the plan',
+            redactRoots: [resolve(workspacePath)],
+          }),
+        },
+        now,
+      );
       return {
         ok: false,
         errors: [{ code: 'write-failed', path: ['(workspace)'], message: cause.message }],
@@ -267,6 +312,103 @@ async function runLocked(
   /** Refused delegations from this call, appended to the plan when it is saved. */
   const rejections: DelegationRejection[] = [];
 
+  // ── Diagnostics (PB-048) ────────────────────────────────────────────────
+  // Events fail open; the run's structured result stays authoritative.
+  const redactRoots = [resolve(workspacePath)];
+  const emit = (input: Omit<EmitEventInput, 'redactRoots'>): void => {
+    emitEvent(options.diagnostics, { ...input, redactRoots }, now);
+  };
+  /** Content hash of a workspace JSON file's bytes, from its in-memory object. */
+  const fileHash = (value: unknown): string => artifactHash(`${JSON.stringify(value, null, 2)}\n`);
+  const delegationExecutionId = (fieldId: string, attempt: number): string =>
+    `lead:${fieldId}:attempt-${attempt}`;
+  /** Publish a checkpoint; a checkpoint failure is an event, never a step failure. */
+  const publishCheckpoint = (input: {
+    stage: Parameters<typeof writeCheckpoint>[1]['stage'];
+    status: Parameters<typeof writeCheckpoint>[1]['status'];
+    completedStages: Parameters<typeof writeCheckpoint>[1]['completedStages'];
+    pendingStages: Parameters<typeof writeCheckpoint>[1]['pendingStages'];
+    failedStages?: Parameters<typeof writeCheckpoint>[1]['failedStages'];
+    error?: Parameters<typeof writeCheckpoint>[1]['error'];
+    note?: string;
+    artifactRefs?: Parameters<typeof writeCheckpoint>[1]['artifactRefs'];
+    /**
+     * False when the in-memory coverage has moved past the last SAVED
+     * coverage file (the child-result-validated checkpoint is taken before
+     * the step's final save): the checkpoint then binds only the saved plan,
+     * never unsaved state.
+     */
+    coverageSaved?: boolean;
+    /** Fields for the accompanying event. */
+    executionId?: string;
+    attempt?: number;
+  }): void => {
+    if (options.diagnostics === undefined) return;
+    // The plan hash binds the checkpoint to the exact saved plan bytes
+    // (`plan` is reassigned by save() before every publishCheckpoint call).
+    const result = writeCheckpoint(resolve(workspacePath), {
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      createdAt: now().toISOString(),
+      stage: input.stage,
+      status: input.status,
+      completedStages: input.completedStages,
+      pendingStages: input.pendingStages,
+      ...(input.failedStages !== undefined ? { failedStages: input.failedStages } : {}),
+      ...(input.error !== undefined ? { error: input.error } : {}),
+      ...(input.note !== undefined ? { note: input.note } : {}),
+      artifactRefs: [
+        ...(input.artifactRefs ?? []),
+        { path: LEAD_PLAN_FILE, sha256: fileHash(plan) },
+        ...(input.coverageSaved === false
+          ? []
+          : [{ path: FIELD_COVERAGE_FILE, sha256: fileHash(coverage) }]),
+      ],
+      budget: {
+        limits: plan.limits,
+        totals: budget.resumeState().totals,
+        remaining: budget.remaining(),
+      },
+    });
+    if (result.ok) {
+      emit({
+        severity: 'info',
+        category: 'checkpoint',
+        code: 'lead.checkpoint.published',
+        status: 'checkpointed',
+        taskId: state.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        ...(input.executionId !== undefined ? { executionId: input.executionId } : {}),
+        ...(input.attempt !== undefined ? { attempt: input.attempt } : {}),
+        checkpoint: { path: result.relativePath, sha256: result.sha256 },
+        detail: { checkpointStage: input.stage, checkpointStatus: input.status },
+      });
+    } else {
+      emit({
+        severity: 'warning',
+        category: 'checkpoint',
+        code: 'lead.checkpoint.failed',
+        status: 'failed',
+        taskId: state.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'lead-step',
+        operation: 'checkpoint',
+        error: normalizeFailure({
+          code: 'checkpoint-failed',
+          cause: result.message,
+          stage: 'lead-step',
+          operation: 'checkpoint',
+          // The plan and coverage files are the canonical state: the run's
+          // own resumability is intact; only this checkpoint record is lost.
+          partialWorkPreserved: true,
+          suggestedAction:
+            'do not rely on this checkpoint; the plan and coverage files remain authoritative and resumable',
+          redactRoots,
+        }),
+      });
+    }
+  };
+
   let plan: LeadPlan =
     state.plan ??
     buildInitialPlan(state, {
@@ -280,6 +422,40 @@ async function runLocked(
   const steps = reconciled.steps;
   coverage = reconciled.coverage;
   changes.push(...reconciled.changes);
+
+  // Correlation events: one per call. A continuing run is a resumed
+  // execution; recovery changes are named explicitly, never inferred.
+  if (state.plan !== undefined) {
+    emit({
+      severity: 'debug',
+      category: 'resume',
+      code: 'lead.step.resumed',
+      status: 'resumed',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      detail: { revision: plan.revision, round: plan.round },
+    });
+  }
+  if (reconciled.changes.length > 0) {
+    emit({
+      severity: 'warning',
+      category: 'resume',
+      code: 'lead.recovery.applied',
+      status: 'resumed',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      detail: { changes: reconciled.changes },
+    });
+  }
+  emit({
+    severity: 'debug',
+    category: 'lifecycle',
+    code: 'lead.step.started',
+    status: 'started',
+    taskId: state.taskId,
+    ...(options.runId !== undefined ? { runId: options.runId } : {}),
+    detail: { round: plan.round },
+  });
 
   const { totals, exhaustion } = plan.budget;
   const budget = new BudgetController(plan.limits, {
@@ -349,7 +525,11 @@ async function runLocked(
   };
 
   /** Stop the run: unfinished fields become remaining (final within a run). */
-  const stop = (outcome: 'finished' | 'budget-exhausted', why: string): LeadStepResult => {
+  const stop = (
+    outcome: 'finished' | 'budget-exhausted',
+    why: string,
+    fieldId?: string,
+  ): LeadStepResult => {
     const before = countCoverage(coverage);
     coverage = markUnfinishedRemaining(coverage);
     for (const step of steps) {
@@ -360,7 +540,66 @@ async function runLocked(
     }
     const moved = countCoverage(coverage).remaining - before.remaining;
     if (moved > 0) changes.push(`${moved} unfinished fields marked remaining: ${why}`);
-    return save(outcome, why);
+    const result = save(outcome, why, fieldId);
+    if (options.diagnostics !== undefined) {
+      if (outcome === 'finished') {
+        emit({
+          severity: 'info',
+          category: 'lifecycle',
+          code: 'lead.step.finished',
+          status: 'completed',
+          taskId: state.taskId,
+          ...(options.runId !== undefined ? { runId: options.runId } : {}),
+          detail: { coverage: countCoverage(coverage) },
+        });
+        publishCheckpoint({
+          stage: 'run-stopped',
+          status: 'complete',
+          completedStages: ['plan-published', 'run-stopped'],
+          pendingStages: [],
+          note: 'every step is done or dropped',
+        });
+      } else {
+        const exhaustionError = normalizeFailure({
+          code: 'budget-exhausted',
+          cause: why,
+          stage: 'lead-step',
+          operation: 'runLeadStep',
+          retryable: false,
+          // Accepted packets, coverage, and the plan are all on disk.
+          partialWorkPreserved: true,
+          references: [{ path: FIELD_COVERAGE_FILE }, { path: LEAD_PLAN_FILE }],
+          suggestedAction:
+            'resume with retryField (optionally raising limits); the raise is recorded with the retry',
+          redactRoots,
+        });
+        emit({
+          severity: 'warning',
+          category: 'budget',
+          code: 'lead.step.budget-exhausted',
+          status: 'limited',
+          taskId: state.taskId,
+          ...(options.runId !== undefined ? { runId: options.runId } : {}),
+          budgetRemaining: budget.remaining(),
+          error: exhaustionError,
+          detail: { coverage: countCoverage(coverage) },
+        });
+        publishCheckpoint({
+          stage: 'run-stopped',
+          status: 'resumable',
+          // The plan save committed; the run-stopped stage itself is the
+          // failed one (a stage is never both completed and failed).
+          completedStages: ['plan-published'],
+          pendingStages: [],
+          failedStages: [{ stage: 'run-stopped', reason: why }],
+          // The normalized error rides on the budget-exhausted EVENT; a
+          // resumable checkpoint records recovery in its note, and the
+          // schema forbids an error outside status 'failed'.
+          note: 'budget exhausted: unfinished fields are marked remaining; retryField (optionally raising limits) continues them',
+        });
+      }
+    }
+    return result;
   };
 
   if (budget.exhaustion !== undefined) {
@@ -395,8 +634,38 @@ async function runLocked(
   step.attempts += 1;
   step.status = 'delegated';
   const attempt = step.attempts;
+  const executionId = delegationExecutionId(fieldId, attempt);
   changes.push(`${fieldId}: delegated to ${step.role} (attempt ${attempt})`);
   save('accepted', `delegating ${fieldId}`, fieldId);
+  if (options.diagnostics !== undefined) {
+    emit({
+      severity: 'info',
+      category: 'delegation',
+      code: 'lead.step.delegation-started',
+      status: 'started',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      executionId,
+      role: step.role,
+      delegationDepth: 1,
+      stage: 'lead-step',
+      operation: 'launchSpecialist',
+      attempt,
+      detail: { fieldId },
+    });
+    // Write-ahead checkpoint: the plan already says 'delegated', so an
+    // interruption here is recovered (not retried blind) on the next call.
+    publishCheckpoint({
+      stage: 'child-launch-accepted',
+      status: 'resumable',
+      completedStages: ['plan-published', 'child-launch-accepted'],
+      pendingStages: ['child-result-received', 'child-result-validated'],
+      artifactRefs: [{ path: LEAD_PLAN_FILE, sha256: fileHash(plan) }],
+      executionId,
+      attempt,
+      note: `delegating ${fieldId} (attempt ${attempt}); an interruption recovers on the next call`,
+    });
+  }
 
   /** Count a child's usage; returns true when that crossed a budget limit. */
   const recordUsage = (result: SubagentResult): boolean => {
@@ -448,14 +717,102 @@ async function runLocked(
       changes.push(
         `${fieldId}: delegation rejected (${cause.rejection.kind}); nothing adopted (${step.status})`,
       );
+      emit({
+        severity: 'warning',
+        category: 'delegation',
+        code: 'lead.step.delegation-rejected',
+        status: 'refused',
+        taskId: state.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        executionId,
+        role: step.role,
+        delegationDepth: 1,
+        attempt,
+        stage: 'lead-step',
+        operation: 'launchSpecialist',
+        detail: {
+          fieldId,
+          rejectionKind: cause.rejection.kind,
+          sessionIds: cause.rejection.sessionIds,
+        },
+        error: normalizeFailure({
+          code: 'delegation-violated',
+          cause,
+          stage: 'lead-step',
+          operation: 'launchSpecialist',
+          retryable: false,
+          partialWorkPreserved: true,
+          fieldId,
+          suggestedAction:
+            'fix the delegation request; the refusal is recorded in the plan (delegationRejections)',
+          redactRoots,
+        }),
+      });
       return save('delegation-rejected', `rejected a delegation for ${fieldId}`, fieldId);
     }
     step.note = `delegation failed: ${describeCause(cause).slice(0, 500)}`;
     changes.push(`${fieldId}: delegation failed (${step.status})`);
+    emit({
+      severity: 'error',
+      category: 'delegation',
+      code: 'lead.step.delegation-failed',
+      status: 'failed',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      executionId,
+      role: step.role,
+      delegationDepth: 1,
+      attempt,
+      stage: 'lead-step',
+      operation: 'launchSpecialist',
+      detail: { fieldId },
+      error: normalizeFailure({
+        cause,
+        stage: 'lead-step',
+        operation: 'launchSpecialist',
+        // The field is back to pending and the plan is saved: nothing lost.
+        partialWorkPreserved: true,
+        references: [{ path: LEAD_PLAN_FILE }],
+        fieldId,
+        redactRoots,
+      }),
+    });
     return save('delegation-failed', `delegation of ${fieldId} failed`, fieldId);
   }
 
   const exhaustedByUsage = recordUsage(reply);
+
+  if (options.diagnostics !== undefined) {
+    emit({
+      severity: 'debug',
+      category: 'provider',
+      code: 'lead.step.reply-received',
+      status: 'completed',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      executionId,
+      role: step.role,
+      delegationDepth: 1,
+      attempt,
+      sessionId: reply.sessionId,
+      ...(reply.childSessionIds.length > 0 ? { childSessionIds: reply.childSessionIds } : {}),
+      elapsedMs: reply.usage.elapsedMs,
+      usage: {
+        toolCalls: reply.usage.toolCalls,
+        elapsedMs: reply.usage.elapsedMs,
+        ...(reply.usage.inputTokens !== undefined ? { inputTokens: reply.usage.inputTokens } : {}),
+        ...(reply.usage.outputTokens !== undefined
+          ? { outputTokens: reply.usage.outputTokens }
+          : {}),
+        ...(reply.usage.estimatedCostUsd !== undefined
+          ? { estimatedCostUsd: reply.usage.estimatedCostUsd }
+          : {}),
+      },
+      stage: 'lead-step',
+      operation: 'acceptPacket',
+      detail: { fieldId },
+    });
+  }
 
   const accepted = acceptPacket(reply, fieldId);
   if (!accepted.ok) {
@@ -463,6 +820,41 @@ async function runLocked(
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     step.note = `rejected: ${accepted.reason}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
+    const rejectionCode =
+      accepted.reason === 'reply is not JSON'
+        ? 'malformed-response'
+        : accepted.reason.includes('not the delegated')
+          ? 'identity-mismatch'
+          : 'schema-validation-failed';
+    emit({
+      severity: 'warning',
+      category: 'validation',
+      code: 'lead.step.reply-rejected',
+      status: 'rejected',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      executionId,
+      role: step.role,
+      attempt,
+      sessionId: reply.sessionId,
+      stage: 'lead-step',
+      operation: 'acceptPacket',
+      detail: { fieldId },
+      error: normalizeFailure({
+        code: rejectionCode,
+        cause: accepted.reason,
+        stage: 'lead-step',
+        operation: 'acceptPacket',
+        partialWorkPreserved: true,
+        references: [{ path: LEAD_PLAN_FILE }],
+        fieldId,
+        suggestedAction:
+          attempt < stepMaxAttempts(step, plan)
+            ? 'the field returns to pending; the next round retries it'
+            : 'attempts are exhausted; use retryField to raise the attempt limit',
+        redactRoots,
+      }),
+    });
     return save('rejected', `rejected the reply for ${fieldId}`, fieldId);
   }
   const { packet } = accepted;
@@ -475,6 +867,42 @@ async function runLocked(
     });
   } catch (cause) {
     throw new WriteError(`could not save ${packetFile}: ${describeCause(cause)}`);
+  }
+  if (options.diagnostics !== undefined) {
+    emit({
+      severity: 'info',
+      category: 'artifact',
+      code: 'lead.step.packet-published',
+      status: 'published',
+      taskId: state.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      executionId,
+      role: step.role,
+      attempt,
+      sessionId: reply.sessionId,
+      artifact: { path: packetFile, sha256: fileHash(packet) },
+      stage: 'lead-step',
+      operation: 'savePacket',
+      detail: { fieldId, resolutionStatus: packet.resolutionStatus },
+    });
+    publishCheckpoint({
+      stage: 'child-result-validated',
+      status: 'resumable',
+      completedStages: [
+        'plan-published',
+        'child-launch-accepted',
+        'child-result-received',
+        'child-result-validated',
+      ],
+      pendingStages: [],
+      artifactRefs: [{ path: packetFile, sha256: fileHash(packet) }],
+      // The step's final save has not happened yet, so the in-memory
+      // coverage is ahead of the file: bind only the saved plan.
+      coverageSaved: false,
+      executionId,
+      attempt,
+      note: `${fieldId}: accepted a ${packet.resolutionStatus} packet`,
+    });
   }
   coverage = transitionField(coverage, fieldId, 'attempted');
   changes.push(`${fieldId}: accepted a ${packet.resolutionStatus} packet (${packetFile})`);
@@ -510,14 +938,9 @@ async function runLocked(
   }
   changes.push(`${fieldId}: step ${step.status}`);
   if (exhaustedByUsage) {
-    for (const other of steps) {
-      if (isOpen(other)) {
-        other.status = 'dropped';
-        other.note = 'budget exhausted';
-      }
-    }
-    coverage = markUnfinishedRemaining(coverage);
-    return save('budget-exhausted', `budget exhausted after ${fieldId}`, fieldId);
+    // stop() marks the open steps dropped, moves unfinished fields to
+    // remaining, saves, and emits the budget-exhausted event + checkpoint.
+    return stop('budget-exhausted', `budget exhausted after ${fieldId}`, fieldId);
   }
   return save('accepted', `revised after the ${status} packet for ${fieldId}`, fieldId);
 }

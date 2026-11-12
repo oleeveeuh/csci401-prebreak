@@ -44,7 +44,15 @@
  * Application-owned orchestration. It never imports from the harness.
  */
 import { z } from 'zod';
+import { resolve } from 'node:path';
 import { OutputValidationError, type ResearchOutput } from '../schemas/output.js';
+import {
+  emitEvent,
+  normalizeFailure,
+  type DiagnosticRecorder,
+  type EmitEventInput,
+} from './diagnostics.js';
+import type { NormalizedErrorCode } from '../schemas/diagnostics.js';
 import {
   AUDIT_ARTIFACT_PATTERN,
   RELEASE_REVIEW_BUNDLE_FORMAT_VERSION,
@@ -206,6 +214,15 @@ export interface VerifiedReleaseOptions {
    * the exact post-PB-041 follow-up.
    */
   reviewReader?: ReviewBundleReader | undefined;
+  /**
+   * Diagnostic event recorder (PB-048). When set, every gate emits
+   * started/completed events and every rejection emits a normalized
+   * release-gate-failure event; a recorder failure never changes the
+   * release outcome (diagnostics fail open).
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
 }
 
 /** Finding statuses whose value claims must be PB-038-verified to export. */
@@ -260,6 +277,37 @@ const reject = (
   reviewOutcome,
 });
 
+/**
+ * Map a release rejection's stable code onto the shared normalized-error
+ * taxonomy (PB-048), so release-gate failures speak the same codes as every
+ * other boundary's diagnostics.
+ */
+function releaseGateErrorCode(rejectionCode: string): NormalizedErrorCode {
+  switch (rejectionCode) {
+    case 'task-mismatch':
+    case 'context-invalid':
+      return 'workspace-invalid';
+    case 'coverage-incomplete':
+    case 'scope-ineligible':
+      return 'scope-violation';
+    case 'contract-invalid':
+    case 'invariant-violated':
+      return 'contract-invalid';
+    case 'verification-record-unreadable':
+    case 'claims-not-verified':
+      return 'verification-failed';
+    case 'verification-mismatch':
+      return 'stale-artifact';
+    case 'snapshot-publication-failed':
+    case 'snapshot-diverged':
+      return 'publication-failed';
+    default:
+      // review-unavailable, review-reader-failed, review-malformed,
+      // review-mismatched, review-not-passing.
+      return 'review-gate-failed';
+  }
+}
+
 /** One exported finding with its patch context, for per-field gate checks. */
 interface ExportedFinding {
   patchId: string;
@@ -283,43 +331,128 @@ export function releaseVerifiedResponse(
   workspacePath: string,
   options: VerifiedReleaseOptions,
 ): VerifiedReleaseOutcome {
+  // ── Diagnostics (PB-048): gate-by-gate events, failures fail open ────────
+  const redactRoots = [resolve(workspacePath)];
+  const executionId = `release:${options.taskId}`;
+  const emit = (input: Omit<EmitEventInput, 'redactRoots'>): void => {
+    emitEvent(
+      options.diagnostics,
+      {
+        ...input,
+        redactRoots,
+        taskId: options.taskId,
+        executionId,
+        stage: 'verified-release',
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      },
+      () => new Date(),
+    );
+  };
+  const emitGate = (gate: ReleaseGate, status: 'started' | 'completed'): void => {
+    emit({
+      severity: 'debug',
+      category: 'release',
+      code: status === 'started' ? 'release.gate.started' : 'release.gate.completed',
+      status,
+      operation: gate,
+    });
+  };
+  const emitRejection = (gate: ReleaseGate, rejection: ReleaseRejection): ReleaseRejection => {
+    emit({
+      severity: 'warning',
+      category: 'release',
+      code: 'release.gate.rejected',
+      status: 'rejected',
+      operation: gate,
+      ...(rejection.candidate !== null
+        ? {
+            artifact: {
+              path: rejection.candidate.relativePath,
+              sha256: rejection.candidate.sha256 || undefined,
+            },
+          }
+        : {}),
+      error: normalizeFailure({
+        code: releaseGateErrorCode(rejection.code),
+        cause:
+          rejection.message +
+          (rejection.issues.length > 0 ? ` (${rejection.issues.slice(0, 5).join('; ')})` : ''),
+        stage: 'verified-release',
+        operation: gate,
+        // PB-042 never deletes: research, evidence, verification, and any
+        // published candidate all survive a rejection.
+        partialWorkPreserved: true,
+        ...(rejection.candidate !== null
+          ? {
+              references: [
+                {
+                  path: rejection.candidate.relativePath,
+                  ...(rejection.candidate.sha256 !== ''
+                    ? { sha256: rejection.candidate.sha256 }
+                    : {}),
+                },
+              ],
+            }
+          : {}),
+        suggestedAction:
+          gate === 'review-gate'
+            ? 'follow the review verdict: redo the named work or escalate; the candidate is preserved'
+            : `resolve the ${gate} gate's named issues and re-run the release`,
+        redactRoots,
+      }),
+      detail: { rejectionCode: rejection.code, gate },
+    });
+    return rejection;
+  };
+
   // ── Gate 1: workspace-context ────────────────────────────────────────────
   // Re-read and re-validate everything persisted, through the verified
   // readers. Caller-supplied summaries of workspace state are never trusted.
+  emitGate('workspace-context', 'started');
   const context = readReleaseContext(workspacePath, options.taskId);
-  if ('rejection' in context) return context.rejection;
+  if ('rejection' in context) return emitRejection('workspace-context', context.rejection);
   const { root, request, coverage, state, evidenceStateSha256, requestSha256 } = context;
+  emitGate('workspace-context', 'completed');
 
   // ── Gate 2: release-eligibility ──────────────────────────────────────────
   // PB-040's completion check plus the explicit scope rules, required before
   // PB-019 is called: honest attempted/remaining coverage over the original
   // request, and no unrequested finding in the prepared patches.
+  emitGate('release-eligibility', 'started');
   const eligibility = checkReleaseEligibility(
     coverage,
     request.requestedFieldIds,
     options.prepared,
   );
-  if ('rejection' in eligibility) return eligibility.rejection;
+  if ('rejection' in eligibility)
+    return emitRejection('release-eligibility', eligibility.rejection);
+  emitGate('release-eligibility', 'completed');
 
   // ── Gate 3: contract-validation ──────────────────────────────────────────
   // Assemble through PB-019's public builder — never a second assembly path.
   // Its checks (task/catalog/coverage identity, finding/coverage agreement,
   // the finalized output rules, citations, duplicates) ARE this gate.
+  emitGate('contract-validation', 'started');
   let output: ResearchOutput;
   try {
     output = buildResearchResult(request, coverage, options.prepared);
   } catch (cause) {
     const issues =
       cause instanceof OutputValidationError ? [...cause.issues] : [describeError(cause)];
-    return reject(
+    return emitRejection(
       'contract-validation',
-      'contract-invalid',
-      `PB-019 contract validation rejected the candidate: ${describeError(cause)}`,
-      issues,
+      reject(
+        'contract-validation',
+        'contract-invalid',
+        `PB-019 contract validation rejected the candidate: ${describeError(cause)}`,
+        issues,
+      ),
     );
   }
+  emitGate('contract-validation', 'completed');
 
   // ── Gate 4: response-invariants ──────────────────────────────────────────
+  emitGate('response-invariants', 'started');
   const invariants = checkResponseInvariants(
     output,
     request.requestedFieldIds,
@@ -327,19 +460,22 @@ export function releaseVerifiedResponse(
     workspacePath,
     root,
   );
-  if ('rejection' in invariants) return invariants.rejection;
+  if ('rejection' in invariants) return emitRejection('response-invariants', invariants.rejection);
+  emitGate('response-invariants', 'completed');
 
   // ── Gate 5: claim-verification ───────────────────────────────────────────
   // (The request baseline is already proven by gate 1: readTaskContext
   // re-reads the saved request, and every PB-021 transaction re-checks its
   // requestSha256 on load. The record binds to task + evidence state.)
+  emitGate('claim-verification', 'started');
   const claims = checkClaimVerification(
     root,
     options.verificationPath,
     { taskId: options.taskId, evidenceStateSha256 },
     exportedFindingsOf(output),
   );
-  if ('rejection' in claims) return claims.rejection;
+  if ('rejection' in claims) return emitRejection('claim-verification', claims.rejection);
+  emitGate('claim-verification', 'completed');
 
   // ── Gate 6: candidate-publication ────────────────────────────────────────
   // PB-019's own immutable, content-addressed snapshot. Identical inputs
@@ -349,23 +485,31 @@ export function releaseVerifiedResponse(
   // coverage — the guard below proves the published response is exactly the
   // one gates 3–5 validated, so concurrent state changes cannot publish an
   // unvalidated response.
+  emitGate('candidate-publication', 'started');
   let published: ReturnType<typeof saveResearchResult>;
   try {
     published = saveResearchResult(workspacePath, options.prepared);
   } catch (cause) {
-    return reject(
+    return emitRejection(
       'candidate-publication',
-      'snapshot-publication-failed',
-      `the candidate snapshot could not be published: ${describeError(cause)}`,
+      reject(
+        'candidate-publication',
+        'snapshot-publication-failed',
+        `the candidate snapshot could not be published: ${describeError(cause)}`,
+      ),
     );
   }
   if (canonicalJson(published.output) !== canonicalJson(output)) {
-    return reject(
+    return emitRejection(
       'candidate-publication',
-      'snapshot-diverged',
-      'the published snapshot rebuilt from persisted state differs from the validated candidate; re-run the release on the current state',
+      reject(
+        'candidate-publication',
+        'snapshot-diverged',
+        'the published snapshot rebuilt from persisted state differs from the validated candidate; re-run the release on the current state',
+      ),
     );
   }
+  emitGate('candidate-publication', 'completed');
   const snapshotSha256 = /([a-f0-9]{64})\.json$/.exec(published.relativePath)?.[1] ?? '';
   const responseSha256 = artifactHash(canonicalJson(published.output));
   const candidate: PreservedCandidate = {
@@ -376,6 +520,7 @@ export function releaseVerifiedResponse(
   };
 
   // ── Gate 7: review-gate (the PB-041 boundary) ────────────────────────────
+  emitGate('review-gate', 'started');
   const review = checkReviewGate(options.reviewReader, {
     taskId: options.taskId,
     requestSha256,
@@ -386,9 +531,26 @@ export function releaseVerifiedResponse(
     root,
     candidate,
   });
-  if ('rejection' in review) return review.rejection;
+  if ('rejection' in review) return emitRejection('review-gate', review.rejection);
+  emitGate('review-gate', 'completed');
 
   // Every gate passed: the response is released.
+  emit({
+    severity: 'info',
+    category: 'release',
+    code: 'release.completed',
+    status: 'published',
+    operation: 'releaseVerifiedResponse',
+    ...(options.runId !== undefined ? { runId: options.runId } : {}),
+    artifact: { path: candidate.relativePath, sha256: snapshotSha256 || undefined },
+    detail: {
+      responseSha256,
+      verificationId: claims.verificationId,
+      bundleId: review.bundle.bundleId,
+      evidenceStateSha256,
+      repeated: published.repeated,
+    },
+  });
   return {
     status: 'released',
     taskId: options.taskId,

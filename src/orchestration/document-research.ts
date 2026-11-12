@@ -31,6 +31,7 @@
  *   never writes the evidence ledger or PB-019 output itself.
  */
 import { z } from 'zod';
+import { resolve } from 'node:path';
 import type { HarnessRuntime, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
 import {
@@ -65,7 +66,9 @@ import {
   documentResearcherSystemPrompt,
 } from '../agents/document-researcher.js';
 import { BudgetController, BudgetError, defaultBudgetLimits } from './budget-controller.js';
+import { writeCheckpointEmitting } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import { makeDiagnosticEmitter, normalizeFailure, type DiagnosticRecorder } from './diagnostics.js';
 import { planJurisdictions } from './lead-plan.js';
 import {
   artifactHash,
@@ -106,6 +109,13 @@ export interface DocumentResearchRunOptions {
   limits?: BudgetLimits;
   /** Optional output-token bound handed to the delegation. */
   maxOutputTokens?: number;
+  /**
+   * Diagnostic event recorder (PB-048); a recorder failure never affects
+   * the run. The run records only; the agent gains no write access.
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
 }
 
 /** A supplied document dispatch refused to confirm, with PB-022/PB-009's own words. */
@@ -350,6 +360,24 @@ export async function runDocumentResearch(
 
   // Gate: without a confirmed supplied document, no specialist is launched.
   if (dispatched.length === 0) {
+    makeDiagnosticEmitter(
+      options.diagnostics,
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'document-research',
+        redactRoots: [resolve(workspacePath)],
+      },
+      options.now,
+    )({
+      severity: 'info',
+      category: 'delegation',
+      code: 'specialist.run.not-launched',
+      status: 'limited',
+      executionId: `doc-research:${options.taskId}:not-launched`,
+      role: DOCUMENT_RESEARCHER_ROLE,
+      detail: { reason: 'no confirmed supplied document' },
+    });
     return {
       status: 'no-confirmed-document',
       reason:
@@ -396,6 +424,32 @@ export async function runDocumentResearch(
   const assignmentSha256 = artifactHash(canonicalJson(assignment));
   const support = buildDocumentResearchSupport(assignment, extractions, ocr);
 
+  // ── Diagnostics (PB-048): assignment-stable correlation for this run. ────
+  const emit = makeDiagnosticEmitter(
+    options.diagnostics,
+    {
+      taskId: options.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'document-research',
+      redactRoots: [resolve(workspacePath)],
+    },
+    now,
+  );
+  const executionId = `doc-research:${assignmentSha256.slice(0, 16)}`;
+  const emitBase = {
+    executionId,
+    assignmentSha256,
+    role: DOCUMENT_RESEARCHER_ROLE,
+  };
+  emit({
+    ...emitBase,
+    severity: 'debug',
+    category: 'delegation',
+    code: 'specialist.run.started',
+    status: 'started',
+    detail: { fieldIds: assignment.fieldIds },
+  });
+
   const budget = new BudgetController(options.limits ?? defaultBudgetLimits(), { now });
   /** Record one SubagentResult's usage; returns the limit crossed, if any. */
   const recordUsage = (usage: UsageSnapshot): string | null => {
@@ -416,6 +470,38 @@ export async function runDocumentResearch(
     }
   };
   let reply: SubagentResult;
+  // Write-ahead checkpoint BEFORE the launch: this delegation is the
+  // run's largest token spend, so an interruption during it must leave a
+  // validated record that the attempt was accepted (it counts).
+  if (options.diagnostics !== undefined) {
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-launch-accepted',
+        status: 'resumable',
+        completedStages: ['child-launch-accepted'],
+        pendingStages: ['child-result-received', 'child-result-validated', 'artifact-published'],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: {
+          published: 'specialist.checkpoint.published',
+          failed: 'specialist.checkpoint.failed',
+        },
+        executionId,
+        assignmentSha256,
+        role: DOCUMENT_RESEARCHER_ROLE,
+      },
+    );
+  }
   try {
     reply = await launchSpecialist(runtime, LEAD_ROLE, {
       role: DOCUMENT_RESEARCHER_ROLE,
@@ -437,6 +523,32 @@ export async function runDocumentResearch(
     const rejected = cause instanceof DelegationRejectedError ? cause : undefined;
     const budgetExhaustedBy =
       rejected?.result === undefined ? null : recordUsage(rejected.result.usage);
+    emit({
+      ...emitBase,
+      severity: rejected !== undefined ? 'warning' : 'error',
+      category: 'delegation',
+      code: 'specialist.run.delegation-failed',
+      status: rejected !== undefined ? 'refused' : 'failed',
+      ...(rejected?.result !== undefined
+        ? {
+            sessionId: rejected.result.sessionId,
+            childSessionIds: rejected.result.childSessionIds,
+            usage: {
+              toolCalls: rejected.result.usage.toolCalls,
+              elapsedMs: rejected.result.usage.elapsedMs,
+            },
+          }
+        : {}),
+      error: normalizeFailure({
+        ...(rejected !== undefined ? { code: 'delegation-violated' as const } : {}),
+        cause,
+        stage: 'document-research',
+        operation: 'launchSpecialist',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'delegation-failed',
       reason:
@@ -459,6 +571,24 @@ export async function runDocumentResearch(
     try {
       candidate = JSON.parse(reply.finalText);
     } catch {
+      emit({
+        ...emitBase,
+        severity: 'warning',
+        category: 'validation',
+        code: 'specialist.run.reply-rejected',
+        status: 'rejected',
+        sessionId: reply.sessionId,
+        usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+        error: normalizeFailure({
+          code: 'malformed-response',
+          cause: 'reply is not JSON',
+          stage: 'document-research',
+          operation: 'parseReply',
+          partialWorkPreserved: true,
+          assignmentId: executionId,
+          redactRoots: [resolve(workspacePath)],
+        }),
+      });
       return { status: 'rejected', reason: 'reply is not JSON', issues: [], usage: reply.usage };
     }
   }
@@ -473,6 +603,24 @@ export async function runDocumentResearch(
         : cause instanceof z.ZodError
           ? cause.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
           : [cause instanceof Error ? cause.message : String(cause)];
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'specialist.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+      detail: { issues: issues.slice(0, 10) },
+      error: normalizeFailure({
+        cause,
+        stage: 'document-research',
+        operation: 'parseDocumentResearchResult',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'rejected',
       reason:
@@ -484,6 +632,26 @@ export async function runDocumentResearch(
     };
   }
   if (result.assignmentSha256 !== assignmentSha256) {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'specialist.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+      error: normalizeFailure({
+        code: 'identity-mismatch',
+        cause: `result names assignment ${result.assignmentSha256}, not this assignment ${assignmentSha256}`,
+        stage: 'document-research',
+        operation: 'assignmentBindingCheck',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        suggestedAction: 'do not adopt the mismatched result; re-launch the assignment',
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'rejected',
       reason: `result names assignment ${result.assignmentSha256}, not this assignment ${assignmentSha256}`,
@@ -506,6 +674,57 @@ export async function runDocumentResearch(
   const bytes = canonicalJson(result);
   const resultRelativePath = `${DOCUMENT_RESEARCH_DIR}/research-${artifactHash(bytes)}.json`;
   const { path, repeated } = publishArtifactOnce(root, resultRelativePath, bytes);
+
+  // Checkpoint at the validated-result boundary: the published artifact
+  // is hash-bound, and the pending PB-021 handoff is named.
+  if (options.diagnostics !== undefined) {
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-result-validated',
+        status: 'resumable',
+        completedStages: [
+          'child-launch-accepted',
+          'child-result-received',
+          'child-result-validated',
+          'artifact-published',
+        ],
+        pendingStages: ['evidence-handoff-prepared', 'evidence-transaction-committed'],
+        artifactRefs: [{ path: resultRelativePath, sha256: artifactHash(bytes) }],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: {
+          published: 'specialist.checkpoint.published',
+          failed: 'specialist.checkpoint.failed',
+        },
+        executionId,
+        assignmentSha256,
+        role: DOCUMENT_RESEARCHER_ROLE,
+        sessionId: reply.sessionId,
+      },
+    );
+  }
+  emit({
+    ...emitBase,
+    severity: 'info',
+    category: 'artifact',
+    code: 'specialist.run.completed',
+    status: repeated ? 'completed' : 'published',
+    sessionId: reply.sessionId,
+    artifact: { path: resultRelativePath, sha256: artifactHash(bytes) },
+    elapsedMs: reply.usage.elapsedMs,
+    usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+    detail: { repeated, packetCount: result.packets.length },
+  });
 
   return {
     status: 'completed',

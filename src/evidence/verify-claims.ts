@@ -59,6 +59,11 @@ import { getField, type CatalogField, type ValueKind } from '../schemas/field-ca
 import type { ResearchPacket } from '../schemas/research-packet.js';
 import type { ResearchRequest } from '../schemas/research-request.js';
 import type { FindingValue } from '../schemas/finding.js';
+import {
+  makeDiagnosticEmitter,
+  normalizeFailure,
+  type DiagnosticRecorder,
+} from '../orchestration/diagnostics.js';
 import type { IsoDate } from '../schemas/project-input.js';
 import {
   assessmentForSubject,
@@ -147,6 +152,13 @@ export interface ClaimVerificationOptions {
    * to the wall clock, so identical inputs reproduce identical artifacts.
    */
   verifiedOn: IsoDate;
+  /**
+   * Diagnostic event recorder (PB-048); a recorder failure never affects
+   * the deterministic verification or its record.
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
 }
 
 /** One completed verification run. */
@@ -938,6 +950,69 @@ export function verifyTaskClaims(
   workspacePath: string,
   options: ClaimVerificationOptions,
 ): ClaimVerificationRun {
+  // ── Diagnostics (PB-048): the deterministic verifier emits its boundary
+  // events and never lets a recorder failure change the record.
+  const emit = makeDiagnosticEmitter(options.diagnostics, {
+    taskId: options.taskId,
+    ...(options.runId !== undefined ? { runId: options.runId } : {}),
+    stage: 'verify-claims',
+    redactRoots: [workspacePath.startsWith('/') ? workspacePath : undefined].filter(
+      (root): root is string => root !== undefined,
+    ),
+  });
+  const executionId = `verify-claims:${options.taskId}`;
+  try {
+    const run = verifyTaskClaimsChecked(workspacePath, options, emit, executionId);
+    emit({
+      severity: 'info',
+      category: 'verification',
+      code: 'verification.run.completed',
+      status: run.repeated ? 'completed' : 'published',
+      executionId,
+      artifact: { path: run.recordRelativePath, sha256: run.record.stateSha256 },
+      detail: {
+        repeated: run.repeated,
+        counts: { ...run.record.counts },
+        reviewer: options.reviewer === undefined ? 'none' : options.reviewer.name,
+      },
+    });
+    return run;
+  } catch (cause) {
+    emit({
+      severity: 'error',
+      category: 'verification',
+      code: 'verification.run.failed',
+      status: 'failed',
+      executionId,
+      error: normalizeFailure({
+        cause,
+        stage: 'verify-claims',
+        operation: 'verifyTaskClaims',
+        // Deterministic and read-only: a failed run changed nothing.
+        partialWorkPreserved: true,
+        redactRoots: [workspacePath.startsWith('/') ? workspacePath : undefined].filter(
+          (root): root is string => root !== undefined,
+        ),
+      }),
+    });
+    throw cause;
+  }
+}
+
+/** The verification body, split out so the entry can emit around it. */
+function verifyTaskClaimsChecked(
+  workspacePath: string,
+  options: ClaimVerificationOptions,
+  emit: ReturnType<typeof makeDiagnosticEmitter>,
+  executionId: string,
+): ClaimVerificationRun {
+  emit({
+    severity: 'debug',
+    category: 'verification',
+    code: 'verification.run.started',
+    status: 'started',
+    executionId,
+  });
   const context = readTaskContext(workspacePath, options.taskId);
   // One validated workspace read; the store loads against the same context.
   const state = readEvidenceStoreFromContext(context, options.taskId);
