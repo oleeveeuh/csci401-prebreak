@@ -9,6 +9,8 @@ import {
 } from '../../src/orchestration/budget-controller.js';
 import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
 import { runLandUseSynthesis } from '../../src/orchestration/land-use-run.js';
+import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
+import { readTaskCheckpoints } from '../../src/orchestration/checkpoints.js';
 import {
   NEIGHBORTON,
   PRODUCED_AT,
@@ -205,5 +207,41 @@ describe('PB-032 synthesis step (dispatch slice for the run driver)', () => {
         { fieldIds: FIELDS, producedAt: PRODUCED_AT, recordedAt: RECORDED_AT, limits: LIMITS },
       ),
     ).rejects.toThrow('runtime is required');
+  });
+
+  it('checkpoints each field launch and each PB-021 adoption', async () => {
+    const { w, handoffs } = await prepared('run-ckpt');
+    const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 5 }));
+    const fetch = scriptedFetch();
+    const runtime = new ClaudeHarnessRuntime(w.ws, {
+      apiKey: 'test-only',
+      fetch,
+      budget,
+      config: { maxRequests: 10, maxInputBytes: 32_768 },
+    });
+    await runtime.start({ taskId: w.taskId });
+    try {
+      const diagnostics = new InMemoryDiagnosticRecorder();
+      const synthesis = await runLandUseSynthesis(
+        w.ws,
+        w.taskId,
+        { handoffs, runtime, diagnostics, runId: 'run-ckpt' },
+        { fieldIds: FIELDS, producedAt: PRODUCED_AT, recordedAt: RECORDED_AT, limits: LIMITS },
+      );
+      expect(synthesis.outcomes.map((o) => o.kind)).toEqual(['adopted', 'adopted', 'refused']);
+      const checkpoints = readTaskCheckpoints(w.ws, w.taskId);
+      // One write-ahead checkpoint per launched field, one per adoption.
+      expect(checkpoints.filter((c) => c.stage === 'child-launch-accepted')).toHaveLength(2);
+      expect(checkpoints.filter((c) => c.stage === 'evidence-transaction-committed')).toHaveLength(
+        2,
+      );
+      // Budget state is honestly absent: the runtime owns this budget.
+      for (const checkpoint of checkpoints) expect(checkpoint.budget).toBeUndefined();
+      const published = diagnostics.all.filter((e) => e.code === 'synthesis.checkpoint.published');
+      expect(published).toHaveLength(4);
+      expect(published.every((e) => e.runId === 'run-ckpt')).toBe(true);
+    } finally {
+      await runtime.close();
+    }
   });
 });
