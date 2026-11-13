@@ -1,12 +1,13 @@
-# PB-044: scoring a run against a reference (phase 1)
+# PB-044: scoring runs, and measuring recovery from failures
 
-Scores one saved research run against an independent reference, field by
+Scores a saved research run against an independent reference, field by
 field, and prints the first-run comparison table: our value, the
-reference's, the result, and why they differ.
+reference's, the result, and why they differ. Phase 2 adds scoring a whole
+PB-043 evaluation run and injecting failures into one to measure recovery
+([below](#scoring-a-pb-043-run)).
 
-Phase 1 is offline and read-only: no model, no network, and nothing in the
-workspace changes. Failure injection and recovery scoring come in phase 2,
-on top of the PB-043 run driver.
+Everything here is offline: no model, no network. Scoring is read-only;
+failure injection writes only new run directories.
 
 ## Running it
 
@@ -123,4 +124,131 @@ unused, not applied.
   `unavailable`, so a field like `services.water_capacity` scores as `not-attempted`
   even though PB-027 produced a `requires-document` outcome. The table
   surfaces this.
-- Failure injection and recovery scoring are phase 2.
+- A reference describes one subject, so in a PB-043 run it scores only the
+  anchor task. Per-parcel references for the identity tasks are not
+  supported yet.
+- PB-043's finding rules do not export `unavailable` either: a field the
+  runner explains as unavailable (for Sanger, `ownership.vesting_owner`)
+  scores as `remaining`, so a reference that records it as unavailable shows
+  a miss.
+
+## Scoring a PB-043 run
+
+```bash
+pnpm build
+pnpm evaluation:run -- --reference /private/sanger-reference.json   # records the file's SHA-256
+node scripts/score-evaluation-run.mjs tmp/evaluation/sanger-run-01/<runId> /private/sanger-reference.json
+```
+
+`scoreEvaluationRun(runDir, { referencePath })`
+(`src/evaluation/score-evaluation-run.ts`) reads `run-record.json` and scores
+every task with `scoreSavedRun`, using the task's PB-038 record for support.
+
+- **The reference scores the anchor task** (the site). The identity tasks
+  describe other parcels, so they are scored against an empty reference:
+  gate, coverage, citations, and support, with no accuracy.
+- **The reference must be the file the run recorded.** Its bytes must hash
+  to the SHA-256 in the record's `comparison.reference`, or scoring refuses
+  (`ReferenceMismatch`). A reference for another case is refused too. A run
+  started without `--reference` can still be scored; the result says
+  `not-recorded-by-run`.
+- **A task with no saved result** (failed, interrupted, never started) is
+  reported with its status and error, and every requested field remaining,
+  read from its request. It never makes scoring throw.
+- `limitations` lists what a reader needs before quoting the numbers: a
+  fictional reference, a dry run (synthesis planned, not launched), a run
+  that did not complete.
+
+## Failure injection and recovery
+
+```bash
+pnpm build
+node scripts/inject-failures.mjs        # Sanger case, dry run, into tmp/evaluation-faults/
+```
+
+`src/evaluation/failure-injection.ts` injects one fault per run through the
+runner's own extension points, so engine code runs unchanged. Every injected
+error is an `InjectedFault`, so the records show it was injected.
+
+| Kind         | Fault                                                                          |
+| ------------ | ------------------------------------------------------------------------------ |
+| `tool`       | A stage's resolver throws when called, or cannot be built                      |
+| `validation` | A stage's resolver answers with a payload no schema accepts                    |
+| `specialist` | The synthesis runtime throws, returns malformed output, or returns none (live) |
+| `extraction` | PB-020 runs under a 1 ms timeout or a 1-page limit                             |
+| `resume`     | The run is aborted after a chosen event, then started again                    |
+
+Each faulted run is scored and compared, field by field, with a clean
+baseline of the same case:
+
+- `lost`: the baseline had a value and the faulted run has none.
+  - `explained` when the field's task failed, or the field's reason names a
+    stage whose outcome diverged from the baseline (a stage that catches its
+    resolver's error ends `completed` with an `unavailable` outcome, so stage
+    outcomes are compared, not just failures). When a stage or the
+    extraction diverged, that upstream cause is the one the reason must name.
+  - `collateral` when the targeted stage neither produced the field nor
+    appears in its reason: the loss did not come through that stage's
+    output.
+- `changed` / `gained`: a value differs, or appears only under the fault.
+- `status-changed`: only the non-value status moved (say, `remaining` to
+  `unavailable`).
+
+The verdict is the worst that applies: `corrupted` (a value changed or
+appeared), `unattributed-loss` (a field's reason does not name the failure,
+though the run may record it elsewhere), `contained-with-collateral`,
+`contained`, `no-effect`, or `not-exercised` (the fault never fired). A
+resume report also gives the interrupted run's status, how many stages it
+finished, and whether the restart lists it as a prior run.
+
+### What the Sanger dry run shows
+
+`node scripts/inject-failures.mjs`, on a checkout without the county parcels
+layer (kept out of git):
+
+| Fault                                  | Run status       | Lost (collateral) | Verdict                     |
+| -------------------------------------- | ---------------- | ----------------- | --------------------------- |
+| PB-024 resolver throws / malformed     | `completed`      | 0                 | `no-effect`                 |
+| PB-025 resolver throws / malformed     | `completed`      | 0                 | `no-effect`                 |
+| PB-026 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`                 |
+| PB-028 resolver throws / malformed     | `completed`      | 2 (0)             | `unattributed-loss`         |
+| PB-029 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`                 |
+| PB-025 resolver cannot be built        | `failed-partial` | 17 (17)           | `contained-with-collateral` |
+| Extraction times out / stops at 1 page | `completed`      | 3 (0)             | `contained`                 |
+| Aborted after 7 stages, started again  | `completed`      | 0                 | `no-effect`                 |
+
+No fault changed or invented a value. What it says about the engine:
+
+- **Stages degrade instead of failing.** A resolver that throws or returns
+  junk leaves its stage `unavailable` with the error in its note, the run
+  goes on, and only that stage's fields are lost. PB-024 falls back to the
+  request's own data (its saved artifact records the resolver failure), so
+  no answer changes.
+- **A resolver that cannot be built fails the whole task.** The stage throws
+  before it can degrade, so the task saves no result and loses every
+  answer. Here all four tasks fail and lose 17 answers, every one produced
+  by another stage (PB-024, PB-026, PB-028, PB-029); PB-025 itself produced
+  none. Aimed at one task, only that task fails, and the run ends
+  `failed-partial`.
+- **`land_use.base_zoning_name` does not say why it was lost** when PB-028
+  fails. The stage records the failure, but the field's reason cites only
+  PB-029 quotations and the PB-032 plan.
+- **A lost extraction takes the zoning and standards answers with it**
+  (PB-028 and PB-029 read Article 2), and their reasons say so.
+- **A restart reproduces the baseline exactly** and lists the interrupted
+  run, which keeps its record and events. PB-043 has no in-place resume.
+- PB-025 shows `no-effect` only because the parcels layer is absent here,
+  so its baseline is already `unavailable`.
+
+The specialist faults run in the tests, on a scripted runtime in live mode.
+There, PB-032 adopts values the fixed rules already reach from stage
+evidence, so a failed, malformed, or empty reply removes no answer: each
+failure is recorded per field, and nothing malformed is adopted.
+
+### Limits
+
+- The matrix covers the Sanger case's stages. Other cases need their
+  resolvers registered in `knownCaseSetup`.
+- Faults are one at a time. Combined faults and flaky (fail-then-succeed)
+  resolvers are not covered; PB-043 does not retry stages.
+- Specialist faults never run against a real model.
