@@ -29,6 +29,7 @@ import {
   type RunEvaluationCaseOptions,
 } from '../../src/evaluation/run-case.js';
 import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
+import type { PassageSupportReview } from '../../src/evidence/verify-claims.js';
 import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
 import {
   EvaluationRunRecord,
@@ -658,6 +659,241 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
       note: expect.stringMatching(/floor/) as string,
     });
     expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: 'unavailable' });
+  });
+});
+
+describe('PB-049 live support reviewer (explicit injection)', () => {
+  const PASSAGE =
+    'No main building in the R-1 district shall exceed thirty-five (35) feet (synthetic).';
+
+  /**
+   * A case whose requests carry a real document, so the custom law resolver
+   * below can store claims whose hash-bound locators survive PB-038's
+   * retrieval, quotation, and containment checks and reach the reviewer.
+   */
+  function documentedCase(name = 'documented-case'): string {
+    const dir = syntheticCase(name);
+    const policy = `${PASSAGE}\n`;
+    writeFileSync(join(dir, 'sources/policy.txt'), policy);
+    for (const file of ['request-a.json', 'request-b.json']) {
+      const request = JSON.parse(readFileSync(join(dir, 'requests', file), 'utf8')) as {
+        documents: unknown[];
+      };
+      request.documents = [
+        { id: 'policy', name: 'Synthetic policy excerpt', path: 'sources/policy.txt' },
+      ];
+      writeFileSync(join(dir, 'requests', file), JSON.stringify(request));
+    }
+    return dir;
+  }
+
+  /** The document hash the manifest will record for sources/policy.txt. */
+  const policySha = (dir: string): string => sha256(readFileSync(join(dir, 'sources/policy.txt')));
+
+  /**
+   * A law resolver whose one current provision quotes the case's real
+   * document with a hash-bound line locator — the only resolver output whose
+   * claims pass PB-038's deterministic checks and reach the reviewer.
+   */
+  function documentBackedLaw(dir: string): CaseResolvers {
+    const docRef = `document:policy;sha256:${policySha(dir)}`;
+    return fixtureResolvers({
+      law: () => ({
+        name: 'document-backed-law',
+        version: '1',
+        resolve: async () => ({
+          kind: 'found',
+          sources: [
+            {
+              citation: docRef,
+              publisher: 'Example City Clerk (fixture)',
+              authority: 'municipal-code',
+              jurisdiction: { name: 'City of Example', level: 'city' },
+              asOf: '2026-01-01',
+              url: 'https://codes.example.invalid/example/title-17',
+              outputSource: {
+                sourceType: 'municipal-code',
+                title: 'Example Municipal Code Title 17 (fixture)',
+                locator: `${docRef};line:1`,
+                primary: true,
+              },
+            },
+          ],
+          provisions: [
+            {
+              sourceIndex: 0,
+              locator: `${docRef};line:1`,
+              heading: 'Maximum height in the R-1 district',
+              text: PASSAGE,
+              fieldIds: ['standards.max_height'],
+              status: 'current',
+              effectiveOn: '2026-01-01',
+              history: [],
+            },
+          ],
+          searches: [],
+        }),
+      }),
+    });
+  }
+
+  /** A deterministic reviewer that also itemizes its spend, like the Claude adapter. */
+  function stubReviewer(outcome: 'supports' | 'contradicts' | 'insufficient' | 'throws') {
+    const calls: unknown[] = [];
+    const totals = {
+      requests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      incomplete: false,
+    };
+    return {
+      calls,
+      totals,
+      // A fresh snapshot per read, exactly like the Claude adapter's getter:
+      // a shared mutable object would alias the runner's before/after reads.
+      get spending() {
+        return { ...totals };
+      },
+      name: 'stub-support-reviewer',
+      version: '1',
+      reviewSupport(request: unknown): PassageSupportReview {
+        calls.push(request);
+        totals.requests += 1;
+        totals.inputTokens += 500;
+        totals.outputTokens += 50;
+        totals.estimatedCostUsd = Math.round((totals.estimatedCostUsd + 0.001) * 1e6) / 1e6;
+        if (outcome === 'throws') throw new Error('reviewer offline');
+        return { outcome, rationale: `the stub reviewer ${outcome} the passage.` };
+      },
+    };
+  }
+
+  function liveOptions(
+    runtime: ReturnType<typeof scriptedRuntime>,
+    reviewer: ReturnType<typeof stubReviewer>,
+  ): NonNullable<RunEvaluationCaseOptions['live']> {
+    return {
+      runtime,
+      authorization: {
+        caseId: 'documented-case',
+        ceilingUsd: 2,
+        maxRequests: 10,
+        model: 'claude-sonnet-5-5',
+        authorizedBy: 'test fixture',
+        date: RUN_DATE,
+      },
+      provider: {
+        adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+        models: ['claude-sonnet-5-5'],
+      },
+      supportReviewer: reviewer,
+    };
+  }
+
+  /**
+   * The scripted specialist, minus standards launches: PB-033 must not store
+   * a packet for standards.max_height, or its unavailable status would force
+   * the subject unverifiable regardless of the candidate's verdict. With no
+   * packet, the subject verdict follows the reviewed candidate alone.
+   */
+  function noStandardsRuntime(inner: ReturnType<typeof scriptedRuntime>) {
+    return {
+      launches: inner.launches,
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        const task = JSON.parse(request.task) as {
+          assignment?: { task?: { catalogRowId?: string } };
+        };
+        if (task.assignment?.task?.catalogRowId?.startsWith('standards.')) {
+          throw new Error('no standards model in this test');
+        }
+        return inner.launchSubagent(request);
+      },
+    };
+  }
+
+  it('verifies document-backed claims under the injected reviewer and counts its spend', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    const runtime = noStandardsRuntime(scriptedRuntime());
+    const reviewer = stubReviewer('supports');
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir),
+      mode: 'live',
+      live: liveOptions(runtime, reviewer),
+    });
+    // One review call per task: the provision claim passes retrieval,
+    // quotation, containment, and form, and only then reaches the reviewer.
+    expect(reviewer.calls).toHaveLength(2);
+    for (const request of reviewer.calls) {
+      expect(request).toMatchObject({
+        fieldId: 'standards.max_height',
+        passage: PASSAGE,
+        proposedValue: PASSAGE,
+      });
+    }
+    for (const task of record.tasks) {
+      expect(task.verification).toMatchObject({
+        reviewer: { name: 'stub-support-reviewer', version: '1' },
+        counts: { verified: 1 },
+      });
+      expect(task.verification!.note).toMatch(/stub-support-reviewer/);
+    }
+    // The record names the reviewer wherever it describes verification, and
+    // its spend joins the launch metrics. The refused PB-033 launches count
+    // one reservation each (STANDARDS_LAUNCHED includes 'failed') with no
+    // tokens, so requests = 2 PB-032 + 2 refused PB-033 + 2 review calls.
+    expect(record.tools.verification).toContain('stub-support-reviewer');
+    expect(record.limitations.some((text) => text.includes('stub-support-reviewer'))).toBe(true);
+    expect(record.metrics.modelRequests).toMatchObject({
+      value: 6,
+    });
+    expect(record.metrics.inputTokens).toMatchObject({
+      value: 2000 + reviewer.spending.inputTokens,
+    });
+    expect(record.metrics.estimatedCostUsd).toMatchObject({
+      value: expect.closeTo(2 * 0.004 + reviewer.spending.estimatedCostUsd, 6),
+    });
+  });
+
+  it('fails the task when the reviewer cannot run, rather than verifying without it', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    const runtime = noStandardsRuntime(scriptedRuntime());
+    const reviewer = stubReviewer('throws');
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir),
+      mode: 'live',
+      live: liveOptions(runtime, reviewer),
+    });
+    expect(record.status).toBe('failed-partial');
+    for (const task of record.tasks) {
+      expect(task.status).toBe('failed');
+      expect(task.error).toContain('reviewer offline');
+      expect(task.verification).toBeNull();
+      expect(task.verificationPath).toBeNull();
+    }
+  });
+
+  it('never carries a reviewer into a dry run, and keeps the honest reviewer-less record', async () => {
+    const out = roots.newRoot();
+    const reviewer = stubReviewer('supports');
+    const { record } = await runEvaluationCase(baseOptions(syntheticCase(), out));
+    // The dry-run path takes no live block: the reviewer cannot be supplied
+    // through the runner options at all, and reviewerInLive() gates on mode.
+    for (const task of record.tasks) {
+      expect(task.verification).toMatchObject({ reviewer: null, counts: { verified: 0 } });
+      expect(task.verification!.note).toBe(
+        'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only',
+      );
+    }
+    expect(record.tools.verification).toBe('PB-038 verifyTaskClaims without a support reviewer');
+    expect(record.limitations).toContain(
+      'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.',
+    );
+    void reviewer;
   });
 });
 

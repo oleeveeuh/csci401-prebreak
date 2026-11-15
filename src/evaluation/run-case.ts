@@ -57,7 +57,7 @@ import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents
 import { decideFindings, limitToRequested } from '../evidence/finding-rules.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readEvidenceStore } from '../evidence/store.js';
-import { verifyTaskClaims } from '../evidence/verify-claims.js';
+import { verifyTaskClaims, type PassageSupportReviewer } from '../evidence/verify-claims.js';
 import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import {
   RelatedJurisdiction,
@@ -429,6 +429,12 @@ export interface RunEvaluationCaseOptions {
     authorizationBytes?: Buffer | string;
     provider: { adapter: { name: string; version: string; profile: string }; models: string[] };
     budget?: EvaluationBudgetView;
+    /**
+     * PB-049: explicit injection of the PB-038 semantic-support reviewer.
+     * Honored in live mode only; a dry run never configures a reviewer and
+     * its reviewer-less limitation note stays byte-for-byte as before.
+     */
+    supportReviewer?: PassageSupportReviewer;
   };
   /** The externally supplied RunReference file: hashed, never read. */
   referencePath?: string;
@@ -691,8 +697,48 @@ export async function runEvaluationCase(
   const limitations = new Set<string>([
     'The comparison system was not executed; its reference is supplied externally and read only by PB-044 scoring.',
     'Findings come from the fixed rules in src/evidence/finding-rules.ts (decideFindings), which read value evidence only; PB-040 field discipline may replace them.',
-    'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.',
   ]);
+  /**
+   * The verification limitation states the reviewer truthfully: identical to
+   * the historical wording whenever no reviewer was injected (every dry run,
+   * and a live run without one), and naming the reviewer when PB-049's
+   * explicit injection is active in live mode.
+   */
+  const reviewerInLive = (): PassageSupportReviewer | undefined =>
+    options.mode === 'live' ? options.live?.supportReviewer : undefined;
+  const verificationLimitation = (): string => {
+    const reviewer = reviewerInLive();
+    return reviewer === undefined
+      ? 'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.'
+      : `Claim verification used support reviewer ${reviewer.name} ${reviewer.version}: a 'verified' verdict rests on its structured review of one bounded model call per claim, not on deterministic proof.`;
+  };
+  /**
+   * A reviewer that itemizes its own spend (the PB-049 Claude adapter does;
+   * the seam does not require it). A reviewer without it still verifies, and
+   * its spend lands in the run budget's recorded metric instead of the
+   * engine's own totals.
+   */
+  const reviewerSpending = (
+    reviewer: PassageSupportReviewer | undefined,
+  ): {
+    requests: number;
+    inputTokens: number;
+    outputTokens: number;
+    estimatedCostUsd: number;
+    incomplete: boolean;
+  } | null => {
+    if (reviewer === undefined || !('spending' in reviewer)) return null;
+    const spending: unknown = reviewer.spending;
+    return typeof spending === 'object' && spending !== null
+      ? (spending as {
+          requests: number;
+          inputTokens: number;
+          outputTokens: number;
+          estimatedCostUsd: number;
+          incomplete: boolean;
+        })
+      : null;
+  };
   const usage = {
     requests: 0,
     inputTokens: 0,
@@ -766,7 +812,10 @@ export async function runEvaluationCase(
         stagesRun: [...stagesRun],
         synthesisStepsRun: [...synthesisStepsRun],
         findingRules: 'decideFindings (src/evidence/finding-rules.ts), excluding PB-029 quotations',
-        verification: 'PB-038 verifyTaskClaims without a support reviewer',
+        verification:
+          reviewerInLive() === undefined
+            ? 'PB-038 verifyTaskClaims without a support reviewer'
+            : `PB-038 verifyTaskClaims with support reviewer ${reviewerInLive()!.name} ${reviewerInLive()!.version}`,
       },
       configuration: {
         caseDir: toPosix(loaded.caseDir),
@@ -808,7 +857,7 @@ export async function runEvaluationCase(
                 'what the PB-014 controller recorded: measured usage, or the reservation when the provider reported none',
               ),
       },
-      limitations: [...limitations],
+      limitations: [...limitations, verificationLimitation()],
       comparison: {
         status: 'not-executed',
         note: 'The comparison system (the stakeholder report) was not executed; its reference is supplied externally as a PB-044 RunReference file, whose contents the engine never reads.',
@@ -1420,20 +1469,46 @@ export async function runEvaluationCase(
     task.remainingFieldIds = output.remainingFieldIds;
     save();
 
-    // PB-038 without a reviewer: nothing is verified, and the record says so.
+    // PB-038 claim verification. The semantic-support reviewer is an explicit
+    // live-mode injection (PB-049); without it, nothing is verified, and the
+    // record says so. A dry run never carries a reviewer, so dry-run records
+    // keep the exact reviewer-less note below.
     checkInterrupt();
+    const supportReviewer = reviewerInLive();
+    const spendingBefore = reviewerSpending(supportReviewer);
     const verification = verifyTaskClaims(ws, {
       taskId,
       extractionPath: extracted.relativePath,
       verifiedOn: runDate,
+      ...(supportReviewer !== undefined ? { reviewer: supportReviewer } : {}),
     });
+    const spendingAfter = reviewerSpending(supportReviewer);
+    if (spendingBefore !== null && spendingAfter !== null) {
+      usage.requests += spendingAfter.requests - spendingBefore.requests;
+      usage.inputTokens += spendingAfter.inputTokens - spendingBefore.inputTokens;
+      usage.outputTokens += spendingAfter.outputTokens - spendingBefore.outputTokens;
+      usage.estimatedCostUsd =
+        Math.round(
+          (usage.estimatedCostUsd +
+            spendingAfter.estimatedCostUsd -
+            spendingBefore.estimatedCostUsd) *
+            1e6,
+        ) / 1e6;
+      usage.incomplete ||= spendingAfter.incomplete;
+    }
     task.verificationPath = verification.recordRelativePath;
     task.verification = {
       recordPath: verification.recordRelativePath,
       verifiedOn: runDate,
-      reviewer: null,
+      reviewer:
+        supportReviewer === undefined
+          ? null
+          : { name: supportReviewer.name, version: supportReviewer.version },
       counts: verification.record.counts,
-      note: 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only',
+      note:
+        supportReviewer === undefined
+          ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
+          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity`,
     };
     save();
   }

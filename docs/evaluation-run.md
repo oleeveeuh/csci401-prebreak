@@ -13,7 +13,11 @@ pnpm build
 pnpm evaluation:run                                                  # Sanger case, dry run
 pnpm evaluation:run -- --reference /private/sanger-reference.json    # record the reference's hash
 pnpm evaluation:run -- --live --authorization /private/authorization.json
+pnpm evaluation:run -- --live --authorization authorization.sanger-run-01.json --support-reviewer
 ```
+
+The last form is PB-049's full live step (see [docs/pb-049.md](pb-049.md)
+for the authorization recipe and what the reviewer adds).
 
 Run it under plain `node` on the compiled build, as the PB-047 doc says: under
 `tsx` the PDF worker runs out of heap on the 138-page Article 2 ordinance.
@@ -189,6 +193,12 @@ Live mode spends shared credits and is gated:
    exclusive create and fsync (the `claude:smoke` pattern), so an attempt is
    never silently reused. When the run ends it writes `live-receipt.json` with
    the launch count and usage totals.
+4. `--support-reviewer` (PB-049) injects the Claude passage-support reviewer
+   into PB-038 verification: one bounded model call per claim, on the same
+   PB-014 budget and request count as the synthesis launches. It is refused
+   without `--live`, and a dry run never carries a reviewer — the
+   reviewer-less limitation note stays byte-for-byte as before. Without the
+   flag, live verification behaves exactly as before PB-049.
 
 Tests drive live mode with a scripted runtime that returns synthetic results
 and usage, exactly as the PB-032 and PB-045 tests do; no test reaches a
