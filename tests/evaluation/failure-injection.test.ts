@@ -136,7 +136,7 @@ describe('PB-044: tool, validation, extraction, and resume faults (dry run)', ()
     );
   });
 
-  it('a throwing GIS resolver loses only its own field, and the field says why', async () => {
+  it('a throwing GIS resolver loses only the fields it produced, and each field says why', async () => {
     const report = await runFaultScenario(
       dryOptions(),
       { kind: 'tool', card: 'PB-026', mode: 'throw' },
@@ -144,7 +144,21 @@ describe('PB-044: tool, validation, extraction, and resume faults (dry run)', ()
     );
     expect(report.fired).toBeGreaterThan(0);
     expect(report.runStatus).toBe('completed');
-    expect(lostIn(report.deltas)).toEqual(['physical.flood_zone']);
+    // The flood-zone field is lost either way. Which other fields are lost
+    // depends on the checkout: the parcels layer (kept out of git) adds
+    // parcel geometry fields such as gross_acres when present. Rather than
+    // hardcoding that inventory, the invariant is asserted directly: every
+    // lost field is one PB-026 helped produce in that task's baseline, so
+    // the loss came through the targeted stage's own output.
+    const lost = lostIn(report.deltas);
+    expect(lost).toContain('physical.flood_zone');
+    for (const delta of report.deltas.filter((d) => d.change === 'lost')) {
+      const producers =
+        baseline.record.tasks
+          .find((task) => task.taskId === delta.taskId)
+          ?.fields.find((field) => field.fieldId === delta.fieldId)?.producers ?? [];
+      expect(producers).toContain('PB-026');
+    }
     expect(report.deltas.every((d) => d.explained && !d.collateral)).toBe(true);
     expect(
       report.recordedFailures.some((text) => /PB-026 unavailable: injected fault/.test(text)),
@@ -243,8 +257,11 @@ describe('PB-044: tool, validation, extraction, and resume faults (dry run)', ()
     );
     const table = renderRecoveryTable([report]).split('\n');
     expect(table).toHaveLength(3);
+    // The lost count depends on the checkout (see the GIS scenario above):
+    // what must hold is 0 collateral, nothing changed or gained, and a
+    // contained verdict.
     expect(table[2]).toMatch(
-      /\| tool \| PB-026 resolver throws \| \d+ \| completed \| 1 \(0 collateral\) .*\| contained \|$/,
+      /\| tool \| PB-026 resolver throws \| \d+ \| completed \| \d+ \(0 collateral\) \| 0 \| 0 \| \d+ \| \d+ \| contained \|$/,
     );
   }, 30_000);
 });
