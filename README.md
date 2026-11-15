@@ -355,7 +355,10 @@ Only the last one points at the harness or this repository's code.
   PB-038 adds deterministic [claim verification](docs/claim-verification.md)
   over stored document-anchored proposals, but claims citing sources outside
   the saved manifest stay `unverifiable` until PB-039, and nothing verifies
-  without an injected support reviewer. PB-042 adds the
+  without an injected support reviewer — PB-049 adds the opt-in
+  [Claude support reviewer](docs/pb-049.md) for live evaluation runs
+  (`--support-reviewer`); no reviewer ships by default, and dry runs never
+  carry one. PB-042 adds the
   [verified-release boundary](docs/verified-release.md): the production path
   assembles and validates a PB-019 response through every contract,
   invariant, completion, and claim-verification gate, then stops honestly

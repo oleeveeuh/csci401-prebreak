@@ -21,6 +21,9 @@
  *   --reference <file>      the externally supplied RunReference file; hashed, never read
  *   --live                  live mode; requires --authorization
  *   --authorization <file>  { caseId, ceilingUsd, maxRequests, model, authorizedBy, date }
+ *   --support-reviewer      live mode only: inject the PB-049 Claude passage-support
+ *                           reviewer so PB-038 verification can return verified verdicts
+ *                           (one bounded model call per claim, on the same budget)
  *   --git-head <hash>       record this instead of running `git rev-parse HEAD`
  */
 import { execFileSync } from 'node:child_process';
@@ -39,6 +42,7 @@ import {
   runEvaluationCase,
 } from '../dist/evaluation/run-case.js';
 import { ClaudeHarnessRuntime } from '../dist/harness/claude-adapter.js';
+import { ClaudeSupportReviewer } from '../dist/harness/claude-support-reviewer.js';
 import { BudgetController, defaultBudgetLimits } from '../dist/orchestration/budget-controller.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -88,6 +92,12 @@ if (setup === undefined) {
 // ─── Live mode guard ─────────────────────────────────────────────────────────
 let liveOptions;
 let runtime;
+if (has('--support-reviewer') && !live) {
+  fail(
+    '--support-reviewer is a live-mode option: a dry run never launches a model call, ' +
+      'so nothing was run',
+  );
+}
 if (live) {
   const authorizationPath = flag('--authorization');
   if (authorizationPath === undefined) {
@@ -128,6 +138,24 @@ if (live) {
     },
   });
   await runtime.start();
+  // PB-049: the passage-support reviewer is an explicit opt-in (--support-reviewer).
+  // It shares the run budget and the authorization's request count, so its calls
+  // stop when either is exhausted; without the flag verification stays reviewer-less
+  // and honest about it.
+  const supportReviewer = has('--support-reviewer')
+    ? new ClaudeSupportReviewer({
+        apiKey,
+        budget,
+        config: {
+          model: authorization.model,
+          maxRequests: authorization.maxRequests,
+          maxTotalCostUsd: authorization.ceilingUsd,
+          maxInputBytes: 32_768,
+          maxOutputTokens: 512,
+          maxElapsedMs: 60_000,
+        },
+      })
+    : undefined;
   liveOptions = {
     runtime,
     authorization,
@@ -141,6 +169,7 @@ if (live) {
       models: [authorization.model],
     },
     budget,
+    ...(supportReviewer !== undefined ? { supportReviewer } : {}),
   };
 }
 
@@ -201,8 +230,14 @@ for (const task of record.tasks) {
     for (const field of remaining) console.log(`    ${field.fieldId}: ${field.reason}`);
   }
   if (task.resultPath) console.log(`  result: ${task.workspacePath}/${task.resultPath}`);
-  if (task.verificationPath)
+  if (task.verificationPath) {
     console.log(`  verification: ${task.workspacePath}/${task.verificationPath}`);
+    if (task.verification)
+      console.log(
+        `    reviewer: ${task.verification.reviewer ? `${task.verification.reviewer.name} ${task.verification.reviewer.version}` : 'none (claims not verified)'}; ` +
+          `counts ${JSON.stringify(task.verification.counts)}`,
+      );
+  }
 }
 const metric = (m) =>
   m.value === 'unavailable'
