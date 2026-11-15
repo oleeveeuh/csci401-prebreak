@@ -87,6 +87,7 @@ import {
 import { lookupSiteGis, type GisResolver, type SiteGisOutcome } from '../orchestration/site-gis.js';
 import { initializeStakeholderWorkspace } from '../orchestration/stakeholder-workspace.js';
 import {
+  ingestDeterministicDensity,
   runStandardsSynthesis,
   type StandardsFieldOutcome,
   type StandardsSynthesis,
@@ -546,6 +547,8 @@ function standardsDetail(outcome: StandardsFieldOutcome): string {
       return `resolutionStatus ${outcome.resolutionStatus}${outcome.requiresLegalCounsel ? '; legal counsel requested' : ''}; ${outcome.adoption.reusedEvidenceIds.length}/${outcome.adoption.evidenceIds.length} evidence reused`;
     case 'waiver-reading-rejected':
       return `reading rested only on waiver evidence ${outcome.waiverEvidenceIds.join(', ')}`;
+    case 'normalization-rejected':
+      return `normalization-rejected: ${outcome.reason}`;
     case 'failed':
       return `${outcome.stage}: ${outcome.reason}`;
   }
@@ -1152,6 +1155,7 @@ export async function runEvaluationCase(
         .filter((part) => part !== null)
         .join('; ');
       lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
+      ingestDeterministicDensity(ws, taskId, zoningDistricts[0]);
     } else {
       task.stages.push({
         card: 'PB-029',

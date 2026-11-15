@@ -17,9 +17,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import {
+  ingestDeterministicDensity,
   runStandardsSynthesis,
   type StandardsSynthesisInputs,
 } from '../../src/orchestration/standards-stage.js';
+import { readDensityFromEvidence } from '../../src/orchestration/field-completion.js';
 import { type LandUseAssignment } from '../../src/orchestration/land-use.js';
 import {
   searchCodesAndStatutes,
@@ -439,6 +441,46 @@ describe('[F] idempotent re-run', () => {
   });
 });
 
+// ─── [I] Normalization gate ───────────────────────────────────────────────────
+
+describe('[I] normalization gate', () => {
+  it('max_lot_coverage is always normalization-rejected (footnote (10) not in saved source)', async () => {
+    // The gate runs regardless of the model's resolutionStatus because
+    // standards.max_lot_coverage uses the alwaysBlock path in the hook.
+    // Uses 'with-coverage' mode so the fixture resolver returns a provision;
+    // without it composeLandUseAssignment would refuse before the gate fires.
+    // The scripted runtime returns unavailable; the hook still fires.
+    const taskId = 'pb033-coverage-block';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_lot_coverage'],
+    });
+    const law = await searchCodesAndStatutes(w.ws, w.taskId, {
+      resolver: fixtureStandardsResolver({ mode: 'with-coverage' }) as CodeStatuteResolver,
+      locationPath: w.locationPath,
+      retrievedOn: RETRIEVED_ON,
+      now,
+    });
+    appendEvidence(w.ws, law.proposals);
+    const runtime = scriptedRuntime(w);
+    await runtime.start();
+
+    const result = await runStandardsSynthesis(
+      w.ws,
+      taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_lot_coverage']),
+    );
+
+    const rejected = result.outcomes.find((o) => o.kind === 'normalization-rejected');
+    expect(rejected).toBeDefined();
+    if (rejected?.kind === 'normalization-rejected') {
+      expect(rejected.reason).toMatch(/footnote \(10\)/);
+    }
+    expect(result.remainingFieldIds).toContain('standards.max_lot_coverage');
+    expect(result.attemptedFieldIds).not.toContain('standards.max_lot_coverage');
+  });
+});
+
 // ─── dryRun skips store and adoption ─────────────────────────────────────────
 
 describe('dryRun', () => {
@@ -466,5 +508,281 @@ describe('dryRun', () => {
 
     const store = readEvidenceStore(w.ws, taskId);
     expect(store.packets).toHaveLength(0); // no adoption
+  });
+});
+
+// ─── [J] Deterministic density ingestion ─────────────────────────────────────
+
+describe('[J] deterministic density ingestion', () => {
+  const ZONE_PHRASE_TEXT =
+    '1 DU per zone designation number, as in 1/20 or 1/640 (fictional ordinance passage).';
+  const NO_PHRASE_TEXT =
+    '1 DU per minimum parcel size as established by the planning commission (fictional).';
+
+  /**
+   * Seed one standards.max_density direct-source-quotation item (no normalizedValue).
+   * evTag becomes the evidence/fact ID prefix: 'a' sorts before 'evidence-<sha256>',
+   * 'z' sorts after.  Any tag works; sort order no longer affects readDensityFromEvidence.
+   */
+  function seedDensityQuotation(
+    ws: string,
+    taskId: string,
+    text: string,
+    evTag: string = 'q',
+  ): void {
+    appendEvidence(ws, {
+      taskId,
+      sources: [
+        {
+          sourceId: 'density-src',
+          citation: 'Fresno County Zoning Ordinance, Article 2 (fictional test)',
+          publisher: 'Fresno County Planning',
+          authority: 'municipal-code',
+          retrievedOn: RETRIEVED_ON,
+        },
+      ],
+      evidence: [
+        {
+          evidenceId: `${evTag}-density-ev`,
+          subjectId: 'standards.max_density',
+          fact: {
+            factId: `${evTag}-density-fact`,
+            value: text,
+            supportingPassage: text,
+            supportingLocator: 'Sec. 808.2.040 Table 2-3',
+            sourceId: 'density-src',
+            claimType: 'regulatory-standard',
+            derivation: 'direct-source-quotation',
+          },
+          confidence: 'high',
+          confidenceRationale: 'Direct code quotation (fictional test).',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+  }
+
+  it('derives {kind:derived} with numeric 0.05 for AE20', async () => {
+    const taskId = 'pb033-density-ae20';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+
+    expect(result.kind).toBe('derived');
+    if (result.kind !== 'derived') return;
+    const store = readEvidenceStore(w.ws, taskId);
+    const derived = store.evidence.find((item) => item.evidenceId === result.evidenceId);
+    expect(derived).toBeDefined();
+    expect(derived!.fact.normalizedValue).toEqual({ numeric: 0.05, unit: 'du/acre' });
+    expect(derived!.fact.derivation).toBe('arithmetic-from-cited-inputs');
+    expect(derived!.subjectId).toBe('standards.max_density');
+  });
+
+  it('derives {kind:derived} with numeric 0.025 for AE-40', async () => {
+    const taskId = 'pb033-density-ae40';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE-40');
+
+    expect(result.kind).toBe('derived');
+    if (result.kind !== 'derived') return;
+    const store = readEvidenceStore(w.ws, taskId);
+    const derived = store.evidence.find((item) => item.evidenceId === result.evidenceId);
+    expect(derived!.fact.normalizedValue).toEqual({ numeric: 0.025, unit: 'du/acre' });
+  });
+
+  it('skips when quotation text does not contain zone designation phrase', async () => {
+    const taskId = 'pb033-density-no-phrase';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, NO_PHRASE_TEXT);
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/zone designation/);
+  });
+
+  it('skips when no standards.max_density quotation item is in the store', async () => {
+    const taskId = 'pb033-density-none';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    // No seedDensityQuotation — empty evidence store
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/no standards\.max_density quotation/);
+  });
+
+  it('skips when two standards.max_density quotation items are in the store', async () => {
+    const taskId = 'pb033-density-two';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT, 'qa');
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT, 'qb');
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/2 standards\.max_density quotation items/);
+  });
+
+  it('skips for zone designation AE-5 (not permitted by Table 2-3)', async () => {
+    const taskId = 'pb033-density-ae5';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE-5');
+
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/ae-5-not-allowed/);
+  });
+
+  it('skips for bare AE (no zone designation number)', async () => {
+    const taskId = 'pb033-density-bare-ae';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+
+    const result = ingestDeterministicDensity(w.ws, taskId, 'AE');
+
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/missing-zone-designation-number/);
+  });
+
+  it('skips when zoneDesignation is undefined', () => {
+    // Returns before reading the store — workspace path is never accessed.
+    const result = ingestDeterministicDensity('/unused-path', 'unused-task', undefined);
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/no zone designation provided/);
+  });
+
+  it('skips when zoneDesignation is empty string', () => {
+    const result = ingestDeterministicDensity('/unused-path', 'unused-task', '');
+    expect(result.kind).toBe('skipped');
+    if (result.kind !== 'skipped') return;
+    expect(result.reason).toMatch(/no zone designation provided/);
+  });
+
+  it('is idempotent — second call returns {kind:idempotent} with same evidenceId', async () => {
+    const taskId = 'pb033-density-idempotent';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+
+    const first = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+    expect(first.kind).toBe('derived');
+
+    const second = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+    expect(second.kind).toBe('idempotent');
+
+    if (first.kind !== 'derived' || second.kind !== 'idempotent') return;
+    expect(second.evidenceId).toBe(first.evidenceId);
+
+    const store = readEvidenceStore(w.ws, taskId);
+    const derivedItems = store.evidence.filter(
+      (item) =>
+        item.subjectId === 'standards.max_density' &&
+        item.fact.derivation === 'arithmetic-from-cited-inputs',
+    );
+    expect(derivedItems).toHaveLength(1);
+  });
+
+  it('readable by readDensityFromEvidence when quotation id sorts BEFORE derived (a < evidence-)', async () => {
+    // evTag 'a' gives evidenceId 'a-density-ev', which sorts before 'evidence-<sha256>'.
+    // readDensityFromEvidence now filters for qualifying normalizedValue items only,
+    // so the quotation (no normalizedValue) is ignored regardless of sort order.
+    const taskId = 'pb033-density-read-before';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT, 'a');
+
+    const derived = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+    expect(derived.kind).toBe('derived');
+
+    const density = readDensityFromEvidence(w.ws, taskId);
+    expect(density.kind).toBe('ok');
+    if (density.kind !== 'ok') return;
+    expect(density.densityUnitsPerAcre).toBeCloseTo(0.05);
+  });
+
+  it('readable by readDensityFromEvidence when quotation id sorts AFTER derived (z > evidence-)', async () => {
+    // evTag 'z' gives evidenceId 'z-density-ev', which sorts after 'evidence-<sha256>'.
+    // Result is the same: quotation has no normalizedValue, so it does not qualify.
+    const taskId = 'pb033-density-read-after';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT, 'z');
+
+    const derived = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+    expect(derived.kind).toBe('derived');
+
+    const density = readDensityFromEvidence(w.ws, taskId);
+    expect(density.kind).toBe('ok');
+    if (density.kind !== 'ok') return;
+    expect(density.densityUnitsPerAcre).toBeCloseTo(0.05);
+  });
+
+  it('readDensityFromEvidence returns conflicting-values when two qualifying items disagree', async () => {
+    // Seed quotation, derive 0.05, then add a second qualifying item with 0.1.
+    // Both have normalizedValue with 'du/acre', so both qualify.  Distinct numerics
+    // → conflicting-values (not conflicting-density, which requires a ConflictRecord).
+    const taskId = 'pb033-density-conflict-values';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+    ingestDeterministicDensity(w.ws, taskId, 'AE20'); // writes 0.05 du/acre
+
+    // Seed a second qualifying item with a different numeric via appendEvidence.
+    // sourceId 'density-src' is already in the store from seedDensityQuotation.
+    appendEvidence(w.ws, {
+      taskId,
+      evidence: [
+        {
+          evidenceId: 'second-qualifying-ev',
+          subjectId: 'standards.max_density',
+          fact: {
+            factId: 'second-qualifying-fact',
+            value: '0.1 du/acre',
+            normalizedValue: { numeric: 0.1, unit: 'du/acre' },
+            supportingPassage: 'Alternative density provision (fictional).',
+            sourceId: 'density-src',
+            claimType: 'regulatory-standard',
+            derivation: 'source-extracted-value',
+          },
+          confidence: 'medium',
+          confidenceRationale: 'Second source (fictional test).',
+          recordedAt: RECORDED_AT,
+        },
+      ],
+    });
+
+    const density = readDensityFromEvidence(w.ws, taskId);
+    expect(density.kind).toBe('indeterminate');
+    if (density.kind !== 'indeterminate') return;
+    expect(density.reason).toBe('conflicting-values');
   });
 });

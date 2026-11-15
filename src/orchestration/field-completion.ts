@@ -113,16 +113,23 @@ export type DensityResult =
     }
   | {
       kind: 'indeterminate';
-      reason: 'no-evidence' | 'missing-value' | 'conflicting-density' | 'incompatible-unit';
+      reason: 'no-evidence' | 'missing-value' | 'conflicting-density' | 'conflicting-values';
     };
 
 /**
- * Read the first non-conflicting standards.max_density evidence item whose
- * normalizedValue carries a recognized units-per-acre unit.
+ * Read the numeric standards.max_density from the evidence store.
  *
- * Returns indeterminate when: no evidence exists, the density items are in
- * conflict, normalizedValue is absent, or the unit is not in the recognized
- * set (Amendment 4).
+ * Only items that carry a normalizedValue with a recognized units-per-acre
+ * unit qualify.  Quotation items (direct-source-quotation) that contain the
+ * raw ordinance text but no normalizedValue are silently ignored — they are
+ * source citations, not numeric evidence, and their evidence-id sort position
+ * must not affect the result.
+ *
+ * Returns:
+ *   no-evidence        — no standards.max_density items at all
+ *   missing-value      — items exist but none carry a qualifying normalizedValue
+ *   conflicting-density — a ConflictRecord involves a qualifying item
+ *   conflicting-values  — multiple qualifying items disagree on the numeric
  */
 export function readDensityFromEvidence(workspacePath: string, taskId: string): DensityResult {
   const store = readEvidenceStore(workspacePath, taskId);
@@ -132,29 +139,35 @@ export function readDensityFromEvidence(workspacePath: string, taskId: string): 
     return { kind: 'indeterminate', reason: 'no-evidence' };
   }
 
-  const densityIds = new Set(densityItems.map((item) => item.evidenceId));
+  const qualifyingItems = densityItems.filter(
+    (item) =>
+      item.fact.normalizedValue !== undefined && UNITS_PER_ACRE.has(item.fact.normalizedValue.unit),
+  );
+
+  if (qualifyingItems.length === 0) {
+    return { kind: 'indeterminate', reason: 'missing-value' };
+  }
+
+  const qualifyingIds = new Set(qualifyingItems.map((item) => item.evidenceId));
   const hasConflict = store.conflicts.some(
     (c) =>
-      c.subjectId === 'standards.max_density' && c.evidenceIds.some((id) => densityIds.has(id)),
+      c.subjectId === 'standards.max_density' && c.evidenceIds.some((id) => qualifyingIds.has(id)),
   );
   if (hasConflict) {
     return { kind: 'indeterminate', reason: 'conflicting-density' };
   }
 
-  const item = densityItems[0]!;
-
-  if (item.fact.normalizedValue === undefined) {
-    return { kind: 'indeterminate', reason: 'missing-value' };
+  const distinctNumerics = new Set(
+    qualifyingItems.map((item) => item.fact.normalizedValue!.numeric),
+  );
+  if (distinctNumerics.size > 1) {
+    return { kind: 'indeterminate', reason: 'conflicting-values' };
   }
 
-  const { numeric, unit } = item.fact.normalizedValue;
-  if (!UNITS_PER_ACRE.has(unit)) {
-    return { kind: 'indeterminate', reason: 'incompatible-unit' };
-  }
-
+  const item = qualifyingItems[0]!;
   return {
     kind: 'ok',
-    densityUnitsPerAcre: numeric,
+    densityUnitsPerAcre: item.fact.normalizedValue!.numeric,
     densitySourceId: item.fact.sourceId,
     densityEvidenceId: item.evidenceId,
   };

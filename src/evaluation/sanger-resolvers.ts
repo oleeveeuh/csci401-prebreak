@@ -487,6 +487,11 @@ const ALLOWED_USES = ['standards.allowed_uses'];
  * One quotation per page, because PB-029 compares quotations by locator and a
  * page is the finest locator PB-038 accepts: two passages from one page would
  * read as one provision quoted two ways. Table 2-3's columns are AE then AL.
+ *
+ * Table 2-2 runs eight pages, and quoting them all overflows PB-033's 32,768-byte
+ * request cap. Only the residential pages are quoted (Single-Family Dwelling is on
+ * page 15), each from its "TABLE 2-2" title so the AE, AL, A-1, A-2 column row
+ * stays in the quotation. Page 14 only repeats the key that page 15 carries.
  */
 export const ARTICLE_2_PROVISIONS: readonly ProvisionPick[] = [
   {
@@ -503,12 +508,19 @@ export const ARTICLE_2_PROVISIONS: readonly ProvisionPick[] = [
     heading: 'Sec. 808.2.020, allowed, prohibited, and unlisted land uses',
     fieldIds: ALLOWED_USES,
   },
-  ...[10, 11, 12, 13, 14, 15, 16, 17].map((page) => ({
-    page,
-    ...(page === 10 ? { from: 'TABLE 2-2' } : {}),
-    heading: `Sec. 808.2.020, Table 2-2, agricultural zone land uses (page ${page})`,
+  {
+    page: 13,
+    from: 'TABLE 2-2',
+    heading: 'Sec. 808.2.020, Table 2-2 (columns AE, AL, A-1, A-2): residential uses',
     fieldIds: ALLOWED_USES,
-  })),
+  },
+  {
+    page: 15,
+    from: 'TABLE 2-2',
+    heading:
+      'Sec. 808.2.020, Table 2-2 (columns AE, AL, A-1, A-2): residential uses, continued, and permit key',
+    fieldIds: ALLOWED_USES,
+  },
   {
     page: 18,
     from: 'New land uses and structures',
