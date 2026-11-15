@@ -9,6 +9,12 @@ Nothing special is needed: call `runLeadStep` again. Each call rebuilds its
 state from the workspace records, so a run interrupted at any point continues
 from what was saved.
 
+PB-048 adds observability around this loop without changing it: structured
+events land in `diagnostics/events.jsonl`, validated checkpoint records are
+published under `checkpoints/` at each boundary (including the write-ahead
+delegation state), and every failure carries a stable normalized code with a
+suggested next action — see [diagnostics](diagnostics.md).
+
 | Where a call stopped                          | What the next call does                                                                                                               |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
 | Holding the lock (`plan/lead.lock`)           | Reclaims the lock if it was written on this machine by a process that no longer exists, and records that. Otherwise reports `locked`. |

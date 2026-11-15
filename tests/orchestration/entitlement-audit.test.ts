@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendEvidence } from '../../src/evidence/store.js';
+import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
+import { readTaskCheckpoints } from '../../src/orchestration/checkpoints.js';
 import { verifyTaskClaims, type PassageSupportReviewer } from '../../src/evidence/verify-claims.js';
 import { extractWorkspaceDocuments } from '../../src/documents/extraction.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
@@ -549,5 +551,26 @@ describe('PB-041: review records are structured and consistent', () => {
     });
     expect(EntitlementAudit.safeParse(doc('no-evidence')).success).toBe(true);
     expect(EntitlementAudit.safeParse(doc('sufficient')).success).toBe(false);
+  });
+
+  it('checkpoints the review boundary after the judge spend and carries the run identity', async () => {
+    const { task, verificationPath } = await standardTask('pb041-judge-ckpt');
+    const { relativePath } = audit(task, verificationPath, [recommend(ZONING, ['ev-zoning'])]);
+    const diagnostics = new InMemoryDiagnosticRecorder();
+    const r = await reviewAuditWithJudge(task.ws, task.taskId, {
+      auditPath: relativePath,
+      reviewedOn: ON,
+      judge: fixtureAuditJudge({ mode: 'sound' }) as AuditJudge,
+      diagnostics,
+      runId: 'run-ckpt',
+    });
+    expect(r.review.verdict).toBe('pass');
+    const checkpoints = readTaskCheckpoints(task.ws, task.taskId);
+    expect(checkpoints.map((c) => c.stage)).toEqual(['review-completed']);
+    expect(checkpoints[0]!.completedStages).toEqual(['review-completed', 'verification-completed']);
+    const published = diagnostics.all.find((e) => e.code === 'audit.checkpoint.published')!;
+    expect(published.runId).toBe('run-ckpt');
+    expect(diagnostics.all.some((e) => e.code === 'audit.review.started')).toBe(true);
+    expect(diagnostics.all.some((e) => e.code === 'audit.review.completed')).toBe(true);
   });
 });
