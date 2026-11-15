@@ -20,11 +20,14 @@ import {
   type ReleaseReviewBundle,
 } from '../../src/schemas/release-review.js';
 
-const sha = (seed: string) =>
-  Array.from({ length: 4 }, (_, i) => (seed.charCodeAt(i % seed.length) + i) % 16)
-    .map((n) => n.toString(16))
-    .join('')
-    .padEnd(64, '0');
+/** A deterministic fake sha256: mixes the WHOLE seed (test fixtures only). */
+const sha = (seed: string) => {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = (hash * 31 + seed.charCodeAt(i)) % 16 ** 4;
+  }
+  return hash.toString(16).padStart(4, '0') + '0'.repeat(60);
+};
 
 const hex = (seed: string) => `${sha(seed)}`;
 
@@ -155,6 +158,47 @@ describe('release review bundle (PB-042 provisional PB-041 boundary)', () => {
     };
     bundle.bundleId = releaseReviewBundleId(bundle);
     expect(() => parseReleaseReviewBundle(bundle)).toThrow(/path hash does not match/);
+  });
+
+  it('applies the same path/sha binding to the top-level verification reference', () => {
+    // Regression: the binding table once resolved the verification entry
+    // through a nested holder that does not exist, silently skipping this
+    // reference's path/sha agreement check.
+    const bundle = validBundle();
+    bundle.verification = {
+      path: `verification/claim-${hex('path-names-this')}.json`,
+      sha256: hex('sha-records-that'),
+    };
+    bundle.bundleId = releaseReviewBundleId(bundle);
+    expect(() => parseReleaseReviewBundle(bundle)).toThrow(/path hash does not match/);
+  });
+
+  it('checks every reference pair for path/sha agreement, not just one', () => {
+    for (const mutate of [
+      (bundle: ReleaseReviewBundle) => {
+        bundle.evidenceVerifier.audit = {
+          path: `audit/audit-${hex('audit-a')}.json`,
+          sha256: hex('audit-b'),
+        };
+      },
+      (bundle: ReleaseReviewBundle) => {
+        bundle.legalJudge.review = {
+          path: `audit/review-${hex('review-a')}.json`,
+          sha256: hex('review-b'),
+        };
+      },
+      (bundle: ReleaseReviewBundle) => {
+        bundle.legalJudge.audit = {
+          path: `audit/audit-${hex('audit-c')}.json`,
+          sha256: hex('audit-d'),
+        };
+      },
+    ]) {
+      const bundle = validBundle();
+      mutate(bundle);
+      bundle.bundleId = releaseReviewBundleId(bundle);
+      expect(() => parseReleaseReviewBundle(bundle)).toThrow(/path hash does not match/);
+    }
   });
 
   it('rejects paths outside the verification/audit/review stage patterns', () => {

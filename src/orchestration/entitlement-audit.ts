@@ -24,6 +24,7 @@
  * identical bytes.
  */
 import { z } from 'zod';
+import { resolve } from 'node:path';
 import { readEvidenceStoreFromContext, type EvidenceState } from '../evidence/store.js';
 import {
   AuditConclusion,
@@ -57,6 +58,8 @@ import {
   readHashBoundArtifact,
   readTaskContext,
 } from './task-artifacts.js';
+import { writeCheckpointEmitting } from './checkpoints.js';
+import { makeDiagnosticEmitter, type DiagnosticRecorder } from './diagnostics.js';
 
 export const AUDIT_DIR = 'audit';
 const VERIFICATION_PATH = /^verification\/claim-([a-f0-9]{64})\.json$/;
@@ -128,6 +131,10 @@ export interface EntitlementAuditOptions {
   verificationPath: string;
   /** Required; never defaulted to the clock. */
   auditedOn: IsoDate;
+  /** Diagnostic event recorder (PB-048); a recorder failure never changes the audit. */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
   /**
    * Conclusions a synthesis step proposes (approval framing, paths,
    * recommendations, observations). Checked for form here and for support by
@@ -314,6 +321,36 @@ export function buildEntitlementAudit(
   const bytes = canonicalJson(audit);
   const relativePath = `${AUDIT_DIR}/audit-${artifactHash(bytes)}.json`;
   const { path, repeated } = publishArtifactOnce(context.root, relativePath, bytes);
+  if (options.diagnostics !== undefined) {
+    const emit = makeDiagnosticEmitter(options.diagnostics, {
+      taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'entitlement-audit',
+      redactRoots: [resolve(workspacePath)],
+    });
+    const executionId = `audit:${audit.auditId.slice(0, 24)}`;
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: options.auditedOn,
+        stage: 'review-completed',
+        status: 'resumable',
+        completedStages: ['verification-completed', 'review-completed'],
+        pendingStages: [],
+        artifactRefs: [{ path: relativePath, sha256: artifactHash(bytes) }],
+      },
+      emit,
+      {
+        codes: { published: 'audit.checkpoint.published', failed: 'audit.checkpoint.failed' },
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'entitlement-audit',
+        executionId,
+      },
+    );
+  }
   return { audit, relativePath, path, repeated };
 }
 
@@ -400,6 +437,10 @@ export interface RelatedJurisdiction {
 export interface AuditEvidenceReviewOptions {
   auditPath: string;
   reviewedOn: IsoDate;
+  /** Diagnostic event recorder (PB-048); a recorder failure never changes the review. */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
   /** Jurisdictions beyond the subject's own whose sources may apply, each with a reason. */
   relatedJurisdictions?: RelatedJurisdiction[];
 }
@@ -420,6 +461,23 @@ export function reviewAuditEvidence(
   const audit = readEntitlementAudit(workspacePath, taskId, options.auditPath);
   const record = readVerification(context, taskId, audit.verificationPath);
   const state = readVerifiedState(context, taskId, record);
+  if (options.diagnostics !== undefined) {
+    const emit = makeDiagnosticEmitter(options.diagnostics, {
+      taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'entitlement-audit',
+      redactRoots: [resolve(workspacePath)],
+    });
+    emit({
+      severity: 'debug',
+      category: 'review',
+      code: 'audit.review.started',
+      status: 'started',
+      executionId: `audit-review:${audit.auditId.slice(0, 24)}`,
+      detail: { reviewer: EVIDENCE_VERIFIER.name },
+    });
+  }
+
   const fields = new Map(audit.fields.map((f) => [f.fieldId, f]));
   const evidence = new Map(state.evidence.map((e) => [e.evidenceId, e]));
   const verdicts = new Map<string, ClaimVerdict>();
@@ -581,7 +639,54 @@ export function reviewAuditEvidence(
       detail: `${unverified.length} requested field(s) have stored evidence that is not verified`,
     });
 
-  return publishReview(context.root, taskId, audit, EVIDENCE_VERIFIER, options.reviewedOn, drafts);
+  const outcome = publishReview(
+    context.root,
+    taskId,
+    audit,
+    EVIDENCE_VERIFIER,
+    options.reviewedOn,
+    drafts,
+  );
+  if (options.diagnostics !== undefined) {
+    const emit = makeDiagnosticEmitter(options.diagnostics, {
+      taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'entitlement-audit',
+      redactRoots: [resolve(workspacePath)],
+    });
+    const executionId = `audit-review:${audit.auditId.slice(0, 24)}`;
+    emit({
+      severity: 'info',
+      category: 'review',
+      code: 'audit.review.completed',
+      status: outcome.repeated ? 'completed' : 'published',
+      executionId,
+      artifact: { path: outcome.relativePath },
+      detail: { verdict: outcome.review.verdict, reviewer: EVIDENCE_VERIFIER },
+    });
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: options.reviewedOn,
+        stage: 'review-completed',
+        status: 'resumable',
+        completedStages: ['verification-completed', 'review-completed'],
+        pendingStages: [],
+        artifactRefs: [{ path: outcome.relativePath }],
+      },
+      emit,
+      {
+        codes: { published: 'audit.checkpoint.published', failed: 'audit.checkpoint.failed' },
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'entitlement-audit',
+        executionId,
+      },
+    );
+  }
+  return outcome;
 }
 
 // ─── Legal and calibration judge ─────────────────────────────────────────────
@@ -636,6 +741,10 @@ export interface AuditJudgeReviewOptions {
   auditPath: string;
   reviewedOn: IsoDate;
   judge: AuditJudge;
+  /** Diagnostic event recorder (PB-048); a recorder failure never changes the review. */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
   /** Upper bound on judged conclusions; any beyond it are escalated unreviewed. Default 20. */
   maxConclusions?: number;
 }
@@ -650,6 +759,23 @@ export async function reviewAuditWithJudge(
   const audit = readEntitlementAudit(workspacePath, taskId, options.auditPath);
   const record = readVerification(context, taskId, audit.verificationPath);
   const state = readVerifiedState(context, taskId, record);
+  if (options.diagnostics !== undefined) {
+    const emit = makeDiagnosticEmitter(options.diagnostics, {
+      taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'entitlement-audit',
+      redactRoots: [resolve(workspacePath)],
+    });
+    emit({
+      severity: 'debug',
+      category: 'review',
+      code: 'audit.review.started',
+      status: 'started',
+      executionId: `audit-review:${audit.auditId.slice(0, 24)}`,
+      detail: { reviewer: options.judge.name },
+    });
+  }
+
   const evidence = new Map(state.evidence.map((e) => [e.evidenceId, e]));
   const sources = new Map(state.sources.map((s) => [s.sourceId, s]));
   const verdicts = new Map<string, ClaimVerdict>();
@@ -743,5 +869,45 @@ export async function reviewAuditWithJudge(
     name: options.judge.name,
     version: options.judge.version,
   };
-  return publishReview(context.root, taskId, audit, reviewer, options.reviewedOn, drafts);
+  const outcome = publishReview(context.root, taskId, audit, reviewer, options.reviewedOn, drafts);
+  if (options.diagnostics !== undefined) {
+    const emit = makeDiagnosticEmitter(options.diagnostics, {
+      taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'entitlement-audit',
+      redactRoots: [resolve(workspacePath)],
+    });
+    const executionId = `audit-review:${audit.auditId.slice(0, 24)}`;
+    emit({
+      severity: 'info',
+      category: 'review',
+      code: 'audit.review.completed',
+      status: outcome.repeated ? 'completed' : 'published',
+      executionId,
+      artifact: { path: outcome.relativePath },
+      detail: { verdict: outcome.review.verdict, reviewer: reviewer.name },
+    });
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: options.reviewedOn,
+        stage: 'review-completed',
+        status: 'resumable',
+        completedStages: ['verification-completed', 'review-completed'],
+        pendingStages: [],
+        artifactRefs: [{ path: outcome.relativePath }],
+      },
+      emit,
+      {
+        codes: { published: 'audit.checkpoint.published', failed: 'audit.checkpoint.failed' },
+        taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'entitlement-audit',
+        executionId,
+      },
+    );
+  }
+  return outcome;
 }

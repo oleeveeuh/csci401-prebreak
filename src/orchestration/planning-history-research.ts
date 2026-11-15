@@ -43,6 +43,7 @@
  *   never writes the evidence ledger or PB-019 output itself.
  */
 import { z } from 'zod';
+import { resolve } from 'node:path';
 import type { HarnessRuntime, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import {
   LEAD_ROLE,
@@ -101,7 +102,9 @@ import {
   PLANNING_HISTORY_TRUST_RULES,
   planningHistoryResearcherSystemPrompt,
 } from '../agents/planning-history-researcher.js';
+import { writeCheckpointEmitting } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import { makeDiagnosticEmitter, normalizeFailure, type DiagnosticRecorder } from './diagnostics.js';
 import { planJurisdictions } from './lead-plan.js';
 import {
   artifactHash,
@@ -159,6 +162,13 @@ export interface PlanningHistoryResearchRunOptions {
   retrievedOn: IsoDate;
   /** Injectable clock for assignment/creation timestamps; defaults to the retrieval date. */
   now?: (() => Date) | undefined;
+  /**
+   * Diagnostic event recorder (PB-048); a recorder failure never affects
+   * the run. The run records only; the agent gains no write access.
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation. */
+  runId?: string;
 }
 
 /** A run configuration that could never start: refused before anything is built. */
@@ -832,6 +842,32 @@ export async function runPlanningHistoryResearch(
   const assignmentSha256 = artifactHash(canonicalJson(assignment));
   const support = buildPlanningHistoryResearchSupport(assignment);
 
+  // ── Diagnostics (PB-048): assignment-stable correlation for this run. ────
+  const emit = makeDiagnosticEmitter(
+    options.diagnostics,
+    {
+      taskId: options.taskId,
+      ...(options.runId !== undefined ? { runId: options.runId } : {}),
+      stage: 'planning-history-research',
+      redactRoots: [resolve(workspacePath)],
+    },
+    now,
+  );
+  const executionId = `history-research:${assignmentSha256.slice(0, 16)}`;
+  const emitBase = {
+    executionId,
+    assignmentSha256,
+    role: assignment.role,
+  };
+  emit({
+    ...emitBase,
+    severity: 'debug',
+    category: 'delegation',
+    code: 'specialist.run.started',
+    status: 'started',
+    detail: { fieldIds: assignment.fieldIds },
+  });
+
   // The run's own budget (PB-014): enforced around the delegation, never by
   // the specialist itself.
   const budget = new BudgetController(options.limits ?? defaultBudgetLimits(), {
@@ -860,6 +896,24 @@ export async function runPlanningHistoryResearch(
   // No work starts on an already-exhausted budget: an explicit limited
   // result, never a launch that pretends the budget is there.
   if (budget.exhaustion !== undefined) {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'budget',
+      code: 'specialist.run.failed',
+      status: 'limited',
+      budgetRemaining: budget.remaining(),
+      error: normalizeFailure({
+        code: 'budget-exhausted',
+        cause: `budget exhausted by "${budget.exhaustion.limit}"; the planning-history-researcher was not launched`,
+        stage: 'planning-history-research',
+        operation: 'runPlanningHistoryResearch',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'budget-limited',
       reason: `budget exhausted by "${budget.exhaustion.limit}"; the planning-history-researcher was not launched`,
@@ -870,6 +924,38 @@ export async function runPlanningHistoryResearch(
   }
 
   let reply: SubagentResult;
+  // Write-ahead checkpoint BEFORE the launch: this delegation is the
+  // run's largest token spend, so an interruption during it must leave a
+  // validated record that the attempt was accepted (it counts).
+  if (options.diagnostics !== undefined) {
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-launch-accepted',
+        status: 'resumable',
+        completedStages: ['child-launch-accepted'],
+        pendingStages: ['child-result-received', 'child-result-validated', 'artifact-published'],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: {
+          published: 'specialist.checkpoint.published',
+          failed: 'specialist.checkpoint.failed',
+        },
+        executionId,
+        assignmentSha256,
+        role: assignment.role,
+      },
+    );
+  }
   try {
     // PB-017: every launch goes through the guard, as the Workspace Lead, at
     // depth exactly 1. The runtime re-checks the allowlist against the role
@@ -893,6 +979,32 @@ export async function runPlanningHistoryResearch(
     // against the budget even though its result is never adopted.
     const rejected = cause instanceof DelegationRejectedError ? cause : undefined;
     const exhaustedBy = rejected?.result === undefined ? null : recordUsage(rejected.result.usage);
+    emit({
+      ...emitBase,
+      severity: rejected !== undefined ? 'warning' : 'error',
+      category: 'delegation',
+      code: 'specialist.run.delegation-failed',
+      status: rejected !== undefined ? 'refused' : 'failed',
+      ...(rejected?.result !== undefined
+        ? {
+            sessionId: rejected.result.sessionId,
+            childSessionIds: rejected.result.childSessionIds,
+            usage: {
+              toolCalls: rejected.result.usage.toolCalls,
+              elapsedMs: rejected.result.usage.elapsedMs,
+            },
+          }
+        : {}),
+      error: normalizeFailure({
+        ...(rejected !== undefined ? { code: 'delegation-violated' as const } : {}),
+        cause,
+        stage: 'planning-history-research',
+        operation: 'launchSpecialist',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'delegation-failed',
       reason:
@@ -914,6 +1026,24 @@ export async function runPlanningHistoryResearch(
     try {
       candidate = JSON.parse(reply.finalText);
     } catch {
+      emit({
+        ...emitBase,
+        severity: 'warning',
+        category: 'validation',
+        code: 'specialist.run.reply-rejected',
+        status: 'rejected',
+        sessionId: reply.sessionId,
+        usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+        error: normalizeFailure({
+          code: 'malformed-response',
+          cause: 'reply is not JSON',
+          stage: 'planning-history-research',
+          operation: 'parseReply',
+          partialWorkPreserved: true,
+          assignmentId: executionId,
+          redactRoots: [resolve(workspacePath)],
+        }),
+      });
       return {
         status: 'rejected',
         reason: 'reply is not JSON',
@@ -934,6 +1064,24 @@ export async function runPlanningHistoryResearch(
         : cause instanceof z.ZodError
           ? cause.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
           : [describeError(cause)];
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'specialist.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+      detail: { issues: issues.slice(0, 10) },
+      error: normalizeFailure({
+        cause,
+        stage: 'planning-history-research',
+        operation: 'parsePlanningHistoryResearchResult',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'rejected',
       reason:
@@ -946,6 +1094,26 @@ export async function runPlanningHistoryResearch(
     };
   }
   if (result.assignmentSha256 !== assignmentSha256) {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'specialist.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+      error: normalizeFailure({
+        code: 'identity-mismatch',
+        cause: `result names assignment ${result.assignmentSha256}, not this assignment ${assignmentSha256}`,
+        stage: 'planning-history-research',
+        operation: 'assignmentBindingCheck',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        suggestedAction: 'do not adopt the mismatched result; re-launch the assignment',
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'rejected',
       reason: `result names assignment ${result.assignmentSha256}, not this assignment ${assignmentSha256}`,
@@ -957,6 +1125,26 @@ export async function runPlanningHistoryResearch(
   // An honest completion claim: a "complete" result is never accepted from a
   // run its own budget stopped (the PB-037 rule).
   if (result.completion === 'complete' && exhaustedBy !== null) {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'specialist.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      budgetRemaining: budget.remaining(),
+      error: normalizeFailure({
+        code: 'scope-violation',
+        cause: `result claims complete completion while the run's budget was exhausted by "${exhaustedBy}"`,
+        stage: 'planning-history-research',
+        operation: 'completionHonestyCheck',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        suggestedAction: 'do not store the result; re-run the specialist with the remaining budget',
+        redactRoots: [resolve(workspacePath)],
+      }),
+    });
     return {
       status: 'rejected',
       reason: `result claims complete completion while the run's budget was exhausted by "${exhaustedBy}"`,
@@ -982,6 +1170,57 @@ export async function runPlanningHistoryResearch(
   const bytes = canonicalJson(result);
   const resultRelativePath = `${PLANNING_HISTORY_RESULT_DIR}/history-research-${artifactHash(bytes)}.json`;
   const { path, repeated } = publishArtifactOnce(root, resultRelativePath, bytes);
+
+  // Checkpoint at the validated-result boundary: the published artifact
+  // is hash-bound, and the pending PB-021 handoff is named.
+  if (options.diagnostics !== undefined) {
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-result-validated',
+        status: 'resumable',
+        completedStages: [
+          'child-launch-accepted',
+          'child-result-received',
+          'child-result-validated',
+          'artifact-published',
+        ],
+        pendingStages: ['evidence-handoff-prepared', 'evidence-transaction-committed'],
+        artifactRefs: [{ path: resultRelativePath, sha256: artifactHash(bytes) }],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: {
+          published: 'specialist.checkpoint.published',
+          failed: 'specialist.checkpoint.failed',
+        },
+        executionId,
+        assignmentSha256,
+        role: assignment.role,
+        sessionId: reply.sessionId,
+      },
+    );
+  }
+  emit({
+    ...emitBase,
+    severity: 'info',
+    category: 'artifact',
+    code: 'specialist.run.completed',
+    status: repeated ? 'completed' : 'published',
+    sessionId: reply.sessionId,
+    artifact: { path: resultRelativePath, sha256: artifactHash(bytes) },
+    elapsedMs: reply.usage.elapsedMs,
+    usage: { toolCalls: reply.usage.toolCalls, elapsedMs: reply.usage.elapsedMs },
+    detail: { repeated, completion: result.completion },
+  });
 
   return {
     status: 'completed',

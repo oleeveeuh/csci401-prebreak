@@ -21,3 +21,5 @@ export * from './scout-findings.js';
 export * from './verification.js';
 export * from './release-review.js';
 export * from './workspace-lead.js';
+export * from './diagnostics.js';
+export * from './checkpoint.js';

@@ -27,6 +27,8 @@ import {
   parseRoleToolPolicies,
 } from '../../src/harness/tool-permissions.js';
 import { MockHarnessRuntime } from '../../src/harness/mock-runtime.js';
+import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
+import { readTaskCheckpoints } from '../../src/orchestration/checkpoints.js';
 import { PermissionDeniedError, type SubagentRequest } from '../../src/harness/types.js';
 import { makeResearchPacketWriter } from '../../src/tools/research-packet-writer.js';
 import { makeVerificationRecordWriter } from '../../src/tools/verification-record-writer.js';
@@ -1155,5 +1157,43 @@ describe('PB-035: document-researcher orchestration', () => {
     expect(run.budgetExhaustedBy).toBe('maxToolCalls');
     expect(run.usage).toEqual({ toolCalls: 5, elapsedMs: 10 });
     expect(run.result.packets[0]!.usage).toEqual({ toolCalls: 0, elapsedMs: 0 });
+  });
+
+  it('checkpoints the write-ahead launch boundary even when the delegation fails', async () => {
+    const task = buildTask(
+      TASK_ID,
+      { 'deed.pdf': syntheticPdf('image'), 'notes.txt': Buffer.from(NOTES_LINES.join('\n')) },
+      [
+        { id: 'doc-deed', name: 'Deed scan', path: 'deed.pdf' },
+        { id: 'doc-notes', name: 'Notes', path: 'notes.txt' },
+      ],
+    );
+    const processed = await process(task);
+    const diagnostics = new InMemoryDiagnosticRecorder();
+    const runtime = new ScriptedRuntime(task.ws, () => ({ error: 'harness is down' }));
+    await runtime.start();
+    const run = await runDocumentResearch(task.ws, runtime, {
+      ...researchOptions(task, processed),
+      diagnostics,
+      runId: 'run-ckpt',
+    });
+    expect(run.status).toBe('delegation-failed');
+    // The token spend was announced before it happened: the write-ahead
+    // checkpoint survives the failure, hash-bound and resumable.
+    const checkpoints = readTaskCheckpoints(task.ws, task.taskId);
+    expect(checkpoints.map((c) => c.stage)).toEqual(['child-launch-accepted']);
+    expect(checkpoints[0]!.status).toBe('resumable');
+    expect(checkpoints[0]!.runId).toBe('run-ckpt');
+    const published = diagnostics.all.find((e) => e.code === 'specialist.checkpoint.published')!;
+    expect(published.runId).toBe('run-ckpt');
+    expect(published.detail?.checkpointStage).toBe('child-launch-accepted');
+    // No validated-result checkpoint exists: nothing was validated.
+    expect(
+      diagnostics.all.some(
+        (e) =>
+          e.code === 'specialist.checkpoint.published' &&
+          e.detail?.checkpointStage === 'child-result-validated',
+      ),
+    ).toBe(false);
   });
 });

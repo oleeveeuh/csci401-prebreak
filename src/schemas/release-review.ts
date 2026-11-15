@@ -102,19 +102,6 @@ export const CORRECTION_LOOP_OUTCOMES = [
 export const CorrectionLoopOutcome = z.enum(CORRECTION_LOOP_OUTCOMES);
 export type CorrectionLoopOutcome = z.infer<typeof CorrectionLoopOutcome>;
 
-/** Reference pairs (bundle key, artifact, label) checked for hash binding. */
-const REFERENCE_BINDINGS: ReadonlyArray<{
-  key: 'verification' | 'evidenceVerifier' | 'legalJudge';
-  artifact: 'verification' | 'review' | 'audit';
-  label: string;
-}> = [
-  { key: 'verification', artifact: 'verification', label: 'verification' },
-  { key: 'evidenceVerifier', artifact: 'review', label: 'evidence-verifier review' },
-  { key: 'evidenceVerifier', artifact: 'audit', label: 'evidence-verifier audit' },
-  { key: 'legalJudge', artifact: 'review', label: 'legal-judge review' },
-  { key: 'legalJudge', artifact: 'audit', label: 'legal-judge audit' },
-];
-
 /**
  * `release-review-bundle-1`: the provisional PB-041 release-decision record.
  * The format version is deliberately PB-042's own: when PB-041 lands, the
@@ -172,14 +159,12 @@ export const ReleaseReviewBundle = z
     // Every artifact reference's path-embedded hash must equal the recorded
     // content hash, so no reference can name one artifact and hash another.
     for (const binding of REFERENCE_BINDINGS) {
-      const holder = bundle[binding.key] as unknown as Record<string, ArtifactReference>;
-      const reference = holder[binding.artifact];
-      if (reference === undefined) continue;
+      const reference = binding.reference(bundle);
       const embedded = /([a-f0-9]{64})\.json$/.exec(reference.path)?.[1];
       if (embedded !== reference.sha256) {
         ctx.addIssue({
           code: 'custom',
-          path: [binding.key],
+          path: [binding.at],
           message: `${binding.label} path hash does not match its recorded sha256`,
         });
       }
@@ -231,6 +216,40 @@ export const ReleaseReviewBundle = z
   });
 
 export type ReleaseReviewBundle = z.infer<typeof ReleaseReviewBundle>;
+
+/**
+ * Every artifact reference the bundle carries, with the path to report
+ * issues against. Getters (evaluated lazily at parse time) so each entry
+ * resolves to the reference itself — including the top-level `verification`
+ * reference, which is not nested under a holder object.
+ */
+const REFERENCE_BINDINGS: ReadonlyArray<{
+  reference: (bundle: ReleaseReviewBundle) => ArtifactReference;
+  at: 'verification' | 'evidenceVerifier' | 'legalJudge';
+  label: string;
+}> = [
+  { reference: (bundle) => bundle.verification, at: 'verification', label: 'verification' },
+  {
+    reference: (bundle) => bundle.evidenceVerifier.review,
+    at: 'evidenceVerifier',
+    label: 'evidence-verifier review',
+  },
+  {
+    reference: (bundle) => bundle.evidenceVerifier.audit,
+    at: 'evidenceVerifier',
+    label: 'evidence-verifier audit',
+  },
+  {
+    reference: (bundle) => bundle.legalJudge.review,
+    at: 'legalJudge',
+    label: 'legal-judge review',
+  },
+  {
+    reference: (bundle) => bundle.legalJudge.audit,
+    at: 'legalJudge',
+    label: 'legal-judge audit',
+  },
+];
 
 function reviewerVerdictsPass(bundle: ReleaseReviewBundle): boolean {
   return (

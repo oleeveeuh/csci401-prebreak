@@ -45,6 +45,7 @@
  * cancels or corrupts another scout's result.
  */
 import { z } from 'zod';
+import { resolve } from 'node:path';
 import type { EvidenceState } from '../evidence/store.js';
 import { EvidenceBatch } from '../evidence/store.js';
 import type { HarnessRuntime, SubagentResult, UsageSnapshot } from '../harness/types.js';
@@ -69,7 +70,14 @@ import {
   type BudgetResumeState,
 } from './budget-controller.js';
 import { APPLICATION_TOOL_CLASSES } from '../tools/application-tool-classes.js';
+import { writeCheckpointEmitting } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import {
+  emitEvent,
+  normalizeFailure,
+  type DiagnosticRecorder,
+  type EmitEventInput,
+} from './diagnostics.js';
 import { planJurisdictions } from './lead-plan.js';
 import {
   artifactHash,
@@ -130,6 +138,14 @@ export interface CaseScoutRunOptions {
   retrievedOn: IsoDate;
   /** Injectable clock for assignment/creation timestamps; defaults to the retrieval date. */
   now?: () => Date;
+  /**
+   * Diagnostic event recorder (PB-048). When set, the run emits structured
+   * events under `diagnostics/events.jsonl`; a recorder failure never
+   * affects the run. The run records only; the scout gains no write access.
+   */
+  diagnostics?: DiagnosticRecorder;
+  /** Run identity carried on events for correlation across parallel scouts. */
+  runId?: string;
 }
 
 /** A scout configuration that could never run: refused before anything is built. */
@@ -461,6 +477,36 @@ export async function runCaseScout(
   );
   const assignmentSha256 = artifactHash(canonicalJson(assignment));
 
+  // ── Diagnostics (PB-048) ────────────────────────────────────────────────
+  // Correlation is assignment-stable: every event for this delegation carries
+  // the same executionId derived from the assignment hash, so parallel
+  // scouts never share an identity and re-runs of the same assignment are
+  // traceable across attempts.
+  const redactRoots = [resolve(workspacePath)];
+  const executionId = `scout:${assignmentSha256.slice(0, 16)}`;
+  const emit = (input: Omit<EmitEventInput, 'redactRoots'>): void => {
+    emitEvent(options.diagnostics, { ...input, redactRoots }, now);
+  };
+  const emitBase = {
+    taskId: options.taskId,
+    ...(options.runId !== undefined ? { runId: options.runId } : {}),
+    executionId,
+    assignmentSha256,
+    role: assignment.role,
+    delegationDepth: 1,
+    stage: 'case-scout',
+  };
+  if (options.diagnostics !== undefined) {
+    emit({
+      ...emitBase,
+      severity: 'debug',
+      category: 'delegation',
+      code: 'scout.run.started',
+      status: 'started',
+      detail: { fieldIds: assignment.fieldIds },
+    });
+  }
+
   // The scout's own budget (PB-014): enforced around the delegation, never by
   // the scout itself.
   const budget = new BudgetController(options.limits ?? defaultBudgetLimits(), {
@@ -489,6 +535,24 @@ export async function runCaseScout(
   // No work starts on an already-exhausted budget: an explicit limited result,
   // never a launch that pretends the budget is there.
   if (budget.exhaustion !== undefined) {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'budget',
+      code: 'scout.run.budget-limited',
+      status: 'limited',
+      budgetRemaining: budget.remaining(),
+      error: normalizeFailure({
+        code: 'budget-exhausted',
+        cause: `budget exhausted by "${budget.exhaustion.limit}"; the scout was not launched`,
+        stage: 'case-scout',
+        operation: 'runCaseScout',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots,
+      }),
+    });
     return {
       status: 'budget-limited',
       reason: `budget exhausted by "${budget.exhaustion.limit}"; the scout was not launched`,
@@ -499,6 +563,44 @@ export async function runCaseScout(
   }
 
   let reply: SubagentResult;
+  // Write-ahead checkpoint BEFORE the launch: a scout delegation is the run's
+  // largest token spend, so an interruption during it must leave a validated
+  // record that the attempt was accepted (it counts), not a silent gap.
+  if (options.diagnostics !== undefined) {
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-launch-accepted',
+        status: 'resumable',
+        completedStages: ['child-launch-accepted'],
+        pendingStages: [
+          'child-result-received',
+          'child-result-validated',
+          'artifact-published',
+          'evidence-handoff-prepared',
+          'evidence-transaction-committed',
+        ],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: { published: 'scout.checkpoint.published', failed: 'scout.checkpoint.failed' },
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'case-scout',
+        executionId,
+        assignmentSha256,
+        role: assignment.role,
+      },
+    );
+  }
   try {
     // PB-017: every launch goes through the guard, as the Workspace Lead, at
     // depth exactly 1. The runtime re-checks the allowlist against the role
@@ -522,6 +624,44 @@ export async function runCaseScout(
     // against the scout's budget even though its result is never adopted.
     const rejected = cause instanceof DelegationRejectedError ? cause : undefined;
     const exhaustedBy = rejected?.result === undefined ? null : recordUsage(rejected.result.usage);
+    emit({
+      ...emitBase,
+      severity: rejected !== undefined ? 'warning' : 'error',
+      category: 'delegation',
+      code: 'scout.run.delegation-failed',
+      status: rejected !== undefined ? 'refused' : 'failed',
+      ...(rejected?.result !== undefined
+        ? {
+            sessionId: rejected.result.sessionId,
+            childSessionIds: rejected.result.childSessionIds,
+            usage: {
+              toolCalls: rejected.result.usage.toolCalls,
+              elapsedMs: rejected.result.usage.elapsedMs,
+              ...(rejected.result.usage.inputTokens !== undefined
+                ? { inputTokens: rejected.result.usage.inputTokens }
+                : {}),
+              ...(rejected.result.usage.outputTokens !== undefined
+                ? { outputTokens: rejected.result.usage.outputTokens }
+                : {}),
+            },
+          }
+        : {}),
+      error: normalizeFailure({
+        ...(rejected !== undefined ? { code: 'delegation-violated' as const } : {}),
+        cause,
+        stage: 'case-scout',
+        operation: 'launchSpecialist',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        ...(rejected !== undefined
+          ? {
+              suggestedAction:
+                'fix the assignment configuration; the refusal is recorded with the run result',
+            }
+          : {}),
+        redactRoots,
+      }),
+    });
     return {
       status: 'delegation-failed',
       reason:
@@ -543,6 +683,33 @@ export async function runCaseScout(
     try {
       candidate = JSON.parse(reply.finalText);
     } catch {
+      emit({
+        ...emitBase,
+        severity: 'warning',
+        category: 'validation',
+        code: 'scout.run.reply-rejected',
+        status: 'rejected',
+        sessionId: reply.sessionId,
+        usage: {
+          toolCalls: reply.usage.toolCalls,
+          elapsedMs: reply.usage.elapsedMs,
+          ...(reply.usage.inputTokens !== undefined
+            ? { inputTokens: reply.usage.inputTokens }
+            : {}),
+          ...(reply.usage.outputTokens !== undefined
+            ? { outputTokens: reply.usage.outputTokens }
+            : {}),
+        },
+        error: normalizeFailure({
+          code: 'malformed-response',
+          cause: 'reply is not JSON',
+          stage: 'case-scout',
+          operation: 'parseReply',
+          partialWorkPreserved: true,
+          assignmentId: executionId,
+          redactRoots,
+        }),
+      });
       return {
         status: 'rejected',
         reason: 'reply is not JSON',
@@ -563,6 +730,34 @@ export async function runCaseScout(
         : cause instanceof z.ZodError
           ? cause.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`)
           : [describeError(cause)];
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'scout.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      usage: {
+        toolCalls: reply.usage.toolCalls,
+        elapsedMs: reply.usage.elapsedMs,
+        ...(reply.usage.inputTokens !== undefined ? { inputTokens: reply.usage.inputTokens } : {}),
+        ...(reply.usage.outputTokens !== undefined
+          ? { outputTokens: reply.usage.outputTokens }
+          : {}),
+      },
+      detail: { issues: issues.slice(0, 10) },
+      error: normalizeFailure({
+        ...(cause instanceof ScoutFindingsValidationError
+          ? {}
+          : { code: 'schema-validation-failed' as const }),
+        cause,
+        stage: 'case-scout',
+        operation: 'parseScoutFindingsForAssignment',
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        redactRoots,
+      }),
+    });
     return {
       status: 'rejected',
       reason:
@@ -579,6 +774,28 @@ export async function runCaseScout(
   // completion. The crossing is recorded either way; the dishonest claim is
   // what gets rejected, so incomplete research is never stored as complete.
   if (exhaustedBy !== null && findings.completion === 'complete') {
+    emit({
+      ...emitBase,
+      severity: 'warning',
+      category: 'validation',
+      code: 'scout.run.reply-rejected',
+      status: 'rejected',
+      sessionId: reply.sessionId,
+      budgetRemaining: budget.remaining(),
+      error: normalizeFailure({
+        code: 'scope-violation',
+        cause:
+          `result claims completion "complete" but its measured usage crossed ` +
+          `${exhaustedBy}; incomplete research is never presented as complete`,
+        stage: 'case-scout',
+        operation: 'completionHonestyCheck',
+        retryable: false,
+        partialWorkPreserved: true,
+        assignmentId: executionId,
+        suggestedAction: 'do not store the result; re-run the scout with the remaining budget',
+        redactRoots,
+      }),
+    });
     return {
       status: 'rejected',
       reason:
@@ -594,6 +811,81 @@ export async function runCaseScout(
   const resultRelativePath = `${SCOUT_RESULT_DIR}/scout-${artifactHash(bytes)}.json`;
   const { path, repeated } = publishArtifactOnce(root, resultRelativePath, bytes);
 
+  if (options.diagnostics !== undefined) {
+    emit({
+      ...emitBase,
+      severity: 'info',
+      category: 'artifact',
+      code: 'scout.run.completed',
+      status: repeated ? 'completed' : 'published',
+      sessionId: reply.sessionId,
+      artifact: { path: resultRelativePath, sha256: artifactHash(bytes) },
+      elapsedMs: reply.usage.elapsedMs,
+      usage: {
+        toolCalls: reply.usage.toolCalls,
+        elapsedMs: reply.usage.elapsedMs,
+        ...(reply.usage.inputTokens !== undefined ? { inputTokens: reply.usage.inputTokens } : {}),
+        ...(reply.usage.outputTokens !== undefined
+          ? { outputTokens: reply.usage.outputTokens }
+          : {}),
+      },
+      budgetRemaining: budget.remaining(),
+      detail: { completion: findings.completion, repeated },
+    });
+    // Checkpoint at the validated-result boundary: published artifact,
+    // budget state, and the pending PB-021 handoff are all recorded.
+    writeCheckpointEmitting(
+      resolve(workspacePath),
+      {
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        createdAt: now().toISOString(),
+        stage: 'child-result-validated',
+        status: 'resumable',
+        completedStages: [
+          'child-launch-accepted',
+          'child-result-received',
+          'child-result-validated',
+          'artifact-published',
+        ],
+        pendingStages: ['evidence-handoff-prepared', 'evidence-transaction-committed'],
+        artifactRefs: [{ path: resultRelativePath, sha256: artifactHash(bytes) }],
+        budget: {
+          limits: budget.limits,
+          totals: budget.resumeState().totals,
+          remaining: budget.remaining(),
+        },
+      },
+      emit,
+      {
+        codes: { published: 'scout.checkpoint.published', failed: 'scout.checkpoint.failed' },
+        taskId: options.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        stage: 'case-scout',
+        executionId,
+        assignmentSha256,
+        role: assignment.role,
+        sessionId: reply.sessionId,
+      },
+    );
+  }
+
+  const handoff = scoutProposals(findings, assignment);
+  if (options.diagnostics !== undefined) {
+    emit({
+      ...emitBase,
+      severity: 'info',
+      category: 'evidence',
+      code: 'scout.handoff.prepared',
+      status: 'completed',
+      executionId,
+      detail: {
+        eligibleSources: handoff.proposals.sources.length,
+        ineligibleProposals: handoff.ineligibleProposals.length,
+      },
+    });
+  }
+
   return {
     status: 'completed',
     assignment,
@@ -603,7 +895,7 @@ export async function runCaseScout(
     resultPath: path,
     resultRelativePath,
     repeated,
-    handoff: scoutProposals(findings, assignment),
+    handoff,
     usage: reply.usage,
     budget: report,
   };
@@ -629,10 +921,41 @@ export async function runCaseScouts(
 ): Promise<CaseScoutRun[]> {
   return Promise.all(
     launches.map((options) =>
-      runCaseScout(workspacePath, runtime, options).catch((cause: unknown) => ({
-        status: 'failed' as const,
-        reason: describeError(cause),
-      })),
+      runCaseScout(workspacePath, runtime, options).catch((cause: unknown) => {
+        // Failure isolation: a scout that throws (unusable workspace, invalid
+        // configuration) becomes its own failed run; the event says which
+        // launch it was, by input index, since no assignment hash exists yet.
+        const index = launches.indexOf(options);
+        emitEvent(
+          options.diagnostics,
+          {
+            severity: 'error',
+            category: 'delegation',
+            code: 'scout.run.failed',
+            status: 'failed',
+            taskId: options.taskId,
+            ...(options.runId !== undefined ? { runId: options.runId } : {}),
+            role: options.role,
+            delegationDepth: 1,
+            stage: 'case-scout',
+            operation: 'runCaseScout',
+            ...(index >= 0 ? { detail: { launchIndex: index } } : {}),
+            error: normalizeFailure({
+              cause,
+              stage: 'case-scout',
+              operation: 'runCaseScout',
+              partialWorkPreserved: false,
+              assignmentId: `${options.role}#${index}`,
+              redactRoots: [resolve(workspacePath)],
+            }),
+          },
+          options.now,
+        );
+        return {
+          status: 'failed' as const,
+          reason: describeError(cause),
+        };
+      }),
     ),
   );
 }

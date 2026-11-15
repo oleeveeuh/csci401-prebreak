@@ -44,7 +44,7 @@ releaseVerifiedResponse(workspacePath, {
 
 The outcome is a discriminated union:
 
-- `{ status: 'released', response, snapshot, responseSha256, verification,
+- `{ status: 'released', taskId, response, snapshot, responseSha256, verification,
  reviewBundle, evidenceStateSha256, repeated }` — `response` is PB-019's
   public output (exactly `summary`, `dossierPatches`, `attemptedFieldIds`,
   `remainingFieldIds`, `supportingPaths`); `snapshot` names the immutable
