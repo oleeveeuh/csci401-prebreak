@@ -566,6 +566,39 @@ function show(values: FindingValue[]): string {
   return (text.length > 80 ? `${text.slice(0, 77)}…` : text).replace(/\|/g, '\\|');
 }
 
+/** The scorecard's headline scores, one line each (the score-run CLIs print these). */
+export function renderScorecardSummary(card: RunScorecard): string[] {
+  const pct = (r: number | null) => (r === null ? 'n/a' : `${Math.round(r * 100)}%`);
+  const lines = [
+    `Contract gate: ${card.gate.passed ? 'passed' : `FAILED\n  - ${card.gate.issues.join('\n  - ')}`}`,
+  ];
+  if (card.scores) {
+    const s = card.scores;
+    const nonzero = (
+      o: Record<string, number | { expected: number; matched: number } | undefined>,
+    ) =>
+      Object.entries(o)
+        .filter(([, n]) => n !== undefined && (typeof n === 'number' ? n > 0 : true))
+        .map(([k, n]) => `${k} ${typeof n === 'number' ? n : `${n!.matched}/${n!.expected}`}`)
+        .join(', ') || 'none';
+    lines.push(
+      `Coverage: ${s.coverage.attempted}/${s.coverage.requested} requested fields attempted (${pct(s.coverage.attemptedRate)}), ${s.coverage.remaining} remaining`,
+      `Accuracy: ${s.accuracy.agree}/${s.accuracy.compared} compared values agree (${pct(s.accuracy.agreementRate)}); ${s.accuracy.conflictIncludesReference} conflict(s) include the reference value`,
+      `Recoverable: ${s.recoverable.count} field(s) the reference answers that the run did not`,
+      `Citations: ${s.citations.citedClaims}/${s.citations.valueClaims} value claims cite a source (${pct(s.citations.coverage)}); verified sources ${pct(s.citations.accuracy)}`,
+      `Support: ${nonzero(s.support)}`,
+      `Claims: ${nonzero(s.claims)}`,
+      `Authority of cited sources: ${nonzero(s.citations.authorities)}`,
+      `Reference limitations matched: ${nonzero(s.uncertainty.expected)}`,
+    );
+  }
+  if (card.unusedClassifications.length)
+    lines.push(
+      `Unused classifications (no disagreement): ${card.unusedClassifications.join(', ')}`,
+    );
+  return lines;
+}
+
 /** Ian's first-run table: one row per referenced field, disagreements first. */
 export function renderComparisonTable(card: RunScorecard): string {
   if (card.fields === null)

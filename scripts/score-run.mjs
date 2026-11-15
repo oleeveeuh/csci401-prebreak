@@ -15,7 +15,11 @@ import { readFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
-import { renderComparisonTable, scoreSavedRun } from '../dist/evaluation/score-run.js';
+import {
+  renderComparisonTable,
+  renderScorecardSummary,
+  scoreSavedRun,
+} from '../dist/evaluation/score-run.js';
 import { DisagreementClassification, RunReference } from '../dist/schemas/run-scoring.js';
 
 const [resultArg, referenceArg, verificationPath, classificationsArg] = process.argv.slice(2);
@@ -42,37 +46,8 @@ const card = scoreSavedRun(workspace, taskId, {
   ...(classifications ? { classifications } : {}),
 });
 
-const pct = (r) => (r === null ? 'n/a' : `${Math.round(r * 100)}%`);
 if (reference.fictional)
   console.log('NOTE: the reference is fictional; these scores test the scorer.\n');
 console.log(`Case ${card.caseId}`);
-console.log(
-  `Contract gate: ${card.gate.passed ? 'passed' : `FAILED\n  - ${card.gate.issues.join('\n  - ')}`}`,
-);
-if (card.scores) {
-  const s = card.scores;
-  console.log(
-    `Coverage: ${s.coverage.attempted}/${s.coverage.requested} requested fields attempted (${pct(s.coverage.attemptedRate)}), ${s.coverage.remaining} remaining`,
-  );
-  console.log(
-    `Accuracy: ${s.accuracy.agree}/${s.accuracy.compared} compared values agree (${pct(s.accuracy.agreementRate)}); ${s.accuracy.conflictIncludesReference} conflict(s) include the reference value`,
-  );
-  console.log(
-    `Recoverable: ${s.recoverable.count} field(s) the reference answers that the run did not`,
-  );
-  console.log(
-    `Citations: ${s.citations.citedClaims}/${s.citations.valueClaims} value claims cite a source (${pct(s.citations.coverage)}); verified sources ${pct(s.citations.accuracy)}`,
-  );
-  const nonzero = (o) =>
-    Object.entries(o)
-      .filter(([, n]) => (typeof n === 'number' ? n > 0 : true))
-      .map(([k, n]) => `${k} ${typeof n === 'number' ? n : `${n.matched}/${n.expected}`}`)
-      .join(', ') || 'none';
-  console.log(`Support: ${nonzero(s.support)}`);
-  console.log(`Claims: ${nonzero(s.claims)}`);
-  console.log(`Authority of cited sources: ${nonzero(s.citations.authorities)}`);
-  console.log(`Reference limitations matched: ${nonzero(s.uncertainty.expected)}`);
-}
-if (card.unusedClassifications.length)
-  console.log(`Unused classifications (no disagreement): ${card.unusedClassifications.join(', ')}`);
+for (const line of renderScorecardSummary(card)) console.log(line);
 console.log(`\n${renderComparisonTable(card)}`);
