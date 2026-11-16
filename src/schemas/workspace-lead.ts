@@ -102,7 +102,11 @@ export const DelegationRejection = z.strictObject({
 });
 export type DelegationRejection = z.infer<typeof DelegationRejection>;
 
-/** PB-018: one retry of one field, requested after the field failed. */
+/**
+ * PB-018: one retry of one field, requested after the field failed, or
+ * (PB-041 phase 2) because an audit review asked for the field's research
+ * to be redone.
+ */
 export const LeadRetry = z.strictObject({
   fieldId: Id,
   /** Why the retry was requested (from the caller). */
@@ -120,6 +124,18 @@ export const LeadRetry = z.strictObject({
       to: BudgetLimits,
       /** The limitation that had stopped the run, which the raise cleared. */
       clearedExhaustion: BudgetLimitation.optional(),
+    })
+    .optional(),
+  /**
+   * Set when a PB-041 review's research correction asked for the retry. Only
+   * such a retry may reopen a field that completed with a finding.
+   */
+  requestedBy: z
+    .strictObject({
+      kind: z.literal('audit-correction'),
+      auditId: Id,
+      reviewId: Id,
+      correctionIds: z.array(Id).min(1),
     })
     .optional(),
   at: IsoDate,

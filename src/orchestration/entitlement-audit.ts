@@ -15,8 +15,8 @@
  *   `scripts/fixture-audit-judge.mjs`) and validates every answer.
  *
  * Each review returns a structured `pass` / `redo` / `escalate` verdict with
- * schema-valid correction requests. Routing those corrections through
- * bounded retries (PB-018) is phase 2.
+ * schema-valid correction requests. Phase 2's `audit-correction-loop.ts`
+ * acts on them in bounded rounds (PB-018 retries for research corrections).
  *
  * Nothing here writes to the evidence store, the verification record, or the
  * export. Audits and reviews are immutable, content-addressed artifacts under
