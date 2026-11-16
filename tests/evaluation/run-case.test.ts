@@ -983,8 +983,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
     expect(reviewed!.verification).toMatchObject({ counts: { verified: 1 } });
     expect(reviewed!.verification!.note).not.toContain('failed');
 
-    // Visible in the run record: one failure, and a limitation naming the task.
-    expect(record.metrics.failures).toMatchObject({ value: 1 });
+    // Visible in the run record: 3 failures = 1 reviewer failure + 1 failed standards launch per
+    // task (noStandardsRuntime throws on every standards.* launch, PB-052 Scope 5 counts each).
+    expect(record.metrics.failures).toMatchObject({ value: 3 });
     expect(record.limitations).toContain(
       `Task ${failed!.taskId}: 1 support review call failed without a verdict (provider-unavailable: 1). Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.`,
     );
@@ -1085,7 +1086,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
               contradicted: 0,
             });
           }
-          expect(bridged.record.metrics.failures).toMatchObject({ value: 2 });
+          // 4 = 2 reviewer failures + 1 failed standards launch per task (noStandardsRuntime
+          // throws on every standards.* launch; PB-052 Scope 5 counts each).
+          expect(bridged.record.metrics.failures).toMatchObject({ value: 4 });
           expectNoKeyAnywhere(bridged);
 
           // 2. The reviewer as the CLI builds it: the key is refused before any
@@ -1103,7 +1106,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
           expect(refused.record.tasks[1]!.verification!.note).toContain(
             '1 claim was not sent for review because review calls stopped after an earlier failure (credential-malformed: 1)',
           );
-          expect(refused.record.metrics.failures).toMatchObject({ value: 2 });
+          // 4 = 2 reviewer failures + 1 failed standards launch per task (noStandardsRuntime
+          // throws on every standards.* launch; PB-052 Scope 5 counts each).
+          expect(refused.record.metrics.failures).toMatchObject({ value: 4 });
           expectNoKeyAnywhere(refused);
         });
       } finally {
