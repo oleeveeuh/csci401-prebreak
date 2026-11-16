@@ -597,6 +597,18 @@ function standardsUsage(synthesis: StandardsSynthesis): {
 // ─── The run ─────────────────────────────────────────────────────────────────
 
 /**
+ * Per-launch synthesis limits. The prompt makes the model echo every supplied
+ * fact, source and passage, so the smallest valid Sanger reply runs to about
+ * 6,900 tokens (standards.allowed_uses); a lower cap pays for replies that are
+ * then rejected as truncated. The timeout is ClaudeConfig's maximum. The CLI
+ * builds the live adapter from these same numbers.
+ */
+export const DEFAULT_SYNTHESIS_LIMITS = {
+  maxElapsedMs: 120_000,
+  maxOutputTokens: 16_384,
+} as const;
+
+/**
  * Run the case. Resolves with the final record for `completed` and
  * `failed-partial` runs; rejects after writing an `interrupted` record when
  * the run could not go on.
@@ -610,10 +622,7 @@ export async function runEvaluationCase(
   const runDate = IsoDate.parse(options.runDate ?? clock().toISOString().slice(0, 10));
   const extraction = { maxPages: options.extraction?.maxPages ?? 500 };
   const extractionTimeoutMs = options.extraction?.timeoutMs ?? 30_000;
-  const synthesisLimits = options.synthesisLimits ?? {
-    maxElapsedMs: 30_000,
-    maxOutputTokens: 2048,
-  };
+  const synthesisLimits = options.synthesisLimits ?? DEFAULT_SYNTHESIS_LIMITS;
 
   // Live mode is refused before any directory exists.
   let authorization: LiveAuthorization | null = null;
