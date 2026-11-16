@@ -559,6 +559,8 @@ function standardsDetail(outcome: StandardsFieldOutcome): string {
       return `reading rested only on waiver evidence ${outcome.waiverEvidenceIds.join(', ')}`;
     case 'normalization-rejected':
       return `normalization-rejected: ${outcome.reason}`;
+    case 'deterministic-skipped':
+      return `deterministic-skipped: ${outcome.reason}`;
     case 'failed':
       return `${outcome.stage}: ${outcome.reason}`;
   }
@@ -567,6 +569,9 @@ function standardsDetail(outcome: StandardsFieldOutcome): string {
 const STANDARDS_LAUNCHED = new Set<StandardsFieldOutcome['kind']>([
   'adopted',
   'waiver-reading-rejected',
+  // Scope 4: count post-launch normalization-rejected outcomes; pre-launch ones have no usage
+  // and are excluded below.
+  'normalization-rejected',
   'failed',
 ]);
 
@@ -587,8 +592,11 @@ function standardsUsage(synthesis: StandardsSynthesis): {
   };
   for (const outcome of synthesis.outcomes) {
     if (!STANDARDS_LAUNCHED.has(outcome.kind)) continue;
-    totals.requests += 1;
     const usage: UsageSnapshot | undefined = 'usage' in outcome ? outcome.usage : undefined;
+    // Scope 4: a pre-launch normalization-rejected outcome has no usage; don't count it as a
+    // request (the model was never called).  Post-launch ones carry usage and are counted.
+    if (outcome.kind === 'normalization-rejected' && usage === undefined) continue;
+    totals.requests += 1;
     if (usage === undefined || usage.inputTokens === undefined) totals.incomplete = true;
     totals.inputTokens += usage?.inputTokens ?? 0;
     totals.outputTokens += usage?.outputTokens ?? 0;
@@ -760,6 +768,7 @@ export async function runEvaluationCase(
     incomplete: false,
   };
   let failures = 0;
+  const failedFieldIds: string[] = [];
   let attempted = false;
 
   const tasks: TaskRecord[] = loaded.requests.map((entry) => ({
@@ -860,7 +869,11 @@ export async function runEvaluationCase(
         outputTokens: tokens(usage.outputTokens),
         estimatedCostUsd: tokens(usage.estimatedCostUsd),
         retries: measured(0, 'by design: the Claude adapter never retries'),
-        failures: measured(failures, 'stages, synthesis steps, and tasks that threw'),
+        failures: measured(
+          failures,
+          'stages, synthesis steps, per-field synthesis launches, and tasks that threw',
+        ),
+        failedFieldIds: [...failedFieldIds],
         budgetRecordedCostUsd: dryRun
           ? unavailable('dry run: no budget controller was constructed')
           : options.live!.budget === undefined
@@ -1188,6 +1201,8 @@ export async function runEvaluationCase(
 
     const lawFields = requested.filter((id) => LAW_DOMAINS.has(getField(id)?.domain ?? ''));
     let law: CodeStatuteOutcome | undefined;
+    // Hoisted so runStandardsSynthesis can receive zoneDesignation (Scope 1).
+    let zoningDistricts: string[] = [];
     if (lawFields.length > 0) {
       const fromZoning = [
         ...new Set(
@@ -1196,7 +1211,7 @@ export async function runEvaluationCase(
             .map((item) => item.fact.value),
         ),
       ];
-      const zoningDistricts = fromZoning.length > 0 ? fromZoning : config.fallbackZoningDistricts;
+      zoningDistricts = fromZoning.length > 0 ? fromZoning : config.fallbackZoningDistricts;
       law = await runStage(
         'PB-029',
         'code and statute search',
@@ -1269,6 +1284,11 @@ export async function runEvaluationCase(
             kind: outcome.kind,
             detail: landUseDetail(outcome),
           });
+          // Scope 5: count per-field launch failures.
+          if (outcome.kind === 'failed') {
+            failures += 1;
+            failedFieldIds.push(outcome.fieldId);
+          }
         }
         task.synthesis.push({
           step,
@@ -1325,7 +1345,11 @@ export async function runEvaluationCase(
           const synthesis = await runStandardsSynthesis(
             ws,
             taskId,
-            { handoffs: { law }, ...(runtime !== undefined ? { runtime } : {}) },
+            {
+              handoffs: { law },
+              ...(runtime !== undefined ? { runtime } : {}),
+              ...(zoningDistricts[0] !== undefined ? { zoneDesignation: zoningDistricts[0] } : {}),
+            },
             { ...synthesisOptions, requestedFieldIds: requested },
           );
           synthesisStepsRun.add(step);
@@ -1342,6 +1366,11 @@ export async function runEvaluationCase(
               kind: outcome.kind,
               detail: standardsDetail(outcome),
             });
+            // Scope 5: count per-field launch failures.
+            if (outcome.kind === 'failed') {
+              failures += 1;
+              failedFieldIds.push(outcome.fieldId);
+            }
           }
           task.synthesis.push({
             step,
@@ -1508,6 +1537,12 @@ export async function runEvaluationCase(
             1e6,
         ) / 1e6;
       usage.incomplete ||= spendingAfter.incomplete;
+    } else if (supportReviewer !== undefined && spendingBefore === null) {
+      // Scope 4: reviewer was used but does not expose its spending counter.
+      limitations.add(
+        'Support reviewer requests are not included in modelRequests: the reviewer does not expose a ' +
+          'spending counter. PB-051 would need to add a public spending property to PassageSupportReviewer.',
+      );
     }
     // PB-051: a review call that failed left its one claim unverifiable and
     // the record was still written. Each such call counts as a failure, and

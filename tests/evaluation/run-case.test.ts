@@ -983,8 +983,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
     expect(reviewed!.verification).toMatchObject({ counts: { verified: 1 } });
     expect(reviewed!.verification!.note).not.toContain('failed');
 
-    // Visible in the run record: one failure, and a limitation naming the task.
-    expect(record.metrics.failures).toMatchObject({ value: 1 });
+    // Visible in the run record: 3 failures = 1 reviewer failure + 1 failed standards launch per
+    // task (noStandardsRuntime throws on every standards.* launch, PB-052 Scope 5 counts each).
+    expect(record.metrics.failures).toMatchObject({ value: 3 });
     expect(record.limitations).toContain(
       `Task ${failed!.taskId}: 1 support review call failed without a verdict (provider-unavailable: 1). Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.`,
     );
@@ -1085,7 +1086,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
               contradicted: 0,
             });
           }
-          expect(bridged.record.metrics.failures).toMatchObject({ value: 2 });
+          // 4 = 2 reviewer failures + 1 failed standards launch per task (noStandardsRuntime
+          // throws on every standards.* launch; PB-052 Scope 5 counts each).
+          expect(bridged.record.metrics.failures).toMatchObject({ value: 4 });
           expectNoKeyAnywhere(bridged);
 
           // 2. The reviewer as the CLI builds it: the key is refused before any
@@ -1103,7 +1106,9 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
           expect(refused.record.tasks[1]!.verification!.note).toContain(
             '1 claim was not sent for review because review calls stopped after an earlier failure (credential-malformed: 1)',
           );
-          expect(refused.record.metrics.failures).toMatchObject({ value: 2 });
+          // 4 = 2 reviewer failures + 1 failed standards launch per task (noStandardsRuntime
+          // throws on every standards.* launch; PB-052 Scope 5 counts each).
+          expect(refused.record.metrics.failures).toMatchObject({ value: 4 });
           expectNoKeyAnywhere(refused);
         });
       } finally {
@@ -1111,6 +1116,121 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
       }
     },
   );
+});
+
+describe('PB-052 runner accounting', { timeout: 120_000 }, () => {
+  const authorization = (caseId: string) => ({
+    caseId,
+    ceilingUsd: 2,
+    maxRequests: 10,
+    model: 'claude-sonnet-5-5',
+    authorizedBy: 'test fixture',
+    date: RUN_DATE,
+  });
+
+  it('PB-052 scope 4: standards launches with any STANDARDS_LAUNCHED outcome are counted in modelRequests', async () => {
+    // A one-request case with standards.max_height only.  The scripted runtime returns
+    // 'unavailable' for direct-source-quotation evidence (no value candidates), which
+    // produces an 'adopted' outcome (resolutionStatus: 'unavailable').  'adopted' is in
+    // STANDARDS_LAUNCHED → counted in modelRequests.  This proves the
+    // standardsUsage → usage.requests → record.metrics.modelRequests wiring.
+    //
+    // Note: triggering a post-launch 'normalization-rejected' outcome requires value
+    // candidates in the evidence (non-direct-source-quotation derivation).  Since all
+    // code-statute provisions have derivation 'direct-source-quotation', the normalization
+    // gate for evidenced fields cannot be triggered by fixture resolvers alone.  The
+    // STANDARDS_LAUNCHED set includes 'normalization-rejected' for when it fires in
+    // production (via PB-028 zone-data value candidates).
+    const out = roots.newRoot();
+
+    const caseDir = join(roots.newRoot(), 'height-only-case');
+    mkdirSync(join(caseDir, 'requests'), { recursive: true });
+    mkdirSync(join(caseDir, 'sources'));
+    const noteBytes = '{"fixture":true}\n';
+    writeFileSync(join(caseDir, 'sources/note.json'), noteBytes);
+    writeFileSync(
+      join(caseDir, 'sources.manifest.json'),
+      JSON.stringify({
+        version: 1,
+        sources: [
+          { id: 'note', file: 'sources/note.json', sha256: sha256(noteBytes), inGit: false },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(caseDir, 'requests/request-a.json'),
+      JSON.stringify({
+        version: 1,
+        taskId: 'eval-task-height',
+        objective: 'Height field only test (fictional)',
+        subject: {
+          apn: '0123-456-789',
+          address: '100 Main Street, Example, CA 90000',
+          jurisdiction: 'City of Example',
+          county: 'Example County',
+          state: 'CA',
+        },
+        projectContext: { developmentIntent: 'Test' },
+        requestedFieldIds: ['standards.max_height'],
+        existingFindings: [],
+        documents: [],
+      }),
+    );
+
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      mode: 'live',
+      live: {
+        runtime: scriptedRuntime(),
+        authorization: authorization('height-only-case'),
+        provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+      },
+    });
+
+    // 1 task × 1 standards.max_height launch = 1 request counted in modelRequests.
+    // 'adopted' IS in STANDARDS_LAUNCHED → counted.
+    expect(record.metrics.modelRequests).toMatchObject({ value: 1 });
+    // 'adopted' is not a 'failed' kind — failures stays 0.
+    expect(record.metrics.failures).toMatchObject({ value: 0 });
+    expect(record.metrics.failedFieldIds).toEqual([]);
+  });
+
+  it('PB-052 scope 5: per-field synthesis launch failures increment failures count and populate failedFieldIds', async () => {
+    // A runtime that throws for every standards.* launch.  PB-033 catches it
+    // per-field and records a 'failed' outcome; the step itself completes.
+    // Scope 5 wiring: failures += 1 and failedFieldIds.push per 'failed' outcome.
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const inner = scriptedRuntime();
+    const noStds = {
+      launches: inner.launches,
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        const task = JSON.parse(request.task) as {
+          assignment?: { task?: { catalogRowId?: string } };
+        };
+        if (task.assignment?.task?.catalogRowId?.startsWith('standards.')) {
+          throw new Error('no standards model in this test');
+        }
+        return inner.launchSubagent(request);
+      },
+    };
+
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      mode: 'live',
+      live: {
+        runtime: noStds,
+        authorization: authorization('synthetic-case'),
+        provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+      },
+    });
+
+    // 2 tasks × 1 standards.max_height per-field failure = 2 failures, both recorded.
+    expect(record.metrics.failures).toMatchObject({ value: 2 });
+    expect(record.metrics.failedFieldIds).toEqual(['standards.max_height', 'standards.max_height']);
+    // Per-field failures don't fail the whole task; both tasks complete normally.
+    expect(record.status).toBe('completed');
+  });
 });
 
 describe('PB-043 dry run over the Sanger case', () => {

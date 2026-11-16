@@ -248,7 +248,16 @@ export type StandardsFieldOutcome =
       assignmentSha256: string;
       /** The indeterminate reason from normalizeDevelopmentStandard. */
       reason: string;
-      usage: UsageSnapshot;
+      /** Absent when the field was blocked pre-launch (Scope 2); present when blocked post-launch. */
+      usage?: UsageSnapshot;
+    }
+  | {
+      fieldId: string;
+      /** Scope 3: standards.max_density skipped because deterministic evidence is already in store. */
+      kind: 'deterministic-skipped';
+      reason: string;
+      /** The existing evidence ID from ingestDeterministicDensity. */
+      existingEvidenceId: string;
     }
   | {
       fieldId: string;
@@ -348,6 +357,28 @@ export async function runStandardsSynthesis(
         remainingFieldIds.push(fieldId);
         continue;
       }
+
+      // Scope 3: skip paid launch for standards.max_density when ingestDeterministicDensity
+      // already wrote a derived evidence item.  The store was just read; reuse it.
+      if (fieldId === 'standards.max_density') {
+        const derivedItem = store.evidence.find(
+          (item) =>
+            item.subjectId === 'standards.max_density' &&
+            item.fact.derivation === 'arithmetic-from-cited-inputs',
+        );
+        if (derivedItem !== undefined) {
+          outcomes.push({
+            fieldId,
+            kind: 'deterministic-skipped',
+            reason:
+              `deterministic evidence ${derivedItem.evidenceId} is already in the store ` +
+              'from ingestDeterministicDensity; paid launch skipped',
+            existingEvidenceId: derivedItem.evidenceId,
+          });
+          attemptedFieldIds.push(fieldId);
+          continue;
+        }
+      }
     }
 
     const assemblyOptions: LandUseAssignmentOptions = {
@@ -394,6 +425,24 @@ export async function runStandardsSynthesis(
         requestBytes: built.requestBytes,
       });
       continue;
+    }
+
+    // Scope 2: always-blocked fields must not reach the launcher.
+    // standards.max_lot_coverage is permanently blocked: Table 2-3 says "None (10)" but
+    // footnote (10) is not in the saved Article 2 source, so normalization is always indeterminate.
+    if (fieldId === 'standards.max_lot_coverage') {
+      const preNorm = normalizeDevelopmentStandard(fieldId, '', inputs.zoneDesignation);
+      if (preNorm.kind === 'indeterminate') {
+        outcomes.push({
+          fieldId,
+          kind: 'normalization-rejected',
+          assignmentSha256,
+          reason: preNorm.reason,
+          // usage absent: the launch was skipped pre-launch.
+        });
+        remainingFieldIds.push(fieldId);
+        continue;
+      }
     }
 
     let run: SubagentResult;
