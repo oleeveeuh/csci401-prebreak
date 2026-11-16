@@ -176,20 +176,12 @@ use fixed rules.
 
 ## Releasing: PB-042's review reader
 
-PB-042's release gate reads PB-041 records through Olivia's
+PB-042's release gate reads PB-041 records through
 `EntitlementReviewBundleReader` (PB-049, `src/orchestration/review-bundle-reader.ts`).
-It finds the one audit whose verification matches the release, and its two
-reviews. It does not read correction-loop records yet:
-
-- it reports `correctionLoop` as `not-required` when both reviews pass and
-  `open` otherwise, so a loop's `complete` and `budget-limited` outcomes
-  are not carried through;
-- the loop writes one audit per round, so after a loop that ran more than
-  one round on the same verification, the reader finds several matching
-  audits and reports `unavailable`.
-
-Teaching that reader to use a loop's final round and outcome is a change to
-PB-049's code, proposed separately for Olivia's review.
+When a correction loop ends on the release's verification, the reader uses
+the loop's final round and carries its outcome; otherwise it reads the
+single matching audit as before. See
+[PB-049's discovery rules](pb-049.md#discovery-and-binding).
 
 ## The Claude judge, and auditing a PB-043 run
 

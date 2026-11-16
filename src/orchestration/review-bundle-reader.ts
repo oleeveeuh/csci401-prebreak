@@ -12,6 +12,15 @@
  *
  * Discovery and binding:
  *
+ * - PB-041 phase 2 first: a correction loop writes one audit per round, so
+ *   when a `correction-loop-1` record ends on the query's verification, the
+ *   loop's final round names the audit and the two reviews, and the bundle
+ *   carries the loop's outcome. A continued loop supersedes the record it
+ *   continues. Several current loops, an unreadable loop record, or a final
+ *   round whose records do not belong together are `unavailable`: a loop
+ *   record is never skipped, since it may hold the outcome that blocks the
+ *   release. With no loop record for the verification, the rules below
+ *   apply unchanged.
  * - The adapter is constructed with the workspace path; the release query
  *   carries the task and the PB-038 verification identity. The audit is the
  *   published record whose verification identity matches the query exactly;
@@ -28,9 +37,9 @@
  *
  * - `budgetLimited` is `false` on both reviewers: PB-041 phase 1 has no
  *   review-budget concept yet, so there is nothing to observe.
- * - `correctionLoop` is `not-required` when both reviewers pass and `open`
- *   otherwise: phase 1 publishes corrections but does not route them; the
- *   release gate then refuses a non-passing bundle as its own outcome.
+ * - Without a correction loop, `correctionLoop` is `not-required` when both
+ *   reviewers pass and `open` otherwise; the release gate then refuses a
+ *   non-passing bundle as its own outcome. With a loop, it is the loop's.
  * - `candidateOutputSha256` is omitted: phase 1 audits evidence and
  *   verification only, so binding falls back to the identity fields, which
  *   the release gate enforces.
@@ -57,16 +66,114 @@ import {
   readTaskContext,
 } from './task-artifacts.js';
 import { parseClaimVerificationRecord } from '../schemas/verification.js';
+import { readCorrectionLoop } from './audit-correction-loop.js';
+import type { CorrectionLoopOutcome, CorrectionLoopRecord } from '../schemas/correction-loop.js';
 
 /** Where this adapter looks for PB-041's published records. */
 const AUDIT_FILE = /^audit-([a-f0-9]{64})\.json$/;
 const REVIEW_FILE = /^review-([a-f0-9]{64})\.json$/;
+const LOOP_FILE = /^correction-loop-([a-f0-9]{64})\.json$/;
 
 /** One review located on disk, with its content-addressed path. */
 interface LocatedReview {
   review: ReturnType<typeof readAuditReview>;
   path: string;
   sha256: string;
+}
+
+/** The audit and reviews a bundle is mapped from, and the loop that chose them. */
+interface Selection {
+  audit: ReturnType<typeof readEntitlementAudit>;
+  auditPath: string;
+  auditSha256: string;
+  byKind: Map<string, LocatedReview>;
+  /** The PB-041 phase-2 correction loop's outcome, when a loop chose this round. */
+  correctionLoop: CorrectionLoopOutcome | null;
+  loopLimitations: string[];
+}
+
+/**
+ * PB-041 phase 2: the current correction loop for this verification, if any.
+ *
+ * A loop writes one audit per round, so when loop records exist they, not
+ * the audit files, say which round is final. Returns null when the task has
+ * no loop record for this verification (the phase-1 path then applies), the
+ * selection when exactly one current loop matches, and a reason (fail
+ * closed) when a loop record cannot be read, several current loops match,
+ * or the final round's records do not hold together.
+ */
+function locateCorrectionLoop(
+  workspacePath: string,
+  query: { taskId: string; verificationId: string; verificationSha256: string },
+): Selection | { reason: string } | null {
+  let names: string[];
+  try {
+    names = readdirSync(join(workspacePath, AUDIT_DIR)).filter((name) => LOOP_FILE.test(name));
+  } catch {
+    return null; // No audit directory: the phase-1 path reports it.
+  }
+  const loops: { record: CorrectionLoopRecord; path: string }[] = [];
+  for (const name of names) {
+    const path = `${AUDIT_DIR}/${name}`;
+    try {
+      loops.push({ record: readCorrectionLoop(workspacePath, query.taskId, path), path });
+    } catch (cause) {
+      // Unlike a stray audit, an unreadable loop record could hide the
+      // outcome that should block this release, so it is never skipped.
+      return {
+        reason: `the correction-loop record ${path} is not readable: ${String(cause)}`,
+      };
+    }
+  }
+  const finalRound = (loop: CorrectionLoopRecord) => loop.rounds[loop.rounds.length - 1]!;
+  const matching = loops.filter(
+    ({ record }) => finalRound(record).verification.sha256 === query.verificationSha256,
+  );
+  // A continued loop supersedes the record it continues.
+  const superseded = new Set(loops.flatMap(({ record }) => record.continuesFrom?.path ?? []));
+  const current = matching.filter(({ path }) => !superseded.has(path));
+  if (current.length === 0) return null;
+  if (current.length > 1)
+    return {
+      reason: `${current.length} correction loops end on this verification; the release refuses to choose between them`,
+    };
+  const { record, path } = current[0]!;
+  const last = finalRound(record);
+  let audit: ReturnType<typeof readEntitlementAudit>;
+  try {
+    audit = readEntitlementAudit(workspacePath, query.taskId, last.audit.path);
+  } catch (cause) {
+    return { reason: `the final audit of ${path} is not readable: ${String(cause)}` };
+  }
+  if (
+    audit.auditId !== last.audit.auditId ||
+    audit.verificationId !== query.verificationId ||
+    audit.verificationSha256 !== query.verificationSha256
+  )
+    return { reason: `the final audit of ${path} does not match this verification identity` };
+  const byKind = new Map<string, LocatedReview>();
+  for (const [kind, ref] of [
+    ['evidence-verifier', last.evidenceReview],
+    ['legal-judge', last.legalReview],
+  ] as const) {
+    let review: ReturnType<typeof readAuditReview>;
+    try {
+      review = readAuditReview(workspacePath, query.taskId, ref.path);
+    } catch (cause) {
+      return { reason: `the ${kind} review named by ${path} is not readable: ${String(cause)}` };
+    }
+    if (review.reviewer.kind !== kind || review.auditId !== audit.auditId)
+      return { reason: `${path} names a ${kind} review that does not belong to its final audit` };
+    byKind.set(kind, { review, path: ref.path, sha256: ref.sha256 });
+  }
+  return {
+    audit,
+    auditPath: last.audit.path,
+    auditSha256: last.audit.sha256,
+    byKind,
+    correctionLoop: record.outcome,
+    loopLimitations: record.limitations,
+  };
 }
 
 /**
@@ -85,6 +192,13 @@ export class EntitlementReviewBundleReader implements ReviewBundleReader {
     candidateOutputSha256: string | null;
   }): ReviewBundleResult {
     const unavailable = (reason: string): ReviewBundleResult => ({ kind: 'unavailable', reason });
+    // ── PB-041 phase 2: when a correction loop ends on this verification,
+    // its final round is the one to release from. ──
+    const looped = locateCorrectionLoop(this.workspacePath, query);
+    if (looped !== null) {
+      if ('reason' in looped) return unavailable(looped.reason);
+      return this.bundleFrom(query, looped);
+    }
     // ── Locate the audit whose verification identity matches the query. ──
     // Content-addressed names; the hash-bound reader re-proves each file's
     // bytes against its path before the record is trusted.
@@ -168,6 +282,20 @@ export class EntitlementReviewBundleReader implements ReviewBundleReader {
       );
     }
 
+    return this.bundleFrom(query, {
+      audit,
+      auditPath,
+      auditSha256,
+      byKind,
+      correctionLoop: null,
+      loopLimitations: [],
+    });
+  }
+
+  /** Map a selected audit and its two reviews into the release bundle. */
+  private bundleFrom(query: { taskId: string }, selection: Selection): ReviewBundleResult {
+    const unavailable = (reason: string): ReviewBundleResult => ({ kind: 'unavailable', reason });
+    const { audit, auditPath, auditSha256, byKind } = selection;
     // ── Identity: recompute the request hash the way the release stage does,
     // and take the evidence-state hash from the PB-038 record the audit names. ──
     let requestSha256: string;
@@ -212,11 +340,15 @@ export class EntitlementReviewBundleReader implements ReviewBundleReader {
       // is omitted and binding falls back to the identity fields.
       evidenceVerifier,
       legalJudge,
-      // Phase-1 policy: reviews that passed need no corrections; anything
+      // A phase-2 loop's outcome is carried unchanged. Without one, the
+      // phase-1 policy: reviews that passed need no corrections; anything
       // else leaves the loop open (the gate reports it as its own outcome).
-      correctionLoop: bothPass ? 'not-required' : 'open',
-      // The audit's recorded limitations, carried verbatim.
-      limitations: [...audit.limitations],
+      correctionLoop: selection.correctionLoop ?? (bothPass ? 'not-required' : 'open'),
+      // The audit's recorded limitations, then the loop's, carried verbatim.
+      limitations: [
+        ...audit.limitations,
+        ...selection.loopLimitations.filter((text) => !audit.limitations.includes(text)),
+      ],
       escalation: escalationOf(evidenceVerifier, legalJudge, byKind),
     };
     return {
