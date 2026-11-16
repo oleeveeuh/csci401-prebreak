@@ -1,0 +1,17 @@
+[
+  {
+    "fieldId": "parcel.gross_acres",
+    "category": "scope",
+    "note": "Precision, not substance: the engine computes acreage from the County parcel outline to two decimals; the report states a rounded figure. Same parcel, same source family."
+  },
+  {
+    "fieldId": "jurisdiction.planning_agency",
+    "category": "scope",
+    "note": "Naming level, not substance: the engine names the County as the planning agency; the report names the County department within it."
+  },
+  {
+    "fieldId": "physical.flood_zone",
+    "category": "scope",
+    "note": "Wording, not substance: the engine gives FEMA's full label for Zone X (area of minimal flood hazard); the report gives the zone code alone. Same FEMA zone."
+  }
+]

@@ -193,7 +193,9 @@ reviewer accepts one); PB-041 validates it again. Any failure throws with
 fixed text, so it becomes a `judge-failed` escalation and no provider text
 reaches the review. After a credential failure or a budget refusal it sends
 nothing further. Its name and version are the legal reviewer's identity in
-every review it produces.
+every review it produces. Its requests use the runtime role `audit`, which the
+runtime's permission table registers; an unregistered role would be refused
+before anything is sent.
 
 `scripts/audit-evaluation-run.mjs` runs the correction loop over every task
 of a saved PB-043 run (run `pnpm build` first):

@@ -464,9 +464,12 @@ corrections back through bounded retries.
 
 Phase 1 has 20 tests over a real store, extraction, and verification record,
 with 10 deliberately broken rules each caught. The loop's 12 broken rules and
-the judge's 5 were each caught. **The live audit was not run.** On a dry run
-the judge has nothing to review, and the judge's role is not yet in the
-runtime's permission table, so its requests would be refused before sending.
+the judge's 5 were each caught. The judge first used a role the runtime's
+permission table did not know, so every live request would have been refused
+before sending; it now uses the registered `audit` role, and a test sends a
+request through the real Claude runtime (with a faked network) to prove it.
+**The live audit was not run.** On a dry run no claim is verified, so the
+judge has nothing to review; it needs the live run with the support reviewer.
 
 ## 11. PB-044: Scoring a run against a reference (Rishi)
 
@@ -499,10 +502,19 @@ values.
   points: a resolver that throws or returns malformed data, a failing model
   runtime, extraction timeouts, and an abort followed by a restart. Each
   faulted run is compared with a clean one, field by field. On the Sanger dry
-  run, no injected fault changed or invented a value. One weakness showed: a
-  resolver that cannot be built fails the whole task.
+  run, no injected fault changed or invented a value, and a restart after an
+  abort reproduced the clean run exactly. Three weaknesses showed:
+  - a resolver that cannot be built fails the whole task, losing 17 answers
+    that other stages had produced;
+  - when the zoning stage fails, `land_use.base_zoning_name` loses its value
+    but its recorded reason does not name the failed stage;
+  - the finding rules never mark a field `unavailable`, so a field whose
+    source failed shows as `remaining`, the same as one never attempted.
 - **#78** made those tests independent of which optional source files a
   checkout has.
+- **Disagreement classifications.** `examples/evaluation/sanger-run-01/classifications.json`
+  classifies the three disagreements in section 17 for the scorer's
+  comparison table. It holds no text or values from the report.
 
 ### 11.3 Verification
 
@@ -722,6 +734,11 @@ On the dry run:
   - `physical.flood_zone`: the engine gives FEMA's full label, "Zone X (area
     of minimal flood hazard)", and the report gives "Zone X". The same zone,
     worded differently.
+
+  All three are classified `scope` (a difference of precision or naming, not
+  of substance) in `examples/evaluation/sanger-run-01/classifications.json`,
+  which the scorer shows in its comparison table.
+
 - **Answered by the report, not by the run (11):** ownership, controlling
   entity, sphere of influence, General Plan designation, overlays, and the
   `standards.*` fields other than density. Most of these have no saved
@@ -756,7 +773,9 @@ Checked against the criteria set in D5 section 19.5.
   returns for it is rejected.
 - **No guard against a second paid run.** Running the live command twice
   spends twice, and interrupting it leaves the record unfinished.
-- **The live audit command is not ready** and was not run.
+- **The live audit was not run.** It needs the live run with the support
+  reviewer, because on a dry run no claim is verified and the judge has
+  nothing to review.
 - **Gaps in the public data:** ownership is not online, the General Plan is
   PDF maps only, and there is no County Williamson Act field to compare with
   the State's layer.

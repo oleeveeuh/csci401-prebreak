@@ -2,8 +2,12 @@
  * PB-041 phase 2: the Claude audit judge, offline. A scripted runtime stands
  * in for PB-045's ClaudeHarnessRuntime; nothing reaches the network.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { ClaudeHarnessRuntime } from '../../src/harness/claude-adapter.js';
+import { ClaudeConfig } from '../../src/harness/claude-config.js';
+import { KnownRoles } from '../../src/harness/tool-permissions.js';
 import {
+  AUDIT_JUDGE_ROLE,
   AUDIT_JUDGE_SYSTEM_PROMPT,
   ClaudeAuditJudge,
   auditJudgeTask,
@@ -73,7 +77,7 @@ describe('PB-041: the Claude audit judge', () => {
     });
     const [sent] = runtime.requests;
     expect(sent).toMatchObject({
-      role: 'audit-judge',
+      role: AUDIT_JUDGE_ROLE,
       delegationDepth: 1,
       toolAllowlist: [],
       systemPrompt: AUDIT_JUDGE_SYSTEM_PROMPT,
@@ -153,5 +157,42 @@ describe('PB-041: the Claude audit judge', () => {
       'section',
       'statement',
     ]);
+  });
+
+  it('uses a role the real runtime authorizes, so a live call is actually sent', async () => {
+    // Regression: the first version used role "audit-judge", which the
+    // runtime's permission table does not know, so every live request was
+    // refused before sending and became a judge-failed escalation.
+    expect(KnownRoles.safeParse(AUDIT_JUDGE_ROLE).success).toBe(true);
+    const fetch = vi.fn<typeof globalThis.fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: 'msg_fake',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-sonnet-5-5',
+          stop_reason: 'end_turn',
+          content: [{ type: 'text', text: '{"outcome":"sound","rationale":"primary record"}' }],
+          usage: { input_tokens: 400, output_tokens: 30 },
+        }),
+        { status: 200 },
+      ),
+    );
+    const runtime = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxOutputTokens: 2048, maxInputBytes: 32_768 }),
+    });
+    await runtime.start();
+    const judge = new ClaudeAuditJudge(runtime, { maxOutputTokens: 2048 });
+    await expect(judge.reviewConclusion(request)).resolves.toEqual({
+      outcome: 'sound',
+      rationale: 'primary record',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(String(fetch.mock.calls[0]![1]!.body)) as { tools?: unknown };
+    expect(body.tools).toBeUndefined();
+    expect(judge.ledger).toMatchObject({ calls: 1, failed: 0 });
+    await runtime.close();
   });
 });
