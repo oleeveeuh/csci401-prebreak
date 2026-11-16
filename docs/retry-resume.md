@@ -70,6 +70,24 @@ The raised limits must be valid and must leave room for the retry, or the call
 fails with `invalid-limits`. Usage so far still counts against them. The raise
 is recorded with the retry, including the exhaustion it cleared.
 
+### Retries an audit asks for (PB-041)
+
+A PB-041 review can find that a completed field's evidence is unsupported.
+Its correction loop then calls:
+
+```ts
+retryField(workspace, fieldId, {
+  reason: '…',
+  auditCorrection: { auditId, reviewId, correctionIds },
+});
+```
+
+With `auditCorrection`, a field that completed with a finding can be
+reopened too, not only a failed one. A field still being worked on never
+is. The retry records `requestedBy: { kind: 'audit-correction', … }`. Budget
+rules are the same as for any retry. See
+[the correction loop](entitlement-audit.md#phase-2-the-correction-loop).
+
 ## Limits
 
 - The usage of a call interrupted mid-delegation is not counted: the plan

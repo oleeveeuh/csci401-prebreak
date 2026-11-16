@@ -205,7 +205,15 @@ Live mode spends shared credits and is gated:
    from the authorization, `maxInputBytes: 32768` (the assembly's payload cap),
    and a PB-014 `BudgetController` whose `maxEstimatedCostUsd` is the ceiling.
    `ClaudeConfig` refuses a ceiling above its own caps (5 USD, 100 requests)
-   rather than lowering it silently.
+   rather than lowering it silently. Each synthesis launch gets
+   `DEFAULT_SYNTHESIS_LIMITS` (PB-050): 16,384 output tokens and 120 seconds,
+   at `output_config.effort` `low`. The prompt makes the model echo every
+   supplied fact, source and passage, so the smallest valid Sanger reply runs
+   to about 6,900 tokens (`standards.allowed_uses`); the earlier 2,048-token
+   cap paid for replies that were then rejected as truncated. The most the
+   code reserves for the 10 Sanger launches is $2.17 ($0.53 input, $1.64
+   output; $0.25 for the largest single launch), about $2.68 with the 12
+   support-review calls at PB-051's 2,048-token reviewer cap.
 3. Before the first launch the runner writes `live-attempt.json` with an
    exclusive create and fsync (the `claude:smoke` pattern), so an attempt is
    never silently reused. When the run ends it writes `live-receipt.json` with

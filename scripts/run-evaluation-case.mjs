@@ -34,6 +34,7 @@ import { URL, fileURLToPath } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
 import {
+  DEFAULT_SYNTHESIS_LIMITS,
   EvaluationCaseError,
   LiveModeRefused,
   knownCaseSetup,
@@ -131,7 +132,8 @@ if (live) {
       defaultModel: authorization.model,
       maxRequests: authorization.maxRequests,
       maxTotalCostUsd: authorization.ceilingUsd,
-      maxOutputTokens: 2048,
+      maxOutputTokens: DEFAULT_SYNTHESIS_LIMITS.maxOutputTokens,
+      maxElapsedMs: DEFAULT_SYNTHESIS_LIMITS.maxElapsedMs,
       // The assembly's payload cap is 32,768 bytes; match it so a planned
       // assignment is not refused again at the adapter's 16,384-byte default.
       maxInputBytes: 32_768,
@@ -151,7 +153,8 @@ if (live) {
           maxRequests: authorization.maxRequests,
           maxTotalCostUsd: authorization.ceilingUsd,
           maxInputBytes: 32_768,
-          maxOutputTokens: 512,
+          // PB-051: thinking counts against this cap; 512 truncated replies.
+          maxOutputTokens: 2048,
           maxElapsedMs: 60_000,
         },
       })

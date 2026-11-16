@@ -8,6 +8,10 @@
  * retried field are kept: a new attempt writes a new file. The next
  * `runLeadStep` call picks the field up.
  *
+ * A PB-041 research correction (`auditCorrection`) may also reopen a field
+ * that completed with a finding, since a review can find that finding's
+ * evidence unsupported. A field still being worked on is never reopened.
+ *
  * The retry runs on what is left of the run's budget. If that is used up,
  * the retry is refused unless the caller explicitly raises the limits, and
  * the raise is recorded with the retry.
@@ -31,6 +35,11 @@ export interface RetryOptions {
    * Only the limits given change; the result must leave room for the retry.
    */
   raiseLimits?: Partial<BudgetLimits>;
+  /**
+   * PB-041: the audit review whose research corrections asked for this
+   * retry. Recorded with the retry, and lets a completed field be reopened.
+   */
+  auditCorrection?: { auditId: string; reviewId: string; correctionIds: string[] };
 }
 
 export type RetryIssueCode =
@@ -106,11 +115,14 @@ export function retryField(
     if (field === undefined) {
       return fail('unknown-field', fieldId, `field ${fieldId} was not requested for this task`);
     }
-    if (!field.retryable) {
+    const auditReopen = options.auditCorrection !== undefined && field.category === 'completed';
+    if (!field.retryable && !auditReopen) {
       return fail(
         'not-retryable',
         fieldId,
-        `field ${fieldId} is ${field.category} (${field.reason}); only failed fields can be retried`,
+        options.auditCorrection !== undefined
+          ? `field ${fieldId} is ${field.category} (${field.reason}); only failed or completed fields can be retried`
+          : `field ${fieldId} is ${field.category} (${field.reason}); only failed fields can be retried`,
       );
     }
 
@@ -188,6 +200,16 @@ export function retryField(
       previousAttempts: step.attempts,
       newMaxAttempts: Math.max(stepMaxAttempts(step, plan), step.attempts + 1),
       ...(limitsRaised !== undefined ? { limitsRaised } : {}),
+      ...(options.auditCorrection !== undefined
+        ? {
+            requestedBy: {
+              kind: 'audit-correction' as const,
+              auditId: options.auditCorrection.auditId,
+              reviewId: options.auditCorrection.reviewId,
+              correctionIds: [...options.auditCorrection.correctionIds],
+            },
+          }
+        : {}),
       at: now().toISOString(),
     };
     step.status = 'planned';

@@ -16,7 +16,9 @@ export const ClaudeConfig = z.strictObject({
   // Role names are checked against runtime permissions before sending a request.
   roleModels: z.record(z.string().min(1), ClaudeModel).default({}),
   maxInputBytes: z.number().int().positive().max(32_768).default(16_384),
-  maxOutputTokens: z.number().int().positive().max(4096).default(2048),
+  // The upper bound fits the largest Sanger synthesis reply (standards.allowed_uses,
+  // about 6,900 tokens) with room for thinking, and stays a non-streaming size.
+  maxOutputTokens: z.number().int().positive().max(16_384).default(2048),
   maxElapsedMs: z.number().int().positive().max(120_000).default(30_000),
   maxRequestCostUsd: z.number().positive().max(1).default(1),
   maxTotalCostUsd: z.number().positive().max(5).default(5),

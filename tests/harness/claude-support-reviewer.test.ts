@@ -11,7 +11,10 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ClaudeSupportReviewer,
+  ClaudeSupportReviewError,
   CLAUDE_SUPPORT_REVIEWER_NAME,
+  SupportReviewTransportError,
+  supportReviewChildBridgeTransport,
   type SupportReviewTransport,
 } from '../../src/harness/claude-support-reviewer.js';
 import { ClaudeRequestError } from '../../src/harness/claude-adapter.js';
@@ -255,7 +258,7 @@ describe('PB-049 support reviewer: budgets and caps', () => {
   });
 
   it('throws budget-exceeded when a valid response costs more than the run budget allows', () => {
-    // The reservation (~0.012 USD) fits the remaining budget, the measured
+    // The reservation (~0.03 USD) fits the remaining budget, the measured
     // cost (0.201 USD) does not: the refusal must come after the response,
     // classified as budget-exceeded, with the reservation retained.
     const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 0.05 }));
@@ -310,8 +313,9 @@ describe('PB-049 support reviewer: the default child bridge (loopback, offline)'
   const withLoopbackServer = async (
     status: number,
     run: (endpoint: string) => Promise<void>,
+    delayMs = 0,
   ): Promise<void> => {
-    const server = spawn(process.execPath, [HELPER, String(status)], {
+    const server = spawn(process.execPath, [HELPER, String(status), String(delayMs)], {
       stdio: ['ignore', 'pipe', 'inherit'],
     });
     const portLine = new Promise<string>((resolve, reject) => {
@@ -377,6 +381,434 @@ describe('PB-049 support reviewer: the default child bridge (loopback, offline)'
     });
     restoreProcessEnv();
   }, 30_000);
+
+  // ── PB-051: the bridge reports a fixed category and relays no text ──────
+  // A dummy value shaped like a key pasted with a line break in the middle.
+  // Node's fetch refuses the header and its own error quotes the value in full.
+  const BROKEN_KEY = 'sk-ant-dummy-AAAA1111\nBBBB2222-CANARY';
+  const expectNoKey = (text: string): void => {
+    expect(text).not.toContain('sk-ant-dummy-AAAA1111');
+    expect(text).not.toContain('BBBB2222-CANARY');
+  };
+
+  it('reports a fetch failure on a key with a line break as a fixed category, without the key', async () => {
+    snapshotProcessEnv();
+    process.env['ANTHROPIC_API_KEY'] = BROKEN_KEY;
+    await withLoopbackServer(200, async (endpoint) => {
+      // The raw bridge, without the reviewer's own key check in front of it:
+      // the child's fetch really does fail on the header here.
+      const bridge = supportReviewChildBridgeTransport(endpoint);
+      let thrown: unknown;
+      try {
+        bridge({ body: '{}', timeoutMs: 20_000 });
+      } catch (error) {
+        thrown = error;
+      }
+      expect(thrown).toBeInstanceOf(SupportReviewTransportError);
+      const error = thrown as SupportReviewTransportError;
+      expect(error.category).toBe('transport-failed');
+      expectNoKey(`${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error)}`);
+
+      // Through the reviewer, with the bridge injected so the key check is
+      // not what stops it: same fixed category, same fixed message.
+      const reviewer = makeReviewer({ transport: bridge });
+      const failure = errorFrom(() => reviewer.reviewSupport(request));
+      expect(failure).toBeInstanceOf(ClaudeSupportReviewError);
+      expect((failure as ClaudeSupportReviewError).supportReviewFailure).toEqual({
+        category: 'transport-failed',
+        skipped: false,
+      });
+      expectNoKey(`${failure.message}\n${failure.stack ?? ''}\n${JSON.stringify(failure)}`);
+    });
+    restoreProcessEnv();
+  }, 30_000);
+
+  it('refuses a key with a line break before spawning anything, and never echoes it', async () => {
+    snapshotProcessEnv();
+    process.env['ANTHROPIC_API_KEY'] = BROKEN_KEY;
+    await withLoopbackServer(200, async (endpoint) => {
+      const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 25 }));
+      const reviewer = makeReviewer({ config: { endpoint }, budget });
+      const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+      expect(error.supportReviewFailure).toEqual({
+        category: 'credential-malformed',
+        skipped: false,
+      });
+      expect(error.kind).toBe('credential-missing');
+      expectNoKey(`${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error)}`);
+      // Refused before anything was sent: nothing counted, nothing charged.
+      expect(reviewer.spending).toMatchObject({ requests: 0, estimatedCostUsd: 0 });
+      expect(budget.snapshot().estimatedCostUsd).toBe(0);
+    });
+    restoreProcessEnv();
+  }, 30_000);
+
+  it('reports a request that outlives its timeout as a timeout', async () => {
+    snapshotProcessEnv();
+    process.env['ANTHROPIC_API_KEY'] = 'test-only';
+    await withLoopbackServer(
+      200,
+      async (endpoint) => {
+        const reviewer = makeReviewer({ config: { endpoint, maxElapsedMs: 1_500 } });
+        const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+        expect(error.supportReviewFailure.category).toBe('timeout');
+        expect(error.message).toMatch(/timed out/);
+        expect(reviewer.spending.incomplete).toBe(true);
+      },
+      20_000,
+    );
+    restoreProcessEnv();
+  }, 30_000);
+});
+
+describe('PB-051 hardening: effort, output cap, and tolerant verdict parsing', () => {
+  it('sends effort low and the raised output cap, and no thinking field', () => {
+    const fake = transport(rawEnvelope());
+    makeReviewer({ transport: fake }).reviewSupport(request);
+    const body = JSON.parse(fake.calls[0]!.body) as Record<string, unknown>;
+    expect(body['output_config']).toEqual({ effort: 'low' });
+    expect(body['max_tokens']).toBe(2048);
+    expect(body).not.toHaveProperty('thinking');
+  });
+
+  it('accepts a 2,048-token cap and refuses a larger one', () => {
+    const fake = transport(rawEnvelope());
+    makeReviewer({ transport: fake, config: { maxOutputTokens: 2048 } }).reviewSupport(request);
+    expect((JSON.parse(fake.calls[0]!.body) as { max_tokens: number }).max_tokens).toBe(2048);
+    expect(() => makeReviewer({ config: { maxOutputTokens: 2049 } })).toThrow();
+  });
+
+  const VERDICT = { outcome: 'contradicts', rationale: 'the passage says R-2, not R-1.' };
+  it.each([
+    ['a Markdown json fence', '```json\n' + JSON.stringify(VERDICT) + '\n```'],
+    ['a bare Markdown fence', '```\n' + JSON.stringify(VERDICT, null, 2) + '\n```\n'],
+    ['a leading sentence', 'Here is my verdict.\n' + JSON.stringify(VERDICT)],
+    ['a trailing sentence', JSON.stringify(VERDICT) + '\nThat is my reading of the passage.'],
+  ])('reads the verdict out of a reply with %s', (_name, text) => {
+    const fake = transport(rawEnvelope({ content: [{ type: 'text', text }] }));
+    expect(makeReviewer({ transport: fake }).reviewSupport(request)).toEqual(VERDICT);
+  });
+
+  it.each([
+    ['no JSON object at all', 'The passage supports the value.'],
+    [
+      'a fenced object that fails the schema',
+      '```json\n{"outcome":"probably","rationale":"x"}\n```',
+    ],
+    [
+      'a fenced object with an extra key',
+      '```json\n{"outcome":"supports","rationale":"x","sure":true}\n```',
+    ],
+    [
+      'two objects',
+      '{"outcome":"supports","rationale":"x"} {"outcome":"contradicts","rationale":"y"}',
+    ],
+    [
+      'braces around prose before the object',
+      'Reading {the passage}: {"outcome":"supports","rationale":"x"}',
+    ],
+    ['a cut-off object', '{"outcome":"supports","rationale":"the passage'],
+  ])('still refuses a reply with %s', (_name, text) => {
+    const fake = transport(rawEnvelope({ content: [{ type: 'text', text }] }));
+    const error = errorFrom(() =>
+      makeReviewer({ transport: fake }).reviewSupport(request),
+    ) as ClaudeSupportReviewError;
+    expect(error.supportReviewFailure.category).toBe('verdict-invalid');
+    expect(error.message).toBe('the review response failed JSON/schema validation; no retry');
+  });
+});
+
+describe('PB-051 hardening: nullable usage fields', () => {
+  it.each([
+    ['cache_creation_input_tokens', { cache_creation_input_tokens: null }],
+    ['cache_read_input_tokens', { cache_read_input_tokens: null }],
+    ['server_tool_use', { server_tool_use: null }],
+    [
+      'all three',
+      { cache_creation_input_tokens: null, cache_read_input_tokens: null, server_tool_use: null },
+    ],
+  ])('accepts null for %s and counts it as zero', (_name, extra) => {
+    const fake = transport(
+      rawEnvelope({ usage: { input_tokens: 1000, output_tokens: 100, ...extra } }),
+    );
+    const reviewer = makeReviewer({ transport: fake });
+    expect(reviewer.reviewSupport(request).outcome).toBe('supports');
+    expect(reviewer.spending).toMatchObject({
+      inputTokens: 1000,
+      outputTokens: 100,
+      incomplete: false,
+    });
+    expect(reviewer.spending.estimatedCostUsd).toBeCloseTo((1000 * 2 + 100 * 10) / 1_000_000, 8);
+  });
+
+  it('still counts cache tokens when they are numbers', () => {
+    const fake = transport(
+      rawEnvelope({
+        usage: {
+          input_tokens: 1000,
+          output_tokens: 100,
+          cache_creation_input_tokens: 200,
+          cache_read_input_tokens: 300,
+          server_tool_use: { web_search_requests: 0 },
+        },
+      }),
+    );
+    const reviewer = makeReviewer({ transport: fake });
+    reviewer.reviewSupport(request);
+    expect(reviewer.spending.inputTokens).toBe(1500);
+  });
+});
+
+describe('PB-051 hardening: a failed call is charged to the shared run budget', () => {
+  const sharedBudget = (): BudgetController =>
+    new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 25 }));
+
+  it('charges the reservation when the provider reported no usage', () => {
+    const budget = sharedBudget();
+    const reviewer = makeReviewer({ transport: transport({ error: 'overloaded' }, 529), budget });
+    const error = errorFrom(() => reviewer.reviewSupport(request));
+    expect(error.reservedCostUsd).toBeGreaterThan(0);
+    const totals = budget.snapshot();
+    expect(totals.estimatedCostUsd).toBeCloseTo(error.reservedCostUsd, 6);
+    expect(totals.inputTokens).toBeGreaterThan(0);
+    expect(totals.outputTokens).toBe(2048);
+    // The shared controller and the reviewer's own totals now agree.
+    expect(totals.estimatedCostUsd).toBeCloseTo(reviewer.spending.estimatedCostUsd, 6);
+  });
+
+  it('adds the failed call on top of what the controller already held', () => {
+    const budget = sharedBudget();
+    const answers = [
+      { status: 200, text: JSON.stringify(rawEnvelope()) },
+      { status: 529, text: JSON.stringify({ error: 'overloaded' }) },
+    ];
+    let call = 0;
+    const reviewer = makeReviewer({ budget, transport: () => answers[call++]! });
+    reviewer.reviewSupport(request);
+    const afterSuccess = budget.snapshot().estimatedCostUsd;
+    const error = errorFrom(() => reviewer.reviewSupport(request));
+    expect(budget.snapshot().estimatedCostUsd).toBeCloseTo(afterSuccess + error.reservedCostUsd, 6);
+  });
+
+  it('charges the measured usage when a rejected reply reported one', () => {
+    const budget = sharedBudget();
+    const reviewer = makeReviewer({
+      transport: transport(
+        rawEnvelope({
+          stop_reason: 'max_tokens',
+          usage: { input_tokens: 900, output_tokens: 2048 },
+        }),
+      ),
+      budget,
+    });
+    const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+    expect(error.supportReviewFailure.category).toBe('reply-truncated');
+    const totals = budget.snapshot();
+    expect(totals.inputTokens).toBe(900);
+    expect(totals.outputTokens).toBe(2048);
+    expect(totals.estimatedCostUsd).toBeCloseTo((900 * 2 + 2048 * 10) / 1_000_000, 8);
+  });
+
+  it('charges nothing for a call refused before anything is sent', () => {
+    const budget = sharedBudget();
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, budget, config: { maxInputBytes: 256 } });
+    const large: PassageSupportRequest = { ...request, passage: 'x'.repeat(500) };
+    expect(() => reviewer.reviewSupport(large)).toThrow(/maxInputBytes/);
+    expect(fake.calls).toHaveLength(0);
+    expect(budget.snapshot().estimatedCostUsd).toBe(0);
+    expect(reviewer.spending.requests).toBe(0);
+  });
+
+  it('still reports the original failure when recording into the budget throws', () => {
+    const recorded: unknown[] = [];
+    const budget = {
+      remaining: () => ({ maxTokens: 1e9, maxElapsedMs: 60_000, maxEstimatedCostUsd: 25 }),
+      record: (delta: unknown) => {
+        recorded.push(delta);
+        throw new Error('BUDGET-RECORD-EXPLODED');
+      },
+    };
+    const reviewer = new ClaudeSupportReviewer({
+      apiKey: 'test-only',
+      config: { model: 'claude-sonnet-5-5' },
+      budget,
+      transport: transport({ error: 'overloaded' }, 529),
+    });
+    const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+    expect(recorded).toHaveLength(1);
+    expect(error.message).toMatch(/overloaded or unavailable \(HTTP 529\)/);
+    expect(error.message).not.toContain('BUDGET-RECORD-EXPLODED');
+    expect(error.supportReviewFailure.category).toBe('provider-unavailable');
+    expect(error.httpStatus).toBe(529);
+  });
+
+  it('records a successful call exactly once', () => {
+    const recorded: unknown[] = [];
+    const budget = {
+      remaining: () => ({ maxTokens: 1e9, maxElapsedMs: 60_000, maxEstimatedCostUsd: 25 }),
+      record: (delta: unknown) => recorded.push(delta),
+    };
+    new ClaudeSupportReviewer({
+      apiKey: 'test-only',
+      config: { model: 'claude-sonnet-5-5' },
+      budget,
+      transport: transport(rawEnvelope()),
+    }).reviewSupport(request);
+    expect(recorded).toHaveLength(1);
+  });
+});
+
+describe('PB-051 hardening: fixed failure categories and the stop rule', () => {
+  const categoryOf = (run: () => void): { category: string; skipped: boolean } =>
+    (errorFrom(run) as ClaudeSupportReviewError).supportReviewFailure;
+
+  it.each([
+    [401, 'credential-rejected'],
+    [403, 'credential-rejected'],
+    [429, 'rate-limited'],
+    [500, 'provider-unavailable'],
+    [529, 'provider-unavailable'],
+    [404, 'http-error'],
+  ])('names HTTP %i as %s', (status, category) => {
+    const reviewer = makeReviewer({ transport: transport({ error: 'x' }, status) });
+    expect(categoryOf(() => reviewer.reviewSupport(request))).toEqual({ category, skipped: false });
+  });
+
+  it.each([
+    ['a truncated reply', rawEnvelope({ stop_reason: 'max_tokens' }), 'reply-truncated'],
+    ['a refusal', rawEnvelope({ stop_reason: 'refusal' }), 'reply-refused'],
+    ['a model mismatch', rawEnvelope({ model: 'claude-haiku-5-5' }), 'reply-invalid'],
+    ['a body that is not JSON', '<html>bad gateway</html>', 'reply-invalid'],
+    ['a reply without usage', { ...rawEnvelope(), usage: undefined }, 'reply-invalid'],
+    ['a reply with no verdict', rawEnvelope({}, { outcome: 'maybe' }), 'verdict-invalid'],
+  ])('names %s', (_name, raw, category) => {
+    const reviewer = makeReviewer({ transport: transport(raw) });
+    expect(categoryOf(() => reviewer.reviewSupport(request))).toEqual({ category, skipped: false });
+  });
+
+  it('carries a typed transport failure through with its fixed message', () => {
+    const reviewer = makeReviewer({
+      transport: () => {
+        throw new SupportReviewTransportError('timeout');
+      },
+    });
+    const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+    expect(error.supportReviewFailure).toEqual({ category: 'timeout', skipped: false });
+    expect(error.message).toBe(
+      'the support-review request timed out; no retry; reservation retained',
+    );
+  });
+
+  it.each([401, 403])('sends no further review calls after HTTP %i', (status) => {
+    const budget = new BudgetController(resolveBudgetLimits({ maxEstimatedCostUsd: 25 }));
+    const fake = transport({ error: 'denied' }, status);
+    const reviewer = makeReviewer({ transport: fake, budget });
+    expect(categoryOf(() => reviewer.reviewSupport(request))).toEqual({
+      category: 'credential-rejected',
+      skipped: false,
+    });
+    const chargedOnce = budget.snapshot().estimatedCostUsd;
+    for (let later = 0; later < 3; later += 1) {
+      const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+      expect(error.supportReviewFailure).toEqual({
+        category: 'credential-rejected',
+        skipped: true,
+      });
+      expect(error.kind).toBe('credential-missing');
+      expect(error.message).toMatch(/was not sent: review calls stopped after an earlier failure/);
+      expect(error.reservedCostUsd).toBe(0);
+    }
+    // One request went out; the skipped ones were neither counted nor charged.
+    expect(fake.calls).toHaveLength(1);
+    expect(reviewer.spending.requests).toBe(1);
+    expect(budget.snapshot().estimatedCostUsd).toBe(chargedOnce);
+  });
+
+  it('sends no further review calls after a budget refusal', () => {
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, config: { maxRequests: 1 } });
+    reviewer.reviewSupport(request);
+    expect(categoryOf(() => reviewer.reviewSupport(request))).toEqual({
+      category: 'budget-refused',
+      skipped: false,
+    });
+    expect(categoryOf(() => reviewer.reviewSupport(request))).toEqual({
+      category: 'budget-refused',
+      skipped: true,
+    });
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it('sends no further review calls once the shared run budget refuses one', () => {
+    const budget = new BudgetController(
+      resolveBudgetLimits({ maxTokens: 100, maxEstimatedCostUsd: 25 }),
+    );
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, budget });
+    expect(categoryOf(() => reviewer.reviewSupport(request)).category).toBe('budget-refused');
+    expect(categoryOf(() => reviewer.reviewSupport(request)).skipped).toBe(true);
+    expect(fake.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ['HTTP 429', { error: 'x' }, 429],
+    ['HTTP 529', { error: 'x' }, 529],
+    ['a malformed reply', rawEnvelope({}, { outcome: 'maybe' }), 200],
+    ['a truncated reply', rawEnvelope({ stop_reason: 'max_tokens' }), 200],
+  ])('keeps sending after %s', (_name, raw, status) => {
+    let call = 0;
+    const reviewer = makeReviewer({
+      transport: () =>
+        call++ === 0
+          ? { status, text: JSON.stringify(raw) }
+          : { status: 200, text: JSON.stringify(rawEnvelope()) },
+    });
+    expect(() => reviewer.reviewSupport(request)).toThrow(ClaudeSupportReviewError);
+    expect(reviewer.reviewSupport(request).outcome).toBe('supports');
+    expect(call).toBe(2);
+  });
+
+  it('keeps sending after one passage is too large for the input bound', () => {
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, config: { maxInputBytes: 2048 } });
+    const large: PassageSupportRequest = { ...request, passage: 'x'.repeat(4000) };
+    expect(categoryOf(() => reviewer.reviewSupport(large))).toEqual({
+      category: 'input-too-large',
+      skipped: false,
+    });
+    expect(reviewer.reviewSupport(request).outcome).toBe('supports');
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it.each([
+    ['a line break in the middle', 'sk-ant-dummy-AAAA1111\nBBBB2222-CANARY'],
+    ['a carriage return and line break', 'sk-ant-dummy-AAAA1111\r\nBBBB2222-CANARY'],
+    ['a space in the middle', 'sk-ant-dummy-AAAA1111 BBBB2222-CANARY'],
+    ['a control character', 'sk-ant-dummy-AAAA1111\u0007BBBB2222-CANARY'],
+    ['a non-ASCII character', 'sk-ant-dummy-AAAA1111éBBBB2222-CANARY'],
+  ])('refuses a key with %s before sending, without echoing any of it', (_name, apiKey) => {
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, apiKey });
+    const error = errorFrom(() => reviewer.reviewSupport(request)) as ClaudeSupportReviewError;
+    expect(error.supportReviewFailure).toEqual({
+      category: 'credential-malformed',
+      skipped: false,
+    });
+    const text = `${error.message}\n${error.stack ?? ''}\n${JSON.stringify(error)}`;
+    expect(text).not.toContain('AAAA1111');
+    expect(text).not.toContain('BBBB2222');
+    expect(fake.calls).toHaveLength(0);
+    expect(reviewer.spending.requests).toBe(0);
+    // A malformed key cannot start working mid-run: the later calls are skipped.
+    expect(categoryOf(() => reviewer.reviewSupport(request)).skipped).toBe(true);
+  });
+
+  it('accepts a key whose only blemish is whitespace at its ends, as fetch does', () => {
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({ transport: fake, apiKey: ' sk-ant-dummy-clean\r\n' });
+    expect(reviewer.reviewSupport(request).outcome).toBe('supports');
+  });
 });
 
 describe('PB-049 support reviewer: reviewer identity is part of the seam contract', () => {

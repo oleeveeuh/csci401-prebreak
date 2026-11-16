@@ -56,12 +56,13 @@ export interface ClaudeUsageBudget {
 }
 
 const TokenCount = z.number().int().nonnegative();
+// The API documents the cache counts and server_tool_use as nullable; null means none.
 const MessageUsage = z.object({
   input_tokens: TokenCount,
   output_tokens: TokenCount,
-  cache_creation_input_tokens: TokenCount.default(0),
-  cache_read_input_tokens: TokenCount.default(0),
-  server_tool_use: z.record(z.string(), TokenCount).optional(),
+  cache_creation_input_tokens: TokenCount.nullish().transform((count) => count ?? 0),
+  cache_read_input_tokens: TokenCount.nullish().transform((count) => count ?? 0),
+  server_tool_use: z.record(z.string(), TokenCount).nullish(),
 });
 const Message = z.object({
   id: z.string().min(1),
@@ -318,6 +319,9 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       max_tokens: maxTokens,
       system: request.systemPrompt,
       messages: [{ role: 'user', content: request.task }],
+      // Omitted, the model thinks at effort high, and thinking tokens count toward
+      // max_tokens, so a reply could be cut off after it is paid for.
+      output_config: { effort: 'low' },
       stream: false,
     });
     // Synchronous reservation prevents concurrent callers spending the same allowance.

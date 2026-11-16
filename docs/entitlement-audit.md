@@ -1,14 +1,14 @@
-# PB-041: entitlement audit and review (phase 1)
+# PB-041: entitlement audit, review, and correction loop
 
 Turns a [PB-038 claim-verification](claim-verification.md) record into an
 audit of what the evidence does and does not establish, then reviews that
 audit. Each review returns a structured `pass`, `redo`, or `escalate`
 verdict, with correction requests for anything to redo.
 
-Phase 1 is deterministic and offline: no model, no network, no spending.
-Routing corrections through bounded retries ([PB-018](retry-resume.md)) and
-a live model judge come in phase 2, after the first D6 run (PB-043), real
-source retrieval (PB-039), and stored agent results (PB-040).
+Phase 1 (the audit and both reviews) and the offline part of phase 2 (the
+correction loop) are deterministic
+and offline: no model, no network, no spending. A live model judge is the
+part of phase 2 still waiting on an approved budget (see Limitations).
 
 The sponsor's output contract has no slot for an audit, so audits and
 reviews are internal artifacts under `audit/`.
@@ -121,14 +121,117 @@ correction that does not answer a `redo` finding.
 A correction targets either `research` (re-research the field) or
 `synthesis` (rewrite the conclusion), and names the field and conclusion.
 
+## Phase 2: the correction loop
+
+`src/orchestration/audit-correction-loop.ts`:
+
+- `runCorrectionLoop(workspacePath, taskId, { verificationPath, decidedOn, judge, proposedConclusions?, reviser?, maxRounds?, continueFrom?, relatedJurisdictions?, maxConclusions?, retry? })`
+  publishes `audit/correction-loop-<sha256>.json` (`correction-loop-1`,
+  schema in `src/schemas/correction-loop.ts`).
+- `readCorrectionLoop` reads one back, checking its content hash and task.
+
+A round builds the audit, runs both reviews, and acts on their corrections:
+
+| The round's reviews                | What the loop does                                                        | Stops as                 | Outcome                                    |
+| ---------------------------------- | ------------------------------------------------------------------------- | ------------------------ | ------------------------------------------ |
+| Both pass                          | Nothing to do                                                             | `all-passed`             | `not-required` in round 1, else `complete` |
+| Either escalates                   | Nothing; a person decides                                                 | `escalated`              | `open`                                     |
+| A `research` correction            | PB-018 reopens the field; synthesis corrections in the same round wait    | `awaiting-research`      | `open`                                     |
+| Only `synthesis` corrections       | The injected rewriter proposes new conclusions, and the next round starts | (continues)              |                                            |
+| ...with no rewriter                | Nothing                                                                   | `awaiting-synthesis`     | `open`                                     |
+| ...and the rewrite changed nothing | Nothing                                                                   | `no-progress`            | `open`                                     |
+| PB-018 refused a retry             | Records the refusal                                                       | `retry-refused`          | `open`                                     |
+| ...for lack of budget              | Records the refusal                                                       | `retry-budget-exhausted` | `budget-limited`                           |
+| Corrections in the last round      | Nothing: no round is left to check a fix in                               | `round-limit`            | `budget-limited`                           |
+
+The outcomes are PB-042's `correctionLoop` vocabulary. The schema rejects
+an outcome its stop reason cannot give, and rounds numbered out of order.
+
+**Bounded.** `maxRounds` (default 3, at most 10) counts every round,
+including those of continued loops. A research retry also runs on the
+Lead's remaining budget; `retry.raiseLimits` raises it explicitly, and the
+raise is recorded by PB-018 as with any retry.
+
+**Research corrections.** New research needs a Lead run and a new PB-038
+record, which happen outside the loop. So the loop reopens the field with
+`retryField(..., { auditCorrection })`, records the retry, and stops. After
+`runLeadStep` and `verifyTaskClaims`, call `runCorrectionLoop` again with
+`continueFrom` and the new verification. Continuing with the same
+verification is refused. When a rewriter is given, it first sees the
+previous round's corrections, so the conclusions can cite the new evidence.
+
+`auditCorrection` is the only way to reopen a field that completed with a
+finding: an audit can find that finding's evidence unsupported. A field
+still being worked on is never reopened. The retry's `requestedBy` names
+the audit, review, and corrections.
+
+**Continuing.** A continued record carries every earlier round unchanged
+and names the record it continues (`continuesFrom`, path and hash). A loop
+that passed or escalated cannot be continued; one out of rounds needs a
+larger `maxRounds`, which is recorded as a limitation.
+
+**The rewriter** (`ConclusionReviser`) is injected. Its output is validated
+like any proposed conclusion. Phase 2 ships no model-backed rewriter; tests
+use fixed rules.
+
+## Releasing: PB-042's review reader
+
+PB-042's release gate reads PB-041 records through
+`EntitlementReviewBundleReader` (PB-049, `src/orchestration/review-bundle-reader.ts`).
+When a correction loop ends on the release's verification, the reader uses
+the loop's final round and carries its outcome; otherwise it reads the
+single matching audit as before. See
+[PB-049's discovery rules](pb-049.md#discovery-and-binding).
+
+## The Claude judge, and auditing a PB-043 run
+
+`ClaudeAuditJudge` (`src/harness/claude-audit-judge.ts`) is the model-backed
+legal and calibration judge. It makes one call per conclusion through an
+injected PB-045 runtime, with no tools and no retry. The reply must hold one
+verdict object (a fenced or prefixed reply is accepted, as PB-049's support
+reviewer accepts one); PB-041 validates it again. Any failure throws with
+fixed text, so it becomes a `judge-failed` escalation and no provider text
+reaches the review. After a credential failure or a budget refusal it sends
+nothing further. Its name and version are the legal reviewer's identity in
+every review it produces.
+
+`scripts/audit-evaluation-run.mjs` runs the correction loop over every task
+of a saved PB-043 run (run `pnpm build` first):
+
+```sh
+node scripts/audit-evaluation-run.mjs tmp/evaluation/sanger-run-01/<runId>            # offline fixture judge
+node scripts/audit-evaluation-run.mjs tmp/evaluation/sanger-run-01/<runId> \
+  --live --authorization /private/pb041-authorization.json                          # Claude judge
+```
+
+`--live` is gated like the PB-043 runner: an authorization file
+`{ caseId, ceilingUsd, maxRequests, model, authorizedBy, date }` for the
+run's case, and `ANTHROPIC_API_KEY` from the environment or `.env`. The
+ceiling bounds a PB-014 run budget and the runtime's own caps.
+`pb041-live-attempt.json` is created exclusively in the run directory before
+the first call, so a run is audited live at most once, and
+`pb041-live-receipt.json` records the judge's calls and the budget totals.
+
+**The judge needs verified claims.** On a dry run, or a live run without
+PB-049's support reviewer, no claim is verified, every field audits as
+`insufficient` or `no-evidence`, and the judge has nothing to review (the
+Sanger dry run gives 0 judged conclusions on all four tasks). Audit a
+PB-043 live run made with `--support-reviewer`.
+
 ## Limitations
 
-- PB-038 can verify only claims backed by saved documents. Until PB-039,
-  lookup-stage evidence is `unverifiable`, so most fields of a real task
-  audit as `insufficient`.
-- Corrections are produced but not yet acted on; routing them through
-  PB-018 retries, with a retry limit and escalation, is phase 2.
-- The only judge is the offline fixture. A model-backed judge through
-  PB-045 needs an approved budget.
+- PB-038 can verify only claims backed by saved documents, so lookup-stage
+  evidence that PB-039 has not saved as a document is `unverifiable`, and
+  such fields audit as `insufficient`.
+- No model-backed conclusion rewriter ships, so the CLI runs the loop
+  without one: a synthesis correction stops it `awaiting-synthesis`. With no
+  proposed conclusions, the judge reviews only rule-made sufficiency
+  statements, which a rewriter could not change anyway.
+- Live use spends shared credits: confirm the run budget with the credit
+  administrator and record the Console balance before and after.
+- Reviews carry no review budget, so `budgetLimited` is always false. A
+  judge over `maxConclusions` escalates the rest instead.
+- The loop's tests run the Lead with a scripted runtime and PB-038 with a
+  stub support reviewer; no real research has gone through a loop yet.
 - Parcel identity is checked only on `parcel.apn` evidence, against the
   request's APN.

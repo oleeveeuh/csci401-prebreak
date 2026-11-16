@@ -145,7 +145,11 @@ diagnostic event); they connect through `sessionId` and `executionId`.
 Every string passes `sanitizeText`: control characters (including ANSI
 escapes and newlines) are stripped, length is capped with an explicit
 `[truncated]` marker, and known absolute workspace roots are replaced with
-`<workspace>`. Errors flatten to `name: message` — never stacks (stacks carry
+`<workspace>`. A Windows root (`C:\…` or `\\server\share\…`) holds the
+user's name, so it is matched in any separator spelling (either slash, or a
+backslash doubled by JSON escaping) and in any letter case; a POSIX root is
+matched as written. PB-042's release gate uses the same matching for its
+workspace-path leak check. Errors flatten to `name: message` — never stacks (stacks carry
 unrestricted paths), never raw thrown objects, never provider bodies, never
 prompts or model replies. Events carry IDs, hashes, byte counts, statuses,
 tool names, and bounded messages only. The same redaction runs at the

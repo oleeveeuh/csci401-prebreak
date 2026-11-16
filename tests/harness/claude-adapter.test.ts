@@ -77,8 +77,26 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     expect(init?.redirect).toBe('error');
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     expect(body['max_tokens']).toBe(64);
+    expect(body['output_config']).toEqual({ effort: 'low' });
+    expect(body).not.toHaveProperty('thinking');
     expect(body).not.toHaveProperty('tools');
     expect(body).not.toHaveProperty('cache_control');
+  });
+  it('sends the full synthesis cap at effort low when config and request allow it', async () => {
+    const fetch = fakeFetch();
+    const rt = runtime(fetch, { maxOutputTokens: 16_384, maxElapsedMs: 120_000 });
+    await rt.start();
+    await rt.launchSubagent({
+      ...request,
+      limits: { maxElapsedMs: 120_000, maxOutputTokens: 16_384 },
+    });
+    const body = JSON.parse(String(fetch.mock.calls[0]![1]?.body)) as Record<string, unknown>;
+    expect(body).toMatchObject({ max_tokens: 16_384, output_config: { effort: 'low' } });
+  });
+  it('bounds maxOutputTokens at 16,384 and maxElapsedMs at 120 seconds', () => {
+    expect(ClaudeConfig.parse({ maxOutputTokens: 16_384 }).maxOutputTokens).toBe(16_384);
+    expect(() => ClaudeConfig.parse({ maxOutputTokens: 16_385 })).toThrow();
+    expect(() => ClaudeConfig.parse({ maxElapsedMs: 120_001 })).toThrow();
   });
   it('supports per-role model selection and clamps output to the runtime ceiling', async () => {
     const fetch = fakeFetch(message({ model: 'claude-haiku-5-5' }));
@@ -237,6 +255,39 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
       inputTokens: 80,
       estimatedCostUsd: 0.00042,
     });
+  });
+  it.each(['cache_creation_input_tokens', 'cache_read_input_tokens', 'server_tool_use'])(
+    'accepts a null %s and counts it as none',
+    async (key) => {
+      const fetch = fakeFetch(
+        message({ usage: { input_tokens: 100, output_tokens: 20, [key]: null } }),
+      );
+      const rt = runtime(fetch);
+      await rt.start();
+      const result = await rt.launchSubagent(request);
+      expect(result.structured).toEqual({ answer: 'fixture' });
+      expect(result.usage).toMatchObject({
+        inputTokens: 100,
+        outputTokens: 20,
+        estimatedCostUsd: 0.0004,
+      });
+    },
+  );
+  it('accepts every nullable usage field null at once', async () => {
+    const fetch = fakeFetch(
+      message({
+        usage: {
+          input_tokens: 100,
+          output_tokens: 20,
+          cache_creation_input_tokens: null,
+          cache_read_input_tokens: null,
+          server_tool_use: null,
+        },
+      }),
+    );
+    const rt = runtime(fetch);
+    await rt.start();
+    expect((await rt.launchSubagent(request)).usage).toMatchObject({ inputTokens: 100 });
   });
   it('redacts transport errors and never retries', async () => {
     const fetch = vi

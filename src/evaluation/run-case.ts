@@ -57,7 +57,11 @@ import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents
 import { decideFindings, limitToRequested } from '../evidence/finding-rules.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readEvidenceStore } from '../evidence/store.js';
-import { verifyTaskClaims, type PassageSupportReviewer } from '../evidence/verify-claims.js';
+import {
+  describeSupportReviewFailures,
+  verifyTaskClaims,
+  type PassageSupportReviewer,
+} from '../evidence/verify-claims.js';
 import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import {
   RelatedJurisdiction,
@@ -605,6 +609,18 @@ function standardsUsage(synthesis: StandardsSynthesis): {
 // ─── The run ─────────────────────────────────────────────────────────────────
 
 /**
+ * Per-launch synthesis limits. The prompt makes the model echo every supplied
+ * fact, source and passage, so the smallest valid Sanger reply runs to about
+ * 6,900 tokens (standards.allowed_uses); a lower cap pays for replies that are
+ * then rejected as truncated. The timeout is ClaudeConfig's maximum. The CLI
+ * builds the live adapter from these same numbers.
+ */
+export const DEFAULT_SYNTHESIS_LIMITS = {
+  maxElapsedMs: 120_000,
+  maxOutputTokens: 16_384,
+} as const;
+
+/**
  * Run the case. Resolves with the final record for `completed` and
  * `failed-partial` runs; rejects after writing an `interrupted` record when
  * the run could not go on.
@@ -618,10 +634,7 @@ export async function runEvaluationCase(
   const runDate = IsoDate.parse(options.runDate ?? clock().toISOString().slice(0, 10));
   const extraction = { maxPages: options.extraction?.maxPages ?? 500 };
   const extractionTimeoutMs = options.extraction?.timeoutMs ?? 30_000;
-  const synthesisLimits = options.synthesisLimits ?? {
-    maxElapsedMs: 30_000,
-    maxOutputTokens: 2048,
-  };
+  const synthesisLimits = options.synthesisLimits ?? DEFAULT_SYNTHESIS_LIMITS;
 
   // Live mode is refused before any directory exists.
   let authorization: LiveAuthorization | null = null;
@@ -1531,6 +1544,17 @@ export async function runEvaluationCase(
           'spending counter. PB-051 would need to add a public spending property to PassageSupportReviewer.',
       );
     }
+    // PB-051: a review call that failed left its one claim unverifiable and
+    // the record was still written. Each such call counts as a failure, and
+    // the note and limitations say how many there were and why.
+    const reviewFailures =
+      verification.reviewFailures.length > 0
+        ? describeSupportReviewFailures(verification.reviewFailures)
+        : null;
+    if (reviewFailures !== null) {
+      failures += verification.reviewFailures.reduce((sum, entry) => sum + entry.count, 0);
+      limitations.add(`Task ${taskId}: ${reviewFailures}`);
+    }
     task.verificationPath = verification.recordRelativePath;
     task.verification = {
       recordPath: verification.recordRelativePath,
@@ -1543,7 +1567,7 @@ export async function runEvaluationCase(
       note:
         supportReviewer === undefined
           ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
-          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity`,
+          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`,
     };
     save();
   }
