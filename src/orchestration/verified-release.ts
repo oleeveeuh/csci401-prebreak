@@ -47,6 +47,7 @@ import { z } from 'zod';
 import { resolve } from 'node:path';
 import { OutputValidationError, type ResearchOutput } from '../schemas/output.js';
 import {
+  containsPath,
   emitEvent,
   normalizeFailure,
   type DiagnosticRecorder,
@@ -833,9 +834,11 @@ function internalPathLeak(output: ResearchOutput, workspacePaths: readonly strin
       if (fact.status === 'not-found') strings.push(fact.searchNotes ?? '');
     }
   }
+  // A stringified value doubles a Windows path's backslashes, so a Windows
+  // root is matched in any separator spelling.
   return strings.some(
     (text) =>
-      text.length > 0 && workspacePaths.some((workspacePath) => text.includes(workspacePath)),
+      text.length > 0 && workspacePaths.some((workspacePath) => containsPath(text, workspacePath)),
   );
 }
 
