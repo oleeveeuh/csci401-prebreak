@@ -7,3 +7,5 @@ examples/sponsor/*.json
 # Saved public sources stay byte-for-byte; the manifest is written by scripts/sanger-bundle.mjs.
 examples/evaluation/sanger-run-01/sources/
 examples/evaluation/sanger-run-01/sources.manifest.json
+# PB-041 records are content-addressed: their bytes hash to their names, so they stay byte-for-byte.
+tests/fixtures/pb-041/

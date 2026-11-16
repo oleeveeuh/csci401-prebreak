@@ -54,6 +54,9 @@ import { normalizeDevelopmentStandard } from '../calculations/standards-normaliz
  */
 const DENSITY_ZONE_PHRASE = /zone\s+designation/i;
 
+/** Version label for the AE-zone density arithmetic formula. */
+export const DENSITY_CALC_VERSION = 'pb033-v1';
+
 export type DeterministicDensityResult =
   | { kind: 'derived'; evidenceId: string }
   | { kind: 'idempotent'; evidenceId: string }
@@ -149,6 +152,10 @@ export function ingestDeterministicDensity(
     sourceId: quotation.fact.sourceId,
     claimType: 'regulatory-standard' as const,
     derivation: 'arithmetic-from-cited-inputs' as const,
+    assumptions: [
+      `AE-zone pattern: 1 du per zone-designation-number acres (zone = ${zoneDesignation})`,
+    ],
+    calculationVersion: DENSITY_CALC_VERSION,
   };
 
   const derivedEvidence = {

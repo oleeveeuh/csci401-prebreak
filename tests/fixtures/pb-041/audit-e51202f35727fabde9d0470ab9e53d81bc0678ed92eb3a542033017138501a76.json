@@ -1,0 +1,117 @@
+{
+  "auditId": "audit-6270b25bf29902e99afd2d1ac9ad0c69fd2240c359d6574670741059f163ac8c",
+  "auditedOn": "2026-11-15",
+  "conclusions": [
+    {
+      "basis": "observed",
+      "conclusionId": "conclusion-4c03a284fc4962f4264dd153dbd29f5d42fbbc62bf01d0a8be158bff6a98b88c",
+      "evidenceIds": [
+        "f-apn"
+      ],
+      "fieldIds": [
+        "parcel.apn"
+      ],
+      "section": "sufficiency",
+      "statement": "Assessor parcel number: 0123-456-789 (1 verified evidence item(s))."
+    },
+    {
+      "basis": "observed",
+      "conclusionId": "conclusion-745914583d79d0d27917f618eadf66d1a302f7aa6b4f89ada4d1b64760897180",
+      "evidenceIds": [
+        "f-situs"
+      ],
+      "fieldIds": [
+        "parcel.situs_address"
+      ],
+      "section": "sufficiency",
+      "statement": "Situs address: 100 North Main Street, Example, CA 90000 (1 verified evidence item(s))."
+    },
+    {
+      "basis": "observed",
+      "conclusionId": "conclusion-dc0432fb4f537cf0c2064ed0b18ef90d227af9f757e185c45b402a5e4219b0bf",
+      "evidenceIds": [
+        "f-acres"
+      ],
+      "fieldIds": [
+        "parcel.gross_acres"
+      ],
+      "section": "sufficiency",
+      "statement": "Gross acreage: 0.25 (1 verified evidence item(s))."
+    },
+    {
+      "basis": "observed",
+      "conclusionId": "conclusion-3f85437c3cda4385d93b71bc214e34d7f0b775192db8a729cf7b3a7338e0e472",
+      "evidenceIds": [
+        "f-parking"
+      ],
+      "fieldIds": [
+        "standards.parking"
+      ],
+      "section": "sufficiency",
+      "statement": "Parking requirement: 2 parking spaces per unit (1 verified evidence item(s))."
+    }
+  ],
+  "fields": [
+    {
+      "claimVerdict": "verified",
+      "conflictIds": [],
+      "evidenceIds": [
+        "f-apn"
+      ],
+      "fieldId": "parcel.apn",
+      "reason": "1 verified evidence item(s) agree",
+      "sufficiency": "sufficient",
+      "verifiedEvidenceIds": [
+        "f-apn"
+      ]
+    },
+    {
+      "claimVerdict": "verified",
+      "conflictIds": [],
+      "evidenceIds": [
+        "f-situs"
+      ],
+      "fieldId": "parcel.situs_address",
+      "reason": "1 verified evidence item(s) agree",
+      "sufficiency": "sufficient",
+      "verifiedEvidenceIds": [
+        "f-situs"
+      ]
+    },
+    {
+      "claimVerdict": "verified",
+      "conflictIds": [],
+      "evidenceIds": [
+        "f-acres"
+      ],
+      "fieldId": "parcel.gross_acres",
+      "reason": "1 verified evidence item(s) agree",
+      "sufficiency": "sufficient",
+      "verifiedEvidenceIds": [
+        "f-acres"
+      ]
+    },
+    {
+      "claimVerdict": "verified",
+      "conflictIds": [],
+      "evidenceIds": [
+        "f-parking"
+      ],
+      "fieldId": "standards.parking",
+      "reason": "1 verified evidence item(s) agree",
+      "sufficiency": "sufficient",
+      "verifiedEvidenceIds": [
+        "f-parking"
+      ]
+    }
+  ],
+  "formatVersion": "entitlement-audit-1",
+  "limitations": [
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.",
+    "No approval framing, paths, or recommendations were proposed; this audit holds only rule-derived conclusions."
+  ],
+  "taskId": "pb049-reader-task",
+  "verificationId": "claim-verify-451aaaa3ba696542",
+  "verificationPath": "verification/claim-62d9ac50d41b0defe6954f30e9602ed1a9f9278ff35629864edcfaa299b019d2.json",
+  "verificationSha256": "62d9ac50d41b0defe6954f30e9602ed1a9f9278ff35629864edcfaa299b019d2"
+}

@@ -14,7 +14,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   EvaluationCaseError,
   EvaluationInterrupt,
@@ -29,6 +29,7 @@ import {
   type RunEvaluationCaseOptions,
 } from '../../src/evaluation/run-case.js';
 import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
+import type { PassageSupportReview } from '../../src/evidence/verify-claims.js';
 import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
 import {
   EvaluationRunRecord,
@@ -36,7 +37,13 @@ import {
   RunEvent,
   parseEvaluationRunRecord,
 } from '../../src/schemas/evaluation-run.js';
+import {
+  ClaudeSupportReviewer,
+  supportReviewChildBridgeTransport,
+} from '../../src/harness/claude-support-reviewer.js';
 import { tempRoots } from '../helpers/lead-fixtures.js';
+import { restoreProcessEnv, snapshotProcessEnv } from '../helpers/process-env.js';
+import { withReviewLoopbackServer } from '../helpers/review-loopback.js';
 import { syntheticResult } from '../helpers/land-use-fixtures.js';
 // @ts-expect-error plain ESM
 import { fixtureJurisdictionResolver } from '../../scripts/fixture-jurisdictions.mjs';
@@ -659,6 +666,424 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
     });
     expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: 'unavailable' });
   });
+});
+
+describe('PB-049 live support reviewer (explicit injection)', () => {
+  const PASSAGE =
+    'No main building in the R-1 district shall exceed thirty-five (35) feet (synthetic).';
+
+  /**
+   * A case whose requests carry a real document, so the custom law resolver
+   * below can store claims whose hash-bound locators survive PB-038's
+   * retrieval, quotation, and containment checks and reach the reviewer.
+   */
+  function documentedCase(name = 'documented-case'): string {
+    const dir = syntheticCase(name);
+    const policy = `${PASSAGE}\n`;
+    writeFileSync(join(dir, 'sources/policy.txt'), policy);
+    for (const file of ['request-a.json', 'request-b.json']) {
+      const request = JSON.parse(readFileSync(join(dir, 'requests', file), 'utf8')) as {
+        documents: unknown[];
+      };
+      request.documents = [
+        { id: 'policy', name: 'Synthetic policy excerpt', path: 'sources/policy.txt' },
+      ];
+      writeFileSync(join(dir, 'requests', file), JSON.stringify(request));
+    }
+    return dir;
+  }
+
+  /** The document hash the manifest will record for sources/policy.txt. */
+  const policySha = (dir: string): string => sha256(readFileSync(join(dir, 'sources/policy.txt')));
+
+  /**
+   * A law resolver whose one current provision quotes the case's real
+   * document with a hash-bound line locator — the only resolver output whose
+   * claims pass PB-038's deterministic checks and reach the reviewer.
+   */
+  function documentBackedLaw(dir: string): CaseResolvers {
+    const docRef = `document:policy;sha256:${policySha(dir)}`;
+    return fixtureResolvers({
+      law: () => ({
+        name: 'document-backed-law',
+        version: '1',
+        resolve: async () => ({
+          kind: 'found',
+          sources: [
+            {
+              citation: docRef,
+              publisher: 'Example City Clerk (fixture)',
+              authority: 'municipal-code',
+              jurisdiction: { name: 'City of Example', level: 'city' },
+              asOf: '2026-01-01',
+              url: 'https://codes.example.invalid/example/title-17',
+              outputSource: {
+                sourceType: 'municipal-code',
+                title: 'Example Municipal Code Title 17 (fixture)',
+                locator: `${docRef};line:1`,
+                primary: true,
+              },
+            },
+          ],
+          provisions: [
+            {
+              sourceIndex: 0,
+              locator: `${docRef};line:1`,
+              heading: 'Maximum height in the R-1 district',
+              text: PASSAGE,
+              fieldIds: ['standards.max_height'],
+              status: 'current',
+              effectiveOn: '2026-01-01',
+              history: [],
+            },
+          ],
+          searches: [],
+        }),
+      }),
+    });
+  }
+
+  /** A deterministic reviewer that also itemizes its spend, like the Claude adapter. */
+  function stubReviewer(outcome: 'supports' | 'contradicts' | 'insufficient' | 'throws') {
+    const calls: unknown[] = [];
+    const totals = {
+      requests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      incomplete: false,
+    };
+    return {
+      calls,
+      totals,
+      // A fresh snapshot per read, exactly like the Claude adapter's getter:
+      // a shared mutable object would alias the runner's before/after reads.
+      get spending() {
+        return { ...totals };
+      },
+      name: 'stub-support-reviewer',
+      version: '1',
+      reviewSupport(request: unknown): PassageSupportReview {
+        calls.push(request);
+        totals.requests += 1;
+        totals.inputTokens += 500;
+        totals.outputTokens += 50;
+        totals.estimatedCostUsd = Math.round((totals.estimatedCostUsd + 0.001) * 1e6) / 1e6;
+        if (outcome === 'throws') throw new Error('reviewer offline');
+        return { outcome, rationale: `the stub reviewer ${outcome} the passage.` };
+      },
+    };
+  }
+
+  function liveOptions(
+    runtime: ReturnType<typeof scriptedRuntime>,
+    reviewer: ReturnType<typeof stubReviewer>,
+  ): NonNullable<RunEvaluationCaseOptions['live']> {
+    return {
+      runtime,
+      authorization: {
+        caseId: 'documented-case',
+        ceilingUsd: 2,
+        maxRequests: 10,
+        model: 'claude-sonnet-5-5',
+        authorizedBy: 'test fixture',
+        date: RUN_DATE,
+      },
+      provider: {
+        adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+        models: ['claude-sonnet-5-5'],
+      },
+      supportReviewer: reviewer,
+    };
+  }
+
+  /**
+   * The scripted specialist, minus standards launches: PB-033 must not store
+   * a packet for standards.max_height, or its unavailable status would force
+   * the subject unverifiable regardless of the candidate's verdict. With no
+   * packet, the subject verdict follows the reviewed candidate alone.
+   */
+  function noStandardsRuntime(inner: ReturnType<typeof scriptedRuntime>) {
+    return {
+      launches: inner.launches,
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        const task = JSON.parse(request.task) as {
+          assignment?: { task?: { catalogRowId?: string } };
+        };
+        if (task.assignment?.task?.catalogRowId?.startsWith('standards.')) {
+          throw new Error('no standards model in this test');
+        }
+        return inner.launchSubagent(request);
+      },
+    };
+  }
+
+  it('verifies document-backed claims under the injected reviewer and counts its spend', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    const runtime = noStandardsRuntime(scriptedRuntime());
+    const reviewer = stubReviewer('supports');
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir),
+      mode: 'live',
+      live: liveOptions(runtime, reviewer),
+    });
+    // One review call per task: the provision claim passes retrieval,
+    // quotation, containment, and form, and only then reaches the reviewer.
+    expect(reviewer.calls).toHaveLength(2);
+    for (const request of reviewer.calls) {
+      expect(request).toMatchObject({
+        fieldId: 'standards.max_height',
+        passage: PASSAGE,
+        proposedValue: PASSAGE,
+      });
+    }
+    for (const task of record.tasks) {
+      expect(task.verification).toMatchObject({
+        reviewer: { name: 'stub-support-reviewer', version: '1' },
+        counts: { verified: 1 },
+      });
+      expect(task.verification!.note).toMatch(/stub-support-reviewer/);
+    }
+    // The record names the reviewer wherever it describes verification, and
+    // its spend joins the launch metrics. The refused PB-033 launches count
+    // one reservation each (STANDARDS_LAUNCHED includes 'failed') with no
+    // tokens, so requests = 2 PB-032 + 2 refused PB-033 + 2 review calls.
+    expect(record.tools.verification).toContain('stub-support-reviewer');
+    expect(record.limitations.some((text) => text.includes('stub-support-reviewer'))).toBe(true);
+    expect(record.metrics.modelRequests).toMatchObject({
+      value: 6,
+    });
+    expect(record.metrics.inputTokens).toMatchObject({
+      value: 2000 + reviewer.spending.inputTokens,
+    });
+    expect(record.metrics.estimatedCostUsd).toMatchObject({
+      value: expect.closeTo(2 * 0.004 + reviewer.spending.estimatedCostUsd, 6),
+    });
+  });
+
+  it('fails the task when the reviewer cannot run, rather than verifying without it', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    const runtime = noStandardsRuntime(scriptedRuntime());
+    const reviewer = stubReviewer('throws');
+    const { record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir),
+      mode: 'live',
+      live: liveOptions(runtime, reviewer),
+    });
+    expect(record.status).toBe('failed-partial');
+    for (const task of record.tasks) {
+      expect(task.status).toBe('failed');
+      expect(task.error).toContain('reviewer offline');
+      expect(task.verification).toBeNull();
+      expect(task.verificationPath).toBeNull();
+    }
+  });
+
+  it('never carries a reviewer into a dry run, and keeps the honest reviewer-less record', async () => {
+    const out = roots.newRoot();
+    const reviewer = stubReviewer('supports');
+    const { record } = await runEvaluationCase(baseOptions(syntheticCase(), out));
+    // The dry-run path takes no live block: the reviewer cannot be supplied
+    // through the runner options at all, and reviewerInLive() gates on mode.
+    for (const task of record.tasks) {
+      expect(task.verification).toMatchObject({ reviewer: null, counts: { verified: 0 } });
+      expect(task.verification!.note).toBe(
+        'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only',
+      );
+    }
+    expect(record.tools.verification).toBe('PB-038 verifyTaskClaims without a support reviewer');
+    expect(record.limitations).toContain(
+      'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.',
+    );
+    void reviewer;
+  });
+
+  // ── PB-051: what one failed review call costs ────────────────────────────
+
+  it('keeps the task and its verification record when one review call fails', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    const runtime = noStandardsRuntime(scriptedRuntime());
+    const reviewer = stubReviewer('supports');
+    // The first review call (task a's one claim) fails the way the seam asks
+    // a reviewer to report it; the second (task b's) succeeds.
+    const answer = reviewer.reviewSupport.bind(reviewer);
+    let reviewCalls = 0;
+    reviewer.reviewSupport = (request) => {
+      const review = answer(request);
+      reviewCalls += 1;
+      if (reviewCalls === 1) {
+        throw Object.assign(new Error('REVIEWER-ERROR-TEXT'), {
+          supportReviewFailure: { category: 'provider-unavailable', skipped: false },
+        });
+      }
+      return review;
+    };
+    const { record, runDir } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir),
+      mode: 'live',
+      live: liveOptions(runtime, reviewer),
+    });
+
+    expect(reviewer.calls).toHaveLength(2);
+    expect(record.status).toBe('completed');
+    const [failed, reviewed] = record.tasks;
+    // The task with the failed review is not failed, and it has its record.
+    expect(failed!.status).toBe('completed');
+    expect(failed!.error).toBeNull();
+    expect(failed!.verificationPath).not.toBeNull();
+    expect(failed!.verification).toMatchObject({
+      reviewer: { name: 'stub-support-reviewer', version: '1' },
+      // Counts are per requested field: the one field whose claim reached the
+      // reviewer is unverifiable like the rest, and nothing was judged.
+      counts: { verified: 0, unverifiable: 4, unsupported: 0, contradicted: 0 },
+    });
+    expect(failed!.verification!.note).toContain(
+      '1 support review call failed without a verdict (provider-unavailable: 1)',
+    );
+    const published = JSON.parse(
+      readFileSync(join(runDir, failed!.workspacePath!, failed!.verificationPath!), 'utf8'),
+    ) as { limitations: string[] };
+    expect(published.limitations.join('\n')).toContain(
+      '1 support review call failed without a verdict (provider-unavailable: 1)',
+    );
+    // The other task is untouched by it.
+    expect(reviewed!.verification).toMatchObject({ counts: { verified: 1 } });
+    expect(reviewed!.verification!.note).not.toContain('failed');
+
+    // Visible in the run record: one failure, and a limitation naming the task.
+    expect(record.metrics.failures).toMatchObject({ value: 1 });
+    expect(record.limitations).toContain(
+      `Task ${failed!.taskId}: 1 support review call failed without a verdict (provider-unavailable: 1). Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.`,
+    );
+    // The failed call's spend is still counted with the rest.
+    expect(record.metrics.modelRequests).toMatchObject({ value: 6 });
+    expect(JSON.stringify(record)).not.toContain('REVIEWER-ERROR-TEXT');
+  });
+
+  it(
+    'writes a key with a line break into no run artifact and no console line',
+    { timeout: 120_000 },
+    async () => {
+      // A dummy value shaped like a key pasted with a line break in the middle.
+      // Node's fetch refuses it as a header, and its error quotes it in full.
+      const BROKEN_KEY = 'sk-ant-dummy-AAAA1111\nBBBB2222-CANARY';
+      const CANARIES = ['sk-ant-dummy-AAAA1111', 'BBBB2222-CANARY'];
+      const filesUnder = (dir: string): string[] =>
+        readdirSync(dir, { withFileTypes: true }).flatMap((entry) =>
+          entry.isDirectory() ? filesUnder(join(dir, entry.name)) : [join(dir, entry.name)],
+        );
+
+      /** Run the case under one reviewer and collect everything a person could read. */
+      const runUnder = async (reviewer: ClaudeSupportReviewer) => {
+        const out = roots.newRoot();
+        const caseDir = documentedCase();
+        const printed: string[] = [];
+        const spies = [
+          vi.spyOn(console, 'log'),
+          vi.spyOn(console, 'error'),
+          vi.spyOn(console, 'warn'),
+          vi.spyOn(process.stdout, 'write'),
+          vi.spyOn(process.stderr, 'write'),
+        ];
+        try {
+          const { record, runDir } = await runEvaluationCase({
+            ...baseOptions(caseDir, out),
+            resolvers: documentBackedLaw(caseDir),
+            mode: 'live',
+            live: {
+              ...liveOptions(noStandardsRuntime(scriptedRuntime()), stubReviewer('supports')),
+              supportReviewer: reviewer,
+            },
+            // What scripts/run-evaluation-case.mjs prints for each event, plus
+            // the whole event, which is a superset of it.
+            onEvent: (event) => {
+              const where = event.taskId ? ` ${event.taskId.slice(0, 8)}` : '';
+              printed.push(`${event.event}${where} ${JSON.stringify(event.detail)}`);
+            },
+          });
+          for (const spy of spies) {
+            for (const call of spy.mock.calls) printed.push(call.map(String).join(' '));
+          }
+          return { record, runDir, printed };
+        } finally {
+          for (const spy of spies) spy.mockRestore();
+        }
+      };
+
+      const expectNoKeyAnywhere = (run: Awaited<ReturnType<typeof runUnder>>): void => {
+        const texts = new Map<string, string>([
+          ['run-record.json', readFileSync(join(run.runDir, 'run-record.json'), 'utf8')],
+          ['events.jsonl', readFileSync(join(run.runDir, 'events.jsonl'), 'utf8')],
+          ['console output', run.printed.join('\n')],
+          // The final report the CLI prints is built from the record.
+          ['the returned record', JSON.stringify(run.record)],
+        ]);
+        // Every other file of the run too: verification records, workspaces.
+        for (const file of filesUnder(run.runDir)) texts.set(file, readFileSync(file, 'latin1'));
+        for (const [name, text] of texts) {
+          for (const canary of CANARIES) {
+            expect(text.includes(canary), `${canary} found in ${name}`).toBe(false);
+          }
+        }
+      };
+
+      snapshotProcessEnv();
+      process.env['ANTHROPIC_API_KEY'] = BROKEN_KEY;
+      try {
+        await withReviewLoopbackServer(200, async (endpoint) => {
+          // 1. The child bridge itself, with the reviewer's own key check out of
+          //    the way: the child's fetch fails on the header, and all that comes
+          //    back is a fixed category.
+          const bridged = await runUnder(
+            new ClaudeSupportReviewer({
+              apiKey: 'test-only',
+              config: { model: 'claude-sonnet-5-5', endpoint },
+              transport: supportReviewChildBridgeTransport(endpoint),
+            }),
+          );
+          expect(bridged.record.status).toBe('completed');
+          for (const task of bridged.record.tasks) {
+            expect(task.verification!.note).toContain(
+              '1 support review call failed without a verdict (transport-failed: 1)',
+            );
+            expect(task.verification!.counts).toMatchObject({
+              verified: 0,
+              unsupported: 0,
+              contradicted: 0,
+            });
+          }
+          expect(bridged.record.metrics.failures).toMatchObject({ value: 2 });
+          expectNoKeyAnywhere(bridged);
+
+          // 2. The reviewer as the CLI builds it: the key is refused before any
+          //    child is spawned, and the second task's claim is skipped.
+          const refused = await runUnder(
+            new ClaudeSupportReviewer({
+              apiKey: BROKEN_KEY,
+              config: { model: 'claude-sonnet-5-5', endpoint },
+            }),
+          );
+          expect(refused.record.status).toBe('completed');
+          expect(refused.record.tasks[0]!.verification!.note).toContain(
+            '1 support review call failed without a verdict (credential-malformed: 1)',
+          );
+          expect(refused.record.tasks[1]!.verification!.note).toContain(
+            '1 claim was not sent for review because review calls stopped after an earlier failure (credential-malformed: 1)',
+          );
+          expect(refused.record.metrics.failures).toMatchObject({ value: 2 });
+          expectNoKeyAnywhere(refused);
+        });
+      } finally {
+        restoreProcessEnv();
+      }
+    },
+  );
 });
 
 describe('PB-043 dry run over the Sanger case', () => {

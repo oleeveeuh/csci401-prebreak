@@ -1,16 +1,44 @@
 /**
- * PB-041 phase 2 x PB-042: the real review-bundle reader at the release gate.
+ * PB-049 part B: the real ReviewBundleReader over PB-041's published records.
  *
- * The release fixture mirrors tests/orchestration/verified-release.test.ts
- * (an eligible two-field task, PB-038-verified), but its review bundle comes
- * from real PB-041 records: a correction loop over real audits and reviews,
- * read back by `createReviewBundleReader`. Credential-free; the judge is the
- * offline fixture.
+ * The workspace fixture reuses the PB-042 release-gate chain exactly as
+ * production does (document manifest -> workspace -> evidence -> PB-038 ->
+ * PB-011 coverage), then runs PB-041 phase 1 for real — the audit, the
+ * read-only evidence verifier, and the judge review with the offline fixture
+ * judge — and injects the adapter at the release call site. No network, no
+ * model, no default reader anywhere: the production default still stops at
+ * `review-unavailable` (covered by the PB-042 suite).
+ *
+ * The committed records under `tests/fixtures/pb-041/` are REAL PB-041
+ * records published by this exact pipeline, under their content-addressed
+ * names. The drift test re-publishes them and byte-compares, so any change
+ * to the audit or review contracts shows up as a fixture diff instead of a
+ * silent shape change. Regenerate with WRITE_FIXTURES=1 pnpm vitest run
+ * tests/orchestration/review-bundle-reader.test.ts.
  */
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { join, resolve } from 'node:path';
+import process from 'node:process';
 import { afterEach, describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
+import { EntitlementReviewBundleReader } from '../../src/orchestration/review-bundle-reader.js';
+import {
+  releaseVerifiedResponse,
+  type ReviewBundleReader,
+  type VerifiedReleaseOutcome,
+} from '../../src/orchestration/verified-release.js';
+import {
+  releaseReviewBundleId,
+  type ReleaseReviewBundle,
+} from '../../src/schemas/release-review.js';
+import {
+  buildEntitlementAudit,
+  reviewAuditEvidence,
+  reviewAuditWithJudge,
+} from '../../src/orchestration/entitlement-audit.js';
+import type { ProposedConclusion } from '../../src/schemas/entitlement-audit.js';
+// @ts-expect-error plain ESM
+import { fixtureAuditJudge } from '../../scripts/fixture-audit-judge.mjs';
 import { dispatchDocumentWork } from '../../src/documents/dispatch.js';
 import { extractWorkspaceDocuments } from '../../src/documents/extraction.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
@@ -20,143 +48,213 @@ import { prepareEvidenceOutput } from '../../src/evidence/prepare-output.js';
 import { decideFindings } from '../../src/evidence/finding-rules.js';
 import { verifyTaskClaims, type PassageSupportReviewer } from '../../src/evidence/verify-claims.js';
 import {
+  initializeFieldCoverage,
+  readFieldCoverage,
+  saveFieldCoverage,
+} from '../../src/orchestration/field-coverage.js';
+import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
+import {
   documentRef,
   documentResearchPacketId,
   documentResearchTaskId,
   documentSourceId,
 } from '../../src/schemas/document-research.js';
 import type { ProposedFact, SourceRecord } from '../../src/schemas/evidence.js';
-import { ResearchPacket } from '../../src/schemas/research-packet.js';
+import { ResearchPacket, type ResearchTask } from '../../src/schemas/research-packet.js';
 import type { OutputSource } from '../../src/schemas/output.js';
-import {
-  initializeFieldCoverage,
-  readFieldCoverage,
-  saveFieldCoverage,
-} from '../../src/orchestration/field-coverage.js';
-import { releaseVerifiedResponse } from '../../src/orchestration/verified-release.js';
-import { runCorrectionLoop } from '../../src/orchestration/audit-correction-loop.js';
-import { createReviewBundleReader } from '../../src/orchestration/review-bundle-reader.js';
-import { parseReleaseReviewBundle } from '../../src/schemas/release-review.js';
-import type { ProposedConclusion } from '../../src/schemas/entitlement-audit.js';
 import { tempRoots } from '../helpers/lead-fixtures.js';
-// @ts-expect-error The fixture module is plain ESM with no type declarations.
-import { fixtureAuditJudge } from '../../scripts/fixture-audit-judge.mjs';
 
-const roots = tempRoots('pb041-reader-');
+const roots = tempRoots('pb049-reader-');
 afterEach(roots.cleanupRoots);
 
 const AT = '2026-11-15T00:00:00.000Z';
-const ON = '2026-11-15';
+const RETRIEVED_ON = '2026-11-15';
+const VERIFIED_ON = '2026-11-15';
+const AUDITED_ON = '2026-11-15';
 const NOTES_ID = 'zoning-notes';
 const NOTES_LINES = [
   'Parcel 0123-456-789 is recorded with the county as APN 0123-456-789.',
   'The situs address is 100 North Main Street, Example, CA 90000.',
+  'The parcel covers 0.25 acres.',
+  'The site requires 2 parking spaces per unit.',
 ];
 const APN = 'parcel.apn';
 const SITUS = 'parcel.situs_address';
-const FACTS: Record<string, { factId: string; line: number; value: string; token: string }> = {
-  [APN]: { factId: 'f-apn', line: 1, value: '0123-456-789', token: 'APN' },
-  [SITUS]: {
-    factId: 'f-situs',
-    line: 2,
-    value: '100 North Main Street, Example, CA 90000',
-    token: 'address',
-  },
-};
+const ACRES = 'parcel.gross_acres';
+const PARKING = 'standards.parking';
+const REQUESTED = [APN, SITUS, ACRES, PARKING];
+const SUMMARY = 'PB-049 part B fixture: every requested field honestly attempted or remaining.';
+const FIXTURE_DIR = resolve('tests/fixtures/pb-041');
+const TASK_ID = 'pb049-reader-task';
 
-interface Releasable {
+interface Task {
   taskId: string;
   ws: string;
-  prepared: Record<string, unknown>;
-  verificationPath: string;
-  extractionPath: string;
+  bundle: string;
+  root: string;
 }
 
-const reviewer: PassageSupportReviewer = {
+function buildTask(taskId: string): Task {
+  const bundle = roots.newRoot();
+  const root = roots.newRoot();
+  writeFileSync(join(bundle, 'notes.md'), NOTES_LINES.join('\n'), 'utf8');
+  const documents = [{ id: NOTES_ID, name: 'zoning notes', path: 'notes.md' }];
+  const built = buildDocumentManifestFromDocuments({ taskId, documents }, bundle, {
+    now: () => new Date(AT),
+  });
+  if (!built.ok) throw new Error(`manifest build failed: ${JSON.stringify(built)}`);
+  const request = {
+    version: 1,
+    taskId,
+    objective: 'PB-049 part B release-reader test task',
+    subject: {
+      apn: '0123-456-789',
+      address: '100 North Main Street, Example, CA 90000',
+      jurisdiction: 'City of Example',
+      county: 'Example County',
+      state: 'CA',
+    },
+    projectContext: {},
+    requestedFieldIds: REQUESTED,
+    existingFindings: [],
+    documents,
+  };
+  const ws = initializeStakeholderWorkspace(request, built.manifest, root, {
+    now: () => new Date(AT),
+  });
+  if (!ws.ok) throw new Error(`workspace init failed: ${JSON.stringify(ws)}`);
+  return { taskId, ws: ws.workspacePath, bundle, root };
+}
+
+async function runDocumentStages(task: Task): Promise<string> {
+  dispatchDocumentWork(task.ws, task.taskId);
+  const extraction = await extractWorkspaceDocuments(task.ws, task.taskId, task.bundle);
+  return extraction.relativePath;
+}
+
+function shaOf(task: Task, documentId: string): string {
+  const context = readTaskContext(task.ws, task.taskId);
+  const entry = context.manifest.entries.find((candidate) => candidate.documentId === documentId);
+  if (entry === undefined || entry.sha256 === null) {
+    throw new Error(`no confirmed sha256 for ${documentId}`);
+  }
+  return entry.sha256;
+}
+
+const locatorOf = (task: Task, line: number): string =>
+  `${documentRef({ documentId: NOTES_ID, sha256: shaOf(task, NOTES_ID) })};line:${line}`;
+
+function documentSource(task: Task): SourceRecord {
+  return {
+    sourceId: documentSourceId(task.taskId, NOTES_ID),
+    citation: documentRef({ documentId: NOTES_ID, sha256: shaOf(task, NOTES_ID) }),
+    publisher: 'Stakeholder supplied document',
+    authority: 'primary-document',
+    retrievedOn: RETRIEVED_ON,
+  };
+}
+
+const canonicalTask = (task: Task, fieldId: string): ResearchTask => ({
+  taskId: documentResearchTaskId(task.taskId, fieldId),
+  catalogRowId: fieldId,
+  question: `Research the field ${fieldId} using only the assigned stakeholder documents for task ${task.taskId}.`,
+  jurisdictions: ['City of Example', 'Example County', 'CA'],
+  assignedRole: 'document-researcher',
+  createdAt: AT,
+});
+
+function fact(
+  task: Task,
+  factId: string,
+  source: SourceRecord,
+  line: number,
+  value: string,
+): ProposedFact {
+  return {
+    factId,
+    value,
+    supportingPassage: NOTES_LINES[line - 1]!,
+    supportingLocator: locatorOf(task, line),
+    sourceId: source.sourceId,
+    claimType: 'document-extract',
+    derivation: 'direct-source-quotation',
+  };
+}
+
+const FIELD_FACTS: Record<string, { factId: string; line: number; value: string }> = {
+  [APN]: { factId: 'f-apn', line: 1, value: '0123-456-789' },
+  [SITUS]: { factId: 'f-situs', line: 2, value: '100 North Main Street, Example, CA 90000' },
+  [ACRES]: { factId: 'f-acres', line: 3, value: '0.25' },
+  [PARKING]: { factId: 'f-parking', line: 4, value: '2 parking spaces per unit' },
+};
+
+const reviewerAll: PassageSupportReviewer = {
   name: 'fixture-relevance-reviewer',
   version: '1',
-  reviewSupport({ fieldId, passage, proposedValue }) {
-    const token = FACTS[fieldId]?.token ?? '\u0000';
-    return passage.includes(token) && passage.includes(proposedValue)
-      ? { outcome: 'supports', rationale: 'the passage states the value for this field.' }
-      : { outcome: 'insufficient', rationale: 'the passage does not carry the value.' };
+  reviewSupport({ passage, proposedValue }) {
+    if (!passage.includes(proposedValue)) {
+      return { outcome: 'insufficient', rationale: 'the passage does not carry the value.' };
+    }
+    return { outcome: 'supports', rationale: 'the passage states the value for this field.' };
   },
 };
 
-/** An eligible task: both fields evidenced from the document, verified, coverage complete. */
-async function releasable(taskId: string): Promise<Releasable> {
-  const bundle = roots.newRoot();
-  writeFileSync(join(bundle, 'notes.md'), NOTES_LINES.join('\n'), 'utf8');
-  const documents = [{ id: NOTES_ID, name: 'zoning notes', path: 'notes.md' }];
-  const built = buildDocumentManifestFromDocuments({ taskId, documents }, bundle);
-  if (!built.ok) throw new Error(JSON.stringify(built));
-  const init = initializeStakeholderWorkspace(
-    {
-      version: 1,
-      taskId,
-      objective: 'PB-041 reader release test task',
-      subject: {
-        apn: '0123-456-789',
-        address: '100 North Main Street, Example, CA 90000',
-        jurisdiction: 'City of Example',
-        county: 'Example County',
-        state: 'CA',
-      },
-      projectContext: {},
-      requestedFieldIds: [APN, SITUS],
-      existingFindings: [],
-      documents,
-    },
-    built.manifest,
-    roots.newRoot(),
-  );
-  if (!init.ok) throw new Error(JSON.stringify(init));
-  const ws = init.workspacePath;
-  dispatchDocumentWork(ws, taskId);
-  const extractionPath = (await extractWorkspaceDocuments(ws, taskId, bundle)).relativePath;
+const exportMetadataFor = (source: SourceRecord): OutputSource => ({
+  id: source.sourceId,
+  sourceType: 'document',
+  publisher: source.publisher,
+  title: 'zoning notes',
+  locator: 'supplied document',
+  primary: true,
+});
 
-  const sha = readTaskContext(ws, taskId).manifest.entries[0]!.sha256!;
-  const citation = documentRef({ documentId: NOTES_ID, sha256: sha });
-  const source: SourceRecord = {
-    sourceId: documentSourceId(taskId, NOTES_ID),
-    citation,
-    publisher: 'Stakeholder supplied document',
-    authority: 'primary-document',
-    retrievedOn: ON,
-  };
-  const packets = [APN, SITUS].map((fieldId) => {
-    const spec = FACTS[fieldId]!;
-    const fact: ProposedFact = {
-      factId: spec.factId,
-      value: spec.value,
-      supportingPassage: NOTES_LINES[spec.line - 1]!,
-      supportingLocator: `${citation};line:${spec.line}`,
-      sourceId: source.sourceId,
-      claimType: 'document-extract',
-      derivation: 'direct-source-quotation',
-    };
+interface AuditedTask {
+  task: Task;
+  prepared: Record<string, unknown>;
+  verificationPath: string;
+  verificationId: string;
+  auditPath: string;
+  evidenceReviewPath: string;
+  judgeReviewPath: string;
+}
+
+/**
+ * The fully eligible, fully audited fixture: evidenced verified fields,
+ * complete coverage, a published PB-041 audit, and both reviewer verdicts
+ * (the offline rules judge, which passes this clean primary-document
+ * fixture).
+ */
+async function auditedTask(
+  taskId = TASK_ID,
+  proposedConclusions: ProposedConclusion[] = [],
+): Promise<AuditedTask> {
+  const task = buildTask(taskId);
+  const extractionPath = await runDocumentStages(task);
+  const source = documentSource(task);
+  const packets = REQUESTED.map((fieldId) => {
+    const spec = FIELD_FACTS[fieldId]!;
+    const proposed =
+      fieldId === ACRES
+        ? {
+            ...fact(task, spec.factId, source, spec.line, spec.value),
+            normalizedValue: { numeric: 0.25, unit: 'acres' },
+          }
+        : fact(task, spec.factId, source, spec.line, spec.value);
     return ResearchPacket.parse({
       packetVersion: 1,
-      packetId: documentResearchPacketId(taskId, fieldId),
-      task: {
-        taskId: documentResearchTaskId(taskId, fieldId),
-        catalogRowId: fieldId,
-        question: `Research the field ${fieldId} using only the assigned stakeholder documents for task ${taskId}.`,
-        jurisdictions: ['City of Example', 'Example County', 'CA'],
-        assignedRole: 'document-researcher',
-        createdAt: AT,
-      },
+      packetId: documentResearchPacketId(task.taskId, fieldId),
+      task: canonicalTask(task, fieldId),
       catalogRowId: fieldId,
       resolutionStatus: 'evidenced',
-      value: spec.value,
-      proposedFacts: [fact],
+      value: proposed.value,
+      proposedFacts: [proposed],
       sources: [source],
       supportingPassages: [
         {
-          factId: fact.factId,
-          sourceId: source.sourceId,
-          passage: fact.supportingPassage,
-          locator: fact.supportingLocator,
+          factId: proposed.factId,
+          sourceId: proposed.sourceId,
+          passage: proposed.supportingPassage,
+          locator: proposed.supportingLocator,
         },
       ],
       conflicts: [],
@@ -164,23 +262,15 @@ async function releasable(taskId: string): Promise<Releasable> {
       producedAt: AT,
     });
   });
-  const exportSource: OutputSource = {
-    id: source.sourceId,
-    sourceType: 'document',
-    publisher: source.publisher,
-    title: 'zoning notes',
-    locator: 'supplied document',
-    primary: true,
-  };
-  appendEvidence(ws, {
-    taskId,
-    assignments: packets.map((p) => p.task),
+  appendEvidence(task.ws, {
+    taskId: task.taskId,
+    assignments: packets.map((entry) => entry.task),
     sources: [source],
-    facts: packets.flatMap((p) => p.proposedFacts),
-    evidence: packets.flatMap((p) =>
-      p.proposedFacts.map((proposed) => ({
+    facts: packets.flatMap((entry) => entry.proposedFacts),
+    evidence: packets.flatMap((entry) =>
+      entry.proposedFacts.map((proposed) => ({
         evidenceId: proposed.factId,
-        subjectId: p.catalogRowId,
+        subjectId: entry.catalogRowId,
         fact: proposed,
         confidence: 'high' as const,
         confidenceRationale: 'Quoted from a verified artifact; an unverified proposal.',
@@ -188,209 +278,283 @@ async function releasable(taskId: string): Promise<Releasable> {
       })),
     ),
     packets,
-    exportSources: [{ sourceId: source.sourceId, output: exportSource }],
+    exportSources: [{ sourceId: source.sourceId, output: exportMetadataFor(source) }],
   });
-  const verificationPath = verifyTaskClaims(ws, {
-    taskId,
-    extractionPath,
-    reviewer,
-    verifiedOn: ON,
-  }).recordRelativePath;
 
-  const { decisions } = decideFindings(readEvidenceStore(ws, taskId), [APN, SITUS]);
-  const evidencePrepared = prepareEvidenceOutput(ws, taskId, {
-    patchId: 'patch-fixture',
+  const verified = verifyTaskClaims(task.ws, {
+    taskId: task.taskId,
+    extractionPath,
+    reviewer: reviewerAll,
+    verifiedOn: VERIFIED_ON,
+  });
+  expect(verified.record.counts.verified).toBe(REQUESTED.length);
+
+  const state = readEvidenceStore(task.ws, task.taskId);
+  const { decisions } = decideFindings(state, REQUESTED);
+  const evidencePrepared = prepareEvidenceOutput(task.ws, task.taskId, {
+    patchId: 'patch-pb049',
     decisions,
   });
-  const initialized = initializeFieldCoverage(ws);
+  const prepared = {
+    taskId: task.taskId,
+    summary: SUMMARY,
+    dossierPatches: evidencePrepared.dossierPatches,
+    supportingPaths: evidencePrepared.supportingPaths,
+  };
+
+  const initialized = initializeFieldCoverage(task.ws);
   if (!initialized.ok) throw new Error(JSON.stringify(initialized));
-  const coverage = readFieldCoverage(ws);
-  saveFieldCoverage(ws, {
+  const coverage = readFieldCoverage(task.ws);
+  saveFieldCoverage(task.ws, {
     ...coverage,
-    records: coverage.records.map((record) => ({
-      ...record,
-      state: 'completed' as const,
-      findingStatus: 'evidenced' as const,
-    })),
+    records: coverage.records.map((record) =>
+      REQUESTED.includes(record.fieldId)
+        ? { ...record, state: 'completed' as const, findingStatus: 'evidenced' as const }
+        : record,
+    ),
+  });
+
+  const audit = buildEntitlementAudit(task.ws, task.taskId, {
+    verificationPath: verified.recordRelativePath,
+    auditedOn: AUDITED_ON,
+    ...(proposedConclusions.length > 0 ? { proposedConclusions } : {}),
+  });
+  const evidenceReview = reviewAuditEvidence(task.ws, task.taskId, {
+    auditPath: audit.relativePath,
+    reviewedOn: AUDITED_ON,
+  });
+  const judgeReview = await reviewAuditWithJudge(task.ws, task.taskId, {
+    auditPath: audit.relativePath,
+    reviewedOn: AUDITED_ON,
+    judge: fixtureAuditJudge({ mode: 'rules' }),
   });
   return {
-    taskId,
-    ws,
-    extractionPath,
-    verificationPath,
-    prepared: {
-      taskId,
-      summary: 'Fixture release over real PB-041 records.',
-      dossierPatches: evidencePrepared.dossierPatches,
-      supportingPaths: evidencePrepared.supportingPaths,
-    },
+    task,
+    prepared,
+    verificationPath: verified.recordRelativePath,
+    verificationId: verified.record.verificationId,
+    auditPath: audit.relativePath,
+    evidenceReviewPath: evidenceReview.relativePath,
+    judgeReviewPath: judgeReview.relativePath,
   };
 }
 
-const unsupported: ProposedConclusion = {
-  section: 'recommendation',
-  basis: 'flagged-judgment',
-  statement: 'The parcel suits a duplex.',
-  fieldIds: [APN],
-  evidenceIds: [],
-  judgmentNote: 'an inference, not an approval',
-};
-
-async function loopFor(
-  task: Releasable,
-  extra: Parameters<typeof runCorrectionLoop>[2] extends infer O ? Partial<O> : never = {},
-) {
-  return runCorrectionLoop(task.ws, task.taskId, {
-    verificationPath: task.verificationPath,
-    decidedOn: ON,
-    judge: fixtureAuditJudge(),
-    ...extra,
-  });
-}
-
-const release = (task: Releasable, loopPath: string, verificationPath = task.verificationPath) =>
-  releaseVerifiedResponse(task.ws, {
-    taskId: task.taskId,
-    prepared: task.prepared,
-    verificationPath,
-    reviewReader: createReviewBundleReader(task.ws, { loopPath }),
+const release = (audited: AuditedTask, reviewReader?: ReviewBundleReader): VerifiedReleaseOutcome =>
+  releaseVerifiedResponse(audited.task.ws, {
+    taskId: audited.task.taskId,
+    prepared: audited.prepared,
+    verificationPath: audited.verificationPath,
+    ...(reviewReader !== undefined ? { reviewReader } : {}),
   });
 
-describe('PB-041 x PB-042: releasing from real review records', () => {
-  it('releases when the loop needed no corrections', async () => {
-    const task = await releasable('pb041-reader-pass');
-    const { record, relativePath } = await loopFor(task);
-    expect(record.outcome).toBe('not-required');
-    const outcome = release(task, relativePath);
-    expect(outcome).toMatchObject({ status: 'released', taskId: task.taskId });
-    if (outcome.status !== 'released') return;
+describe('PB-049 part B: release succeeds only through real PB-041 records', () => {
+  it('releases with the adapter over real audit and review records', async () => {
+    const audited = await auditedTask();
+    const reader = new EntitlementReviewBundleReader(audited.task.ws);
 
-    // The bundle the gate cleared is exactly what the reader maps from the records.
-    const reader = createReviewBundleReader(task.ws, { loopPath: relativePath });
-    const result = reader.loadReviewBundle({
-      taskId: task.taskId,
-      requestSha256: '0'.repeat(64),
-      evidenceStateSha256: '0'.repeat(64),
-      verificationId: 'unused',
-      verificationSha256: '0'.repeat(64),
+    // The adapter's bundle is the deterministic identity of the real records.
+    const verificationSha256 = /([a-f0-9]{64})\.json$/.exec(audited.verificationPath)![1]!;
+    const loaded = reader.loadReviewBundle({
+      taskId: TASK_ID,
+      requestSha256: '',
+      evidenceStateSha256: '',
+      verificationId: audited.verificationId,
+      verificationSha256,
       candidateOutputSha256: null,
     });
-    expect(result.kind).toBe('available');
-    if (result.kind !== 'available') return;
-    const bundle = parseReleaseReviewBundle(result.bundle);
+    expect(loaded.kind).toBe('available');
+    if (loaded.kind !== 'available') return;
+    const bundle = loaded.bundle as ReleaseReviewBundle;
+    expect(bundle.bundleId).toBe(releaseReviewBundleId(bundle));
+    expect(bundle.evidenceVerifier.verdict).toBe('pass');
+    expect(bundle.legalJudge.verdict).toBe('pass');
+    expect(bundle.correctionLoop).toBe('not-required');
+    expect(bundle.escalation.pending).toBe(false);
+    expect(bundle.evidenceStateSha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(bundle.requestSha256).toMatch(/^[a-f0-9]{64}$/);
+
+    const outcome = release(audited, reader);
+    expect(outcome.status).toBe('released');
+    if (outcome.status !== 'released') return;
     expect(outcome.reviewBundle.bundleId).toBe(bundle.bundleId);
-    expect(bundle).toMatchObject({
-      correctionLoop: 'not-required',
-      evidenceVerifier: {
-        verdict: 'pass',
-        budgetLimited: false,
-        review: { path: record.rounds[0]!.evidenceReview.path },
-        audit: { path: record.rounds[0]!.audit.path },
-      },
-      legalJudge: { verdict: 'pass', reviewer: { name: 'fixture-audit-judge' } },
-      escalation: { pending: false },
-    });
-    expect(bundle.candidateOutputSha256).toBeUndefined();
-    // Releasing again is repeat-safe.
-    expect(release(task, relativePath)).toMatchObject({ status: 'released', repeated: true });
-  });
+    expect(outcome.reviewBundle.formatVersion).toBe('release-review-bundle-1');
+    expect(outcome.taskId).toBe(TASK_ID);
+  }, 60_000);
 
-  it('releases after the loop corrected a conclusion (complete)', async () => {
-    const task = await releasable('pb041-reader-complete');
-    const { record, relativePath } = await loopFor(task, {
-      proposedConclusions: [unsupported],
-      reviser: {
-        name: 'fixture-reviser',
-        version: '1',
-        revise: () => [{ ...unsupported, evidenceIds: ['f-apn'] }],
-      },
-    });
-    expect(record.outcome).toBe('complete');
-    expect(release(task, relativePath)).toMatchObject({ status: 'released' });
-  });
-
-  it('does not release an open loop, and says the corrections are unresolved', async () => {
-    const task = await releasable('pb041-reader-open');
-    const { record, relativePath } = await loopFor(task, { proposedConclusions: [unsupported] });
-    expect(record.stopReason).toBe('awaiting-synthesis');
-    const outcome = release(task, relativePath);
-    expect(outcome).toMatchObject({
-      status: 'rejected',
-      gate: 'review-gate',
-      code: 'review-not-passing',
-      reviewOutcome: { outcome: 'not-passing', verdict: 'redo' },
-    });
+  it('stops honestly at review-unavailable when no records exist for the candidate', async () => {
+    const audited = await auditedTask('pb049-no-records');
+    const bare = buildTask('pb049-bare');
+    // A reader over a workspace with no audit directory at all.
+    const outcome = release(audited, new EntitlementReviewBundleReader(bare.ws));
+    expect(outcome.status).toBe('rejected');
     if (outcome.status !== 'rejected') return;
-    expect(outcome.issues.join(' ')).toMatch(/unresolved corrections/);
-    expect(outcome.issues.join(' ')).toMatch(
-      /evidence-verifier verdict: redo \(findings: redo unsupported-recommendation x1\)/,
+    expect(outcome.gate).toBe('review-gate');
+    expect(outcome.code).toBe('review-unavailable');
+  }, 60_000);
+
+  it('refuses an audit whose verification identity is not this release', async () => {
+    const audited = await auditedTask('pb049-stale-audit');
+    // Re-verify with a different reviewer identity: a new PB-038 record and a
+    // new verificationId for the same task. The published audit still names
+    // the first record, so the release query (carrying the new identity)
+    // matches nothing, and the reader refuses rather than guessing.
+    const reverified = verifyTaskClaims(audited.task.ws, {
+      taskId: audited.task.taskId,
+      extractionPath: await runDocumentStages(audited.task),
+      reviewer: { ...reviewerAll, version: '2' },
+      verifiedOn: VERIFIED_ON,
+    });
+    expect(reverified.record.verificationId).not.toBe(audited.verificationId);
+    const outcome = releaseVerifiedResponse(audited.task.ws, {
+      taskId: audited.task.taskId,
+      prepared: audited.prepared,
+      verificationPath: reverified.recordRelativePath,
+      reviewReader: new EntitlementReviewBundleReader(audited.task.ws),
+    });
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status !== 'rejected') return;
+    expect(outcome.gate).toBe('review-gate');
+    expect(outcome.code).toBe('review-unavailable');
+    expect(outcome.issues.join(' ')).toMatch(/no published PB-041 audit matches/);
+  }, 60_000);
+
+  it('fails closed when a published audit no longer hashes to its name', async () => {
+    const audited = await auditedTask('pb049-tampered');
+    // Tamper the audit bytes in place: same content-addressed path, different
+    // content. The hash-bound read must refuse it.
+    writeFileSync(
+      join(audited.task.ws, audited.auditPath),
+      readFileSync(join(audited.task.ws, audited.auditPath), 'utf8').replace(
+        '"fields"',
+        '"tampered"',
+      ),
     );
-    expect(outcome.candidate).not.toBeNull();
-  });
-
-  it('reports a loop out of rounds as budget-limited', async () => {
-    const task = await releasable('pb041-reader-limit');
-    const { relativePath } = await loopFor(task, {
-      proposedConclusions: [unsupported],
-      maxRounds: 1,
-    });
-    expect(release(task, relativePath)).toMatchObject({
-      status: 'rejected',
-      reviewOutcome: { outcome: 'not-passing', verdict: 'budget-limited' },
-    });
-  });
-
-  it('carries an escalation through as pending, with what needs a person', async () => {
-    const task = await releasable('pb041-reader-escalate');
-    const { relativePath } = await loopFor(task, {
-      judge: fixtureAuditJudge({ mode: 'throws' }),
-      proposedConclusions: [{ ...unsupported, evidenceIds: ['f-apn'] }],
-    });
-    const outcome = release(task, relativePath);
-    expect(outcome).toMatchObject({
-      status: 'rejected',
-      reviewOutcome: { outcome: 'not-passing', verdict: 'escalate' },
-    });
+    const outcome = release(audited, new EntitlementReviewBundleReader(audited.task.ws));
+    expect(outcome.status).toBe('rejected');
     if (outcome.status !== 'rejected') return;
-    expect(outcome.issues.join(' ')).toMatch(/escalation pending: legal-judge judge-failed/);
-  });
+    expect(outcome.gate).toBe('review-gate');
+    expect(outcome.code).toBe('review-unavailable');
+  }, 60_000);
 
-  it('is rejected as mismatched when released against another verification record', async () => {
-    const task = await releasable('pb041-reader-mismatch');
-    const { relativePath } = await loopFor(task);
-    // Same evidence, verified again on a later day: a different PB-038 record.
-    const later = verifyTaskClaims(task.ws, {
-      taskId: task.taskId,
-      extractionPath: task.extractionPath,
-      reviewer,
-      verifiedOn: '2026-11-16',
-    }).recordRelativePath;
-    expect(later).not.toBe(task.verificationPath);
-    expect(release(task, relativePath, later)).toMatchObject({
-      status: 'rejected',
-      code: 'review-mismatched',
+  it('rejects a rebound real bundle as review-mismatched, and a holed one as review-malformed', async () => {
+    const audited = await auditedTask('pb049-rebound');
+    const reader = new EntitlementReviewBundleReader(audited.task.ws);
+    const loaded = reader.loadReviewBundle({
+      taskId: audited.task.taskId,
+      requestSha256: '',
+      evidenceStateSha256: '',
+      verificationId: audited.verificationId,
+      verificationSha256: /([a-f0-9]{64})\.json$/.exec(audited.verificationPath)![1]!,
+      candidateOutputSha256: null,
     });
-  });
+    expect(loaded.kind).toBe('available');
+    if (loaded.kind !== 'available') return;
+    const real = loaded.bundle as ReleaseReviewBundle;
+    expect(real.bundleId).toBe(releaseReviewBundleId(real));
 
-  it('is unavailable when the named loop record does not exist', async () => {
-    const task = await releasable('pb041-reader-missing');
-    expect(release(task, `audit/correction-loop-${'a'.repeat(64)}.json`)).toMatchObject({
-      status: 'rejected',
-      code: 'review-unavailable',
-      reviewOutcome: {
-        outcome: 'unavailable',
-        reason: expect.stringContaining('no correction-loop record'),
+    // Rebound to another task (identity recomputed honestly) — the gate must
+    // reject it as mismatched: even real records cannot release another task.
+    const rebound = { ...real, taskId: 'pb049-other-task' } as ReleaseReviewBundle;
+    const wrapper: ReviewBundleReader = {
+      loadReviewBundle: () => ({
+        kind: 'available',
+        bundle: { ...rebound, bundleId: releaseReviewBundleId(rebound) },
+      }),
+    };
+    const outcome = release(audited, wrapper);
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status !== 'rejected') return;
+    expect(outcome.code).toBe('review-mismatched');
+
+    // A hole punched in an otherwise real bundle is malformed at the gate.
+    const holed = { ...real } as Record<string, unknown>;
+    delete holed.legalJudge;
+    const holeWrapper: ReviewBundleReader = {
+      loadReviewBundle: () => ({ kind: 'available', bundle: holed }),
+    };
+    const holedOutcome = release(audited, holeWrapper);
+    expect(holedOutcome.status).toBe('rejected');
+    if (holedOutcome.status !== 'rejected') return;
+    expect(holedOutcome.code).toBe('review-malformed');
+  }, 60_000);
+
+  it('reports a judge redo as review-not-passing with an open correction loop', async () => {
+    const audited = await auditedTask('pb049-redo', [
+      {
+        section: 'recommendation',
+        basis: 'observed',
+        statement:
+          'The county will approve the four-unit subdivision without further study (fixture prediction).',
+        fieldIds: [APN],
+        evidenceIds: ['f-apn'],
       },
-    });
-  });
+    ]);
+    const outcome = release(audited, new EntitlementReviewBundleReader(audited.task.ws));
+    expect(outcome.status).toBe('rejected');
+    if (outcome.status !== 'rejected') return;
+    expect(outcome.gate).toBe('review-gate');
+    expect(outcome.code).toBe('review-not-passing');
+    expect(outcome.issues.join(' ')).toMatch(/legal-judge verdict: redo/);
+  }, 60_000);
+});
 
-  it('fails as reader-failed when the loop record was altered', async () => {
-    const task = await releasable('pb041-reader-tamper');
-    const { path, relativePath } = await loopFor(task);
-    writeFileSync(path, '{"tampered":true}', 'utf8');
-    expect(release(task, relativePath)).toMatchObject({
-      status: 'rejected',
-      code: 'review-reader-failed',
-    });
+describe('PB-049 part B: committed fixtures are the real records, byte for byte', () => {
+  it('republishes the committed audit and reviews from the same pipeline', async () => {
+    const audited = await auditedTask();
+    const published = new Map<string, Buffer>([
+      [audited.auditPath, readFileSync(join(audited.task.ws, audited.auditPath))],
+      [audited.evidenceReviewPath, readFileSync(join(audited.task.ws, audited.evidenceReviewPath))],
+      [audited.judgeReviewPath, readFileSync(join(audited.task.ws, audited.judgeReviewPath))],
+    ]);
+    for (const [relativePath, bytes] of published) {
+      const name = /([^/]+\.json)$/.exec(relativePath)![1]!;
+      expect(existsSync(join(FIXTURE_DIR, name)), `missing fixture ${name}`).toBe(true);
+      expect(bytes.equals(readFileSync(join(FIXTURE_DIR, name)))).toBe(true);
+    }
+  }, 60_000);
+
+  it('the committed records hash to their own content-addressed names', () => {
+    const files = readdirSync(FIXTURE_DIR).filter((name) => name.endsWith('.json'));
+    expect(files).toHaveLength(3);
+    for (const name of files) {
+      const bytes = readFileSync(join(FIXTURE_DIR, name));
+      const digest = createHash('sha256').update(bytes).digest('hex');
+      // The name IS the digest PB-041 embedded in its published path; the
+      // committed bytes must still hash to it.
+      expect(`${name.split('-')[0]}-${digest}.json`).toBe(name);
+    }
+    const audits = files.filter((name) => name.startsWith('audit-'));
+    const reviews = files.filter((name) => name.startsWith('review-'));
+    expect(audits).toHaveLength(1);
+    expect(reviews).toHaveLength(2);
+    const audit = JSON.parse(readFileSync(join(FIXTURE_DIR, audits[0]!), 'utf8')) as {
+      auditId: string;
+      taskId: string;
+    };
+    expect(audit.taskId).toBe(TASK_ID);
+    for (const name of reviews) {
+      const review = JSON.parse(readFileSync(join(FIXTURE_DIR, name), 'utf8')) as {
+        auditId: string;
+        verdict: string;
+      };
+      expect(review.auditId).toBe(audit.auditId);
+      expect(review.verdict).toBe('pass');
+    }
   });
 });
+
+// Fixture regeneration hook: WRITE_FIXTURES=1 pnpm vitest run <this file>.
+if (process.env['WRITE_FIXTURES'] === '1') {
+  const audited = await auditedTask();
+  mkdirSync(FIXTURE_DIR, { recursive: true });
+  const records: string[] = [
+    audited.auditPath,
+    audited.evidenceReviewPath,
+    audited.judgeReviewPath,
+  ];
+  for (const relativePath of records) {
+    const name = /([^/]+\.json)$/.exec(relativePath)![1]!;
+    writeFileSync(join(FIXTURE_DIR, name), readFileSync(join(audited.task.ws, relativePath)));
+  }
+  console.log('PB-041 fixtures written to', FIXTURE_DIR);
+}

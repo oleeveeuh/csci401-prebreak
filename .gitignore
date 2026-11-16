@@ -16,6 +16,9 @@ coverage/
 .claude-smoke-attempt.json
 .claude-smoke-receipt.json
 
+# Live-run spend authorizations — parsed by the runner, never committed
+authorization*.json
+
 # DeepSeek Harness homes and generated project workspaces
 .dsh-home/
 .dsh/
