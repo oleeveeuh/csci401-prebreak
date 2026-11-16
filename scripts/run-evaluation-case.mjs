@@ -151,7 +151,8 @@ if (live) {
           maxRequests: authorization.maxRequests,
           maxTotalCostUsd: authorization.ceilingUsd,
           maxInputBytes: 32_768,
-          maxOutputTokens: 512,
+          // PB-051: thinking counts against this cap; 512 truncated replies.
+          maxOutputTokens: 2048,
           maxElapsedMs: 60_000,
         },
       })

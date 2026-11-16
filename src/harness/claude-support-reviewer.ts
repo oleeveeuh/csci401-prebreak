@@ -12,21 +12,29 @@
  * one request over `spawnSync` to a child node process that performs the
  * fetch and prints the raw response. The API key reaches the child only
  * through the inherited environment — never argv, never the request body,
- * never an error message. Tests inject a synchronous transport instead and
- * never touch the network; one offline test exercises the child bridge
- * against a loopback server.
+ * never an error message. The child reports a failure as an exit code and
+ * nothing else (PB-051): its stderr is not collected, and the parent maps
+ * the code to a fixed category with a fixed message, so no header value or
+ * provider text can travel back. Tests inject a synchronous transport
+ * instead and never touch the network; offline tests exercise the child
+ * bridge against a loopback server.
  *
  * Budgets (PB-014): before anything is sent the reservation must fit the
  * run budget's remaining cost, tokens, and time, and the per-request timeout
- * is clamped to the remaining time; after the response the measured usage is
- * recorded, with the conservative reservation kept when the provider reported
- * none — unknown usage is never recorded as zero, and a failed call keeps
- * its reservation. The adapter's own caps (maxRequests, per-request and
- * total cost) stay in force beside a run budget.
+ * is clamped to the remaining time; after the call the run budget is charged
+ * whether it succeeded or failed — the measured usage when the provider
+ * reported one, the conservative reservation when it did not. Unknown usage
+ * is never recorded as zero. A call refused before anything is sent charges
+ * nothing. The adapter's own caps (maxRequests, per-request and total cost)
+ * stay in force beside a run budget.
  *
  * A failed call throws and is NEVER converted into a claim verdict: an
  * infrastructure failure must not silently become `unsupported`, and a
  * truncated or malformed reply must not silently become `insufficient`.
+ * Every failure is a `ClaudeSupportReviewError` naming one fixed category
+ * (PB-051); PB-038 reads that category to leave the one claim unverifiable
+ * and go on. After a credential failure or a budget refusal the reviewer
+ * sends nothing further: later calls fail at once, marked as skipped.
  *
  * The reviewer's `name` and `version` are hashed into the PB-038
  * verification identity (see `claimVerificationId`), so verification
@@ -51,13 +59,14 @@ import type {
 
 /** Identity hashed into every verification record this reviewer touches. */
 export const CLAUDE_SUPPORT_REVIEWER_NAME = 'claude-support-reviewer';
-export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-15';
+export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-16';
 
 /** Strict bounds for one review call. The defaults mirror the PB-045 runtime. */
 export const ClaudeSupportReviewerConfig = z.strictObject({
   model: ClaudeModel,
   maxInputBytes: z.number().int().positive().max(32_768).default(16_384),
-  maxOutputTokens: z.number().int().positive().max(1024).default(512),
+  /** Thinking tokens count against this cap, so it leaves room beside the short verdict. */
+  maxOutputTokens: z.number().int().positive().max(2048).default(2048),
   maxElapsedMs: z.number().int().positive().max(120_000).default(30_000),
   maxRequestCostUsd: z.number().positive().max(1).default(1),
   maxTotalCostUsd: z.number().positive().max(5).default(5),
@@ -74,12 +83,16 @@ const SupportVerdict = z.strictObject({
 });
 
 const TokenCount = z.number().int().nonnegative();
+/**
+ * The Messages API documents the two cache counts and `server_tool_use` as
+ * nullable; `null` and a missing field both mean zero here.
+ */
 const MessageUsage = z.object({
   input_tokens: TokenCount,
   output_tokens: TokenCount,
-  cache_creation_input_tokens: TokenCount.default(0),
-  cache_read_input_tokens: TokenCount.default(0),
-  server_tool_use: z.record(z.string(), TokenCount).optional(),
+  cache_creation_input_tokens: TokenCount.nullish(),
+  cache_read_input_tokens: TokenCount.nullish(),
+  server_tool_use: z.record(z.string(), TokenCount).nullish(),
 });
 const Message = z.object({
   id: z.string().min(1),
@@ -92,9 +105,99 @@ const Message = z.object({
 });
 
 /**
+ * Why a review call produced no verdict (PB-051). The set is fixed: a
+ * category, never free text, is what reaches a verification record.
+ */
+export const SUPPORT_REVIEW_FAILURE_CATEGORIES = [
+  'credential-rejected',
+  'credential-missing',
+  'credential-malformed',
+  'budget-refused',
+  'budget-crossed',
+  'input-too-large',
+  'rate-limited',
+  'provider-unavailable',
+  'http-error',
+  'timeout',
+  'transport-failed',
+  'bridge-failed',
+  'reply-truncated',
+  'reply-refused',
+  'reply-invalid',
+  'verdict-invalid',
+] as const;
+export type SupportReviewFailureCategory = (typeof SUPPORT_REVIEW_FAILURE_CATEGORIES)[number];
+
+/**
+ * Failures no later call in the same run can get past: once one happens the
+ * reviewer sends nothing more. Everything else (429, 5xx, a timeout, a bad
+ * reply, one oversized passage) is specific to its call, so later calls go on.
+ */
+const STOPS_FURTHER_REVIEWS: ReadonlySet<SupportReviewFailureCategory> = new Set([
+  'credential-rejected',
+  'credential-missing',
+  'credential-malformed',
+  'budget-refused',
+  'budget-crossed',
+]);
+
+/**
+ * Every failure of `reviewSupport`. It stays a `ClaudeRequestError`, and
+ * adds the `supportReviewFailure` field PB-038 looks for: with it, the
+ * failure costs one claim its review instead of the task its record.
+ */
+export class ClaudeSupportReviewError extends ClaudeRequestError {
+  readonly supportReviewFailure: {
+    category: SupportReviewFailureCategory;
+    /** True when nothing was sent because an earlier failure stopped the reviewer. */
+    skipped: boolean;
+  };
+
+  constructor(
+    category: SupportReviewFailureCategory,
+    message: string,
+    details: {
+      reservedCostUsd: number;
+      usage?: UsageSnapshot | undefined;
+      kind: FailureMetadata['kind'];
+      httpStatus?: number | undefined;
+      skipped?: boolean;
+    },
+  ) {
+    super(message, details.reservedCostUsd, details.usage, details.kind, details.httpStatus);
+    this.name = 'ClaudeSupportReviewError';
+    this.supportReviewFailure = { category, skipped: details.skipped ?? false };
+  }
+}
+
+/** The fixed ways a transport can fail before an HTTP status is known. */
+const TRANSPORT_FAILURES = {
+  'credential-missing':
+    'ANTHROPIC_API_KEY is not set in the support-review environment; nothing was sent',
+  timeout: 'the support-review request timed out; no retry; reservation retained',
+  'transport-failed':
+    'the support-review request could not be completed (a network failure, or a request the HTTP client refused to send); no retry; reservation retained',
+  'bridge-failed':
+    'the support-review child bridge did not return a usable response; no retry; reservation retained',
+} as const satisfies Partial<Record<SupportReviewFailureCategory, string>>;
+export type SupportReviewTransportFailure = keyof typeof TRANSPORT_FAILURES;
+
+/**
+ * How a transport reports a failure: a category from the fixed set, with
+ * the fixed message that goes with it. The child bridge throws nothing else.
+ */
+export class SupportReviewTransportError extends Error {
+  constructor(readonly category: SupportReviewTransportFailure) {
+    super(TRANSPORT_FAILURES[category]);
+    this.name = 'SupportReviewTransportError';
+  }
+}
+
+/**
  * The synchronous transport a review call goes through. The default spawns
  * the child bridge; tests substitute a fake that returns a canned HTTP
- * response without any network.
+ * response without any network. A transport reports failure by throwing a
+ * `SupportReviewTransportError`.
  */
 export type SupportReviewTransport = (request: {
   /** The exact Messages API request body. */
@@ -103,11 +206,17 @@ export type SupportReviewTransport = (request: {
   timeoutMs: number;
 }) => { status: number; text: string };
 
+/** The child's exit codes, clear of the codes node itself exits with. */
+const CHILD_EXIT_NO_KEY = 64;
+const CHILD_EXIT_TIMEOUT = 65;
+const CHILD_EXIT_REQUEST_FAILED = 66;
+
 /**
  * The child bridge source, run once per review call. It reads the request
  * body from stdin, calls the Messages API, and prints `{status, body}` as
- * JSON on stdout. The API key comes from the inherited environment. Any
- * failure exits nonzero with the reason on stderr, never a response body.
+ * JSON on stdout. The API key comes from the inherited environment. A
+ * failure is reported by exit code alone: the child writes no error text
+ * anywhere, because fetch's own message can quote a request header.
  */
 const CHILD_BRIDGE = [
   "import { readFileSync } from 'node:fs';",
@@ -116,7 +225,7 @@ const CHILD_BRIDGE = [
   'const endpoint = process.argv[1];',
   'const timeoutMs = Number(process.argv[2]);',
   "const apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';",
-  "if (!apiKey.trim()) { process.stderr.write('ANTHROPIC_API_KEY is not set'); process.exit(3); }",
+  `if (!apiKey.trim()) process.exit(${CHILD_EXIT_NO_KEY});`,
   'const payload = readFileSync(0, "utf8");',
   'try {',
   '  const response = await fetch(endpoint, {',
@@ -130,13 +239,14 @@ const CHILD_BRIDGE = [
   '    },',
   '    body: payload,',
   '  });',
-  '  process.stdout.write(JSON.stringify({ status: response.status, body: await response.text() }));',
+  '  const result = JSON.stringify({ status: response.status, body: await response.text() });',
   '  // AbortSignal.timeout leaves a pending timer that would keep this process',
-  '  // alive for the full window; exit explicitly once the response is written.',
-  '  process.exit(0);',
+  '  // alive for the full window; exit explicitly once the response is flushed.',
+  '  process.stdout.write(result, () => process.exit(0));',
   '} catch (error) {',
-  '  process.stderr.write(error instanceof Error ? error.message : String(error));',
-  '  process.exit(1);',
+  '  // The category only. The message is never written: it can quote the key.',
+  "  const name = typeof error === 'object' && error !== null ? error.name : '';",
+  `  process.exit(name === 'TimeoutError' || name === 'AbortError' ? ${CHILD_EXIT_TIMEOUT} : ${CHILD_EXIT_REQUEST_FAILED});`,
   '}',
 ].join('\n');
 
@@ -169,43 +279,85 @@ function buildReviewTask(request: PassageSupportRequest): string {
  * Classify a failed transport call by what is known about it, without
  * exposing any provider text (shared wording with the PB-045 runtime).
  */
-function describeFailure(httpStatus: number | undefined): {
+function describeFailure(httpStatus: number): {
+  category: SupportReviewFailureCategory;
   message: string;
   kind: FailureMetadata['kind'];
 } {
   const kept = 'no retry; reservation retained';
   if (httpStatus === 401 || httpStatus === 403) {
     return {
+      category: 'credential-rejected',
       message: `Claude rejected the API key (HTTP ${httpStatus}); check ANTHROPIC_API_KEY; ${kept}`,
       kind: 'credential-missing',
     };
   }
   if (httpStatus === 429) {
     return {
+      category: 'rate-limited',
       message: `Claude rate-limited the review request (HTTP 429); ${kept}`,
       kind: 'harness-unavailable',
     };
   }
-  if (httpStatus !== undefined && (httpStatus === 529 || httpStatus >= 500)) {
+  if (httpStatus === 529 || httpStatus >= 500) {
     return {
+      category: 'provider-unavailable',
       message: `Claude is overloaded or unavailable (HTTP ${httpStatus}); ${kept}`,
       kind: 'harness-unavailable',
     };
   }
-  if (httpStatus !== undefined) {
-    return {
-      message: `Claude returned HTTP ${httpStatus} for the review request; ${kept}`,
-      kind: 'subagent-failed',
-    };
-  }
   return {
-    message: `The support-review transport failed before an HTTP status was known; ${kept}`,
+    category: 'http-error',
+    message: `Claude returned HTTP ${httpStatus} for the review request; ${kept}`,
     kind: 'subagent-failed',
   };
 }
 
-/** The default transport: one child node process per call, payload on stdin. */
-const childBridgeTransport =
+/** One failed call, on its way to becoming a `ClaudeSupportReviewError`. */
+class ReviewFailure {
+  constructor(
+    readonly category: SupportReviewFailureCategory,
+    readonly message: string,
+    readonly kind: FailureMetadata['kind'] = 'subagent-failed',
+    readonly httpStatus?: number,
+  ) {}
+}
+
+/**
+ * The verdict inside a reply. The prompt asks for a bare JSON object, but a
+ * reply that wraps it in a Markdown fence or leads with a sentence is still
+ * a paid, usable answer: the text from the first `{` to the last `}` must
+ * parse and pass the strict verdict schema. Anything else is no verdict.
+ */
+function parseVerdict(text: string): z.infer<typeof SupportVerdict> | undefined {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end < start) return undefined;
+  try {
+    const verdict = SupportVerdict.safeParse(JSON.parse(text.slice(start, end + 1)));
+    return verdict.success ? verdict.data : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * True for a key that cannot be sent as one header line: anything but
+ * printable ASCII once the edge whitespace fetch itself strips is set aside.
+ * An empty key is not this function's business.
+ */
+function isMalformedKey(key: string): boolean {
+  const core = key.replace(/^[\t\n\r ]+|[\t\n\r ]+$/g, '');
+  return /[^\x21-\x7e]/.test(core);
+}
+
+/**
+ * The default transport: one child node process per call, payload on stdin.
+ * Exported so a test can drive the bridge itself. Every failure it throws is
+ * a `SupportReviewTransportError`, built from the exit code or the spawn
+ * error's code and never from text the child or the OS produced.
+ */
+export const supportReviewChildBridgeTransport =
   (endpoint: string): SupportReviewTransport =>
   (input) => {
     const child = spawnSync(
@@ -217,19 +369,34 @@ const childBridgeTransport =
         killSignal: 'SIGTERM',
         maxBuffer: 4 * 1024 * 1024,
         windowsHide: true,
+        // The child's stderr is discarded, not read: nothing it prints is relayed.
+        stdio: ['pipe', 'pipe', 'ignore'],
       },
     );
-    if (child.error !== undefined || child.status !== 0 || child.stdout === null) {
-      const reason =
-        child.stderr?.toString('utf8').trim() ||
-        child.error?.message ||
-        `exit status ${child.status}`;
-      throw new Error(`the support-review child bridge failed: ${reason}`);
+    if (child.error !== undefined) {
+      const code = (child.error as NodeJS.ErrnoException).code;
+      throw new SupportReviewTransportError(code === 'ETIMEDOUT' ? 'timeout' : 'bridge-failed');
     }
-    const parsed = z
-      .strictObject({ status: z.number().int(), body: z.string() })
-      .parse(JSON.parse(child.stdout.toString('utf8')));
-    return { status: parsed.status, text: parsed.body };
+    if (child.status !== 0 || child.stdout === null) {
+      throw new SupportReviewTransportError(
+        child.status === CHILD_EXIT_NO_KEY
+          ? 'credential-missing'
+          : child.status === CHILD_EXIT_TIMEOUT
+            ? 'timeout'
+            : child.status === CHILD_EXIT_REQUEST_FAILED
+              ? 'transport-failed'
+              : 'bridge-failed',
+      );
+    }
+    try {
+      const parsed = z
+        .strictObject({ status: z.number().int(), body: z.string() })
+        .parse(JSON.parse(child.stdout.toString('utf8')));
+      return { status: parsed.status, text: parsed.body };
+    } catch {
+      // A parse error can quote the text it choked on, which is provider output.
+      throw new SupportReviewTransportError('bridge-failed');
+    }
   };
 
 /**
@@ -248,6 +415,9 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
   private estimatedCostUsd = 0;
   /** True when a call ended without measured usage and its reservation was counted instead. */
   private underreported = false;
+  /** Set by the first failure no later call can get past; from then on nothing is sent. */
+  private stopped:
+    { category: SupportReviewFailureCategory; kind: FailureMetadata['kind'] } | undefined;
 
   constructor(
     private readonly options: {
@@ -280,16 +450,40 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
   }
 
   reviewSupport(request: PassageSupportRequest): PassageSupportReview {
+    if (this.stopped !== undefined) {
+      // An earlier call hit a failure no later call can get past. Nothing is
+      // sent, counted, or charged; the claim is reported as skipped.
+      throw new ClaudeSupportReviewError(
+        this.stopped.category,
+        `the support review was not sent: review calls stopped after an earlier failure (${this.stopped.category}); nothing was charged`,
+        { reservedCostUsd: 0, kind: this.stopped.kind, skipped: true },
+      );
+    }
+    // The key the request would carry: the child bridge reads the inherited
+    // environment. A key that is not one clean header line is refused here,
+    // before anything is spawned, and is never echoed.
+    const keys = [
+      this.options.apiKey,
+      ...(this.options.transport === undefined ? [process.env['ANTHROPIC_API_KEY'] ?? ''] : []),
+    ];
+    if (keys.some(isMalformedKey)) {
+      throw this.refuse(
+        'credential-malformed',
+        'ANTHROPIC_API_KEY contains whitespace, control, or non-ASCII characters; nothing was sent',
+        'credential-missing',
+        0,
+      );
+    }
     const system = SYSTEM_PROMPT;
     const task = buildReviewTask(request);
     if (Buffer.byteLength(system + task, 'utf8') > this.config.maxInputBytes) {
       // The passage is too large to review within the input bound; refusing is
       // honest, shrinking it silently is not.
-      throw new ClaudeRequestError(
+      throw this.refuse(
+        'input-too-large',
         'the supporting passage exceeds the support reviewer maxInputBytes',
-        0,
-        undefined,
         'budget-exceeded',
+        0,
       );
     }
     const maxTokens = this.config.maxOutputTokens;
@@ -300,11 +494,11 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
       reserve > this.config.maxRequestCostUsd ||
       this.estimatedCostUsd + reserve > this.config.maxTotalCostUsd
     ) {
-      throw new ClaudeRequestError(
+      throw this.refuse(
+        'budget-refused',
         'the support review exceeds the configured request/cost budget',
-        reserve,
-        undefined,
         'budget-exceeded',
+        reserve,
       );
     }
     let elapsedLimit = this.config.maxElapsedMs;
@@ -316,17 +510,21 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
         remaining.maxTokens < reserved.inputTokens + reserved.outputTokens ||
         elapsedLimit <= 0
       ) {
-        throw new ClaudeRequestError(
+        throw this.refuse(
+          'budget-refused',
           'the support review exceeds the remaining run budget (PB-014); nothing was sent',
-          reserve,
-          undefined,
           'budget-exceeded',
+          reserve,
         );
       }
     }
     const body = JSON.stringify({
       model: this.config.model,
       max_tokens: maxTokens,
+      // A one-passage judgment needs little deliberation. Without this the
+      // model thinks at its default effort, and thinking counts against
+      // max_tokens. No `thinking` field is sent.
+      output_config: { effort: 'low' },
       system,
       messages: [{ role: 'user', content: task }],
       stream: false,
@@ -345,37 +543,51 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
 
     const startedAt = Date.now();
     let usage: UsageSnapshot | undefined;
-    let httpStatus: number | undefined;
     let settled = false;
+    let chargedToBudget = false;
     try {
-      const transport = this.options.transport ?? childBridgeTransport(this.config.endpoint);
+      const transport =
+        this.options.transport ?? supportReviewChildBridgeTransport(this.config.endpoint);
       let response: { status: number; text: string };
       try {
         response = transport({ body, timeoutMs: elapsedLimit });
       } catch (cause) {
-        // Our own transport's message: infrastructure reasons only — the child
-        // bridge never places a provider body on its stderr.
-        throw new Error(`transport:${cause instanceof Error ? cause.message : String(cause)}`, {
-          cause,
-        });
+        if (cause instanceof SupportReviewTransportError) {
+          throw new ReviewFailure(
+            cause.category,
+            cause.message,
+            cause.category === 'credential-missing' ? 'credential-missing' : 'subagent-failed',
+          );
+        }
+        // Only an injected transport can land here: the child bridge throws the
+        // typed error above and nothing else. The message is the injector's own.
+        throw new ReviewFailure(
+          'transport-failed',
+          cause instanceof Error ? cause.message : String(cause),
+        );
       }
-      httpStatus = response.status;
-      if (httpStatus < 200 || httpStatus >= 300) throw new Error('http');
+      const httpStatus = response.status;
+      if (httpStatus < 200 || httpStatus >= 300) {
+        const described = describeFailure(httpStatus);
+        throw new ReviewFailure(described.category, described.message, described.kind, httpStatus);
+      }
       let raw: unknown;
       try {
         raw = JSON.parse(response.text);
       } catch {
         // Never quote the unparseable text: it is provider output.
-        throw new Error('invalid-json');
+        throw new ReviewFailure(
+          'reply-invalid',
+          'the review response was not valid JSON; no retry',
+        );
       }
       // Read usage independently: an invalid content envelope can still incur cost.
       const reported = z.object({ usage: MessageUsage }).safeParse(raw);
       if (reported.success) {
         const measured = reported.data.usage;
+        const cacheWrites = measured.cache_creation_input_tokens ?? 0;
         const inputTokens =
-          measured.input_tokens +
-          measured.cache_creation_input_tokens +
-          measured.cache_read_input_tokens;
+          measured.input_tokens + cacheWrites + (measured.cache_read_input_tokens ?? 0);
         usage = {
           inputTokens,
           outputTokens: measured.output_tokens,
@@ -384,14 +596,35 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
           // Conservatively cost unexpected cache writes at the input rate.
           estimatedCostUsd: claudeCostUsd(
             this.config.model,
-            inputTokens + measured.cache_creation_input_tokens,
+            inputTokens + cacheWrites,
             measured.output_tokens,
           ),
         };
       }
       const parsed = Message.safeParse(raw);
-      if (!parsed.success) throw new Error('envelope');
+      if (!parsed.success) {
+        throw new ReviewFailure(
+          'reply-invalid',
+          'the review response had an invalid content envelope; no retry',
+        );
+      }
       const message = parsed.data;
+      if (message.stop_reason === 'max_tokens') {
+        throw new ReviewFailure(
+          'reply-truncated',
+          'the review response was cut off at max_tokens before a verdict; no retry',
+        );
+      }
+      if (message.stop_reason === 'refusal') {
+        throw new ReviewFailure(
+          'reply-refused',
+          'the model declined the review request (stop_reason refusal); no retry',
+        );
+      }
+      const finalText = message.content
+        .filter((block) => block.type === 'text')
+        .map((block) => block.text ?? '')
+        .join('');
       if (
         message.model !== this.config.model ||
         message.stop_reason !== 'end_turn' ||
@@ -399,67 +632,83 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
         Object.values(message.usage.server_tool_use ?? {}).some((count) => count !== 0) ||
         message.content.some(
           (block) => !['text', 'thinking', 'redacted_thinking'].includes(block.type),
-        )
+        ) ||
+        !finalText.trim() ||
+        usage === undefined
       ) {
-        throw new Error('incomplete-or-unexpected');
+        throw new ReviewFailure(
+          'reply-invalid',
+          'the review response was incomplete or unexpected; no retry',
+        );
       }
-      const finalText = message.content
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text ?? '')
-        .join('');
-      if (!finalText.trim() || usage === undefined) throw new Error('output');
-      let verdict: z.infer<typeof SupportVerdict>;
-      try {
-        verdict = SupportVerdict.parse(JSON.parse(finalText));
-      } catch {
-        throw new ClaudeRequestError(
+      const verdict = parseVerdict(finalText);
+      if (verdict === undefined) {
+        throw new ReviewFailure(
+          'verdict-invalid',
           'the review response failed JSON/schema validation; no retry',
-          reserve,
-          usage,
-          'subagent-failed',
         );
       }
       settle(usage);
       settled = true;
-      this.recordInBudget(usage, reserve, reserved, startedAt);
+      chargedToBudget = true;
+      const crossed = this.recordInBudget(usage, reserve, reserved, startedAt);
+      if (crossed !== undefined) {
+        throw new ReviewFailure(
+          'budget-crossed',
+          `the support review crossed the run budget (PB-014) after a valid response: ${crossed.message}; no retry`,
+          'budget-exceeded',
+        );
+      }
       return { outcome: verdict.outcome, rationale: verdict.rationale };
     } catch (cause) {
       if (!settled) settle(undefined);
-      if (cause instanceof ClaudeRequestError) throw cause;
-      const name = cause instanceof Error ? cause.message : String(cause);
-      if (name === 'http') {
-        const described = describeFailure(httpStatus);
-        throw new ClaudeRequestError(described.message, reserve, usage, described.kind, httpStatus);
+      // A failed call is charged to the run budget too, so the run has one
+      // ceiling and not two. If the budget objects to the charge, the failure
+      // that brought us here is still the one reported.
+      if (!chargedToBudget) this.recordInBudget(usage, reserve, reserved, startedAt);
+      const failure =
+        cause instanceof ReviewFailure
+          ? cause
+          : new ReviewFailure(
+              'reply-invalid',
+              'the review response was incomplete or unexpected; no retry',
+            );
+      if (STOPS_FURTHER_REVIEWS.has(failure.category)) {
+        this.stopped = { category: failure.category, kind: failure.kind };
       }
-      if (name.startsWith('transport:')) {
-        throw new ClaudeRequestError(
-          name.slice('transport:'.length),
-          reserve,
-          usage,
-          'subagent-failed',
-        );
-      }
-      // The remaining failures are content problems; the category is named,
-      // the provider text is not quoted.
-      const category =
-        name === 'invalid-json'
-          ? 'the review response was not valid JSON'
-          : name === 'envelope'
-            ? 'the review response had an invalid content envelope'
-            : 'the review response was incomplete or unexpected';
-      throw new ClaudeRequestError(`${category}; no retry`, reserve, usage, 'subagent-failed');
+      throw new ClaudeSupportReviewError(failure.category, failure.message, {
+        reservedCostUsd: reserve,
+        usage,
+        kind: failure.kind,
+        httpStatus: failure.httpStatus,
+      });
     }
   }
 
-  /** Record measured usage into the run budget, or keep the reservation. */
+  /** A call refused before anything was sent: nothing is counted or charged. */
+  private refuse(
+    category: SupportReviewFailureCategory,
+    message: string,
+    kind: FailureMetadata['kind'],
+    reservedCostUsd: number,
+  ): ClaudeSupportReviewError {
+    if (STOPS_FURTHER_REVIEWS.has(category)) this.stopped = { category, kind };
+    return new ClaudeSupportReviewError(category, message, { reservedCostUsd, kind });
+  }
+
+  /**
+   * Charge one call to the run budget: its measured usage, or the
+   * reservation when the provider reported none. Returns the budget's
+   * objection instead of throwing it, so the caller decides what surfaces.
+   */
   private recordInBudget(
-    usage: UsageSnapshot,
+    usage: UsageSnapshot | undefined,
     reserve: number,
     reserved: { inputTokens: number; outputTokens: number },
     startedAt: number,
-  ): void {
+  ): Error | undefined {
     const budget = this.options.budget;
-    if (budget === undefined) return;
+    if (budget === undefined) return undefined;
     const delta =
       usage !== undefined
         ? {
@@ -478,15 +727,9 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
           };
     try {
       budget.record(delta);
+      return undefined;
     } catch (cause) {
-      throw new ClaudeRequestError(
-        `the support review crossed the run budget (PB-014) after a valid response: ${
-          cause instanceof Error ? cause.message : String(cause)
-        }; no retry`,
-        reserve,
-        usage,
-        'budget-exceeded',
-      );
+      return cause instanceof Error ? cause : new Error(String(cause));
     }
   }
 }
