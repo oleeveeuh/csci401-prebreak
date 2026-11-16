@@ -40,7 +40,11 @@ import {
 } from './field-coverage.js';
 import { ingestResearchBatch } from './packet-ingestion.js';
 import { readEvidenceStore, evidenceRecordId } from '../evidence/store.js';
-import { readAssemblageAcres, calcMaxUnitsRatio } from '../calculations/acreage.js';
+import {
+  readAssemblageAcres,
+  calcMaxUnitsRatio,
+  ACREAGE_CALC_VERSION,
+} from '../calculations/acreage.js';
 import type { FieldCoverage } from '../schemas/field-coverage.js';
 import type { EvidenceItem, ProposedFact } from '../schemas/evidence.js';
 
@@ -250,6 +254,12 @@ export function deriveAssemblageMaxUnits(
     claimType: 'calculated-quantity',
     derivation: 'arithmetic-from-cited-inputs',
     sourceId: densitySourceId,
+    assumptions: [
+      'density unit is compatible with units/acre',
+      'floor rounding applied',
+      'acreage is gross area, not net or buildable area',
+    ],
+    calculationVersion: ACREAGE_CALC_VERSION,
   };
 
   const derivedEvidence: EvidenceItem = {

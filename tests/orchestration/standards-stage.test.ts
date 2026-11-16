@@ -19,6 +19,7 @@ import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import {
   ingestDeterministicDensity,
   runStandardsSynthesis,
+  DENSITY_CALC_VERSION,
   type StandardsSynthesisInputs,
 } from '../../src/orchestration/standards-stage.js';
 import { readDensityFromEvidence } from '../../src/orchestration/field-completion.js';
@@ -579,6 +580,10 @@ describe('[J] deterministic density ingestion', () => {
     expect(derived!.fact.normalizedValue).toEqual({ numeric: 0.05, unit: 'du/acre' });
     expect(derived!.fact.derivation).toBe('arithmetic-from-cited-inputs');
     expect(derived!.subjectId).toBe('standards.max_density');
+    // Calculation provenance fields.
+    expect(derived!.fact.calculationVersion).toBe(DENSITY_CALC_VERSION);
+    expect(derived!.fact.assumptions).toBeDefined();
+    expect(derived!.fact.assumptions!.length).toBeGreaterThan(0);
   });
 
   it('derives {kind:derived} with numeric 0.025 for AE-40', async () => {
