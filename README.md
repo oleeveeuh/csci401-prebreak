@@ -73,8 +73,12 @@ for the `history.*` fields. PB-042 adds the
 assembles a comparison-ready PB-019 response from an eligible PB-021
 evidence snapshot and returns it only after the contract, invariant,
 completion, claim-verification, and audited-review gates pass — stopping
-with a structured `review-unavailable` result at the PB-041 gate until the
-real audit reader is integrated. PB-036 adds the bounded
+with a structured `review-unavailable` result at the PB-041 gate whenever no
+review reader is injected (still the production default). PB-049 part B adds
+the real audit reader over PB-041's published records
+([docs/pb-049.md](docs/pb-049.md)), injected explicitly at the call site;
+release succeeds only with a bundle built from real, hash-bound records.
+PB-036 adds the bounded
 [Planning History and Comparables Research Agent](docs/planning-history-research.md):
 the Workspace Lead delegates interpretation of PB-030's verified artifact to
 a read-only specialist, then parent-side validation distinguishes confirmed
@@ -363,8 +367,13 @@ Only the last one points at the harness or this repository's code.
   assembles and validates a PB-019 response through every contract,
   invariant, completion, and claim-verification gate, then stops honestly
   at the PB-041 audit gate (`review-unavailable`, candidate preserved)
-  until PB-041's review reader is integrated — the end-to-end production
-  release path is not complete yet. Research planning/routing remains
+  whenever no review reader is injected. PB-049 part B adds the real reader
+  over PB-041's published audit and review records
+  ([docs/pb-049.md](docs/pb-049.md)): with the adapter explicitly injected,
+  release succeeds only on a bundle built from real, hash-bound records
+  whose verdicts pass — a missing, mismatched, tampered, or non-passing
+  record set still fails closed at the same gate. The end-to-end production
+  path is complete for audited evidence; research planning/routing remains
   future work. The legacy mock workspace uses an
   explicitly labeled two-row development fixture. Prebreak owns final dossier
   assembly and publication.

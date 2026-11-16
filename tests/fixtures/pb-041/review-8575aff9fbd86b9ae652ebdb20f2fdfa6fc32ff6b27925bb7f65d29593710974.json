@@ -1,0 +1,15 @@
+{
+  "auditId": "audit-6270b25bf29902e99afd2d1ac9ad0c69fd2240c359d6574670741059f163ac8c",
+  "corrections": [],
+  "findings": [],
+  "formatVersion": "audit-review-1",
+  "reviewId": "review-85ab22b5185a749dd680b25b3b4d525f5371ba620a6c979f987f135b1c00178e",
+  "reviewedOn": "2026-11-15",
+  "reviewer": {
+    "kind": "legal-judge",
+    "name": "fixture-audit-judge",
+    "version": "1"
+  },
+  "taskId": "pb049-reader-task",
+  "verdict": "pass"
+}
