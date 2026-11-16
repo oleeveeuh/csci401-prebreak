@@ -403,7 +403,7 @@ describe('PB-043 dry run on the synthetic case', { timeout: 120_000 }, () => {
     expect(readEvaluationRunRecord(first.runDir)).toEqual(first.record);
   });
 
-  it('records a stage that throws, continues with the next request, and ends failed-partial', async () => {
+  it('records a stage that throws, finishes the task without it, and ends failed-partial', async () => {
     const out = roots.newRoot();
     const caseDir = syntheticCase();
     const { record } = await runEvaluationCase({
@@ -417,18 +417,45 @@ describe('PB-043 dry run on the synthetic case', { timeout: 120_000 }, () => {
     });
     expect(record.status).toBe('failed-partial');
     const [a, b] = record.tasks;
+    // The failed stage is recorded; the later stages still run.
+    expect(a!.status).toBe('completed');
+    expect(a!.error).toBeNull();
+    const gis = a!.stages.find((stage) => stage.card === 'PB-026')!;
+    expect(gis).toMatchObject({ status: 'failed', error: 'GIS stub exploded' });
+    expect(a!.stages.map((stage) => stage.card)).toEqual(
+      expect.arrayContaining(['PB-024', 'PB-025', 'PB-026', 'PB-028']),
+    );
+    expect(a!.resultPath).not.toBeNull();
+    // The stages after PB-026 still answered; acreage rests on PB-025 alone
+    // (task b, with GIS working, has both sources and they disagree).
+    const outcomeOf = (fieldId: string) => a!.fields.find((f) => f.fieldId === fieldId)!;
+    expect(outcomeOf('land_use.base_zoning_code')).toMatchObject({ outcome: 'evidenced' });
+    expect(outcomeOf('parcel.gross_acres')).toMatchObject({
+      outcome: 'evidenced',
+      producers: ['PB-025'],
+    });
+    expect(b!.status).toBe('completed');
+    expect(record.metrics.failures).toMatchObject({ value: 1 });
+  });
+
+  it('still fails the task when PB-024 throws, since every later stage needs its location', async () => {
+    const out = roots.newRoot();
+    const { record } = await runEvaluationCase({
+      ...baseOptions(syntheticCase(), out),
+      resolvers: fixtureResolvers({
+        jurisdiction: ({ request }) => {
+          if (request.taskId === 'eval-task-a') throw new Error('location stub exploded');
+          return fixtureJurisdictionResolver({ mode: 'resolved' });
+        },
+      }),
+    });
+    expect(record.status).toBe('failed-partial');
+    const [a, b] = record.tasks;
     expect(a!.status).toBe('failed');
-    expect(a!.error).toMatch(/PB-026 site GIS failed: GIS stub exploded/);
-    expect(a!.stages.map((stage) => [stage.card, stage.status])).toEqual([
-      ['PB-024', 'completed'],
-      ['PB-025', 'completed'],
-      ['PB-026', 'failed'],
-    ]);
-    expect(a!.stages[2]!.error).toBe('GIS stub exploded');
+    expect(a!.error).toMatch(/PB-024 subject location failed: location stub exploded/);
+    expect(a!.stages.map((stage) => [stage.card, stage.status])).toEqual([['PB-024', 'failed']]);
     expect(a!.resultPath).toBeNull();
     expect(b!.status).toBe('completed');
-    expect(b!.resultPath).not.toBeNull();
-    expect(record.metrics.failures).toMatchObject({ value: 1 });
   });
 
   it('leaves an interrupted record and its events when the sequence is killed after stage two', async () => {
@@ -534,6 +561,97 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
     expect(requireLiveAuthorization('synthetic-case', authorization('synthetic-case'))).toEqual(
       authorization('synthetic-case'),
     );
+  });
+
+  it('refuses a second paid run on the same authorization, and allows a new one', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const live = (bytes: Buffer, runtime: ReturnType<typeof scriptedRuntime>) => ({
+      ...baseOptions(caseDir, out),
+      mode: 'live' as const,
+      live: {
+        runtime,
+        authorization: JSON.parse(String(bytes)) as unknown,
+        authorizationBytes: bytes,
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    const first = Buffer.from(JSON.stringify(authorization('synthetic-case')));
+    const firstRuntime = scriptedRuntime();
+    const { runDir } = await runEvaluationCase(live(first, firstRuntime));
+    expect(firstRuntime.launches.length).toBeGreaterThan(0);
+    expect(existsSync(join(runDir, 'live-attempt.json'))).toBe(true);
+
+    // The same command again: refused before any directory or request.
+    const again = scriptedRuntime();
+    const before = readdirSync(join(out, 'synthetic-case')).length;
+    await expect(runEvaluationCase(live(first, again))).rejects.toThrow(
+      /already paid for live run .*a further paid run needs a new authorization/,
+    );
+    expect(again.launches).toHaveLength(0);
+    expect(readdirSync(join(out, 'synthetic-case'))).toHaveLength(before);
+
+    // A dry run is never affected, and a new authorization runs.
+    await expect(runEvaluationCase(baseOptions(caseDir, out))).resolves.toMatchObject({
+      record: { mode: 'dry-run' },
+    });
+    const second = Buffer.from(
+      JSON.stringify({ ...authorization('synthetic-case'), authorizedBy: 'second approval' }),
+    );
+    const secondRuntime = scriptedRuntime();
+    await expect(runEvaluationCase(live(second, secondRuntime))).resolves.toMatchObject({
+      record: { mode: 'live' },
+    });
+    expect(secondRuntime.launches.length).toBeGreaterThan(0);
+
+    // A damaged attempt file blocks a paid run (it cannot be shown unused),
+    // but never a dry run.
+    writeFileSync(join(runDir, 'live-attempt.json'), '{not json');
+    const third = Buffer.from(
+      JSON.stringify({ ...authorization('synthetic-case'), authorizedBy: 'third approval' }),
+    );
+    await expect(runEvaluationCase(live(third, scriptedRuntime()))).rejects.toThrow(
+      /unreadable live-attempt\.json/,
+    );
+    await expect(runEvaluationCase(baseOptions(caseDir, out))).resolves.toMatchObject({
+      record: { mode: 'dry-run' },
+    });
+  });
+
+  it('does not count a prior live run that never sent a request', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const bytes = Buffer.from(JSON.stringify(authorization('synthetic-case')));
+    const options = (runtime: ReturnType<typeof scriptedRuntime>) => ({
+      ...baseOptions(caseDir, out),
+      mode: 'live' as const,
+      live: {
+        runtime,
+        authorization: JSON.parse(String(bytes)) as unknown,
+        authorizationBytes: bytes,
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    // A run whose first stage fails for every task launches nothing.
+    await runEvaluationCase({
+      ...options(scriptedRuntime()),
+      resolvers: fixtureResolvers({
+        jurisdiction: () => {
+          throw new Error('no location');
+        },
+      }),
+    });
+    const [onlyRun] = readdirSync(join(out, 'synthetic-case'));
+    expect(existsSync(join(out, 'synthetic-case', onlyRun!, 'live-attempt.json'))).toBe(false);
+    const runtime = scriptedRuntime();
+    await runEvaluationCase(options(runtime));
+    expect(runtime.launches.length).toBeGreaterThan(0);
   });
 
   it('runs the synthesis steps on a scripted runtime, adopts, and records usage and the guard files', async () => {

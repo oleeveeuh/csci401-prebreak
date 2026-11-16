@@ -21,8 +21,13 @@
  *     SHA-256. The file is hashed, never parsed, and never copied.
  *   - No clock reaches a workspace artifact. Every stage receives
  *     `configuration.runDate`; the run record alone carries wall-clock stamps.
- *   - A stage that throws fails its task; the run goes on to the next request
- *     and ends `failed-partial`. An `EvaluationInterrupt` (or an aborted
+ *   - A stage that throws is recorded `failed` and the task goes on without
+ *     it; the run ends `failed-partial`. PB-024 is the exception (every later
+ *     stage needs its location): its failure fails the task, and the run
+ *     goes on to the next request.
+ *   - One authorization pays for one live run: a live run is refused when an
+ *     earlier live run of the case sent a request under the same
+ *     authorization. An `EvaluationInterrupt` (or an aborted
  *     signal) stops the run at once and leaves the record `interrupted`.
  *   - Dry-run mode plans every synthesis assignment and launches nothing.
  *     Live mode needs a runtime and a matching authorization; the first
@@ -681,6 +686,29 @@ export async function runEvaluationCase(
     .filter((entry) => entry.isDirectory() && /^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(entry.name))
     .map((entry) => entry.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  // One authorization pays for one live run. A prior live run of this case
+  // that sent at least one request (its live-attempt.json exists) used it
+  // up, so running the same command again cannot spend a second time.
+  if (authorizationSha256 !== null) {
+    for (const priorId of priorRunIds) {
+      const priorAttempt = join(caseRoot, priorId, 'live-attempt.json');
+      if (!existsSync(priorAttempt)) continue;
+      let used: unknown;
+      try {
+        used = (JSON.parse(readFileSync(priorAttempt, 'utf8')) as { authorizationSha256?: unknown })
+          .authorizationSha256;
+      } catch {
+        throw new LiveModeRefused(
+          `run ${priorId} has an unreadable live-attempt.json, so it cannot be shown that this authorization is unused; nothing was run`,
+        );
+      }
+      if (used === authorizationSha256) {
+        throw new LiveModeRefused(
+          `this authorization already paid for live run ${priorId}; a further paid run needs a new authorization. Nothing was run`,
+        );
+      }
+    }
+  }
   const startedAtDate = clock();
   let runId = '';
   let runDir = '';
@@ -989,7 +1017,13 @@ export async function runEvaluationCase(
       save();
       saveAssemblage();
     }
-    status = tasks.every((task) => task.status === 'completed') ? 'completed' : 'failed-partial';
+    // A stage that failed inside a completed task still makes the run partial.
+    status = tasks.every(
+      (task) =>
+        task.status === 'completed' && task.stages.every((stage) => stage.status !== 'failed'),
+    )
+      ? 'completed'
+      : 'failed-partial';
     finishedAt = clock().toISOString();
     if (options.live !== undefined) writeReceipt();
     emit('run-completed', null, { status, failures });
@@ -1081,12 +1115,20 @@ export async function runEvaluationCase(
     const stageNotes: { card: string; text: string }[] = [];
     let lawEvidenceIds = new Set<string>();
 
+    /**
+     * Run one lookup stage. A fatal stage's failure fails the task (PB-024:
+     * every later stage needs its location). Any other stage's failure,
+     * including a resolver that cannot be built, is recorded on the stage,
+     * counted, and named in the reasons of the fields that stage serves;
+     * the task goes on without it and the run ends `failed-partial`.
+     */
     const runStage = async <R extends { name: string; version: string }, T extends StageOutcome>(
       card: string,
       name: string,
       build: () => R,
       lookup: (resolver: R) => Promise<T>,
-    ): Promise<T> => {
+      fatal = false,
+    ): Promise<T | undefined> => {
       checkInterrupt();
       const stage: StageRecord = {
         card,
@@ -1167,18 +1209,24 @@ export async function runEvaluationCase(
         task.stages.push(stage);
         failures += 1;
         emit('stage-failed', taskId, { card, error: stage.error });
+        if (!fatal) {
+          stageNotes.push({ card, text: `${card} ${name} failed: ${stage.error}` });
+          save();
+          return undefined;
+        }
         save();
         task.error = `${card} ${name} failed: ${stage.error}`;
         throw error;
       }
     };
 
-    const location = await runStage(
+    const location = (await runStage(
       'PB-024',
       'subject location',
       () => options.resolvers.jurisdiction(context),
       (resolver) => normalizeSubjectLocation(ws, taskId, { resolver, retrievedOn: runDate }),
-    );
+      true,
+    ))!;
     const common = { locationPath: location.relativePath, retrievedOn: runDate };
     await runStage(
       'PB-025',
@@ -1206,7 +1254,7 @@ export async function runEvaluationCase(
     if (lawFields.length > 0) {
       const fromZoning = [
         ...new Set(
-          zoning.proposals.evidence
+          (zoning?.proposals.evidence ?? [])
             .filter((item) => item.subjectId === 'land_use.base_zoning_code')
             .map((item) => item.fact.value),
         ),
@@ -1231,8 +1279,10 @@ export async function runEvaluationCase(
       ]
         .filter((part) => part !== null)
         .join('; ');
-      lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
-      ingestDeterministicDensity(ws, taskId, zoningDistricts[0]);
+      if (law !== undefined) {
+        lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
+        ingestDeterministicDensity(ws, taskId, zoningDistricts[0]);
+      }
     } else {
       task.stages.push({
         card: 'PB-029',
@@ -1250,7 +1300,10 @@ export async function runEvaluationCase(
     }
 
     // Synthesis: PB-032 for land_use.*, PB-033 for standards.*.
-    const handoffs: LandUseHandoffs = { zoning, ...(law !== undefined ? { law } : {}) };
+    const handoffs: LandUseHandoffs = {
+      ...(zoning !== undefined ? { zoning } : {}),
+      ...(law !== undefined ? { law } : {}),
+    };
     const synthesisByField = new Map<string, { step: string; kind: string; detail: string }>();
     const dryRun = options.mode === 'dry-run';
     const synthesisOptions = {

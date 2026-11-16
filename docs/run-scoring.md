@@ -206,16 +206,16 @@ finished, and whether the restart lists it as a prior run.
 `node scripts/inject-failures.mjs`, on a checkout without the county parcels
 layer (kept out of git):
 
-| Fault                                  | Run status       | Lost (collateral) | Verdict                     |
-| -------------------------------------- | ---------------- | ----------------- | --------------------------- |
-| PB-024 resolver throws / malformed     | `completed`      | 0                 | `no-effect`                 |
-| PB-025 resolver throws / malformed     | `completed`      | 0                 | `no-effect`                 |
-| PB-026 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`                 |
-| PB-028 resolver throws / malformed     | `completed`      | 2 (0)             | `unattributed-loss`         |
-| PB-029 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`                 |
-| PB-025 resolver cannot be built        | `failed-partial` | 17 (17)           | `contained-with-collateral` |
-| Extraction times out / stops at 1 page | `completed`      | 3 (0)             | `contained`                 |
-| Aborted after 7 stages, started again  | `completed`      | 0                 | `no-effect`                 |
+| Fault                                  | Run status       | Lost (collateral) | Verdict             |
+| -------------------------------------- | ---------------- | ----------------- | ------------------- |
+| PB-024 resolver throws / malformed     | `completed`      | 0                 | `no-effect`         |
+| PB-025 resolver throws / malformed     | `completed`      | 0                 | `no-effect`         |
+| PB-026 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`         |
+| PB-028 resolver throws / malformed     | `completed`      | 2 (0)             | `unattributed-loss` |
+| PB-029 resolver throws / malformed     | `completed`      | 1 (0)             | `contained`         |
+| PB-025 resolver cannot be built        | `failed-partial` | 0                 | `no-effect`         |
+| Extraction times out / stops at 1 page | `completed`      | 3 (0)             | `contained`         |
+| Aborted after 7 stages, started again  | `completed`      | 0                 | `no-effect`         |
 
 No fault changed or invented a value. What it says about the engine:
 
@@ -224,12 +224,13 @@ No fault changed or invented a value. What it says about the engine:
   goes on, and only that stage's fields are lost. PB-024 falls back to the
   request's own data (its saved artifact records the resolver failure), so
   no answer changes.
-- **A resolver that cannot be built fails the whole task.** The stage throws
-  before it can degrade, so the task saves no result and loses every
-  answer. Here all four tasks fail and lose 17 answers, every one produced
-  by another stage (PB-024, PB-026, PB-028, PB-029); PB-025 itself produced
-  none. Aimed at one task, only that task fails, and the run ends
-  `failed-partial`.
+- **A resolver that cannot be built costs only its own stage.** The stage is
+  recorded `failed`, the task goes on, and the run ends `failed-partial`.
+  Before this was fixed it failed the whole task and lost 17 answers, all
+  produced by other stages; PB-025 itself produces none in this checkout, so
+  nothing is lost now. Aimed at PB-026, only `physical.flood_zone` is lost,
+  and its reason names the failure. PB-024 still fails its task, because
+  every later stage needs its location.
 - **`land_use.base_zoning_name` does not say why it was lost** when PB-028
   fails. The stage records the failure, but the field's reason cites only
   PB-029 quotations and the PB-032 plan.
@@ -251,4 +252,7 @@ failure is recorded per field, and nothing malformed is adopted.
   resolvers registered in `knownCaseSetup`.
 - Faults are one at a time. Combined faults and flaky (fail-then-succeed)
   resolvers are not covered; PB-043 does not retry stages.
-- Specialist faults never run against a real model.
+- Specialist faults never run against a real model. A live fault comparison would need one
+  authorization per paid run (baseline and each fault), because the runner
+  refuses a second paid run under an authorization that already paid for
+  one; the CLI is dry-run only.

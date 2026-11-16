@@ -211,8 +211,10 @@ locked behind an authorization file.
   assemblage file linking the tasks, under
   `tmp/evaluation/<caseId>/<runId>/`, outside git.
 - **An honest record.** Every run gets a new folder and lists earlier runs of
-  the case. A stage that throws leaves the run `failed-partial`, and an
-  interrupt leaves it `interrupted`. A metric that was not measured is
+  the case. A stage that throws is recorded and the task goes on without it
+  (PB-024 excepted, since later stages need its location); the run ends
+  `failed-partial`, and an interrupt leaves it `interrupted`. A metric that
+  was not measured is
   `unavailable` with a reason, never 0.
 - **Guarded live mode.** Live mode is refused without an authorization file
   naming the case, the cost ceiling, the request cap, the model, who approved
@@ -504,8 +506,10 @@ values.
   faulted run is compared with a clean one, field by field. On the Sanger dry
   run, no injected fault changed or invented a value, and a restart after an
   abort reproduced the clean run exactly. Three weaknesses showed:
-  - a resolver that cannot be built fails the whole task, losing 17 answers
-    that other stages had produced;
+  - a resolver that cannot be built failed the whole task, losing 17 answers
+    that other stages had produced. Fixed in the runner (#93): the stage is
+    recorded `failed` and the task goes on, so it now costs only its own
+    fields;
   - when the zoning stage fails, `land_use.base_zoning_name` loses its value
     but its recorded reason does not name the failed stage;
   - the finding rules never mark a field `unavailable`, so a field whose
@@ -771,8 +775,10 @@ Checked against the criteria set in D5 section 19.5.
 - **Allowed uses.** The standards check that runs before a model value is
   adopted does not recognize `standards.allowed_uses`, so a value the model
   returns for it is rejected.
-- **No guard against a second paid run.** Running the live command twice
-  spends twice, and interrupting it leaves the record unfinished.
+- **An interrupted live run is not resumed.** It leaves an `interrupted`
+  record, and its authorization counts as used once a request was sent, so
+  finishing needs a new authorization and a new run. Running the same
+  authorization twice is refused (#93).
 - **The live audit was not run.** It needs the live run with the support
   reviewer, because on a dry run no claim is verified and the judge has
   nothing to review.
