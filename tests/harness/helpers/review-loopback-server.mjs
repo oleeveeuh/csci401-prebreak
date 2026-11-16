@@ -9,14 +9,17 @@
  * loopback listener owned by its own parent, which would hang the spawned
  * bridge child. Sibling processes are unaffected everywhere.
  *
- * Usage: node review-loopback-server.mjs [status]
+ * Usage: node review-loopback-server.mjs [status] [delayMs]
+ * With a delay the reply is held back that long, for timeout tests.
  * Prints "PORT=<n>" when listening; serves until stdout is closed (the
  * parent's death) or SIGTERM, whichever comes first.
  */
 import { createServer } from 'node:http';
 import process from 'node:process';
+import { setTimeout } from 'node:timers';
 
 const status = Number(process.argv[2] ?? 200);
+const delayMs = Number(process.argv[3] ?? 0);
 const envelope = {
   id: 'msg_loopback',
   type: 'message',
@@ -39,8 +42,10 @@ const server = createServer((req, res) => {
   req.on('data', () => undefined);
   req.on('end', () => {
     const body = status === 200 ? JSON.stringify(envelope) : JSON.stringify({ error: 'denied' });
-    res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(body);
+    setTimeout(() => {
+      res.writeHead(status, { 'content-type': 'application/json' });
+      res.end(body);
+    }, delayMs);
   });
   req.on('error', () => res.destroy());
 });
