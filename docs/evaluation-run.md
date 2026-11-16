@@ -51,7 +51,9 @@ In file order (`request-p1.json`, `request-p2.json`, `request-p3.json`,
 3. PB-024, PB-025, PB-026, PB-028 on the case's resolvers, then PB-029 when the
    request asks for any `land_use.*` or `standards.*` field. PB-029's
    `zoningDistricts` come from PB-028's `land_use.base_zoning_code` proposals,
-   falling back to the case configuration (`['AE20']` for Sanger).
+   falling back to the case configuration (`['AE20']` for Sanger). The first
+   district is also passed to `runStandardsSynthesis` as `zoneDesignation` for
+   normalization gating and deterministic density arithmetic.
 4. After each stage, `limitToRequested` drops evidence for unrequested fields
    and `ingestResearchBatch('stage-proposals')` (PB-039) stores the batch.
 5. `runLandUseSynthesis` (PB-032) for requested `land_use.*` fields and
@@ -62,6 +64,13 @@ In file order (`request-p1.json`, `request-p2.json`, `request-p3.json`,
    `adoptLandUseResult`, the function `ingestResearchBatch('land-use-result')`
    wraps; PB-039's precondition holds because every stage batch was ingested
    first. The steps expose no hook to route adoption through PB-039 itself.
+   Two gates run before any paid launch in `runStandardsSynthesis`:
+   (a) `standards.max_lot_coverage` is always blocked pre-launch because
+   Table 2-3's footnote (10) is absent from the saved source, so its
+   normalization is always `indeterminate`; and
+   (b) `standards.max_density` is skipped when `ingestDeterministicDensity`
+   has already written arithmetic evidence into the store from the AE-zone
+   formula. Neither gate fires in dry-run mode.
 6. Fields no stage covers get a per-field reason: `no producing stage or
 resolver: ...`, with the case note (ownership, general plan, overlays,
    sphere, controlling entity for Sanger), the GIS coverage gap, or the
@@ -119,7 +128,7 @@ and lists the earlier ones in `priorRunIds`. `tmp/` is gitignored.
 | `tools`                             | Resolvers by name and version, stages run, synthesis steps run, the finding rules, the verifier                                                                                                                                                            |
 | `configuration`                     | Case directory, run date, extraction and synthesis limits, fallback zoning districts, the budget ceiling and authorization hash (live), every manifest source as `verified` or `absent`                                                                    |
 | `tasks[]`                           | Per request: workspace path, extraction, stages (resolver, outcome, stored/dropped/conflicts, error), synthesis outcomes per field, per-field outcome and reason, attempted and remaining field IDs, `resultPath`, `verificationPath`, verification counts |
-| `metrics`                           | Wall time, model requests, input/output tokens, estimated cost, retries, failures, and the cost the PB-014 controller recorded                                                                                                                             |
+| `metrics`                           | Wall time, model requests, input/output tokens, estimated cost, retries, failures, `failedFieldIds` (field IDs whose per-field synthesis launch failed, kind `'failed'`), and the cost the PB-014 controller recorded                                      |
 | `limitations`                       | What this run could not do, in sentences                                                                                                                                                                                                                   |
 | `comparison`                        | `status: 'not-executed'`, the note, and the reference slot                                                                                                                                                                                                 |
 | `artifacts`                         | The run's own files, relative to the run directory                                                                                                                                                                                                         |
@@ -135,6 +144,14 @@ when the adapter's `incomplete` flag says a launch reported no usage, the token
 and cost totals carry `"floor": true` and a note, because the adapter charged
 its reservation to the budget and the recorded total is a lower bound.
 `retries` is always 0 by design: the Claude adapter never retries.
+`failures` increments once per field whose per-field synthesis launch fails
+(kind: `'failed'`); `failedFieldIds` lists those field IDs (may contain
+duplicates when the same field fails across multiple tasks). PB-033
+`normalization-rejected` outcomes that occur **before** a paid launch (Scope 2:
+`standards.max_lot_coverage` always blocked pre-launch) are **not** counted in
+`modelRequests` because no model call was made; post-launch
+`normalization-rejected` outcomes are counted. The run record's `limitations`
+carries a note when any pre-launch normalization rejection occurred.
 `budgetRecordedCostUsd` is what the PB-014 controller saw (measured usage, or
 the reservation when the provider reported none); it is `unavailable` in a dry
 run.

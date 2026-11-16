@@ -480,6 +480,40 @@ describe('[I] normalization gate', () => {
     expect(result.remainingFieldIds).toContain('standards.max_lot_coverage');
     expect(result.attemptedFieldIds).not.toContain('standards.max_lot_coverage');
   });
+
+  it('PB-052 scope 2: max_lot_coverage is blocked pre-launch — launchSubagent never called and usage is absent', async () => {
+    // Scope 2: the pre-launch gate fires before launchSubagent is ever called, so the
+    // normalization-rejected outcome has no usage field.
+    const taskId = 'pb033-coverage-block-no-launch';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_lot_coverage'],
+    });
+    const law = await searchCodesAndStatutes(w.ws, w.taskId, {
+      resolver: fixtureStandardsResolver({ mode: 'with-coverage' }) as CodeStatuteResolver,
+      locationPath: w.locationPath,
+      retrievedOn: RETRIEVED_ON,
+      now,
+    });
+    appendEvidence(w.ws, law.proposals);
+    const launchSpy = vi.fn();
+    const runtime: StandardsSynthesisInputs['runtime'] = { launchSubagent: launchSpy };
+
+    const result = await runStandardsSynthesis(
+      w.ws,
+      taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_lot_coverage']),
+    );
+
+    const rejected = result.outcomes.find((o) => o.kind === 'normalization-rejected');
+    expect(rejected).toBeDefined();
+    expect(launchSpy).not.toHaveBeenCalled(); // blocked before the launcher
+    if (rejected?.kind === 'normalization-rejected') {
+      expect(rejected.usage).toBeUndefined(); // usage absent: no request was sent
+      expect(rejected.reason).toMatch(/footnote \(10\)/);
+    }
+    expect(result.remainingFieldIds).toContain('standards.max_lot_coverage');
+  });
 });
 
 // ─── dryRun skips store and adoption ─────────────────────────────────────────
@@ -789,5 +823,43 @@ describe('[J] deterministic density ingestion', () => {
     expect(density.kind).toBe('indeterminate');
     if (density.kind !== 'indeterminate') return;
     expect(density.reason).toBe('conflicting-values');
+  });
+
+  it('PB-052 scope 3: runStandardsSynthesis skips the launch and records deterministic-skipped when arithmetic evidence is in store', async () => {
+    // The fixture-standards resolver provides no density provisions, so parts.evidence
+    // is empty and the precondition passes trivially.  After seedDensityQuotation +
+    // ingestDeterministicDensity the store has an arithmetic-from-cited-inputs item;
+    // Scope 3 detects it and skips the paid launch.
+    const taskId = 'pb033-density-skip-pb033-launch';
+    const w = await prepareLookupWorkspace(taskId, {
+      requestedFieldIds: ['standards.max_density'],
+    });
+    const law = await runStandardsLaw(w); // no density provisions — parts.evidence empty
+
+    seedDensityQuotation(w.ws, taskId, ZONE_PHRASE_TEXT);
+    const derived = ingestDeterministicDensity(w.ws, taskId, 'AE20');
+    expect(derived.kind).toBe('derived');
+    if (derived.kind !== 'derived') return;
+
+    const launchSpy = vi.fn();
+    const runtime: StandardsSynthesisInputs['runtime'] = { launchSubagent: launchSpy };
+
+    const result = await runStandardsSynthesis(
+      w.ws,
+      taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_density']),
+    );
+
+    expect(launchSpy).not.toHaveBeenCalled(); // no paid launch: deterministic evidence exists
+    const skipped = result.outcomes.find((o) => o.kind === 'deterministic-skipped');
+    expect(skipped).toBeDefined();
+    if (skipped?.kind === 'deterministic-skipped') {
+      expect(skipped.existingEvidenceId).toBe(derived.evidenceId);
+      expect(skipped.reason).toMatch(/ingestDeterministicDensity/);
+    }
+    // deterministic-skipped → attempted (the field was resolved deterministically)
+    expect(result.attemptedFieldIds).toContain('standards.max_density');
+    expect(result.remainingFieldIds).not.toContain('standards.max_density');
   });
 });

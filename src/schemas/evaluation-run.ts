@@ -242,6 +242,12 @@ export const RunMetrics = z.strictObject({
   estimatedCostUsd: Metric,
   retries: Metric,
   failures: Metric,
+  /**
+   * Field IDs whose per-field synthesis launch failed (kind: 'failed' in PB-032/PB-033 outcomes).
+   * Empty when no per-field launch failed; populated with duplicates when the same field
+   * fails across multiple tasks.  Absent in older run records (defaults to []).
+   */
+  failedFieldIds: z.array(Id).default([]),
   /** What the PB-014 BudgetController recorded (measured usage, or reservations when unreported). */
   budgetRecordedCostUsd: Metric,
 });
