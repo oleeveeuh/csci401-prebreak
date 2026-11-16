@@ -95,16 +95,42 @@ export function sanitizeText(value: unknown, maxLength = MAX_DIAGNOSTIC_TEXT): s
   return `${clean.slice(0, Math.max(0, maxLength - 12))} [truncated]`;
 }
 
+/** A drive-letter (`C:\`, `C:/`) or UNC (`\\server\share`) path. */
+const WINDOWS_ABSOLUTE_PATH = /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/])/;
+
+/**
+ * Matches an absolute Windows path in text however its separators are
+ * spelled: either slash, or a backslash doubled by JSON escaping. Windows
+ * paths are case-insensitive, so the match is too. Null for any other path.
+ */
+function windowsPathPattern(path: string, flags: string): RegExp | null {
+  if (!WINDOWS_ABSOLUTE_PATH.test(path)) return null;
+  const body = path
+    .split(/[\\/]+/)
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('[\\\\/]+');
+  return new RegExp(body, `i${flags}`);
+}
+
+/** True when `text` contains `path`; a Windows path in any separator spelling. */
+export function containsPath(text: string, path: string): boolean {
+  return windowsPathPattern(path, '')?.test(text) ?? text.includes(path);
+}
+
 /**
  * Replace known absolute roots with `<workspace>` in sanitized text, so no
  * event leaks the host's filesystem layout. Longest root wins; a root that
  * is not absolute is ignored (relative paths are workspace-scoped and fine).
+ * A Windows root carries the user's name, so it is matched in any separator
+ * spelling.
  */
 export function redactAbsolutePaths(text: string, roots: readonly string[]): string {
   let result = text;
   for (const root of [...roots].sort((a, b) => b.length - a.length)) {
-    if (root.length === 0 || !root.startsWith('/')) continue;
-    result = result.split(root).join('<workspace>');
+    if (root.length === 0) continue;
+    const windows = windowsPathPattern(root, 'g');
+    if (windows !== null) result = result.replace(windows, '<workspace>');
+    else if (root.startsWith('/')) result = result.split(root).join('<workspace>');
   }
   return result;
 }
