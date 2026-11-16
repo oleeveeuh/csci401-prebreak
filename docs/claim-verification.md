@@ -56,12 +56,12 @@ existing advisory contract (`VerificationAssessment`,
 internal vocabulary is finer-grained and bridges onto the advisory one at the
 boundary; the stakeholder finding-status enum is deliberately untouched.
 
-| Internal verdict | Meaning                                                                                                                                                                                                                                               | Advisory bridge |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field.                                                                        | `verified`      |
-| `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                            | `rejected`      |
-| `contradicted`   | The evidence supports an incompatible value (per the support review). Always preserved, never resolved into a winner.                                                                                                                                 | `rejected`      |
-| `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, or the claim's derivation cannot be re-run. | `needs-review`  |
+| Internal verdict | Meaning                                                                                                                                                                                                                                                                                                    | Advisory bridge |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field.                                                                                                                             | `verified`      |
+| `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                                                                                 | `rejected`      |
+| `contradicted`   | The evidence supports an incompatible value (per the support review). Always preserved, never resolved into a winner.                                                                                                                                                                                      | `rejected`      |
+| `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, the support review call failed or was not attempted, or the claim's derivation cannot be re-run. | `needs-review`  |
 
 A claim is never verified merely because it has a source ID, because its
 value appears somewhere in a document, because it passed a schema, because
@@ -118,7 +118,9 @@ checks do not run.
 9. **Support review** (`passage-support`): the semantic question goes to the
    injected reviewer. `supports` → `verified`; `contradicts` →
    `contradicted`; `insufficient` → `unsupported`; no reviewer configured →
-   `unverifiable`. **Containment alone never verifies.**
+   `unverifiable`; a review call that failed or was not attempted →
+   `unverifiable`, with the failure category in the note. **Containment
+   alone never verifies.**
 
 ### Support reviewer (the injected semantic boundary)
 
@@ -144,6 +146,45 @@ demos inject deterministic reviewers, and a future model-backed adapter
 implements the same interface. The reviewer's `name`/`version` are hashed
 into the verification identity and every verdict cites its rationale. With
 no reviewer, nothing is ever `verified` — the run's limitations say so.
+
+#### When a review call fails
+
+A model-backed reviewer makes a network call, and a call can fail. A failed
+call is not a judgment of the passage, so it cannot produce `verified`,
+`unsupported`, or `contradicted`. A reviewer reports one by throwing an error
+that carries this property:
+
+```ts
+interface SupportReviewFailure {
+  category: string; // the reviewer's fixed name for what went wrong, e.g. `rate-limited`
+  skipped: boolean; // true when no call was made because an earlier failure stopped the reviewer
+}
+// thrown as: Object.assign(error, { supportReviewFailure: { category, skipped } })
+```
+
+The service then:
+
+- leaves that one claim `unverifiable`, with a `review` check whose note
+  names the category and says the passage was not judged (a failed call) or
+  that the review was not attempted (a skipped one);
+- goes on to the remaining claims and still publishes the record;
+- adds one sentence to the record's `limitations` giving the number of
+  failed calls and of skipped claims, by category;
+- returns the same counts as `reviewFailures` on the run result.
+
+Only the category is copied into the record, and only when it is a
+lower-case slug of at most 64 characters; the error's message never is. Any
+other error from a reviewer is not a review failure: it propagates and the
+run fails, as before. Whether to stop calling after a failure is the
+reviewer's decision, not the service's (the Claude reviewer stops after a
+credential failure or a budget refusal; see `docs/pb-049.md`).
+
+A record with failed reviews has the same `verificationId` as a fully
+reviewed record over the same inputs, since the identity hashes inputs and
+not outcomes. The two differ in content, so they are published under
+different content-addressed names, and the `limitations` tell them apart.
+With no reviewer, or when every review succeeds, the record bytes are what
+they were before this was added.
 
 ## Typed-value comparison rules
 
