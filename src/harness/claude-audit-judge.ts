@@ -33,6 +33,14 @@ import { HarnessRuntimeError, type HarnessRuntime } from './types.js';
 export const CLAUDE_AUDIT_JUDGE_NAME = 'claude-audit-judge';
 export const CLAUDE_AUDIT_JUDGE_VERSION = '2026-11-16';
 
+/**
+ * The runtime role the judge's requests are sent as. It must be a role the
+ * runtime's permission table knows (`KnownRoles`), or every request is
+ * refused before it is sent. `audit` is registered for PB-041's reviewers;
+ * the judge asks for no tools within it.
+ */
+export const AUDIT_JUDGE_ROLE = 'audit';
+
 /** Failure kinds after which no later call in the run can succeed. */
 const STOPS_FURTHER_CALLS = new Set(['credential-missing', 'budget-exceeded']);
 
@@ -116,7 +124,7 @@ export class ClaudeAuditJudge implements AuditJudge {
     let result;
     try {
       result = await this.runtime.launchSubagent({
-        role: 'audit-judge',
+        role: AUDIT_JUDGE_ROLE,
         systemPrompt: AUDIT_JUDGE_SYSTEM_PROMPT,
         task: auditJudgeTask(request),
         delegationDepth: 1,
