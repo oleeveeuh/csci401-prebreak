@@ -34,6 +34,12 @@
  * ends `interrupted` and, in live mode, live-receipt.json records what was
  * sent. A request already in flight finishes (and may be billed) first. A
  * second Ctrl+C exits at once without writing either.
+ *
+ * Langfuse tracing (opt-in): when LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY
+ * (and optionally LANGFUSE_BASE_URL) are set — in the environment or the
+ * gitignored `.env`, which this CLI loads in every mode — the run's events
+ * are exported to that Langfuse project as one trace per run over the OTLP
+ * v4 endpoint. No keys, no export; nothing else about the run changes.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -54,6 +60,13 @@ import {
 } from '../dist/evaluation/run-case.js';
 import { ClaudeHarnessRuntime } from '../dist/harness/claude-adapter.js';
 import { ClaudeSupportReviewer } from '../dist/harness/claude-support-reviewer.js';
+import { safeRecord } from '../dist/orchestration/diagnostics.js';
+import { langfuseConfigurationFromEnv } from '../dist/orchestration/diagnostics-langfuse.js';
+import {
+  observeEvaluationRuntime,
+  observeSupportReviewer,
+} from '../dist/orchestration/model-call-observer.js';
+import { runEventToDiagnostic } from '../dist/orchestration/run-event-bridge.js';
 import { BudgetController, defaultBudgetLimits } from '../dist/orchestration/budget-controller.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -100,6 +113,49 @@ if (setup === undefined) {
   fail(`no resolver set is registered for case ${loaded.caseId}; only sanger-run-01 is known`);
 }
 
+// Local configuration for every mode (Langfuse keys, ANTHROPIC_API_KEY): the
+// gitignored .env, documented by the committed .env.example. loadEnvFile does
+// not override variables already set in the environment.
+const envPath = join(projectRoot, '.env');
+if (existsSync(envPath)) loadEnvFile(envPath);
+
+// ─── Langfuse export (opt-in by env keys) ────────────────────────────────────
+// One trace per run: run events bridge onto PB-048 diagnostics, PB-038
+// verification emits through the runner's diagnostics hook, and each live
+// model launch is recorded as a generation (model name + usage) by wrapping
+// the runtime here — the composition root, where the model id is known.
+// Absolute paths never enter the export (redactRoots); trace metadata stays
+// non-sensitive by construction (caseId, runDate, gitHead — no paths).
+const gitRevision = gitHead();
+const langfuseConfiguration = langfuseConfigurationFromEnv({
+  redactRoots: [projectRoot],
+  // Evaluation runs flush once on exit so a complete run is assembled into
+  // one coherent OTLP payload. Memory remains bounded at 1,000 safe events.
+  batchSize: 1000,
+  maxBuffered: 1000,
+  trace: {
+    name: 'evaluation-run',
+    sessionId: loaded.caseId,
+    tags: [live ? 'live' : 'dry-run', 'evaluation', `revision:${gitRevision}`],
+    release: gitRevision,
+    metadata: { caseId: loaded.caseId, runDate, gitHead: gitRevision },
+  },
+});
+if (
+  langfuseConfiguration.status === 'disabled' &&
+  langfuseConfiguration.reason === 'incomplete-credentials'
+) {
+  console.error(
+    `langfuse: disabled; configure both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (missing ${langfuseConfiguration.missing.join(', ')})`,
+  );
+}
+const langfuseSink =
+  langfuseConfiguration.status === 'enabled' ? langfuseConfiguration.sink : undefined;
+// The runner announces its runId with the first event; launch events use it
+// so generations land on the same trace as the bridged run events.
+let currentRunId;
+let currentTaskId;
+
 // ─── Live mode guard ─────────────────────────────────────────────────────────
 let liveOptions;
 let runtime;
@@ -131,8 +187,6 @@ if (live) {
   } catch (error) {
     fail(error instanceof LiveModeRefused ? error.message : String(error));
   }
-  const envPath = join(projectRoot, '.env');
-  if (existsSync(envPath)) loadEnvFile(envPath);
   const apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';
   if (!apiKey.trim())
     fail('--live needs ANTHROPIC_API_KEY in the environment or .env; nothing was run');
@@ -157,11 +211,21 @@ if (live) {
     },
   });
   await runtime.start();
+  const observedRuntime =
+    langfuseSink === undefined
+      ? runtime
+      : observeEvaluationRuntime(runtime, {
+          recorder: langfuseSink,
+          model: authorization.model,
+          getRunId: () => currentRunId,
+          getTaskId: () => currentTaskId,
+          redactRoots: [projectRoot],
+        });
   // PB-049: the passage-support reviewer is an explicit opt-in (--support-reviewer).
   // It shares the run's cost budget; its request cap is its own (maxRequests,
   // beside the runtime's), so its calls stop at the ceiling or at its own cap.
   // Without the flag verification stays reviewer-less and honest about it.
-  const supportReviewer = has('--support-reviewer')
+  const rawSupportReviewer = has('--support-reviewer')
     ? new ClaudeSupportReviewer({
         apiKey,
         budget,
@@ -176,8 +240,18 @@ if (live) {
         },
       })
     : undefined;
+  const supportReviewer =
+    rawSupportReviewer === undefined || langfuseSink === undefined
+      ? rawSupportReviewer
+      : observeSupportReviewer(rawSupportReviewer, {
+          recorder: langfuseSink,
+          model: authorization.model,
+          getRunId: () => currentRunId,
+          getTaskId: () => currentTaskId,
+          redactRoots: [projectRoot],
+        });
   liveOptions = {
-    runtime,
+    runtime: observedRuntime,
     authorization,
     authorizationBytes,
     provider: {
@@ -219,12 +293,15 @@ try {
     resolvers: setup.resolvers,
     config: setup.config,
     runDate,
-    gitHead: gitHead(),
+    gitHead: gitRevision,
     signal: abort.signal,
     ...(has('--allow-rerun') ? { allowRerun: true } : {}),
     ...(referencePath !== undefined ? { referencePath } : {}),
     ...(liveOptions !== undefined ? { live: liveOptions } : {}),
+    ...(langfuseSink !== undefined ? { diagnostics: langfuseSink } : {}),
     onEvent: (event) => {
+      if (event.event === 'run-started') currentRunId = event.runId;
+      if (event.event === 'task-started') currentTaskId = event.taskId ?? undefined;
       const where = event.taskId ? ` ${event.taskId.slice(0, 8)}` : '';
       const detail =
         event.event === 'stage-completed'
@@ -233,14 +310,35 @@ try {
             ? ` ${event.detail.card ?? event.detail.step}: ${event.detail.error}`
             : '';
       console.log(`${event.event}${where}${detail}`);
+      if (langfuseSink !== undefined) safeRecord(langfuseSink, runEventToDiagnostic(event));
+      if (event.event === 'task-completed' || event.event === 'task-failed') {
+        currentTaskId = undefined;
+      }
     },
   });
 } catch (error) {
   console.error(`run stopped: ${error instanceof Error ? error.message : String(error)}`);
   exitCode = abort.signal.aborted ? 130 : 1;
 } finally {
-  if (runtime !== undefined) await runtime.close();
   process.off('SIGINT', onInterrupt);
+  try {
+    if (runtime !== undefined) await runtime.close();
+  } finally {
+    // Flush before exit. Even an unexpected exporter failure stays fail-open
+    // and reports only bounded counters, never error or credential text.
+    if (langfuseSink !== undefined) {
+      let stats = langfuseSink.stats;
+      try {
+        stats = await langfuseSink.flush();
+      } catch {
+        // Export is diagnostics only; the evaluation result remains authoritative.
+      }
+      console.log(
+        `langfuse: ${stats.accepted} events accepted, ` +
+          `${stats.sent} sent, ${stats.rejected} rejected, ${stats.dropped} dropped`,
+      );
+    }
+  }
 }
 if (result === undefined) process.exit(exitCode);
 
