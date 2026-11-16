@@ -16,18 +16,23 @@ management; those stay outside the research engine.
 
 ## Status: the release gate is honest, and PB-041 is not integrated
 
-**The production path stops at the PB-041 review gate today.** PB-041
-(audited review and correction loop) is a separate ticket and is not
-implemented on this branch; its phase 1 is an unmerged PR. Until a real
-review reader is injected, every release assembles and validates as far as
-safely possible, preserves the candidate snapshot immutably, and returns a
-structured `review-unavailable` rejection. The end-to-end production
-release path is **not complete** while PB-041 is unavailable; this
-document does not claim it is.
+**The production path stops at the PB-041 review gate whenever no review
+reader is injected — and that is still the default.** PB-041 phase 1 (the
+audited review records) has landed, and PB-049 part B adds the real reader
+over its published records
+(`src/orchestration/review-bundle-reader.ts`; see
+[docs/pb-049.md](pb-049.md) for the adapter, its phase-1 policy gaps, and
+the integration fixtures). With the adapter explicitly injected at the call
+site, release succeeds only on a bundle built from real, hash-bound
+records whose verdicts pass. Without an injected reader, every release
+assembles and validates as far as safely possible, preserves the candidate
+snapshot immutably, and returns a structured `review-unavailable`
+rejection.
 
 Nothing is simulated: the repository ships no default review reader, no
 seeded verdicts, and no fixture provider in `src/`. Review bundles exist
-only in tests and the demonstration, injected explicitly.
+only through the explicitly injected adapter, in tests, and in the
+demonstration.
 
 ## API
 
@@ -160,6 +165,15 @@ even a faulty reader cannot wave an invalid bundle through; malformed
 bundles are `review-malformed` rejections.
 
 ### After PB-041 lands — the exact follow-up
+
+**Status: done, as of PB-049 part B.** The adapter is
+`EntitlementReviewBundleReader`
+(`src/orchestration/review-bundle-reader.ts`); it is injected at call sites
+that build release options, never shipped as a default; and the
+integration fixtures over real PB-041 records live in
+`tests/fixtures/pb-041/` (byte-compared against the same pipeline in
+`tests/orchestration/review-bundle-reader.test.ts`). The original steps
+are kept below as the record of the contract.
 
 The integration marker in `verified-release.ts` documents this; it is
 small by design:
