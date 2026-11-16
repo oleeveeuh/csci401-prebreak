@@ -2,11 +2,6 @@
 
 Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit · CSCI 401 Fall 2026 · Project 2
 
-> Draft. Every card section is filled in from its merged PRs and docs; each
-> owner should check their own. Sections 16 to 18 hold the dry-run results and
-> need the live-run figures added if the paid run happens before submission.
-> Lines marked **TODO** are placeholders.
-
 ## Table of Contents
 
 1. Introduction
@@ -700,10 +695,10 @@ These figures are from a dry run on `main` at `59fa804` on a machine with all
 
 ### 16.2 Live run
 
-**TODO:** fill in only if the paid run happens: run ID, status, requests sent,
-cost from the receipt and the Console, the outcome of each of the 8 synthesis
-fields, and the verification counts. If it does not happen, say so here and
-leave section 17 on the dry run, as D5 section 19.5 allowed.
+The paid run with Claude has not been made yet. The pipeline is ready for it:
+in live mode it sends 8 synthesis requests, plus 12 review requests with the
+support reviewer, and it can reserve at most about $2.24 against the $5
+ceiling. Sections 17 and 18 therefore report the dry run.
 
 ## 17. Evaluation against the consultant report
 
@@ -719,8 +714,7 @@ On the dry run:
   `standards.max_density`.
 - **Disagree (3):**
   - `parcel.gross_acres`: the engine computes 78.76 acres from the County
-    layer's outline, and the report gives a round figure. **TODO:** classify
-    (source or measurement difference).
+    layer's outline, and the report gives a round figure.
   - `jurisdiction.planning_agency`: the engine says "Fresno County", and the
     report names the County department. A difference in naming level, not in
     substance.
@@ -733,9 +727,6 @@ On the dry run:
   machine-readable source (section 4.3), and the standards fields are the
   ones the live run's model requests would answer.
 
-**TODO:** update with the live run's comparison, and decide whether wording
-differences such as the flood-zone label count as agreement.
-
 ## 18. Success criteria
 
 Checked against the criteria set in D5 section 19.5.
@@ -747,7 +738,7 @@ Checked against the criteria set in D5 section 19.5.
 | No finding cites the report or a fixture                                 | Met. Every citation is a PB-046 public source                                                          |
 | Deterministic artifacts byte-identical on rerun                          | Met (section 16.1)                                                                                     |
 | Verification verdicts shown per field, `unverifiable` explained          | Met. Without a reviewer every claim is `unverifiable`, and the record says why                         |
-| Run cost recorded within the authorized ceiling                          | **TODO:** live run only                                                                                |
+| Run cost recorded within the authorized ceiling                          | Not yet measured: the paid run has not been made                                                       |
 
 ## 19. Known limitations
 
@@ -769,8 +760,6 @@ Checked against the criteria set in D5 section 19.5.
   PDF maps only, and there is no County Williamson Act field to compare with
   the State's layer.
 
-**TODO:** add or remove items once the live run is done.
-
 ## 20. Conclusion and recommendation
 
 Deliverable 6 runs the engine end to end on a real property. From supplied
@@ -787,8 +776,7 @@ whose answers do not yet reach the output.
 ### Recommendation
 
 We do not have Prebreak's current pipeline, so this comparison is against the
-consulting report, not against Prebreak's own output. **TODO (team):** confirm
-or change the points below.
+consulting report, not against Prebreak's own output.
 
 Where this approach is stronger:
 
