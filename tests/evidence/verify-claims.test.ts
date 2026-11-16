@@ -54,7 +54,12 @@ import { ResearchPacket, type ResearchTask } from '../../src/schemas/research-pa
 import type { TypedValueMapping } from '../../src/schemas/verification.js';
 import { CaseScoutAssignment, scoutFindingsId } from '../../src/schemas/scout-assignment.js';
 import { parseScoutFindings } from '../../src/schemas/scout-findings.js';
-import { defaultBudgetLimits } from '../../src/orchestration/budget-controller.js';
+import {
+  BudgetController,
+  defaultBudgetLimits,
+} from '../../src/orchestration/budget-controller.js';
+// PB-051 only: the real reviewer over a stub transport, to prove its failures cross the seam.
+import { ClaudeSupportReviewer } from '../../src/harness/claude-support-reviewer.js';
 import { ScriptedRuntime, tempRoots } from '../helpers/lead-fixtures.js';
 // @ts-expect-error The synthetic fixture module is plain ESM with no type declarations.
 import { syntheticPdf } from '../../scripts/synthetic-pdf.mjs';
@@ -1248,5 +1253,273 @@ describe('claim verification review regressions (PB-038)', () => {
     expect(subject.conflicts[0]!.verdict).toBe('unverifiable');
     expect(subject.conflicts[0]!.checks[0]!.passed).toBe(false);
     expect(subject.verdict).toBe('unverifiable');
+  });
+});
+
+describe('a failed support review call (PB-051)', () => {
+  /**
+   * Four claims that all pass the deterministic checks and reach the
+   * reviewer, in this order: fact-1, fact-2, fact-3 (zoning), then fact-4
+   * (the APN). Subjects are verified in ID order and claims in evidence order.
+   */
+  async function fourClaims(): Promise<{ task: Task; extractionPath: string }> {
+    const task = buildTask();
+    const paths = await process(task);
+    const source = documentSource(task, NOTES_ID);
+    const line = (position: number): string => locatorOf(task, NOTES_ID, 'line', position);
+    const first = fact('fact-1', source, NOTES_LINES[0]!, line(1), 'R-2');
+    const second = fact('fact-2', source, NOTES_LINES[3]!, line(4), 'R-4');
+    const third = fact('fact-3', source, NOTES_LINES[2]!, line(3), 'R-2');
+    const apn = fact('fact-4', source, NOTES_LINES[0]!, line(1), '0123-456-789');
+    const conflict: ConflictRecord = {
+      conflictId: 'conflict-zoning',
+      subjectId: ZONING,
+      evidenceIds: ['fact-1', 'fact-2'],
+      description: 'Two passages disagree on the zoning designation.',
+      recordedAt: AT,
+    };
+    store(
+      task,
+      [
+        packet(task, ZONING, [first, second, third], [source], {
+          resolutionStatus: 'conflicting',
+          conflicts: [conflict],
+        }),
+        packet(task, APN, [apn], [source]),
+      ],
+      [stored(first, ZONING), stored(second, ZONING), stored(third, ZONING), stored(apn, APN)],
+    );
+    return { task, extractionPath: paths.extractionPath };
+  }
+
+  const VERDICTS: Record<string, 'supports' | 'contradicts'> = {
+    'R-2': 'supports',
+    'R-4': 'contradicts',
+    '0123-456-789': 'supports',
+  };
+
+  /** An error shaped the way the seam asks a reviewer to report a failed call. */
+  const failedCall = (category: string, skipped = false): Error =>
+    Object.assign(new Error('REVIEWER-ERROR-TEXT must never reach the record'), {
+      supportReviewFailure: { category, skipped },
+    });
+
+  /** A stub that answers by value and fails on the calls it is told to. */
+  function reviewerFailingOn(failures: Record<number, Error>): PassageSupportReviewer & {
+    calls: string[];
+  } {
+    const calls: string[] = [];
+    return {
+      calls,
+      name: 'stub-reviewer',
+      version: '1',
+      reviewSupport: (request) => {
+        calls.push(request.proposedValue);
+        const failure = failures[calls.length];
+        if (failure !== undefined) throw failure;
+        return {
+          outcome: VERDICTS[request.proposedValue] ?? 'insufficient',
+          rationale: `stub verdict for ${request.proposedValue}.`,
+        };
+      },
+    };
+  }
+
+  /** The real Claude reviewer over a stub transport: `statuses[n]` answers call n+1. */
+  function claudeReviewer(statuses: number[]): {
+    reviewer: ClaudeSupportReviewer;
+    budget: BudgetController;
+    sent: string[];
+  } {
+    const sent: string[] = [];
+    const budget = new BudgetController(defaultBudgetLimits());
+    const reviewer = new ClaudeSupportReviewer({
+      apiKey: 'test-only',
+      config: { model: 'claude-sonnet-5-5' },
+      budget,
+      transport: ({ body }) => {
+        const request = JSON.parse(
+          (JSON.parse(body) as { messages: { content: string }[] }).messages[0]!.content,
+        ) as { proposedValue: string };
+        sent.push(request.proposedValue);
+        const status = statuses[sent.length - 1] ?? 200;
+        if (status !== 200) return { status, text: '{"error":"PROVIDER-BODY-TEXT"}' };
+        return {
+          status,
+          text: JSON.stringify({
+            id: 'msg_test',
+            type: 'message',
+            role: 'assistant',
+            model: 'claude-sonnet-5-5',
+            stop_reason: 'end_turn',
+            content: [
+              {
+                type: 'text',
+                text: JSON.stringify({
+                  outcome: VERDICTS[request.proposedValue] ?? 'insufficient',
+                  rationale: `stub verdict for ${request.proposedValue}.`,
+                }),
+              },
+            ],
+            usage: { input_tokens: 1000, output_tokens: 100 },
+          }),
+        };
+      },
+    });
+    return { reviewer, budget, sent };
+  }
+
+  const candidatesOf = (run: ReturnType<typeof verify>) =>
+    new Map(
+      run.record.subjects.flatMap((subject) =>
+        subject.candidates.map((entry) => [entry.factId, entry] as const),
+      ),
+    );
+  const reviewNote = (candidate: { checks: { checkId: string; note?: string | undefined }[] }) =>
+    candidate.checks.find((check) => check.checkId.endsWith('#review'))?.note ?? '';
+
+  it('leaves the one claim unverifiable, reviews the rest, and still writes the record', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const reviewer = reviewerFailingOn({ 3: failedCall('rate-limited') });
+    const run = verify(task, { extractionPath, reviewer });
+
+    // Every claim was sent for review, the failed one included.
+    expect(reviewer.calls).toEqual(['R-2', 'R-4', 'R-2', '0123-456-789']);
+    const candidates = candidatesOf(run);
+    expect(candidates.get('fact-1')!.verdict).toBe('verified');
+    expect(candidates.get('fact-2')!.verdict).toBe('contradicted');
+    expect(candidates.get('fact-4')!.verdict).toBe('verified');
+    expect(subjectOf(run, APN).verdict).toBe('verified');
+
+    // The failed review is not a verdict on the evidence.
+    const failed = candidates.get('fact-3')!;
+    expect(failed.verdict).toBe('unverifiable');
+    expect(reviewNote(failed)).toBe(
+      'the support review call failed (rate-limited) and returned no verdict; the passage was not judged, so the claim is unverifiable',
+    );
+    expect(failed.checks.find((check) => check.checkId.endsWith('#review'))!.passed).toBe(false);
+
+    // The record is on disk, valid, and says how many reviews failed and why.
+    expect(existsSync(run.recordPath)).toBe(true);
+    const onDisk = readFileSync(run.recordPath, 'utf8');
+    const reread = parseRecord(JSON.parse(onDisk));
+    expect(reread.limitations).toContain(
+      '1 support review call failed without a verdict (rate-limited: 1). Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.',
+    );
+    expect(run.reviewFailures).toEqual([{ category: 'rate-limited', skipped: false, count: 1 }]);
+    // Only the category crossed the seam; the error's own text did not.
+    expect(onDisk).not.toContain('REVIEWER-ERROR-TEXT');
+  });
+
+  it('does the same under the Claude reviewer when the third call gets HTTP 529', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const { reviewer, budget, sent } = claudeReviewer([200, 200, 529, 200]);
+    const run = verify(task, { extractionPath, reviewer });
+
+    expect(sent).toHaveLength(4);
+    const candidates = candidatesOf(run);
+    expect([...candidates.values()].map((entry) => [entry.factId, entry.verdict])).toEqual([
+      ['fact-1', 'verified'],
+      ['fact-2', 'contradicted'],
+      ['fact-3', 'unverifiable'],
+      ['fact-4', 'verified'],
+    ]);
+    expect(reviewNote(candidates.get('fact-3')!)).toContain(
+      'the support review call failed (provider-unavailable)',
+    );
+    expect(existsSync(run.recordPath)).toBe(true);
+    expect(run.record.reviewer).toEqual({ name: reviewer.name, version: reviewer.version });
+    expect(run.record.limitations.join('\n')).toContain(
+      '1 support review call failed without a verdict (provider-unavailable: 1)',
+    );
+    expect(readFileSync(run.recordPath, 'utf8')).not.toContain('PROVIDER-BODY-TEXT');
+
+    // The shared controller holds all four calls: three measured, and the
+    // failed one at its reservation.
+    const measured = (3 * (1000 * 2 + 100 * 10)) / 1_000_000;
+    const total = budget.snapshot().estimatedCostUsd;
+    expect(total).toBeGreaterThan(measured);
+    expect(total).toBeCloseTo(reviewer.spending.estimatedCostUsd, 6);
+  });
+
+  it('sends no further review calls after a rejected credential, and says which claims were skipped', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const { reviewer, budget, sent } = claudeReviewer([200, 401]);
+    const run = verify(task, { extractionPath, reviewer });
+
+    // Two requests went out; the two remaining claims were never sent.
+    expect(sent).toEqual(['R-2', 'R-4']);
+    expect(reviewer.spending.requests).toBe(2);
+    const candidates = candidatesOf(run);
+    expect(candidates.get('fact-1')!.verdict).toBe('verified');
+    expect(candidates.get('fact-2')!.verdict).toBe('unverifiable');
+    expect(reviewNote(candidates.get('fact-2')!)).toContain(
+      'the support review call failed (credential-rejected)',
+    );
+    for (const factId of ['fact-3', 'fact-4']) {
+      expect(candidates.get(factId)!.verdict).toBe('unverifiable');
+      expect(reviewNote(candidates.get(factId)!)).toBe(
+        'support review was not attempted: review calls stopped after an earlier failure (credential-rejected); the passage was not judged, so the claim is unverifiable',
+      );
+    }
+    expect(run.record.limitations).toContain(
+      '1 support review call failed without a verdict (credential-rejected: 1); 2 claims were not sent for review because review calls stopped after an earlier failure (credential-rejected: 2). Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.',
+    );
+    expect(run.reviewFailures).toEqual([
+      { category: 'credential-rejected', skipped: false, count: 1 },
+      { category: 'credential-rejected', skipped: true, count: 2 },
+    ]);
+    // The skipped claims cost nothing: one measured call plus one reservation.
+    expect(budget.snapshot().estimatedCostUsd).toBeCloseTo(reviewer.spending.estimatedCostUsd, 6);
+    expect(existsSync(run.recordPath)).toBe(true);
+  });
+
+  it('never turns a failed review into verified, unsupported, or contradicted', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const reviewer = reviewerFailingOn({
+      1: failedCall('timeout'),
+      2: failedCall('reply-truncated'),
+      3: failedCall('verdict-invalid'),
+      4: failedCall('provider-unavailable'),
+    });
+    const run = verify(task, { extractionPath, reviewer });
+    for (const candidate of candidatesOf(run).values()) {
+      expect(candidate.verdict).toBe('unverifiable');
+    }
+    expect(run.record.counts).toMatchObject({
+      verified: 0,
+      unsupported: 0,
+      contradicted: 0,
+      unverifiable: 2,
+    });
+    expect(run.record.limitations.join('\n')).toContain(
+      '4 support review calls failed without a verdict (provider-unavailable: 1, reply-truncated: 1, timeout: 1, verdict-invalid: 1)',
+    );
+  });
+
+  it('still fails the run on a reviewer error that is not a declared review failure', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const offline = reviewerFailingOn({ 2: new Error('reviewer offline') });
+    expect(() => verify(task, { extractionPath, reviewer: offline })).toThrow('reviewer offline');
+    // A category that is not a fixed slug is refused, not written into a record.
+    const freeText = reviewerFailingOn({ 1: failedCall('Bad header value: sk-ant-dummy') });
+    expect(() => verify(task, { extractionPath, reviewer: freeText })).toThrow(
+      'REVIEWER-ERROR-TEXT',
+    );
+    // Neither run published a record.
+    const verificationDir = join(task.ws, 'verification');
+    const published = existsSync(verificationDir)
+      ? readdirSync(verificationDir).filter((name) => name.startsWith('claim-'))
+      : [];
+    expect(published).toEqual([]);
+  });
+
+  it('adds nothing to the record when every review succeeds', async () => {
+    const { task, extractionPath } = await fourClaims();
+    const run = verify(task, { extractionPath, reviewer: reviewerFailingOn({}) });
+    expect(run.reviewFailures).toEqual([]);
+    expect(run.record.limitations).toEqual([
+      'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.',
+    ]);
   });
 });

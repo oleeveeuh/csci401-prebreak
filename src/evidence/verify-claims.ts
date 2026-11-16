@@ -136,6 +136,82 @@ export interface PassageSupportReviewer {
   reviewSupport(request: PassageSupportRequest): PassageSupportReview;
 }
 
+/**
+ * A review call that returned no verdict (PB-051). A reviewer reports one by
+ * throwing an error that carries a `supportReviewFailure` property of this
+ * shape. The claim it was reviewing is then `unverifiable` — the verdict a
+ * claim already gets when no reviewer is configured — its check note names
+ * the category, and verification goes on to the next claim. A failure is
+ * never a judgment of the passage: it cannot produce `verified`,
+ * `unsupported`, or `contradicted`.
+ *
+ * Any other error from a reviewer is not a review failure and propagates
+ * unchanged, failing the verification run as before.
+ */
+export interface SupportReviewFailure {
+  /**
+   * The reviewer's fixed name for what went wrong, e.g. `rate-limited`.
+   * A lower-case slug of at most 64 characters; it is copied into the record,
+   * so anything else is refused rather than recorded.
+   */
+  category: string;
+  /**
+   * True when the reviewer made no call for this claim because an earlier
+   * failure of this category had already stopped it.
+   */
+  skipped: boolean;
+}
+
+const REVIEW_FAILURE_CATEGORY = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
+/** The review failure an error carries, or undefined when it carries none. */
+export function supportReviewFailureOf(error: unknown): SupportReviewFailure | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const carried: unknown = (error as { supportReviewFailure?: unknown }).supportReviewFailure;
+  if (typeof carried !== 'object' || carried === null) return undefined;
+  const { category, skipped } = carried as { category?: unknown; skipped?: unknown };
+  if (
+    typeof category !== 'string' ||
+    category.length > 64 ||
+    !REVIEW_FAILURE_CATEGORY.test(category)
+  ) {
+    return undefined;
+  }
+  return { category, skipped: skipped === true };
+}
+
+/** How many review calls of one run ended in each kind of failure. */
+export interface SupportReviewFailureCount extends SupportReviewFailure {
+  count: number;
+}
+
+/** One sentence for a record's limitations: how many reviews failed, and why. */
+export function describeSupportReviewFailures(
+  failures: readonly SupportReviewFailureCount[],
+): string {
+  const list = (skipped: boolean): { total: number; categories: string } => {
+    const matching = failures.filter((entry) => entry.skipped === skipped);
+    return {
+      total: matching.reduce((sum, entry) => sum + entry.count, 0),
+      categories: matching.map((entry) => `${entry.category}: ${entry.count}`).join(', '),
+    };
+  };
+  const failed = list(false);
+  const skipped = list(true);
+  const parts: string[] = [];
+  if (failed.total > 0) {
+    parts.push(
+      `${failed.total} support review ${failed.total === 1 ? 'call' : 'calls'} failed without a verdict (${failed.categories})`,
+    );
+  }
+  if (skipped.total > 0) {
+    parts.push(
+      `${skipped.total} ${skipped.total === 1 ? 'claim was' : 'claims were'} not sent for review because review calls stopped after an earlier failure (${skipped.categories})`,
+    );
+  }
+  return `${parts.join('; ')}. Each affected claim is unverifiable: a failed or skipped review is not a judgment of its passage.`;
+}
+
 /** Options for one verification run. `verifiedOn` is deliberately required. */
 export interface ClaimVerificationOptions {
   taskId: string;
@@ -172,6 +248,12 @@ export type ClaimVerificationRun = {
   repeated: boolean;
   /** Advisory assessments bridged onto the existing verification contract. */
   assessments: VerificationAssessment[];
+  /**
+   * Review calls that returned no verdict (PB-051), by category; empty when
+   * every review succeeded or no reviewer was configured. The record's
+   * limitations carry the same counts.
+   */
+  reviewFailures: SupportReviewFailureCount[];
 };
 
 /** Everything the pure verifier checks against, all from verified reads. */
@@ -832,16 +914,33 @@ function verifyCandidate(
     );
     return candidate('unverifiable', false);
   }
-  const review = reviewer.reviewSupport({
-    fieldId: subjectId,
-    fieldLabel: field?.label ?? subjectId,
-    valueKind: field?.valueKind ?? 'text',
-    question: packet?.task.question ?? null,
-    resolutionStatus: packet?.resolutionStatus ?? null,
-    passage: fact.supportingPassage,
-    proposedValue: fact.value,
-    typedValue: typedValue ?? null,
-  });
+  let review: PassageSupportReview;
+  try {
+    review = reviewer.reviewSupport({
+      fieldId: subjectId,
+      fieldLabel: field?.label ?? subjectId,
+      valueKind: field?.valueKind ?? 'text',
+      question: packet?.task.question ?? null,
+      resolutionStatus: packet?.resolutionStatus ?? null,
+      passage: fact.supportingPassage,
+      proposedValue: fact.value,
+      typedValue: typedValue ?? null,
+    });
+  } catch (cause) {
+    // A review call that failed is not a verdict on the evidence (PB-051):
+    // this one claim stays unverifiable and the rest are still reviewed.
+    const failure = supportReviewFailureOf(cause);
+    if (failure === undefined) throw cause;
+    add(
+      'review',
+      'passage-support',
+      false,
+      failure.skipped
+        ? `support review was not attempted: review calls stopped after an earlier failure (${failure.category}); the passage was not judged, so the claim is unverifiable`
+        : `the support review call failed (${failure.category}) and returned no verdict; the passage was not judged, so the claim is unverifiable`,
+    );
+    return candidate('unverifiable', false);
+  }
   if (review.outcome === 'supports') {
     add('review', 'passage-support', true, `support review: ${trimNote(review.rationale)}`);
     return candidate('verified', false);
@@ -1041,7 +1140,33 @@ function verifyTaskClaimsChecked(
   for (const entry of state.packets) {
     if (entry.catalogRowId !== undefined) subjectIds.add(entry.catalogRowId);
   }
-  const verifierOptions = { typedValueMappings, reviewer: options.reviewer ?? null };
+  // Count the review calls that fail (PB-051) on their way to the call site,
+  // which turns each into one unverifiable claim. The reviewer is otherwise
+  // passed through untouched.
+  const failedReviews = new Map<string, SupportReviewFailureCount>();
+  const injected = options.reviewer;
+  const reviewer: PassageSupportReviewer | null =
+    injected === undefined
+      ? null
+      : {
+          name: injected.name,
+          version: injected.version,
+          reviewSupport: (request) => {
+            try {
+              return injected.reviewSupport(request);
+            } catch (cause) {
+              const failure = supportReviewFailureOf(cause);
+              if (failure !== undefined) {
+                const key = `${failure.skipped ? 'skipped' : 'failed'}:${failure.category}`;
+                const known = failedReviews.get(key);
+                if (known === undefined) failedReviews.set(key, { ...failure, count: 1 });
+                else known.count += 1;
+              }
+              throw cause;
+            }
+          },
+        };
+  const verifierOptions = { typedValueMappings, reviewer };
   const subjects = [...subjectIds]
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((subjectId) => verifySubjectClaims(subjectId, support, verifierOptions));
@@ -1064,6 +1189,11 @@ function verifyTaskClaimsChecked(
   limitations.push(
     'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.',
   );
+  // Failed calls first, then skipped ones, each by category: a stable order.
+  const reviewFailures = [...failedReviews.values()].sort((a, b) =>
+    a.skipped !== b.skipped ? (a.skipped ? 1 : -1) : a.category < b.category ? -1 : 1,
+  );
+  if (reviewFailures.length > 0) limitations.push(describeSupportReviewFailures(reviewFailures));
 
   const stateSha256 = artifactHash(canonicalJson(state));
   const record = parseClaimVerificationRecord({
@@ -1103,5 +1233,6 @@ function verifyTaskClaimsChecked(
     recordRelativePath,
     repeated,
     assessments,
+    reviewFailures,
   };
 }

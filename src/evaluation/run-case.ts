@@ -57,7 +57,11 @@ import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents
 import { decideFindings, limitToRequested } from '../evidence/finding-rules.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readEvidenceStore } from '../evidence/store.js';
-import { verifyTaskClaims, type PassageSupportReviewer } from '../evidence/verify-claims.js';
+import {
+  describeSupportReviewFailures,
+  verifyTaskClaims,
+  type PassageSupportReviewer,
+} from '../evidence/verify-claims.js';
 import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import {
   RelatedJurisdiction,
@@ -1496,6 +1500,17 @@ export async function runEvaluationCase(
         ) / 1e6;
       usage.incomplete ||= spendingAfter.incomplete;
     }
+    // PB-051: a review call that failed left its one claim unverifiable and
+    // the record was still written. Each such call counts as a failure, and
+    // the note and limitations say how many there were and why.
+    const reviewFailures =
+      verification.reviewFailures.length > 0
+        ? describeSupportReviewFailures(verification.reviewFailures)
+        : null;
+    if (reviewFailures !== null) {
+      failures += verification.reviewFailures.reduce((sum, entry) => sum + entry.count, 0);
+      limitations.add(`Task ${taskId}: ${reviewFailures}`);
+    }
     task.verificationPath = verification.recordRelativePath;
     task.verification = {
       recordPath: verification.recordRelativePath,
@@ -1508,7 +1523,7 @@ export async function runEvaluationCase(
       note:
         supportReviewer === undefined
           ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
-          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity`,
+          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`,
     };
     save();
   }
