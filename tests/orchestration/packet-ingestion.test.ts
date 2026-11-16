@@ -856,13 +856,30 @@ function makePacketForStatus(taskId: string, tag: string, status: string): unkno
     return { ...base, value: `derived-${tag}` };
   }
   if (status === 'conflicting') {
+    const factId2 = `pkt-fact2-${tag}`;
+    const fact2 = {
+      factId: factId2,
+      value: `value2-${tag}`,
+      supportingPassage: `Passage2 ${tag}`,
+      sourceId: srcId,
+      claimType: 'assertion',
+      derivation: 'direct-source-quotation',
+    };
     return {
       ...base,
+      catalogRowId: 'services.gas',
+      proposedFacts: [fact, fact2],
+      sources: [src],
+      supportingPassages: [
+        { factId, sourceId: srcId, passage: `Passage ${tag}` },
+        { factId: factId2, sourceId: srcId, passage: `Passage2 ${tag}` },
+      ],
       conflicts: [
         {
           conflictId,
-          subjectId: 'any-subject',
-          evidenceIds: [`ev-${tag}-1`, `ev-${tag}-2`],
+          subjectId: 'services.gas',
+          // evidenceIds are factIds; ingestResearchBatch maps them to stored evidence IDs
+          evidenceIds: [factId, factId2],
           description: `Conflict for ${tag}`,
           recordedAt: '2026-11-01',
         },
@@ -945,8 +962,8 @@ describe('readSavedPacketsAndIngest', () => {
 
     const result = readSavedPacketsAndIngest(w.ws, w.taskId);
 
-    expect(result.ingested).toHaveLength(1);
-    expect(result.ingested[0]!.repeated).toBe(false);
+    expect(result.selectedFiles).toHaveLength(1);
+    expect(result.repeated).toBe(false);
     const store = readEvidenceStore(w.ws, w.taskId);
     expect(store.sources.length).toBeGreaterThan(0);
     expect(store.facts.length).toBeGreaterThan(0);
@@ -961,19 +978,20 @@ describe('readSavedPacketsAndIngest', () => {
     const txCountAfterFirst = transactionFiles(w.ws).length;
 
     const r2 = readSavedPacketsAndIngest(w.ws, w.taskId);
-    expect(r2.ingested[0]!.repeated).toBe(true);
+    expect(r2.repeated).toBe(true);
     expect(transactionFiles(w.ws)).toHaveLength(txCountAfterFirst);
   });
 
   it('malformed packet file: entire call rejected before any write', async () => {
     const w = await prepareServicesWorkspace('rsp-ingest-bad');
-    // Write one valid packet and one invalid file.
+    // Write one valid packet and one invalid file (different field prefixes so
+    // latestAttemptByField selects both).
     writePacketFile(
       w.ws,
-      'rsp-bad-0.json',
+      'rsp-valid-0.json',
       makePacketForStatus(w.taskId, 'rsp-valid', 'evidenced'),
     );
-    writePacketFile(w.ws, 'rsp-bad-1.json', { bad: true }); // malformed
+    writePacketFile(w.ws, 'rsp-malform-0.json', { bad: true }); // malformed
 
     expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow();
     // No transactions written since ALL-or-NOTHING parse comes first.
@@ -995,17 +1013,19 @@ describe('readSavedPacketsAndIngest', () => {
       const filesBefore = transactionFiles(w.ws);
       const stateBefore = readEvidenceStore(w.ws, w.taskId);
 
-      // Write a second packet, then block the transactions directory.
+      // Write a second packet (evidenced, so it adds new content to the combined
+      // batch), then block the transactions directory.
       writePacketFile(
         w.ws,
         'rsp-int-b-0.json',
-        makePacketForStatus(w.taskId, 'rsp-int-b', 'derived'),
+        makePacketForStatus(w.taskId, 'rsp-int-b', 'evidenced'),
       );
       const txDir = transactionsDir(w.ws);
       chmodSync(txDir, 0o555);
 
       try {
-        // First packet is repeated (no write); second packet write is blocked.
+        // Combined batch (a + b) differs from the first ingest (a only),
+        // so a new write is attempted and blocked.
         expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow();
       } finally {
         chmodSync(txDir, 0o755);
@@ -1019,7 +1039,7 @@ describe('readSavedPacketsAndIngest', () => {
   it('returns empty result when packets directory does not exist', async () => {
     const w = await prepareServicesWorkspace('rsp-ingest-empty');
     const result = readSavedPacketsAndIngest(w.ws, w.taskId);
-    expect(result.ingested).toHaveLength(0);
+    expect(result.selectedFiles).toHaveLength(0);
   });
 
   it.each([
@@ -1035,6 +1055,182 @@ describe('readSavedPacketsAndIngest', () => {
     const w = await prepareServicesWorkspace(`rsp-status-${status}`);
     writePacketFile(w.ws, `rsp-status-0.json`, makePacketForStatus(w.taskId, status, status));
     expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).not.toThrow();
+  });
+
+  it('saved packet with explicit conflict produces ConflictRecord whose evidenceIds resolve to stored evidence with each candidate own citation', async () => {
+    const w = await prepareServicesWorkspace('rsp-conflict-ev');
+    writePacketFile(
+      w.ws,
+      'rsp-conflict-ev-0.json',
+      makePacketForStatus(w.taskId, 'rsp-conflict-ev', 'conflicting'),
+    );
+
+    const result = readSavedPacketsAndIngest(w.ws, w.taskId);
+    expect(result.conflicts).toHaveLength(1);
+    expect(result.repeated).toBe(false);
+
+    const store = readEvidenceStore(w.ws, w.taskId);
+    expect(store.conflicts).toHaveLength(1);
+    const conflict = store.conflicts[0]!;
+    expect(conflict.evidenceIds).toHaveLength(2);
+
+    // Each evidenceId must resolve to a stored EvidenceItem on the same subject.
+    for (const evId of conflict.evidenceIds) {
+      const item = store.evidence.find((e) => e.evidenceId === evId);
+      expect(item).toBeDefined();
+      expect(item!.subjectId).toBe(conflict.subjectId);
+    }
+
+    // The two items carry distinct values (each candidate's own citation).
+    const values = store.evidence.map((e) => e.fact.value);
+    expect(new Set(values).size).toBe(2);
+  });
+
+  it('file read order does not change result', async () => {
+    // Two workspaces with the same taskId so evidenceRecordId yields identical IDs.
+    const wa = await prepareServicesWorkspace('rsp-ord-ind');
+    const wb = await prepareServicesWorkspace('rsp-ord-ind');
+
+    const packetA = makePacketForStatus('rsp-ord-ind', 'rsp-oi-a', 'evidenced');
+    const packetB = makePacketForStatus('rsp-ord-ind', 'rsp-oi-b', 'evidenced');
+
+    writePacketFile(wa.ws, 'rsp-oi-a-0.json', packetA);
+    writePacketFile(wa.ws, 'rsp-oi-b-0.json', packetB);
+    writePacketFile(wb.ws, 'rsp-oi-a-0.json', packetA);
+    writePacketFile(wb.ws, 'rsp-oi-b-0.json', packetB);
+
+    const rA = readSavedPacketsAndIngest(wa.ws, 'rsp-ord-ind');
+    const rB = readSavedPacketsAndIngest(wb.ws, 'rsp-ord-ind');
+
+    expect(rA.batchId).toBe(rB.batchId);
+
+    const storeA = readEvidenceStore(wa.ws, 'rsp-ord-ind');
+    const storeB = readEvidenceStore(wb.ws, 'rsp-ord-ind');
+    expect(storeA.sources).toEqual(storeB.sources);
+    expect(storeA.facts).toEqual(storeB.facts);
+  });
+
+  it('re-reading is idempotent', async () => {
+    const w = await prepareServicesWorkspace('rsp-reread-idem');
+    writePacketFile(
+      w.ws,
+      'rsp-rr-a-0.json',
+      makePacketForStatus(w.taskId, 'rsp-rr-a', 'evidenced'),
+    );
+    writePacketFile(
+      w.ws,
+      'rsp-rr-b-0.json',
+      makePacketForStatus(w.taskId, 'rsp-rr-b', 'conflicting'),
+    );
+
+    const r1 = readSavedPacketsAndIngest(w.ws, w.taskId);
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = readSavedPacketsAndIngest(w.ws, w.taskId);
+    expect(r2.repeated).toBe(true);
+    expect(r2.batchId).toBe(r1.batchId);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+    expect(r2.conflicts).toEqual(r1.conflicts);
+  });
+
+  it('conflict referencing unknown factId rejects entire call with nothing written', async () => {
+    const w = await prepareServicesWorkspace('rsp-bad-factid');
+    const knownFactId = 'pkt-fact-known';
+    const unknownFactId = 'pkt-fact-unknown';
+    const srcId = 'pkt-src-known';
+    const badPacket = {
+      packetVersion: 1,
+      packetId: 'pkt-bad-factid',
+      task: {
+        taskId: 'task-bad-factid',
+        question: 'Q',
+        jurisdictions: ['CA'],
+        assignedRole: 'researcher',
+        createdAt: '2026-11-01',
+      },
+      catalogRowId: 'services.gas',
+      resolutionStatus: 'conflicting',
+      proposedFacts: [
+        {
+          factId: knownFactId,
+          value: 'v',
+          supportingPassage: 'p',
+          sourceId: srcId,
+          claimType: 'assertion',
+          derivation: 'direct-source-quotation',
+        },
+        {
+          factId: 'pkt-fact-known2',
+          value: 'v2',
+          supportingPassage: 'p2',
+          sourceId: srcId,
+          claimType: 'assertion',
+          derivation: 'direct-source-quotation',
+        },
+      ],
+      sources: [
+        {
+          sourceId: srcId,
+          citation: 'Src',
+          publisher: 'P',
+          authority: 'municipal-code',
+          retrievedOn: '2026-11-01',
+        },
+      ],
+      supportingPassages: [
+        { factId: knownFactId, sourceId: srcId, passage: 'p' },
+        { factId: 'pkt-fact-known2', sourceId: srcId, passage: 'p2' },
+      ],
+      conflicts: [
+        {
+          conflictId: 'pkt-cid-bad',
+          subjectId: 'services.gas',
+          // unknownFactId is NOT in proposedFacts
+          evidenceIds: [knownFactId, unknownFactId],
+          description: 'Has an unknown factId',
+          recordedAt: '2026-11-01',
+        },
+      ],
+      authoritiesSearched: [],
+      openQuestions: [],
+      limitations: { toolLimitations: [], inputLimitations: [] },
+      usage: { toolCalls: 0, elapsedMs: 0 },
+      producedAt: '2026-11-01',
+    };
+    writePacketFile(w.ws, 'rsp-bad-factid-0.json', badPacket);
+
+    expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow(/unknown fact id/i);
+    expect(transactionFiles(w.ws)).toHaveLength(0);
+  });
+
+  it('malformed second file rejects entire call with nothing written from the first', async () => {
+    const w = await prepareServicesWorkspace('rsp-mf2nd');
+    writePacketFile(
+      w.ws,
+      'rsp-mf-first-0.json',
+      makePacketForStatus(w.taskId, 'rsp-mf-first', 'evidenced'),
+    );
+    writePacketFile(w.ws, 'rsp-mf-second-0.json', { not: 'a valid packet' });
+
+    expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow();
+    expect(transactionFiles(w.ws)).toHaveLength(0);
+  });
+
+  it('saved-packets path never writes PB-019 output', async () => {
+    const w = await prepareServicesWorkspace('rsp-no-output');
+    writePacketFile(
+      w.ws,
+      'rsp-no-out-0.json',
+      makePacketForStatus(w.taskId, 'rsp-no-out', 'evidenced'),
+    );
+
+    readSavedPacketsAndIngest(w.ws, w.taskId);
+
+    const outputDir = join(w.ws, 'output');
+    const snapshots = existsSync(outputDir)
+      ? readdirSync(outputDir).filter((n) => n.startsWith('research-result-'))
+      : [];
+    expect(snapshots).toHaveLength(0);
   });
 });
 

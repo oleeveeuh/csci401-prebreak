@@ -13,10 +13,15 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type ConflictRecord, type EvidenceItem } from '../schemas/evidence.js';
+import {
+  type ConflictRecord,
+  type EvidenceItem,
+  type ProposedFact,
+  type SourceRecord,
+} from '../schemas/evidence.js';
 import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../evidence/store.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
-import { parseResearchPacket } from '../schemas/research-packet.js';
+import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import { adoptLandUseResult, type AdoptLandUseOptions } from './land-use-adopt.js';
 import { type LandUseAdoption } from './land-use-adopt.js';
 import {
@@ -98,13 +103,20 @@ export type CaseScoutResultInput = {
   ineligibleProposals: IneligibleProposal[];
 };
 
+export type SavedPacketsInput = {
+  kind: 'saved-packets';
+  /** Parsed and validated ResearchPackets to ingest as a single atomic batch. */
+  packets: ResearchPacket[];
+};
+
 export type IngestInput =
   | StageProposalsInput
   | LandUseResultInput
   | PhysicalServicesResultInput
   | DocumentResearchResultInput
   | PlanningHistoryResultInput
-  | CaseScoutResultInput;
+  | CaseScoutResultInput
+  | SavedPacketsInput;
 
 export type StageProposalsIngestResult = {
   kind: 'stage-proposals';
@@ -154,13 +166,23 @@ export type CaseScoutResultIngestResult = {
   ineligibleProposals: IneligibleProposal[];
 };
 
+export type SavedPacketsIngestResult = {
+  kind: 'saved-packets';
+  relativePath: string;
+  batchId: string;
+  repeated: boolean;
+  /** ConflictRecords present in the stored state after this write. */
+  conflicts: ConflictRecord[];
+};
+
 export type IngestResult =
   | StageProposalsIngestResult
   | LandUseResultIngestResult
   | PhysicalServicesResultIngestResult
   | DocumentResearchResultIngestResult
   | PlanningHistoryResultIngestResult
-  | CaseScoutResultIngestResult;
+  | CaseScoutResultIngestResult
+  | SavedPacketsIngestResult;
 
 /**
  * Append one research batch to the PB-021 evidence store for the given task.
@@ -176,6 +198,12 @@ export type IngestResult =
  * For 'physical-services-result': reads the store to verify the assignment's
  * evidence IDs (PB-027 proposals) are already present (throws PreconditionError
  * if any are missing), then calls adoptPhysicalServicesResult.
+ *
+ * For 'saved-packets': merges all packet sources, facts, evidence, and
+ * conflicts into one deterministic batch and writes it atomically. Packet
+ * conflict.evidenceIds are factIds within the same packet; they are mapped to
+ * stored evidence IDs before writing. An unknown factId throws before any
+ * write occurs.
  */
 export function ingestResearchBatch(
   workspacePath: string,
@@ -263,6 +291,85 @@ export function ingestResearchBatch(
     };
   }
 
+  if (input.kind === 'saved-packets') {
+    const allSources: SourceRecord[] = [];
+    const allFacts: ProposedFact[] = [];
+    const allEvidence: EvidenceItem[] = [];
+    const allConflicts: ConflictRecord[] = [];
+
+    for (const packet of input.packets) {
+      for (const src of packet.sources) allSources.push(src);
+      for (const fact of packet.proposedFacts) allFacts.push(fact);
+
+      if (!packet.catalogRowId) continue;
+
+      const confidence = confidenceFromStatus(packet.resolutionStatus);
+      const confidenceRationale = `Packet ${packet.packetId}, status ${packet.resolutionStatus}`;
+      const factToEvidenceId = new Map<string, string>();
+
+      for (const fact of packet.proposedFacts) {
+        const evId = evidenceRecordId('evidence', taskId, { factId: fact.factId });
+        factToEvidenceId.set(fact.factId, evId);
+        allEvidence.push({
+          evidenceId: evId,
+          subjectId: packet.catalogRowId,
+          fact,
+          confidence,
+          confidenceRationale,
+          recordedAt: packet.producedAt,
+        });
+      }
+
+      for (const conflict of packet.conflicts) {
+        const mappedIds: string[] = [];
+        for (const fid of conflict.evidenceIds) {
+          const evId = factToEvidenceId.get(fid);
+          if (evId === undefined) {
+            throw new Error(
+              `saved-packets: conflict ${conflict.conflictId} references unknown fact id: ${fid}`,
+            );
+          }
+          mappedIds.push(evId);
+        }
+        const newConflictId = evidenceRecordId('conflict', taskId, {
+          origin: conflict.conflictId,
+          packet: packet.packetId,
+        });
+        allConflicts.push({
+          conflictId: newConflictId,
+          subjectId: conflict.subjectId,
+          evidenceIds: mappedIds,
+          description: conflict.description,
+          ...(conflict.suggestedResolution !== undefined
+            ? { suggestedResolution: conflict.suggestedResolution }
+            : {}),
+          recordedAt: conflict.recordedAt,
+        });
+      }
+    }
+
+    // Sort for a deterministic batchId regardless of packet iteration order.
+    allSources.sort((a, b) => a.sourceId.localeCompare(b.sourceId));
+    allFacts.sort((a, b) => a.factId.localeCompare(b.factId));
+    allEvidence.sort((a, b) => a.evidenceId.localeCompare(b.evidenceId));
+    allConflicts.sort((a, b) => a.conflictId.localeCompare(b.conflictId));
+
+    const result = appendEvidence(workspacePath, {
+      taskId,
+      sources: allSources,
+      facts: allFacts,
+      evidence: allEvidence,
+      conflicts: allConflicts,
+    });
+    return {
+      kind: 'saved-packets',
+      relativePath: result.relativePath,
+      batchId: result.batchId,
+      repeated: result.repeated,
+      conflicts: result.state.conflicts,
+    };
+  }
+
   // case-scout-result
   const result = appendEvidence(workspacePath, input.proposals);
   return {
@@ -279,58 +386,102 @@ export function ingestResearchBatch(
 // readSavedPacketsAndIngest
 // ---------------------------------------------------------------------------
 
-export type SavedPacketIngestEntry = {
-  file: string;
+export type ReadSavedPacketsResult = {
+  /** Relative paths of the packet files selected (one per field, latest attempt). */
+  selectedFiles: string[];
   relativePath: string;
   batchId: string;
   repeated: boolean;
-};
-
-export type ReadSavedPacketsResult = {
-  ingested: SavedPacketIngestEntry[];
+  /** ConflictRecords present in the stored state after this write. */
+  conflicts: ConflictRecord[];
 };
 
 /**
- * Read every packet file from research/packets/, parse them all via
- * parseResearchPacket (a malformed file aborts before any write), then ingest
- * each packet's sources and proposedFacts into the PB-021 evidence store.
- * Re-ingesting an identical batch is idempotent (repeated: true).
+ * Read packet files from research/packets/, pick the latest attempt per field
+ * (by numeric attempt suffix), parse them all via parseResearchPacket (a
+ * malformed file aborts before any write), then ingest all packets as one
+ * atomic batch via ingestResearchBatch('saved-packets').
+ *
+ * Re-ingesting an identical set of packets is idempotent (repeated: true).
+ * Multiple attempts of the same field are deduped: only the highest numeric
+ * attempt is ingested to avoid manufacturing false conflicts between retries.
  */
 export function readSavedPacketsAndIngest(
   workspacePath: string,
   taskId: string,
 ): ReadSavedPacketsResult {
   const packetsDir = join(workspacePath, LEAD_PACKETS_DIR);
-  if (!existsSync(packetsDir)) return { ingested: [] };
+  if (!existsSync(packetsDir)) {
+    return { selectedFiles: [], relativePath: '', batchId: '', repeated: false, conflicts: [] };
+  }
 
-  const names = readdirSync(packetsDir, { withFileTypes: true })
+  const allNames = readdirSync(packetsDir, { withFileTypes: true })
     .filter((e) => e.isFile() && e.name.endsWith('.json'))
     .map((e) => e.name)
     .sort();
 
-  if (names.length === 0) return { ingested: [] };
+  if (allNames.length === 0) {
+    return { selectedFiles: [], relativePath: '', batchId: '', repeated: false, conflicts: [] };
+  }
+
+  const selectedNames = latestAttemptByField(allNames);
+
+  if (selectedNames.length === 0) {
+    return { selectedFiles: [], relativePath: '', batchId: '', repeated: false, conflicts: [] };
+  }
 
   // Parse ALL packets before writing; a malformed file aborts before any write.
-  const batches: Array<{ file: string; sources: unknown[]; facts: unknown[] }> = [];
-  for (const name of names) {
+  const packets: ResearchPacket[] = [];
+  for (const name of selectedNames) {
     const file = `${LEAD_PACKETS_DIR}/${name}`;
     const raw: unknown = JSON.parse(readFileSync(join(workspacePath, file), 'utf8'));
     const packet = parseResearchPacket(raw);
-    batches.push({ file, sources: packet.sources, facts: packet.proposedFacts });
+    packets.push(packet);
   }
 
-  const ingested: SavedPacketIngestEntry[] = [];
-  for (const { file, sources, facts } of batches) {
-    const result = appendEvidence(workspacePath, { taskId, sources, facts });
-    ingested.push({
-      file,
-      relativePath: result.relativePath,
-      batchId: result.batchId,
-      repeated: result.repeated,
-    });
-  }
+  const result = ingestResearchBatch(workspacePath, taskId, { kind: 'saved-packets', packets });
+  if (result.kind !== 'saved-packets') throw new Error('unexpected result kind');
 
-  return { ingested };
+  return {
+    selectedFiles: selectedNames.map((n) => `${LEAD_PACKETS_DIR}/${n}`),
+    relativePath: result.relativePath,
+    batchId: result.batchId,
+    repeated: result.repeated,
+    conflicts: result.conflicts,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+/** Map resolutionStatus to EvidenceItem confidence level. */
+function confidenceFromStatus(status: string): 'low' | 'medium' | 'high' {
+  if (status === 'evidenced') return 'high';
+  if (status === 'derived') return 'medium';
+  return 'low';
+}
+
+/**
+ * Given a list of JSON filenames, return one filename per unique field prefix
+ * (the part before the last `-N` suffix), keeping only the highest numeric
+ * attempt. The result is sorted alphabetically by filename.
+ *
+ * Example: ['abc-0.json', 'abc-1.json', 'def-0.json'] → ['abc-1.json', 'def-0.json']
+ */
+function latestAttemptByField(names: string[]): string[] {
+  const byPrefix = new Map<string, { name: string; attempt: number }>();
+  for (const name of names) {
+    const m = /^(.*)-(\d+)\.json$/.exec(name);
+    if (!m) continue;
+    const prefix = m[1]!;
+    const attempt = parseInt(m[2]!, 10);
+    const existing = byPrefix.get(prefix);
+    if (existing === undefined || attempt > existing.attempt) {
+      byPrefix.set(prefix, { name, attempt });
+    }
+  }
+  return [...byPrefix.values()].map((v) => v.name).sort();
 }
 
 // ---------------------------------------------------------------------------
