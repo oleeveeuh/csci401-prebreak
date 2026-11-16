@@ -4,7 +4,7 @@
  * All tests run offline with no network or model access; stage output comes from
  * the same scripted fixture resolvers used by land-use-adopt.test.ts.
  */
-import { chmodSync, existsSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../../src/evidence/store.js';
@@ -13,9 +13,14 @@ import type { LandUseAssignment } from '../../src/orchestration/land-use.js';
 import { buildPhysicalServicesAssignment } from '../../src/orchestration/physical-services-from-services.js';
 import type { PhysicalServicesAssignment } from '../../src/orchestration/physical-services.js';
 import {
+  conflictResolutionId,
+  detectAndRecordValueConflicts,
   ingestResearchBatch,
   PreconditionError,
+  readSavedPacketsAndIngest,
+  recordConflictResolution,
 } from '../../src/orchestration/packet-ingestion.js';
+import { LEAD_PACKETS_DIR } from '../../src/orchestration/lead-state.js';
 import { saveResearchResult } from '../../src/output/research-result.js';
 import {
   NEIGHBORTON,
@@ -779,5 +784,508 @@ describe('order independence across kinds', () => {
     expect(stateA.evidence).toEqual(stateB.evidence);
     expect(stateA.sources).toEqual(stateB.sources);
     expect(stateA.packets).toEqual(stateB.packets);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Helpers for new PB-039 functions
+// ---------------------------------------------------------------------------
+
+/** Write a JSON packet file into the workspace's research/packets/ directory. */
+function writePacketFile(ws: string, name: string, packet: unknown): void {
+  const dir = join(ws, LEAD_PACKETS_DIR);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, name), JSON.stringify(packet, null, 2) + '\n');
+}
+
+/** Build a minimal valid ResearchPacket for a given resolutionStatus. */
+function makePacketForStatus(taskId: string, tag: string, status: string): unknown {
+  const srcId = `pkt-src-${tag}`;
+  const factId = `pkt-fact-${tag}`;
+  const conflictId = `pkt-conflict-${tag}`;
+  const questionId = `pkt-q-${tag}`;
+
+  const src = {
+    sourceId: srcId,
+    citation: `Test source ${tag}`,
+    publisher: 'Test Publisher',
+    authority: 'municipal-code',
+    retrievedOn: '2026-11-01',
+  };
+  const fact = {
+    factId,
+    value: `value-${tag}`,
+    supportingPassage: `Passage ${tag}`,
+    sourceId: srcId,
+    claimType: 'assertion',
+    derivation: 'direct-source-quotation',
+  };
+
+  const base = {
+    packetVersion: 1,
+    packetId: `pkt-${tag}`,
+    task: {
+      taskId: `task-${tag}`,
+      question: `Q ${tag}`,
+      jurisdictions: ['CA'],
+      assignedRole: 'researcher',
+      createdAt: '2026-11-01',
+    },
+    resolutionStatus: status,
+    proposedFacts: [] as unknown[],
+    sources: [] as unknown[],
+    supportingPassages: [] as unknown[],
+    conflicts: [] as unknown[],
+    authoritiesSearched: [],
+    openQuestions: [] as unknown[],
+    limitations: { toolLimitations: [], inputLimitations: [] },
+    usage: { toolCalls: 0, elapsedMs: 0 },
+    producedAt: '2026-11-01',
+  };
+
+  if (status === 'evidenced') {
+    return {
+      ...base,
+      value: `value-${tag}`,
+      proposedFacts: [fact],
+      sources: [src],
+      supportingPassages: [{ factId, sourceId: srcId, passage: `Passage ${tag}` }],
+    };
+  }
+  if (status === 'derived') {
+    return { ...base, value: `derived-${tag}` };
+  }
+  if (status === 'conflicting') {
+    return {
+      ...base,
+      conflicts: [
+        {
+          conflictId,
+          subjectId: 'any-subject',
+          evidenceIds: [`ev-${tag}-1`, `ev-${tag}-2`],
+          description: `Conflict for ${tag}`,
+          recordedAt: '2026-11-01',
+        },
+      ],
+    };
+  }
+  if (status === 'requires-document') {
+    return {
+      ...base,
+      openQuestions: [
+        {
+          questionId,
+          question: `Need document for ${tag}`,
+          blocker: 'Missing document',
+          raisedAt: '2026-11-01',
+        },
+      ],
+    };
+  }
+  // 'not-found', 'unavailable', 'not-applicable', 'not-researched'
+  return { ...base };
+}
+
+/**
+ * Build a minimal EvidenceBatch with one EvidenceItem for the given subjectId
+ * that carries a normalizedValue.  Used by detectAndRecordValueConflicts tests.
+ */
+function normalizedEvidenceBatch(
+  taskId: string,
+  tag: string,
+  subjectId: string,
+  numeric: number,
+  unit: string,
+): unknown {
+  const srcId = evidenceRecordId('source', taskId, `src-norm-${tag}`);
+  const factId = evidenceRecordId('fact', taskId, `fact-norm-${tag}`);
+  const evId = evidenceRecordId('evidence', taskId, `ev-norm-${tag}`);
+  const fact = {
+    factId,
+    value: `${numeric} ${unit}`,
+    normalizedValue: { numeric, unit },
+    supportingPassage: `${subjectId} = ${numeric} ${unit}`,
+    sourceId: srcId,
+    claimType: 'measured-quantity' as const,
+    derivation: 'source-extracted-value' as const,
+  };
+  return {
+    taskId,
+    sources: [
+      {
+        sourceId: srcId,
+        citation: `Test source ${tag}`,
+        publisher: 'Test',
+        authority: 'municipal-code' as const,
+        retrievedOn: '2026-11-01',
+      },
+    ],
+    evidence: [
+      {
+        evidenceId: evId,
+        subjectId,
+        fact,
+        confidence: 'high' as const,
+        confidenceRationale: `Test ${tag}`,
+        recordedAt: '2026-11-01',
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// readSavedPacketsAndIngest
+// ---------------------------------------------------------------------------
+
+describe('readSavedPacketsAndIngest', () => {
+  it('ingests sources and facts from packet files', async () => {
+    const w = await prepareServicesWorkspace('rsp-ingest-ok');
+    const packet = makePacketForStatus(w.taskId, 'rsp-ok', 'evidenced');
+    writePacketFile(w.ws, 'rsp-ok-0.json', packet);
+
+    const result = readSavedPacketsAndIngest(w.ws, w.taskId);
+
+    expect(result.ingested).toHaveLength(1);
+    expect(result.ingested[0]!.repeated).toBe(false);
+    const store = readEvidenceStore(w.ws, w.taskId);
+    expect(store.sources.length).toBeGreaterThan(0);
+    expect(store.facts.length).toBeGreaterThan(0);
+  });
+
+  it('is idempotent: second call returns all repeated', async () => {
+    const w = await prepareServicesWorkspace('rsp-ingest-dup');
+    const packet = makePacketForStatus(w.taskId, 'rsp-dup', 'evidenced');
+    writePacketFile(w.ws, 'rsp-dup-0.json', packet);
+
+    readSavedPacketsAndIngest(w.ws, w.taskId);
+    const txCountAfterFirst = transactionFiles(w.ws).length;
+
+    const r2 = readSavedPacketsAndIngest(w.ws, w.taskId);
+    expect(r2.ingested[0]!.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCountAfterFirst);
+  });
+
+  it('malformed packet file: entire call rejected before any write', async () => {
+    const w = await prepareServicesWorkspace('rsp-ingest-bad');
+    // Write one valid packet and one invalid file.
+    writePacketFile(
+      w.ws,
+      'rsp-bad-0.json',
+      makePacketForStatus(w.taskId, 'rsp-valid', 'evidenced'),
+    );
+    writePacketFile(w.ws, 'rsp-bad-1.json', { bad: true }); // malformed
+
+    expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow();
+    // No transactions written since ALL-or-NOTHING parse comes first.
+    expect(transactionFiles(w.ws)).toHaveLength(0);
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'interrupted write leaves prior evidence unchanged',
+    async () => {
+      const w = await prepareServicesWorkspace('rsp-ingest-interrupt');
+
+      // Write first packet and ingest it.
+      writePacketFile(
+        w.ws,
+        'rsp-int-a-0.json',
+        makePacketForStatus(w.taskId, 'rsp-int-a', 'evidenced'),
+      );
+      readSavedPacketsAndIngest(w.ws, w.taskId);
+      const filesBefore = transactionFiles(w.ws);
+      const stateBefore = readEvidenceStore(w.ws, w.taskId);
+
+      // Write a second packet, then block the transactions directory.
+      writePacketFile(
+        w.ws,
+        'rsp-int-b-0.json',
+        makePacketForStatus(w.taskId, 'rsp-int-b', 'derived'),
+      );
+      const txDir = transactionsDir(w.ws);
+      chmodSync(txDir, 0o555);
+
+      try {
+        // First packet is repeated (no write); second packet write is blocked.
+        expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).toThrow();
+      } finally {
+        chmodSync(txDir, 0o755);
+      }
+
+      expect(transactionFiles(w.ws)).toEqual(filesBefore);
+      expect(readEvidenceStore(w.ws, w.taskId).sources).toEqual(stateBefore.sources);
+    },
+  );
+
+  it('returns empty result when packets directory does not exist', async () => {
+    const w = await prepareServicesWorkspace('rsp-ingest-empty');
+    const result = readSavedPacketsAndIngest(w.ws, w.taskId);
+    expect(result.ingested).toHaveLength(0);
+  });
+
+  it.each([
+    'evidenced',
+    'derived',
+    'conflicting',
+    'not-found',
+    'unavailable',
+    'not-applicable',
+    'requires-document',
+    'not-researched',
+  ])('ingests packet with resolutionStatus "%s" without throwing', async (status) => {
+    const w = await prepareServicesWorkspace(`rsp-status-${status}`);
+    writePacketFile(w.ws, `rsp-status-0.json`, makePacketForStatus(w.taskId, status, status));
+    expect(() => readSavedPacketsAndIngest(w.ws, w.taskId)).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// detectAndRecordValueConflicts
+// ---------------------------------------------------------------------------
+
+describe('detectAndRecordValueConflicts', () => {
+  it('46.8 vs 46.80 within tolerance is NOT a conflict', async () => {
+    const w = await prepareServicesWorkspace('detect-no-conflict');
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dnc-a', 'services.gas', 46.8, 'du/acre'),
+    );
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dnc-b', 'services.gas', 46.8, 'du/acre'),
+    );
+
+    const result = detectAndRecordValueConflicts(w.ws, w.taskId, '2026-11-15');
+    expect(result.newConflicts).toHaveLength(0);
+    expect(result.repeated).toBe(false);
+    expect(readEvidenceStore(w.ws, w.taskId).conflicts).toHaveLength(0);
+  });
+
+  it('different normalized value with same unit creates a ConflictRecord', async () => {
+    const w = await prepareServicesWorkspace('detect-conflict-numeric');
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dcn-a', 'services.gas', 46.8, 'du/acre'),
+    );
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dcn-b', 'services.gas', 50.0, 'du/acre'),
+    );
+
+    const result = detectAndRecordValueConflicts(w.ws, w.taskId, '2026-11-15');
+    expect(result.newConflicts).toHaveLength(1);
+    expect(result.newConflicts[0]!.subjectId).toBe('services.gas');
+    // Both values must appear; order depends on sorted evidenceId hashes.
+    expect(result.newConflicts[0]!.description).toContain('46.8');
+    expect(result.newConflicts[0]!.description).toContain('50');
+
+    const store = readEvidenceStore(w.ws, w.taskId);
+    expect(store.conflicts).toHaveLength(1);
+  });
+
+  it('incompatible units (different unit strings) produce an indeterminate ConflictRecord', async () => {
+    const w = await prepareServicesWorkspace('detect-conflict-units');
+    appendEvidence(w.ws, normalizedEvidenceBatch(w.taskId, 'dcu-a', 'services.gas', 10.0, 'acres'));
+    appendEvidence(w.ws, normalizedEvidenceBatch(w.taskId, 'dcu-b', 'services.gas', 10.0, 'sq-ft'));
+
+    const result = detectAndRecordValueConflicts(w.ws, w.taskId, '2026-11-15');
+    expect(result.newConflicts).toHaveLength(1);
+    expect(result.newConflicts[0]!.description).toMatch(/[Ii]ndeterminate|incompatible/);
+    expect(readEvidenceStore(w.ws, w.taskId).conflicts).toHaveLength(1);
+  });
+
+  it('order independent: A→B and B→A produce the same ConflictRecord', async () => {
+    const wa = await prepareServicesWorkspace('detect-ord-ind');
+    const wb = await prepareServicesWorkspace('detect-ord-ind'); // same taskId
+    const batchA = normalizedEvidenceBatch(
+      'detect-ord-ind',
+      'doi-a',
+      'services.gas',
+      10.0,
+      'du/acre',
+    );
+    const batchB = normalizedEvidenceBatch(
+      'detect-ord-ind',
+      'doi-b',
+      'services.gas',
+      20.0,
+      'du/acre',
+    );
+
+    // Workspace A: ingest A then B.
+    appendEvidence(wa.ws, batchA);
+    appendEvidence(wa.ws, batchB);
+    const resultA = detectAndRecordValueConflicts(wa.ws, wa.taskId, '2026-11-15');
+
+    // Workspace B: ingest B then A (reversed).
+    appendEvidence(wb.ws, batchB);
+    appendEvidence(wb.ws, batchA);
+    const resultB = detectAndRecordValueConflicts(wb.ws, wb.taskId, '2026-11-15');
+
+    // Same conflict IDs and evidenceIds (sorted deterministically).
+    expect(resultA.newConflicts[0]!.conflictId).toBe(resultB.newConflicts[0]!.conflictId);
+    expect(resultA.newConflicts[0]!.evidenceIds).toEqual(resultB.newConflicts[0]!.evidenceIds);
+  });
+
+  it('idempotent: second call with same evidence state returns repeated: true', async () => {
+    const w = await prepareServicesWorkspace('detect-conflict-idem');
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dci-a', 'services.gas', 1.0, 'du/acre'),
+    );
+    appendEvidence(
+      w.ws,
+      normalizedEvidenceBatch(w.taskId, 'dci-b', 'services.gas', 2.0, 'du/acre'),
+    );
+
+    detectAndRecordValueConflicts(w.ws, w.taskId, '2026-11-15');
+    const txCountAfterFirst = transactionFiles(w.ws).length;
+
+    const r2 = detectAndRecordValueConflicts(w.ws, w.taskId, '2026-11-15');
+    expect(r2.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCountAfterFirst);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// recordConflictResolution
+// ---------------------------------------------------------------------------
+
+describe('recordConflictResolution', () => {
+  it('appends a resolution record and the conflict is readable as resolved', async () => {
+    const lu = await prepareLookupWorkspace('rcr-lu-ok', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    const luBatch = conflictingBatch(lu.taskId, 'land_use.base_zoning_code');
+    appendEvidence(lu.ws, luBatch);
+
+    const store0 = readEvidenceStore(lu.ws, lu.taskId);
+    const conflict = store0.conflicts[0]!;
+    expect(conflict.resolvedBy).toBeUndefined();
+
+    const resolution = {
+      resolvedBy: 'pb-039-test-agent',
+      decisionBasis: 'R-1 is from a primary document; R-2 is from an outdated database.',
+      resolvedAt: '2026-11-15',
+      retainedCandidateIds: [conflict.evidenceIds[0]!],
+    };
+    const result = recordConflictResolution(lu.ws, lu.taskId, conflict.conflictId, resolution);
+
+    expect(result.resolutionId).toBe(conflictResolutionId(lu.taskId, conflict.conflictId));
+    expect(result.repeated).toBe(false);
+
+    const store1 = readEvidenceStore(lu.ws, lu.taskId);
+    // Original conflict is still open.
+    const original = store1.conflicts.find((c) => c.conflictId === conflict.conflictId);
+    expect(original).toBeDefined();
+    expect(original!.resolvedBy).toBeUndefined();
+
+    // Resolution record carries the resolution fields.
+    const resolved = store1.conflicts.find((c) => c.conflictId === result.resolutionId);
+    expect(resolved).toBeDefined();
+    expect(resolved!.resolvedBy).toBe('pb-039-test-agent');
+    expect(resolved!.resolvedAt).toBe('2026-11-15');
+    expect(resolved!.retainedCandidateIds).toEqual([conflict.evidenceIds[0]!]);
+  });
+
+  it('retainedCandidateIds not in evidenceIds are rejected', async () => {
+    const w = await prepareLookupWorkspace('rcr-bad-candidates', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    appendEvidence(w.ws, conflictingBatch(w.taskId, 'land_use.base_zoning_code'));
+
+    const store = readEvidenceStore(w.ws, w.taskId);
+    const conflict = store.conflicts[0]!;
+
+    expect(() =>
+      recordConflictResolution(w.ws, w.taskId, conflict.conflictId, {
+        resolvedBy: 'agent',
+        decisionBasis: 'basis',
+        resolvedAt: '2026-11-15',
+        retainedCandidateIds: ['not-in-conflict-id'],
+      }),
+    ).toThrow(/retainedCandidateIds not in conflict evidenceIds/);
+  });
+
+  it('resolving twice with same data is idempotent', async () => {
+    const w = await prepareLookupWorkspace('rcr-idem', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    appendEvidence(w.ws, conflictingBatch(w.taskId, 'land_use.base_zoning_code'));
+
+    const conflict = readEvidenceStore(w.ws, w.taskId).conflicts[0]!;
+    const resolution = {
+      resolvedBy: 'agent',
+      decisionBasis: 'basis',
+      resolvedAt: '2026-11-15',
+    };
+
+    const r1 = recordConflictResolution(w.ws, w.taskId, conflict.conflictId, resolution);
+    const txCountAfterFirst = transactionFiles(w.ws).length;
+
+    const r2 = recordConflictResolution(w.ws, w.taskId, conflict.conflictId, resolution);
+    expect(r2.repeated).toBe(true);
+    expect(r2.resolutionId).toBe(r1.resolutionId);
+    expect(transactionFiles(w.ws)).toHaveLength(txCountAfterFirst);
+  });
+
+  it('resolving with different data for the same conflict throws collision', async () => {
+    const w = await prepareLookupWorkspace('rcr-collision', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    appendEvidence(w.ws, conflictingBatch(w.taskId, 'land_use.base_zoning_code'));
+
+    const conflict = readEvidenceStore(w.ws, w.taskId).conflicts[0]!;
+
+    recordConflictResolution(w.ws, w.taskId, conflict.conflictId, {
+      resolvedBy: 'agent-a',
+      decisionBasis: 'basis A',
+      resolvedAt: '2026-11-15',
+    });
+
+    expect(() =>
+      recordConflictResolution(w.ws, w.taskId, conflict.conflictId, {
+        resolvedBy: 'agent-b', // different → collision
+        decisionBasis: 'basis B',
+        resolvedAt: '2026-11-15',
+      }),
+    ).toThrow(/collision/);
+  });
+
+  it('resolution history is preserved across multiple readEvidenceStore calls', async () => {
+    const w = await prepareLookupWorkspace('rcr-history', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    appendEvidence(w.ws, conflictingBatch(w.taskId, 'land_use.base_zoning_code'));
+
+    const conflict = readEvidenceStore(w.ws, w.taskId).conflicts[0]!;
+    const r = recordConflictResolution(w.ws, w.taskId, conflict.conflictId, {
+      resolvedBy: 'history-agent',
+      decisionBasis: 'historical basis',
+      resolvedAt: '2026-11-15',
+    });
+
+    // Read the store a second time (fresh load from disk).
+    const store2 = readEvidenceStore(w.ws, w.taskId);
+    expect(store2.conflicts).toHaveLength(2);
+
+    const original = store2.conflicts.find((c) => c.conflictId === conflict.conflictId);
+    expect(original!.resolvedBy).toBeUndefined();
+
+    const resolved = store2.conflicts.find((c) => c.conflictId === r.resolutionId);
+    expect(resolved!.resolvedBy).toBe('history-agent');
+    expect(resolved!.decisionBasis).toBe('historical basis');
+  });
+
+  it('throws when conflictId does not exist in the store', async () => {
+    const w = await prepareLookupWorkspace('rcr-not-found', {
+      requestedFieldIds: ['land_use.base_zoning_code', 'standards.max_height'],
+    });
+    expect(() =>
+      recordConflictResolution(w.ws, w.taskId, 'nonexistent-conflict-id', {
+        resolvedBy: 'agent',
+        decisionBasis: 'basis',
+        resolvedAt: '2026-11-15',
+      }),
+    ).toThrow(/conflict not found/);
   });
 });

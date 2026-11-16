@@ -10,23 +10,13 @@
  *   Item 3 — The PB-019 snapshot guard relies on saveResearchResult throwing
  *     when field-coverage.json is absent; there is no code-level restriction
  *     on ingestResearchBatch callers.
- *   Item 4 — Normalized candidate comparison is not implemented; callers that
- *     need to compare values across packets must do so before ingestion.
- *   Item 6 (partial) — ConflictRecords are stored verbatim and surfaced in
- *     results without modification. The store has no "open/resolved" state
- *     field on ConflictRecord; every stored conflict is implicitly open.
- *   Item 7 and last Verification line — Retaining decision basis and reviewer
- *     trace after resolution requires new fields on ConflictRecord in
- *     evidence.ts (Jin's scope). Proposed fields: resolvedBy (string),
- *     decisionBasis (string), resolvedAt (IsoDate), retainedCandidateIds
- *     (string[]). These fields do not exist in the current schema.
- *
- * First-slice scope note: reading from research/packets/ (the Evidence Merger
- * gap documented in lead-step.ts:10) is deferred; that directory exists but
- * its consumer does not yet exist in this codebase.
  */
-import { type ConflictRecord } from '../schemas/evidence.js';
-import { appendEvidence, readEvidenceStore } from '../evidence/store.js';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { type ConflictRecord, type EvidenceItem } from '../schemas/evidence.js';
+import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../evidence/store.js';
+import { LEAD_PACKETS_DIR } from './lead-state.js';
+import { parseResearchPacket } from '../schemas/research-packet.js';
 import { adoptLandUseResult, type AdoptLandUseOptions } from './land-use-adopt.js';
 import { type LandUseAdoption } from './land-use-adopt.js';
 import {
@@ -282,5 +272,272 @@ export function ingestResearchBatch(
     repeated: result.repeated,
     conflicts: result.state.conflicts,
     ineligibleProposals: input.ineligibleProposals,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// readSavedPacketsAndIngest
+// ---------------------------------------------------------------------------
+
+export type SavedPacketIngestEntry = {
+  file: string;
+  relativePath: string;
+  batchId: string;
+  repeated: boolean;
+};
+
+export type ReadSavedPacketsResult = {
+  ingested: SavedPacketIngestEntry[];
+};
+
+/**
+ * Read every packet file from research/packets/, parse them all via
+ * parseResearchPacket (a malformed file aborts before any write), then ingest
+ * each packet's sources and proposedFacts into the PB-021 evidence store.
+ * Re-ingesting an identical batch is idempotent (repeated: true).
+ */
+export function readSavedPacketsAndIngest(
+  workspacePath: string,
+  taskId: string,
+): ReadSavedPacketsResult {
+  const packetsDir = join(workspacePath, LEAD_PACKETS_DIR);
+  if (!existsSync(packetsDir)) return { ingested: [] };
+
+  const names = readdirSync(packetsDir, { withFileTypes: true })
+    .filter((e) => e.isFile() && e.name.endsWith('.json'))
+    .map((e) => e.name)
+    .sort();
+
+  if (names.length === 0) return { ingested: [] };
+
+  // Parse ALL packets before writing; a malformed file aborts before any write.
+  const batches: Array<{ file: string; sources: unknown[]; facts: unknown[] }> = [];
+  for (const name of names) {
+    const file = `${LEAD_PACKETS_DIR}/${name}`;
+    const raw: unknown = JSON.parse(readFileSync(join(workspacePath, file), 'utf8'));
+    const packet = parseResearchPacket(raw);
+    batches.push({ file, sources: packet.sources, facts: packet.proposedFacts });
+  }
+
+  const ingested: SavedPacketIngestEntry[] = [];
+  for (const { file, sources, facts } of batches) {
+    const result = appendEvidence(workspacePath, { taskId, sources, facts });
+    ingested.push({
+      file,
+      relativePath: result.relativePath,
+      batchId: result.batchId,
+      repeated: result.repeated,
+    });
+  }
+
+  return { ingested };
+}
+
+// ---------------------------------------------------------------------------
+// detectAndRecordValueConflicts
+// ---------------------------------------------------------------------------
+
+const CONFLICT_TOLERANCE = 1e-9;
+
+type ConflictOutcome =
+  | { kind: 'no-conflict' }
+  | { kind: 'conflict'; evidenceIds: string[]; description: string }
+  | { kind: 'indeterminate'; evidenceIds: string[]; reason: string };
+
+function detectGroupConflict(items: EvidenceItem[]): ConflictOutcome {
+  if (items.length < 2) return { kind: 'no-conflict' };
+
+  const withNorm = items.filter((i) => i.fact.normalizedValue !== undefined);
+  const withoutNorm = items.filter((i) => i.fact.normalizedValue === undefined);
+
+  if (withNorm.length > 0 && withoutNorm.length > 0) {
+    return {
+      kind: 'indeterminate',
+      evidenceIds: items.map((i) => i.evidenceId),
+      reason: 'mixed normalizedValue presence: some items have normalizedValue, others do not',
+    };
+  }
+
+  if (withNorm.length >= 2) {
+    const units = [...new Set(withNorm.map((i) => i.fact.normalizedValue!.unit))];
+    if (units.length > 1) {
+      return {
+        kind: 'indeterminate',
+        evidenceIds: withNorm.map((i) => i.evidenceId),
+        reason: `incompatible units: ${units.join(', ')}`,
+      };
+    }
+    const unit = units[0]!;
+    const ref = withNorm[0]!.fact.normalizedValue!.numeric;
+    if (
+      withNorm.every((i) => Math.abs(i.fact.normalizedValue!.numeric - ref) < CONFLICT_TOLERANCE)
+    ) {
+      return { kind: 'no-conflict' };
+    }
+    const values = withNorm.map((i) => `${i.fact.normalizedValue!.numeric} ${unit}`);
+    return {
+      kind: 'conflict',
+      evidenceIds: withNorm.map((i) => i.evidenceId),
+      description: `Normalized value mismatch: ${values.join(' vs ')}`,
+    };
+  }
+
+  // withoutNorm.length >= 2: compare raw string values (trimmed, case-insensitive).
+  const ref = withoutNorm[0]!.fact.value.trim().toLowerCase();
+  if (withoutNorm.every((i) => i.fact.value.trim().toLowerCase() === ref)) {
+    return { kind: 'no-conflict' };
+  }
+  const values = withoutNorm.map((i) => `"${i.fact.value}"`);
+  return {
+    kind: 'conflict',
+    evidenceIds: withoutNorm.map((i) => i.evidenceId),
+    description: `Value mismatch: ${values.join(' vs ')}`,
+  };
+}
+
+export type ConflictDetectionResult = {
+  newConflicts: ConflictRecord[];
+  relativePath?: string;
+  batchId?: string;
+  repeated: boolean;
+};
+
+/**
+ * Compare all EvidenceItems in the store grouped by subjectId.  Within each
+ * group, items whose normalizedValue.numeric agrees within CONFLICT_TOLERANCE
+ * are not a conflict.  Incompatible units, or a mix of items with and without
+ * normalizedValue, produce an "indeterminate" ConflictRecord whose description
+ * explains why (never a silent winner).  Detected conflicts are appended to the
+ * store; re-running with the same evidence state returns repeated: true.
+ */
+export function detectAndRecordValueConflicts(
+  workspacePath: string,
+  taskId: string,
+  recordedAt: string,
+): ConflictDetectionResult {
+  const state = readEvidenceStore(workspacePath, taskId);
+
+  const bySubject = new Map<string, EvidenceItem[]>();
+  for (const item of state.evidence) {
+    const list = bySubject.get(item.subjectId) ?? [];
+    list.push(item);
+    bySubject.set(item.subjectId, list);
+  }
+
+  const newConflicts: ConflictRecord[] = [];
+  for (const [subjectId, items] of bySubject.entries()) {
+    const outcome = detectGroupConflict(items);
+    if (outcome.kind === 'no-conflict') continue;
+
+    const sortedIds = [...outcome.evidenceIds].sort();
+    const conflictId = evidenceRecordId('conflict', taskId, {
+      type: outcome.kind,
+      evidenceIds: sortedIds,
+    });
+    const description =
+      outcome.kind === 'conflict' ? outcome.description : `Indeterminate: ${outcome.reason}`;
+
+    newConflicts.push({
+      conflictId,
+      subjectId,
+      evidenceIds: sortedIds,
+      description,
+      recordedAt,
+    });
+  }
+
+  if (newConflicts.length === 0) {
+    return { newConflicts: [], repeated: false };
+  }
+
+  const result = appendEvidence(workspacePath, { taskId, conflicts: newConflicts });
+  return {
+    newConflicts,
+    relativePath: result.relativePath,
+    batchId: result.batchId,
+    repeated: result.repeated,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// recordConflictResolution
+// ---------------------------------------------------------------------------
+
+export type ConflictResolutionInput = {
+  resolvedBy: string;
+  decisionBasis: string;
+  resolvedAt: string;
+  retainedCandidateIds?: string[];
+};
+
+export type RecordResolutionResult = {
+  resolutionId: string;
+  relativePath: string;
+  batchId: string;
+  repeated: boolean;
+};
+
+/**
+ * Returns the deterministic resolution-record ID for a given conflict.
+ * Pass this to store lookups after calling recordConflictResolution.
+ */
+export function conflictResolutionId(taskId: string, conflictId: string): string {
+  return evidenceRecordId('conflict', taskId, { resolution: conflictId });
+}
+
+/**
+ * Record a resolution decision for an existing conflict.  The original
+ * ConflictRecord is never modified; instead a new record keyed by
+ * conflictResolutionId(taskId, conflictId) is appended with the resolution
+ * fields.  Calling twice with identical arguments is idempotent (repeated:
+ * true); calling twice with different arguments throws "record identity
+ * collision".
+ */
+export function recordConflictResolution(
+  workspacePath: string,
+  taskId: string,
+  conflictId: string,
+  resolution: ConflictResolutionInput,
+): RecordResolutionResult {
+  const state = readEvidenceStore(workspacePath, taskId);
+
+  const original = state.conflicts.find((c) => c.conflictId === conflictId);
+  if (original === undefined) {
+    throw new Error(`conflict not found: ${conflictId}`);
+  }
+
+  if (resolution.retainedCandidateIds !== undefined) {
+    const evidenceSet = new Set(original.evidenceIds);
+    const invalid = resolution.retainedCandidateIds.filter((id) => !evidenceSet.has(id));
+    if (invalid.length > 0) {
+      throw new Error(`retainedCandidateIds not in conflict evidenceIds: ${invalid.join(', ')}`);
+    }
+  }
+
+  const resolutionId = conflictResolutionId(taskId, conflictId);
+
+  const resolved: ConflictRecord = {
+    conflictId: resolutionId,
+    subjectId: original.subjectId,
+    evidenceIds: original.evidenceIds,
+    description: original.description,
+    ...(original.suggestedResolution !== undefined
+      ? { suggestedResolution: original.suggestedResolution }
+      : {}),
+    recordedAt: original.recordedAt,
+    resolvedBy: resolution.resolvedBy,
+    decisionBasis: resolution.decisionBasis,
+    resolvedAt: resolution.resolvedAt,
+    ...(resolution.retainedCandidateIds !== undefined
+      ? { retainedCandidateIds: resolution.retainedCandidateIds }
+      : {}),
+  };
+
+  const result = appendEvidence(workspacePath, { taskId, conflicts: [resolved] });
+  return {
+    resolutionId,
+    relativePath: result.relativePath,
+    batchId: result.batchId,
+    repeated: result.repeated,
   };
 }
