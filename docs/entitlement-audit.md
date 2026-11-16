@@ -6,7 +6,7 @@ audit. Each review returns a structured `pass`, `redo`, or `escalate`
 verdict, with correction requests for anything to redo.
 
 Phase 1 (the audit and both reviews) and the offline part of phase 2 (the
-correction loop and the reader for PB-042's release gate) are deterministic
+correction loop) are deterministic
 and offline: no model, no network, no spending. A live model judge is the
 part of phase 2 still waiting on an approved budget (see Limitations).
 
@@ -174,35 +174,22 @@ larger `maxRounds`, which is recorded as a limitation.
 like any proposed conclusion. Phase 2 ships no model-backed rewriter; tests
 use fixed rules.
 
-## Phase 2: the reader for PB-042's release gate
+## Releasing: PB-042's review reader
 
-`createReviewBundleReader(workspacePath, { loopPath })`
-(`src/orchestration/review-bundle-reader.ts`) implements PB-042's
-`ReviewBundleReader`. It maps one loop record's final round, with that
-round's audit, both reviews, and the PB-038 record, into a
-`release-review-bundle-1`, reading each through its hash-bound reader.
+PB-042's release gate reads PB-041 records through Olivia's
+`EntitlementReviewBundleReader` (PB-049, `src/orchestration/review-bundle-reader.ts`).
+It finds the one audit whose verification matches the release, and its two
+reviews. It does not read correction-loop records yet:
 
-| Bundle field                     | From                                                                    |
-| -------------------------------- | ----------------------------------------------------------------------- |
-| `requestSha256`                  | the workspace's saved request, which the audit was built against        |
-| `evidenceStateSha256`            | the PB-038 record's `stateSha256` (audits and reviews refuse any other) |
-| `verification`, `verificationId` | the final audit's verification record                                   |
-| reviewer `verdict`, `reviewer`   | each final review, unchanged                                            |
-| reviewer `rationale`             | finding counts by severity and code, no document text                   |
-| reviewer `budgetLimited`         | `false`: phase 1 reviews have no review budget (see Limitations)        |
-| `correctionLoop`                 | the loop record's outcome, unchanged                                    |
-| `escalation`                     | pending exactly when a final review escalated, with those findings      |
-| `limitations`                    | the final audit's, then the loop's                                      |
-| `candidateOutputSha256`          | omitted: PB-041 audits evidence and verification, not a response        |
+- it reports `correctionLoop` as `not-required` when both reviews pass and
+  `open` otherwise, so a loop's `complete` and `budget-limited` outcomes
+  are not carried through;
+- the loop writes one audit per round, so after a loop that ran more than
+  one round on the same verification, the reader finds several matching
+  audits and reports `unavailable`.
 
-The reader decides nothing. A missing loop record is `unavailable`; an
-altered or foreign one throws, which PB-042 reports as
-`review-reader-failed`. A bundle for another verification or evidence
-state is returned as read, so PB-042's own identity checks reject it as
-`review-mismatched`.
-
-Wiring the reader into PB-042's call sites, demo, and status notes is
-Olivia's code, so it goes in a separate PR with her as reviewer.
+Teaching that reader to use a loop's final round and outcome is a change to
+PB-049's code, proposed separately for Olivia's review.
 
 ## Limitations
 
