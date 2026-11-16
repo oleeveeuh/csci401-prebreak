@@ -1,12 +1,11 @@
 /**
  * PB-042: the provisional review-gate contract for the PB-041 audit boundary.
  *
- * PB-041 (audited review and correction loop) is NOT available on this
- * branch: its phase 1 lives on an unmerged branch, and its final record
- * shapes may still change. This module is the smallest typed boundary the
- * verified-release stage needs, so PB-042 can be finished now and the real
- * PB-041 reader can replace the injected adapter later without touching the
- * release gates.
+ * This module is the smallest typed boundary the verified-release stage
+ * needs from PB-041 (audited review and correction loop). PB-041's real
+ * reader, `createReviewBundleReader`
+ * (`src/orchestration/review-bundle-reader.ts`), maps its published records
+ * into this shape, so the release gates never read PB-041 files directly.
  *
  * A `ReleaseReviewBundle` carries the release decision for one candidate:
  * task/request/evidence/verification identity, the two reviewer verdicts
@@ -32,8 +31,8 @@
  *   production default has no reader at all.
  *
  * This schema validates the BUNDLE only. The PB-041 artifacts it references
- * are bound by content hash; interpreting those records is the real
- * adapter's job after PB-041 lands (see docs/verified-release.md).
+ * are bound by content hash; interpreting those records is the reader's job
+ * (`createReviewBundleReader`; see docs/verified-release.md).
  *
  * Application-owned schema. It never imports from the harness.
  */
@@ -104,10 +103,9 @@ export type CorrectionLoopOutcome = z.infer<typeof CorrectionLoopOutcome>;
 
 /**
  * `release-review-bundle-1`: the provisional PB-041 release-decision record.
- * The format version is deliberately PB-042's own: when PB-041 lands, the
- * real adapter maps its final records INTO this shape (or a successor
- * version registered exactly here), so the release gates never read PB-041
- * files directly.
+ * The format version is deliberately PB-042's own: PB-041's reader maps its
+ * records INTO this shape (or a successor version registered exactly here),
+ * so the release gates never read PB-041 files directly.
  */
 export const RELEASE_REVIEW_BUNDLE_FORMAT_VERSION = 'release-review-bundle-1';
 export type ReleaseReviewBundleFormatVersion = typeof RELEASE_REVIEW_BUNDLE_FORMAT_VERSION;

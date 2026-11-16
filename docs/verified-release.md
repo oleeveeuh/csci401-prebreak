@@ -10,24 +10,38 @@ every record.
 It is an orchestration stage, not a new verification framework: it re-uses
 PB-019's deterministic assembly, PB-021's hash-bound store reads, PB-040's
 completion rules, PB-038's verification verdicts, and — through one
-provisional boundary — the future PB-041 audit verdicts. It never performs
+provisional boundary — the PB-041 audit verdicts. It never performs
 canonical dossier assembly, publication, project storage, or task-queue
 management; those stay outside the research engine.
 
-## Status: the release gate is honest, and PB-041 is not integrated
+## Status: the release gate is honest, and PB-041 is integrated by injection
 
-**The production path stops at the PB-041 review gate today.** PB-041
-(audited review and correction loop) is a separate ticket and is not
-implemented on this branch; its phase 1 is an unmerged PR. Until a real
-review reader is injected, every release assembles and validates as far as
-safely possible, preserves the candidate snapshot immutably, and returns a
-structured `review-unavailable` rejection. The end-to-end production
-release path is **not complete** while PB-041 is unavailable; this
-document does not claim it is.
+PB-041 phase 2 provides the real reader, `createReviewBundleReader`
+(`src/orchestration/review-bundle-reader.ts`). It maps a published PB-041
+correction-loop record, with its audit and two reviews, into a
+`release-review-bundle-1` ([mapping](entitlement-audit.md#phase-2-the-reader-for-pb-042s-release-gate)).
+A caller that runs the loop and injects that reader releases from real
+review records:
 
-Nothing is simulated: the repository ships no default review reader, no
-seeded verdicts, and no fixture provider in `src/`. Review bundles exist
-only in tests and the demonstration, injected explicitly.
+```ts
+const loop = await runCorrectionLoop(workspacePath, taskId, { verificationPath, decidedOn, judge });
+releaseVerifiedResponse(workspacePath, {
+  taskId,
+  prepared,
+  verificationPath,
+  reviewReader: createReviewBundleReader(workspacePath, { loopPath: loop.relativePath }),
+});
+```
+
+The default is still no reader: a release without one assembles and
+validates as far as safely possible, preserves the candidate snapshot
+immutably, and returns a structured `review-unavailable` rejection.
+Nothing is simulated: the repository ships no default reader and no seeded
+verdicts in `src/`. Hand-built review bundles exist only in tests and the
+demonstration, injected explicitly.
+
+The judge is still the offline fixture, so no release has yet been judged
+by a model (PB-041's model-backed judge needs an approved budget).
 
 ## API
 
@@ -159,24 +173,21 @@ The release stage re-validates the bundle contract itself on every run, so
 even a faulty reader cannot wave an invalid bundle through; malformed
 bundles are `review-malformed` rejections.
 
-### After PB-041 lands — the exact follow-up
+### The PB-041 integration
 
-The integration marker in `verified-release.ts` documents this; it is
-small by design:
+The follow-up this section used to list is done:
 
-1. Implement `ReviewBundleReader` as a real adapter over PB-041's published
-   artifacts (audit, evidence-verifier review, legal-judge review,
-   correction-loop state), reading them through their hash-bound readers and
-   mapping them into `ReleaseReviewBundle`. If PB-041's final schema renamed
-   anything, only this mapping changes.
-2. Inject the adapter at the call site(s) that build release options. No
-   default reader ships here, and none may.
-3. Add integration fixtures over real PB-041 records and rerun the complete
-   release-gate suite (`tests/orchestration/verified-release.test.ts`,
-   `tests/schemas/release-review.test.ts`) and `pnpm verified-release:example`.
+1. The adapter is `createReviewBundleReader`, over the audit, both reviews,
+   and the `correction-loop-1` record, each read through its hash-bound
+   reader. No PB-041 name needed renaming; the bundle schema is unchanged.
+2. The only call site that builds release options is the demonstration,
+   which now releases through the real reader (step 8). No default reader
+   ships in `verified-release.ts`.
+3. Integration tests over real PB-041 records are in
+   `tests/orchestration/review-bundle-reader.test.ts`; the release-gate
+   suites and `pnpm verified-release:example` pass unchanged.
 
-Everything else — gates, ordering, preservation, determinism — is already
-final and needs no change.
+The gates, ordering, preservation, and determinism did not change.
 
 ## Security and trust boundaries
 
@@ -219,13 +230,13 @@ dossier remains Prebreak's.
 
 ## Known limitations
 
-- The production release path stops at gate 7 until PB-041 lands (see the
-  status note above).
+- Without an injected reader, release stops at gate 7 (see the status note
+  above).
 - `derived` findings cannot release until PB-038 recomputes derivations;
   until then they fail the claim gate by design.
 - `bundleId` binds the verdicts and references, not the underlying audit
-  findings' content — that binding is the real adapter's job over PB-041's
-  hash-bound records, and the referenced artifacts' bytes are re-checked at
+  findings' content — that binding is the reader's job
+  (`createReviewBundleReader` reads PB-041's hash-bound records), and the referenced artifacts' bytes are re-checked at
   release time.
 - The leak scan covers the workspace path in both caller and real-path
   spellings; it cannot catch a paraphrased location reference in prose.

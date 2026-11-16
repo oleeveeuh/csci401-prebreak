@@ -23,7 +23,10 @@
  *      candidate snapshot preserved and nothing released;
  *   5. the same flow with an explicitly injected fixture review bundle;
  *   6. release only after every gate passes (response + immutable snapshot);
- *   7. a rejected release (a non-passing bundle) preserving every record.
+ *   7. a rejected release (a non-passing bundle) preserving every record;
+ *   8. release through the real PB-041 reader: a correction loop over real
+ *      audits and reviews (offline fixture judge), read back by
+ *      `createReviewBundleReader`.
  */
 import assert from 'node:assert/strict';
 import console from 'node:console';
@@ -50,6 +53,9 @@ import { decideFindings } from '../dist/evidence/finding-rules.js';
 import { prepareEvidenceOutput } from '../dist/evidence/prepare-output.js';
 import { releaseVerifiedResponse } from '../dist/orchestration/verified-release.js';
 import { releaseReviewBundleId } from '../dist/schemas/release-review.js';
+import { runCorrectionLoop } from '../dist/orchestration/audit-correction-loop.js';
+import { createReviewBundleReader } from '../dist/orchestration/review-bundle-reader.js';
+import { fixtureAuditJudge } from './fixture-audit-judge.mjs';
 import { readResearchResult } from '../dist/output/research-result.js';
 import {
   documentRef,
@@ -396,7 +402,27 @@ assert.equal(treeAfter, treeBefore, 'a rejected release must not move any record
 console.log('7. rejected release (redo verdict, open corrections):');
 console.log(`   -> ${rejected.message}`);
 console.log('   evidence, verification, candidate snapshot, coverage: all byte-identical');
-console.log('   the redo corrections are ready for PB-041 phase 2 to route as retries');
+console.log('   PB-041 phase 2 routes such corrections through its correction loop (step 8)');
+
+// -- 8. Release through the real PB-041 reader --------------------------------
+// The same candidate, now judged by real PB-041 records: the audit, both
+// reviews (the judge is the offline fixture), and the correction loop.
+const loop = await runCorrectionLoop(workspacePath, TASK_ID, {
+  verificationPath: verified.recordRelativePath,
+  decidedOn: VERIFIED_ON,
+  judge: fixtureAuditJudge(),
+});
+assert.equal(loop.record.outcome, 'not-required', JSON.stringify(loop.record));
+const realRelease = releaseVerifiedResponse(workspacePath, {
+  ...releaseOptions,
+  reviewReader: createReviewBundleReader(workspacePath, { loopPath: loop.relativePath }),
+});
+assert.equal(realRelease.status, 'released', JSON.stringify(realRelease));
+assert.equal(realRelease.snapshot.relativePath, released.snapshot.relativePath);
+console.log('8. release through the real PB-041 reader:');
+console.log(`   correction loop:       ${loop.relativePath} (${loop.record.outcome})`);
+console.log(`   review bundle:         ${realRelease.reviewBundle.bundleId}`);
+console.log('   released: the same immutable snapshot as step 6');
 
 // Boundaries: the released response never contains internal state.
 const flat = canonicalJson(released.response);
@@ -406,5 +432,6 @@ const { root: realRoot } = readTaskContext(workspacePath, TASK_ID);
 assert.ok(!flat.includes(realRoot), 'no real workspace root may leak into the response');
 console.log('\nboundaries:');
 console.log('  response carries exactly the five public properties, no internal state');
-console.log('  production default (no reader) always stops at the PB-041 gate');
+console.log('  production default (no reader) always stops at the PB-041 gate;');
+console.log('  callers inject createReviewBundleReader to release from PB-041 records');
 console.log('\nPB-042 demonstration passed.');

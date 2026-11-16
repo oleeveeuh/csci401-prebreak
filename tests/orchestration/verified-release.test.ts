@@ -1308,7 +1308,7 @@ describe('verified release: review gate (PB-042 x PB-041 boundary)', () => {
     expect(outcome.code).toBe('review-unavailable');
     expect(outcome.reviewOutcome).toEqual({
       outcome: 'unavailable',
-      reason: expect.stringContaining('PB-041 not integrated'),
+      reason: expect.stringContaining('no ReviewBundleReader is configured'),
     });
     // The candidate snapshot is preserved and readable.
     expect(outcome.candidate).not.toBeNull();

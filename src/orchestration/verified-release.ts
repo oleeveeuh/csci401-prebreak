@@ -33,8 +33,10 @@
  *   review gate's question.
  * - The PB-041 boundary is injected (`reviewReader`). The production default
  *   has NO reader: the release stops honestly at the review gate with an
- *   explicit `review-unavailable` outcome, candidate preserved, until the
- *   real PB-041 adapter lands. No fixture, no mock, and no default ever
+ *   explicit `review-unavailable` outcome, candidate preserved. The real
+ *   PB-041 reader is `createReviewBundleReader`
+ *   (`review-bundle-reader.ts`), which callers inject. No fixture, no mock,
+ *   and no default ever
  *   manufactures a passing verdict — seeded review bundles exist only in
  *   tests and demonstrations that inject them explicitly.
  *
@@ -152,25 +154,16 @@ export type VerifiedReleaseOutcome = ReleaseSuccess | ReleaseRejection;
 /**
  * INTEGRATION MARKER (PB-041) — the one place PB-041 connects.
  *
- * PB-041 is not available on this branch: its phase 1 is an unmerged PR, and
- * its final record shapes may still change. This interface is the entire
- * integration surface. After PB-041 lands, the follow-up is exactly:
+ * This interface is the entire integration surface. PB-041 phase 2
+ * implements it as `createReviewBundleReader` (`review-bundle-reader.ts`),
+ * which reads the published audit, both reviews, and the correction-loop
+ * record through their hash-bound readers and maps them into a
+ * `ReleaseReviewBundle` (`src/schemas/release-review.ts`). Callers inject
+ * it; no default reader ships here, and none may. Integration tests over
+ * real PB-041 records: `tests/orchestration/review-bundle-reader.test.ts`.
  *
- *   1. implement `ReviewBundleReader` as a real adapter that reads the
- *      published PB-041 artifacts (audit + evidence-verifier review +
- *      legal-judge review + correction-loop state) through their hash-bound
- *      readers and maps them into a `ReleaseReviewBundle`
- *      (`src/schemas/release-review.ts`), updating the mapping if the final
- *      PB-041 schema renamed anything;
- *   2. inject that adapter at the call site(s) that build release options —
- *      no default reader ships here, and none may;
- *   3. add integration fixtures over real PB-041 records and rerun the
- *      release-gate suite (`tests/orchestration/verified-release.test.ts`,
- *      `tests/schemas/release-review.test.ts`) plus
- *      `pnpm verified-release:example`.
- *
- * Nothing else in PB-042 needs to change: every gate below already consumes
- * the bundle through this interface and fails closed without it.
+ * Every gate below consumes the bundle through this interface and fails
+ * closed without it.
  */
 export interface ReviewBundleReader {
   /**
@@ -210,8 +203,8 @@ export interface VerifiedReleaseOptions {
   /**
    * INTEGRATION MARKER (PB-041): the injected review-boundary reader. The
    * production default is undefined, and the release then stops honestly at
-   * the review gate with `review-unavailable`. See `ReviewBundleReader` for
-   * the exact post-PB-041 follow-up.
+   * the review gate with `review-unavailable`. Inject PB-041's
+   * `createReviewBundleReader` to release from real review records.
    */
   reviewReader?: ReviewBundleReader | undefined;
   /**
@@ -986,14 +979,15 @@ function checkReviewGate(
       rejection: reject(
         'review-gate',
         'review-unavailable',
-        'the audited review boundary (PB-041) is not integrated: no review bundle reader is configured, so the response cannot be released',
+        'no review bundle reader is configured, so the audited review (PB-041) cannot be checked and the response cannot be released',
         [
-          'PB-042 assembled and validated the candidate; release stops at the PB-041 review gate until a real ReviewBundleReader is injected (docs/verified-release.md).',
+          'PB-042 assembled and validated the candidate; release stops at the PB-041 review gate until a ReviewBundleReader is injected, such as createReviewBundleReader (docs/verified-release.md).',
         ],
         candidate,
         {
           outcome: 'unavailable',
-          reason: 'no ReviewBundleReader is configured (production default; PB-041 not integrated)',
+          reason:
+            'no ReviewBundleReader is configured (production default; inject createReviewBundleReader)',
         },
       ),
     };
