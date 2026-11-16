@@ -138,9 +138,10 @@ describe('PB-044: scoring a whole PB-043 run', () => {
 
 describe('PB-044: runs that did not finish', () => {
   it('reports a failed task with every requested field remaining, without throwing', async () => {
+    // PB-024 is the one stage whose failure still fails its task.
     const applied = applyFault(options(roots.newRoot()), {
       kind: 'tool',
-      card: 'PB-025',
+      card: 'PB-024',
       mode: 'unbuildable',
     });
     const { runDir } = await runEvaluationCase(applied.options);
@@ -150,7 +151,7 @@ describe('PB-044: runs that did not finish', () => {
     const site = score.tasks.find((task) => task.role === 'anchor')!;
     expect(site.status).toBe('failed');
     expect(site.scorecard).toBeNull();
-    expect(site.error).toMatch(/PB-025/);
+    expect(site.error).toMatch(/PB-024/);
     const request = JSON.parse(
       readFileSync(join(BUNDLE, 'requests', site.requestFile), 'utf8'),
     ) as { requestedFieldIds: string[] };

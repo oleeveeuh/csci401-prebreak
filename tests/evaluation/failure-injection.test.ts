@@ -86,8 +86,11 @@ function scriptedRuntime() {
   };
 }
 
-const liveRoot = roots.newRoot();
-const liveOptions = (): RunEvaluationCaseOptions => {
+/**
+ * Each live run gets its own output root: the runner refuses a second paid
+ * run of a case under an authorization that already paid for one.
+ */
+const liveOptions = (outputRoot = roots.newRoot()): RunEvaluationCaseOptions => {
   const authorization = {
     caseId: SANGER_CASE_ID,
     ceilingUsd: 2,
@@ -98,7 +101,7 @@ const liveOptions = (): RunEvaluationCaseOptions => {
   };
   return {
     ...dryOptions(),
-    outputRoot: liveRoot,
+    outputRoot,
     mode: 'live',
     live: {
       runtime: scriptedRuntime(),
@@ -185,27 +188,25 @@ describe('PB-044: tool, validation, extraction, and resume faults (dry run)', ()
     expect(report.verdict).toBe('unattributed-loss');
   }, 30_000);
 
-  it('a resolver that cannot be built fails its task, and the loss spreads to other stages', async () => {
+  it('a resolver that cannot be built costs only its own stage, and the run says so', async () => {
     const site = baseline.record.tasks.find((task) => task.role === 'anchor')!;
     const report = await runFaultScenario(
       dryOptions(),
-      { kind: 'tool', card: 'PB-025', mode: 'unbuildable', taskId: site.taskId },
+      { kind: 'tool', card: 'PB-026', mode: 'unbuildable', taskId: site.taskId },
       baseline,
     );
     expect(report.fired).toBe(1);
+    // The task goes on without PB-026; the run is still marked partial.
     expect(report.runStatus).toBe('failed-partial');
-    expect(report.taskStatuses[site.taskId]).toBe('failed');
-    // The other tasks are untouched.
-    expect(report.deltas.every((d) => d.taskId === site.taskId)).toBe(true);
-    for (const [taskId, status] of Object.entries(report.taskStatuses))
-      if (taskId !== site.taskId) expect(status).toBe('completed');
-    // Flood zone came from PB-026, zoning from PB-028: lost with the task.
-    const collateral = report.deltas.filter((d) => d.collateral).map((d) => d.fieldId);
-    expect(collateral).toEqual(
-      expect.arrayContaining(['physical.flood_zone', 'land_use.base_zoning_code']),
+    for (const status of Object.values(report.taskStatuses)) expect(status).toBe('completed');
+    expect(report.recordedFailures).toContain(
+      'PB-026 failed: injected fault: PB-026 resolver could not be built',
     );
-    expect(report.deltas.every((d) => d.explained)).toBe(true);
-    expect(report.verdict).toBe('contained-with-collateral');
+    // Only PB-026's own answer is lost, and its reason names the failure.
+    expect(lostIn(report.deltas)).toEqual(['physical.flood_zone']);
+    expect(report.deltas.every((d) => d.taskId === site.taskId)).toBe(true);
+    expect(report.deltas.every((d) => d.explained && !d.collateral)).toBe(true);
+    expect(report.verdict).toBe('contained');
   }, 30_000);
 
   it('a truncated extraction loses the zoning and standards answers, traced to PB-020', async () => {
@@ -289,7 +290,12 @@ describe('PB-044: specialist faults (scripted live runtime)', () => {
   // hold: the failure is recorded per field, and nothing malformed is adopted.
   for (const mode of ['throw', 'malformed', 'no-structured'] as const) {
     it(`a specialist that ${mode === 'throw' ? 'throws' : `returns ${mode} output`} is recorded per field, and no answer changes`, async () => {
-      const report = await runFaultScenario(liveOptions(), { kind: 'specialist', mode }, baseline);
+      const root = roots.newRoot();
+      const report = await runFaultScenario(
+        liveOptions(root),
+        { kind: 'specialist', mode },
+        baseline,
+      );
       expect(report.fired).toBeGreaterThan(0);
       expect(report.counts.changed + report.counts.gained + report.counts.lost).toBe(0);
       expect(report.verdict).toBe('no-effect');
@@ -297,7 +303,7 @@ describe('PB-044: specialist faults (scripted live runtime)', () => {
         expect(report.recordedFailures.some((text) => text.includes(`${fieldId} failed: `))).toBe(
           true,
         );
-      const record = readEvaluationRunRecord(join(liveRoot, SANGER_CASE_ID, report.runId));
+      const record = readEvaluationRunRecord(join(root, SANGER_CASE_ID, report.runId));
       const kinds = record.tasks.flatMap((t) => t.synthesis).flatMap((s) => s.outcomes);
       expect(kinds.some((outcome) => outcome.kind === 'adopted')).toBe(false);
     }, 60_000);

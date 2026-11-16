@@ -86,8 +86,12 @@ resolver: ...`, with the case note (ownership, general plan, overlays,
 9. `assemblage.json` links the task IDs with roles `anchor` (the configured
    anchor request file, `request-site.json`) and `identity`.
 
-A stage that throws is recorded with its error, the task is marked `failed`,
-and the run continues with the next request; the run ends `failed-partial`.
+A stage that throws, including one whose resolver cannot be built, is
+recorded `failed` with its error and counted; the task goes on without it,
+and the fields that stage serves name the failure in their reasons. The run
+ends `failed-partial`. PB-024 is the exception: every later stage needs its
+location, so a PB-024 failure fails the task, and the run continues with the
+next request.
 An `EvaluationInterrupt` (or an aborted `signal`) stops the run at once; the
 record is written with status `interrupted` and the error, and `events.jsonl`
 shows which stages completed.
@@ -213,12 +217,21 @@ Live mode spends shared credits and is gated:
    cap paid for replies that were then rejected as truncated. The most the
    code reserves for the 10 Sanger launches is $2.17 ($0.53 input, $1.64
    output; $0.25 for the largest single launch), about $2.68 with the 12
-   support-review calls at PB-051's 2,048-token reviewer cap.
-3. Before the first launch the runner writes `live-attempt.json` with an
+   support-review calls at PB-051's 2,048-token reviewer cap. Two of the 10
+   are never sent (`max_density` is computed in code, and `max_lot_coverage`
+   is refused before launch), so a live Sanger run sends 8 and reserves at
+   most about $1.73, or about $2.24 with the support reviewer (D6 §12).
+3. One authorization pays for one live run. Before anything else, a live run
+   is refused if an earlier live run of the same case made at least one
+   request under an authorization with the same SHA-256 (its
+   `live-attempt.json` names it), or if such a file cannot be read. A live run
+   that never sent a request does not use up its authorization, and dry runs
+   are never affected. Another paid run needs a new authorization file.
+4. Before the first launch the runner writes `live-attempt.json` with an
    exclusive create and fsync (the `claude:smoke` pattern), so an attempt is
    never silently reused. When the run ends it writes `live-receipt.json` with
    the launch count and usage totals.
-4. `--support-reviewer` (PB-049) injects the Claude passage-support reviewer
+5. `--support-reviewer` (PB-049) injects the Claude passage-support reviewer
    into PB-038 verification: one bounded model call per claim, on the same
    PB-014 budget and request count as the synthesis launches. It is refused
    without `--live`, and a dry run never carries a reviewer — the
