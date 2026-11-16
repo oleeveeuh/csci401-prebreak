@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { DiagnosticEvent, DIAGNOSTIC_EVENT_FORMAT_VERSION } from '../../src/schemas/diagnostics.js';
 import {
+  containsPath,
   InMemoryDiagnosticRecorder,
   JsonlFileDiagnosticRecorder,
   makeDiagnosticEmitter,
@@ -101,6 +102,57 @@ describe('sanitizeEvent / redaction', () => {
     expect(redactAbsolutePaths('keep relative/paths and /abs/one', ['relative', '/abs'])).toBe(
       'keep relative/paths and <workspace>/one',
     );
+  });
+
+  // Fixed Windows-style roots, so these run the same on every platform.
+  const WIN_ROOT = 'C:\\Users\\student\\AppData\\Local\\Temp\\prebreak-ws';
+
+  it.each([
+    ['backslashes', `failed at ${WIN_ROOT}\\plan\\lead-plan.json`],
+    ['forward slashes', 'failed at C:/Users/student/AppData/Local/Temp/prebreak-ws/plan'],
+    ['mixed separators', `failed at ${WIN_ROOT}/plan/lead-plan.json`],
+    ['JSON-doubled backslashes', `failed at ${JSON.stringify(WIN_ROOT).slice(1, -1)}\\\\plan`],
+    ['another letter case', 'failed at c:\\users\\STUDENT\\appdata\\local\\temp\\prebreak-ws'],
+  ])('redacts a Windows root written with %s', (_label, text) => {
+    const redacted = redactAbsolutePaths(text, [WIN_ROOT]);
+    expect(redacted).toMatch(/^failed at <workspace>/);
+    expect(redacted.toLowerCase()).not.toContain('student');
+  });
+
+  it('redacts UNC roots and treats path characters literally, not as patterns', () => {
+    expect(redactAbsolutePaths('at \\\\server\\share\\ws/x', ['\\\\server\\share\\ws'])).toBe(
+      'at <workspace>/x',
+    );
+    const dotted = 'D:\\work\\a.b (1)';
+    expect(redactAbsolutePaths(`at ${dotted}\\x`, [dotted])).toBe('at <workspace>\\x');
+    expect(redactAbsolutePaths('at D:\\work\\aXb (1)\\x', [dotted])).toBe(
+      'at D:\\work\\aXb (1)\\x',
+    );
+  });
+
+  it('redacts a Windows root inside a nested detail value and the error text', () => {
+    const sanitized = sanitizeEvent(
+      event({
+        detail: { nested: { file: `${WIN_ROOT}\\evidence\\store.json` } },
+        error: normalizeFailure({
+          code: 'publication-failed',
+          cause: `could not write ${WIN_ROOT}\\plan\\lead-plan.json (ENOENT)`,
+          stage: 'lead-step',
+          redactRoots: [WIN_ROOT],
+        }),
+      }),
+      { redactRoots: [WIN_ROOT] },
+    );
+    expect(JSON.stringify(sanitized).toLowerCase()).not.toContain('student');
+    expect(sanitized.error?.message).toContain('<workspace>');
+  });
+
+  it('containsPath finds a Windows root in any separator spelling, and a POSIX root as written', () => {
+    expect(containsPath(JSON.stringify({ value: `${WIN_ROOT}\\x` }), WIN_ROOT)).toBe(true);
+    expect(containsPath('C:/Users/student/AppData/Local/Temp/prebreak-ws', WIN_ROOT)).toBe(true);
+    expect(containsPath('C:\\Users\\student\\other', WIN_ROOT)).toBe(false);
+    expect(containsPath('under /tmp/ws/a', '/tmp/ws')).toBe(true);
+    expect(containsPath('under /TMP/ws/a', '/tmp/ws')).toBe(false);
   });
 });
 

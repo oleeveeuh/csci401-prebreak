@@ -68,7 +68,11 @@ foundation, not completed live property research or the entire PB-045 card.
 
 Defaults: one request, 2,048 output tokens, 30 seconds, $1 maximum estimated
 request cost, and $5 maximum cumulative estimated cost. All are validated and
-can be lowered; allowed upper bounds are explicit in `ClaudeConfig`.
+can be lowered; allowed upper bounds are explicit in `ClaudeConfig` (16,384
+output tokens and 120 seconds at most). Every request sends
+`output_config: { effort: "low" }`: omitted, the model thinks at effort `high`,
+and thinking tokens count toward `max_tokens`. The cache counts and
+`server_tool_use` in the reported usage may be `null`; `null` counts as none.
 
 Preflight reserves one token per UTF-8 input byte plus 1,024 framing tokens at
 twice the input rate, plus the output cap. This is a conservative estimate,

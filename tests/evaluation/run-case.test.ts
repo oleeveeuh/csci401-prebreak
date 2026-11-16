@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  DEFAULT_SYNTHESIS_LIMITS,
   EvaluationCaseError,
   EvaluationInterrupt,
   LiveModeRefused,
@@ -635,6 +636,32 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
       contentsRead: false,
     });
     expect(JSON.stringify(record)).not.toContain('PRIVATE-SENTINEL-4471');
+  });
+
+  it('launches synthesis with the default limits and records them when none are passed', async () => {
+    const out = roots.newRoot();
+    const runtime = scriptedRuntime();
+    const authorizationBytes = Buffer.from(JSON.stringify(authorization('synthetic-case')));
+    const { synthesisLimits: _omitted, ...options } = baseOptions(syntheticCase(), out);
+    const { record } = await runEvaluationCase({
+      ...options,
+      mode: 'live',
+      live: {
+        runtime,
+        authorization: JSON.parse(String(authorizationBytes)) as unknown,
+        authorizationBytes,
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    expect(DEFAULT_SYNTHESIS_LIMITS).toEqual({ maxElapsedMs: 120_000, maxOutputTokens: 16_384 });
+    expect(record.configuration.synthesisLimits).toEqual(DEFAULT_SYNTHESIS_LIMITS);
+    expect(runtime.launches.length).toBeGreaterThan(0);
+    for (const launch of runtime.launches) {
+      expect(launch.limits).toEqual(DEFAULT_SYNTHESIS_LIMITS);
+    }
   });
 
   it('marks token and cost totals as floors when a launch reports no usage', async () => {

@@ -183,14 +183,52 @@ the loop's final round and carries its outcome; otherwise it reads the
 single matching audit as before. See
 [PB-049's discovery rules](pb-049.md#discovery-and-binding).
 
+## The Claude judge, and auditing a PB-043 run
+
+`ClaudeAuditJudge` (`src/harness/claude-audit-judge.ts`) is the model-backed
+legal and calibration judge. It makes one call per conclusion through an
+injected PB-045 runtime, with no tools and no retry. The reply must hold one
+verdict object (a fenced or prefixed reply is accepted, as PB-049's support
+reviewer accepts one); PB-041 validates it again. Any failure throws with
+fixed text, so it becomes a `judge-failed` escalation and no provider text
+reaches the review. After a credential failure or a budget refusal it sends
+nothing further. Its name and version are the legal reviewer's identity in
+every review it produces.
+
+`scripts/audit-evaluation-run.mjs` runs the correction loop over every task
+of a saved PB-043 run (run `pnpm build` first):
+
+```sh
+node scripts/audit-evaluation-run.mjs tmp/evaluation/sanger-run-01/<runId>            # offline fixture judge
+node scripts/audit-evaluation-run.mjs tmp/evaluation/sanger-run-01/<runId> \
+  --live --authorization /private/pb041-authorization.json                          # Claude judge
+```
+
+`--live` is gated like the PB-043 runner: an authorization file
+`{ caseId, ceilingUsd, maxRequests, model, authorizedBy, date }` for the
+run's case, and `ANTHROPIC_API_KEY` from the environment or `.env`. The
+ceiling bounds a PB-014 run budget and the runtime's own caps.
+`pb041-live-attempt.json` is created exclusively in the run directory before
+the first call, so a run is audited live at most once, and
+`pb041-live-receipt.json` records the judge's calls and the budget totals.
+
+**The judge needs verified claims.** On a dry run, or a live run without
+PB-049's support reviewer, no claim is verified, every field audits as
+`insufficient` or `no-evidence`, and the judge has nothing to review (the
+Sanger dry run gives 0 judged conclusions on all four tasks). Audit a
+PB-043 live run made with `--support-reviewer`.
+
 ## Limitations
 
 - PB-038 can verify only claims backed by saved documents, so lookup-stage
   evidence that PB-039 has not saved as a document is `unverifiable`, and
   such fields audit as `insufficient`.
-- The only judge and rewriter are offline fixtures. A model-backed judge
-  and rewriter through PB-045 need an approved run budget, confirmed with
-  the credit administrator before any call.
+- No model-backed conclusion rewriter ships, so the CLI runs the loop
+  without one: a synthesis correction stops it `awaiting-synthesis`. With no
+  proposed conclusions, the judge reviews only rule-made sufficiency
+  statements, which a rewriter could not change anyway.
+- Live use spends shared credits: confirm the run budget with the credit
+  administrator and record the Console balance before and after.
 - Reviews carry no review budget, so `budgetLimited` is always false. A
   judge over `maxConclusions` escalates the rest instead.
 - The loop's tests run the Lead with a scripted runtime and PB-038 with a

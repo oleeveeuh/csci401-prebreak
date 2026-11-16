@@ -17,6 +17,7 @@ import { readLeadPlan, saveLeadPlan } from '../../src/orchestration/lead-plan.js
 import { inspectLeadProgress } from '../../src/orchestration/lead-progress.js';
 import { retryField } from '../../src/orchestration/lead-retry.js';
 import { runLeadStep } from '../../src/orchestration/lead-step.js';
+import { readAuditReview } from '../../src/orchestration/entitlement-audit.js';
 import {
   CorrectionLoopRefused,
   readCorrectionLoop,
@@ -29,6 +30,8 @@ import type { ProposedConclusion } from '../../src/schemas/entitlement-audit.js'
 import { documentRef, documentSourceId } from '../../src/schemas/document-research.js';
 import type { SourceRecord } from '../../src/schemas/evidence.js';
 import { delegatedField, packetFor, ScriptedRuntime, tempRoots } from '../helpers/lead-fixtures.js';
+import { ClaudeAuditJudge } from '../../src/harness/claude-audit-judge.js';
+import type { HarnessRuntime, SubagentResult } from '../../src/harness/types.js';
 // @ts-expect-error The fixture module is plain ESM with no type declarations.
 import { fixtureAuditJudge } from '../../scripts/fixture-audit-judge.mjs';
 
@@ -486,6 +489,47 @@ describe('PB-041 phase 2: research corrections through PB-018', () => {
       ok: false,
       errors: [{ code: 'not-retryable', message: expect.stringMatching(/failed or completed/) }],
     });
+  });
+});
+
+describe('PB-041 phase 2: the Claude judge inside the loop (scripted runtime)', () => {
+  const runtimeReplying = (reply: (task: string) => string) =>
+    ({
+      async launchSubagent(request: { task: string }): Promise<SubagentResult> {
+        return {
+          finalText: reply(request.task),
+          structured: undefined,
+          sessionId: 's',
+          childSessionIds: [],
+          usage: { toolCalls: 0, elapsedMs: 1 },
+        };
+      },
+    }) as unknown as HarnessRuntime;
+
+  it('records the Claude judge as the legal reviewer and passes on sound verdicts', async () => {
+    const { task, verificationPath } = await basicTask('pb041-loop-claude-pass');
+    const judge = new ClaudeAuditJudge(
+      runtimeReplying(() => '{"outcome":"sound","rationale":"primary record"}'),
+    );
+    const { record } = await loop(task, verificationPath, { judge });
+    expect(record.outcome).toBe('not-required');
+    expect(judge.ledger.calls).toBeGreaterThan(0);
+    const review = readAuditReview(task.ws, task.taskId, record.rounds[0]!.legalReview.path);
+    expect(review.reviewer).toEqual({
+      kind: 'legal-judge',
+      name: 'claude-audit-judge',
+      version: '2026-11-16',
+    });
+  });
+
+  it('turns an unusable reply into a judge-failed escalation, never a pass', async () => {
+    const { task, verificationPath } = await basicTask('pb041-loop-claude-bad');
+    const judge = new ClaudeAuditJudge(runtimeReplying(() => 'Looks fine.'));
+    const { record } = await loop(task, verificationPath, { judge });
+    expect(record).toMatchObject({ outcome: 'open', stopReason: 'escalated' });
+    const review = readAuditReview(task.ws, task.taskId, record.rounds[0]!.legalReview.path);
+    expect(review.findings.every((f) => f.code === 'judge-failed')).toBe(true);
+    expect(review.findings[0]!.detail).toMatch(/not with a valid verdict/);
   });
 });
 
