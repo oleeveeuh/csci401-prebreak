@@ -695,10 +695,11 @@ These figures are from a dry run on `main` at `59fa804` on a machine with all
 
 ### 16.2 Live run
 
-The paid run with Claude has not been made yet. The pipeline is ready for it:
-in live mode it sends 8 synthesis requests, plus 12 review requests with the
-support reviewer, and it can reserve at most about $2.24 against the $5
-ceiling. Sections 17 and 18 therefore report the dry run.
+The pipeline is ready for the final run with Claude. The dry run passes with
+all 15 sources verified, and the paid run is capped at about $2.24 against the
+$5 ceiling: 8 synthesis requests, plus 12 review requests with the support
+reviewer. It will be run once the team confirms who runs it and approves the
+spend. Until then, sections 17 and 18 report the dry run.
 
 ## 17. Evaluation against the consultant report
 
