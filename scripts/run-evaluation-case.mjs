@@ -17,14 +17,23 @@
  * Options:
  *   --case <dir>            case directory (default examples/evaluation/sanger-run-01)
  *   --out <dir>             output root (default tmp/evaluation)
- *   --run-date <YYYY-MM-DD> the date every workspace artifact carries (default today, UTC)
+ *   --run-date <YYYY-MM-DD> the date every workspace artifact carries (default today in
+ *                           Pacific time, America/Los_Angeles; timestamps stay UTC). A
+ *                           live run's authorization must carry this same date.
  *   --reference <file>      the externally supplied RunReference file; hashed, never read
  *   --live                  live mode; requires --authorization
  *   --authorization <file>  { caseId, ceilingUsd, maxRequests, model, authorizedBy, date }
  *   --support-reviewer      live mode only: inject the PB-049 Claude passage-support
  *                           reviewer so PB-038 verification can return verified verdicts
  *                           (one bounded model call per claim, on the same budget)
+ *   --allow-rerun           live mode only: run again although an earlier live run of
+ *                           this case sent requests; still needs a new authorization
  *   --git-head <hash>       record this instead of running `git rev-parse HEAD`
+ *
+ * Ctrl+C during a run stops it before its next model request: the run record
+ * ends `interrupted` and, in live mode, live-receipt.json records what was
+ * sent. A request already in flight finishes (and may be billed) first. A
+ * second Ctrl+C exits at once without writing either.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -39,6 +48,7 @@ import {
   LiveModeRefused,
   knownCaseSetup,
   loadEvaluationCase,
+  pacificDate,
   requireLiveAuthorization,
   runEvaluationCase,
 } from '../dist/evaluation/run-case.js';
@@ -56,7 +66,7 @@ const has = (name) => args.includes(name);
 
 const caseDir = resolve(flag('--case') ?? join(projectRoot, 'examples/evaluation/sanger-run-01'));
 const outputRoot = resolve(flag('--out') ?? join(projectRoot, 'tmp/evaluation'));
-const runDate = flag('--run-date') ?? new Date().toISOString().slice(0, 10);
+const runDate = flag('--run-date') ?? pacificDate(new Date());
 const referencePath = flag('--reference');
 const live = has('--live');
 
@@ -93,6 +103,9 @@ if (setup === undefined) {
 // ─── Live mode guard ─────────────────────────────────────────────────────────
 let liveOptions;
 let runtime;
+if (has('--allow-rerun') && !live) {
+  fail('--allow-rerun is a live-mode option: dry runs are never blocked, so nothing was run');
+}
 if (has('--support-reviewer') && !live) {
   fail(
     '--support-reviewer is a live-mode option: a dry run never launches a model call, ' +
@@ -110,7 +123,11 @@ if (live) {
   const authorizationBytes = readFileSync(authorizationPath);
   let authorization;
   try {
-    authorization = requireLiveAuthorization(loaded.caseId, JSON.parse(String(authorizationBytes)));
+    authorization = requireLiveAuthorization(
+      loaded.caseId,
+      JSON.parse(String(authorizationBytes)),
+      runDate,
+    );
   } catch (error) {
     fail(error instanceof LiveModeRefused ? error.message : String(error));
   }
@@ -141,9 +158,9 @@ if (live) {
   });
   await runtime.start();
   // PB-049: the passage-support reviewer is an explicit opt-in (--support-reviewer).
-  // It shares the run budget and the authorization's request count, so its calls
-  // stop when either is exhausted; without the flag verification stays reviewer-less
-  // and honest about it.
+  // It shares the run's cost budget; its request cap is its own (maxRequests,
+  // beside the runtime's), so its calls stop at the ceiling or at its own cap.
+  // Without the flag verification stays reviewer-less and honest about it.
   const supportReviewer = has('--support-reviewer')
     ? new ClaudeSupportReviewer({
         apiKey,
@@ -177,6 +194,21 @@ if (live) {
 }
 
 // ─── Run ─────────────────────────────────────────────────────────────────────
+// PB-053: Ctrl+C aborts the run instead of killing the process, so the record
+// ends `interrupted` and a live run writes its receipt. A second Ctrl+C exits.
+const abort = new globalThis.AbortController();
+const onInterrupt = () => {
+  if (abort.signal.aborted) {
+    console.error('second interrupt: exiting now; the run record and receipt were not finalized');
+    process.exit(130);
+  }
+  console.error(
+    'interrupt: stopping before the next model request (a request in flight finishes first); ' +
+      'press Ctrl+C again to exit at once',
+  );
+  abort.abort();
+};
+process.on('SIGINT', onInterrupt);
 let result;
 let exitCode = 0;
 try {
@@ -188,6 +220,8 @@ try {
     config: setup.config,
     runDate,
     gitHead: gitHead(),
+    signal: abort.signal,
+    ...(has('--allow-rerun') ? { allowRerun: true } : {}),
     ...(referencePath !== undefined ? { referencePath } : {}),
     ...(liveOptions !== undefined ? { live: liveOptions } : {}),
     onEvent: (event) => {
@@ -203,9 +237,10 @@ try {
   });
 } catch (error) {
   console.error(`run stopped: ${error instanceof Error ? error.message : String(error)}`);
-  exitCode = 1;
+  exitCode = abort.signal.aborted ? 130 : 1;
 } finally {
   if (runtime !== undefined) await runtime.close();
+  process.off('SIGINT', onInterrupt);
 }
 if (result === undefined) process.exit(exitCode);
 
