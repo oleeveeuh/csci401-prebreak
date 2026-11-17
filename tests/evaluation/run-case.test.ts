@@ -22,6 +22,7 @@ import {
   LiveModeRefused,
   SANGER_CASE_CONFIG,
   loadEvaluationCase,
+  pacificDate,
   readEvaluationRunRecord,
   requireLiveAuthorization,
   runEvaluationCase,
@@ -569,6 +570,7 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
     const live = (bytes: Buffer, runtime: ReturnType<typeof scriptedRuntime>) => ({
       ...baseOptions(caseDir, out),
       mode: 'live' as const,
+      allowRerun: true,
       live: {
         runtime,
         authorization: JSON.parse(String(bytes)) as unknown,
@@ -585,7 +587,8 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
     expect(firstRuntime.launches.length).toBeGreaterThan(0);
     expect(existsSync(join(runDir, 'live-attempt.json'))).toBe(true);
 
-    // The same command again: refused before any directory or request.
+    // The same command again, even with the override: refused before any
+    // directory or request.
     const again = scriptedRuntime();
     const before = readdirSync(join(out, 'synthetic-case')).length;
     await expect(runEvaluationCase(live(first, again))).rejects.toThrow(
@@ -619,6 +622,173 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
     await expect(runEvaluationCase(baseOptions(caseDir, out))).resolves.toMatchObject({
       record: { mode: 'dry-run' },
     });
+  });
+
+  it('PB-053: stops a second live run of the case unless --allow-rerun is passed', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const live = (
+      bytes: Buffer,
+      runtime: ReturnType<typeof scriptedRuntime>,
+      allowRerun?: boolean,
+    ): RunEvaluationCaseOptions => ({
+      ...baseOptions(caseDir, out),
+      mode: 'live',
+      ...(allowRerun !== undefined ? { allowRerun } : {}),
+      live: {
+        runtime,
+        authorization: JSON.parse(String(bytes)) as unknown,
+        authorizationBytes: bytes,
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    const first = scriptedRuntime();
+    const { runId: firstRun } = await runEvaluationCase(
+      live(Buffer.from(JSON.stringify(authorization('synthetic-case'))), first),
+    );
+    expect(first.launches.length).toBeGreaterThan(0);
+
+    // A fresh authorization without the override: nothing created, nothing sent.
+    const fresh = Buffer.from(
+      JSON.stringify({ ...authorization('synthetic-case'), authorizedBy: 'second approval' }),
+    );
+    const blocked = scriptedRuntime();
+    const before = readdirSync(join(out, 'synthetic-case')).length;
+    for (const allowRerun of [undefined, false]) {
+      await expect(runEvaluationCase(live(fresh, blocked, allowRerun))).rejects.toThrow(
+        new RegExp(`already has a live run that sent requests \\(${firstRun}\\).*--allow-rerun`),
+      );
+    }
+    expect(blocked.launches).toHaveLength(0);
+    expect(readdirSync(join(out, 'synthetic-case'))).toHaveLength(before);
+
+    // The explicit override lets the fresh authorization run.
+    const allowed = scriptedRuntime();
+    await expect(runEvaluationCase(live(fresh, allowed, true))).resolves.toMatchObject({
+      record: { mode: 'live', priorRunIds: [firstRun] },
+    });
+    expect(allowed.launches.length).toBeGreaterThan(0);
+  });
+
+  it('PB-053: refuses an authorization dated for another day before writing', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const runtime = scriptedRuntime();
+    const stale = { ...authorization('synthetic-case'), date: '2026-11-07' };
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(caseDir, out),
+        mode: 'live',
+        live: {
+          runtime,
+          authorization: stale,
+          provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+        },
+      }),
+    ).rejects.toThrow(/dated 2026-11-07 but the run date is 2026-11-08/);
+    expect(existsSync(join(out, 'synthetic-case'))).toBe(false);
+    expect(runtime.launches).toHaveLength(0);
+    expect(() => requireLiveAuthorization('synthetic-case', stale, RUN_DATE)).toThrow(
+      LiveModeRefused,
+    );
+    expect(requireLiveAuthorization('synthetic-case', stale)).toEqual(stale);
+  });
+
+  it('PB-053: an interrupted live run ends interrupted and writes a receipt for what was sent', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    const controller = new AbortController();
+    const inner = scriptedRuntime();
+    // Ctrl+C arrives while the first request is in flight: it finishes (and is
+    // billed), and nothing further is sent.
+    const runtime = {
+      ...inner,
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        controller.abort();
+        return inner.launchSubagent(request);
+      },
+    };
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(caseDir, out),
+        mode: 'live',
+        signal: controller.signal,
+        live: {
+          runtime,
+          authorization: authorization('synthetic-case'),
+          provider: {
+            adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+            models: ['claude-sonnet-5-5'],
+          },
+        },
+      }),
+    ).rejects.toThrow(EvaluationInterrupt);
+    expect(inner.launches).toHaveLength(1);
+    const [runId] = readdirSync(join(out, 'synthetic-case'));
+    const runDir = join(out, 'synthetic-case', runId!);
+    const record = readEvaluationRunRecord(runDir);
+    expect(record.status).toBe('interrupted');
+    expect(record.artifacts).toMatchObject({
+      liveAttempt: 'live-attempt.json',
+      liveReceipt: 'live-receipt.json',
+    });
+    const receipt = JSON.parse(readFileSync(join(runDir, 'live-receipt.json'), 'utf8')) as {
+      status: string;
+      requests: number;
+    };
+    expect(receipt).toMatchObject({ status: 'interrupted', requests: 1 });
+  });
+
+  it('PB-053: an interrupted live run that sent nothing still writes a zero receipt', async () => {
+    const out = roots.newRoot();
+    const controller = new AbortController();
+    controller.abort();
+    const runtime = scriptedRuntime();
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(syntheticCase(), out),
+        mode: 'live',
+        signal: controller.signal,
+        live: {
+          runtime,
+          authorization: authorization('synthetic-case'),
+          provider: { adapter: { name: 'scripted', version: '1', profile: 'test' }, models: [] },
+        },
+      }),
+    ).rejects.toThrow(EvaluationInterrupt);
+    expect(runtime.launches).toHaveLength(0);
+    const [runId] = readdirSync(join(out, 'synthetic-case'));
+    const runDir = join(out, 'synthetic-case', runId!);
+    expect(readEvaluationRunRecord(runDir).status).toBe('interrupted');
+    expect(existsSync(join(runDir, 'live-attempt.json'))).toBe(false);
+    expect(JSON.parse(readFileSync(join(runDir, 'live-receipt.json'), 'utf8'))).toMatchObject({
+      status: 'interrupted',
+      requests: 0,
+    });
+  });
+
+  it('PB-053: defaults the run date to the Pacific date of the clock', async () => {
+    const out = roots.newRoot();
+    const { runDate: _given, ...options } = baseOptions(syntheticCase(), out);
+    const { record } = await runEvaluationCase({
+      ...options,
+      // 21:30 Pacific on Nov 15, already Nov 16 in UTC.
+      clock: () => new Date('2026-11-16T05:30:00.000Z'),
+    });
+    expect(record.configuration.runDate).toBe('2026-11-15');
+    expect(record.runId.startsWith('20261116T053000Z-')).toBe(true);
+  });
+
+  it('PB-053: stamps the run date in Pacific time, not UTC', () => {
+    // 21:30 Pacific on Nov 15 is already Nov 16 in UTC.
+    expect(pacificDate(new Date('2026-11-16T05:30:00.000Z'))).toBe('2026-11-15');
+    expect(pacificDate(new Date('2026-11-16T08:30:00.000Z'))).toBe('2026-11-16');
+    // Daylight saving (UTC-7) as well as standard time (UTC-8).
+    expect(pacificDate(new Date('2026-07-01T06:59:00.000Z'))).toBe('2026-06-30');
+    expect(pacificDate(new Date('2026-07-01T07:00:00.000Z'))).toBe('2026-07-01');
   });
 
   it('does not count a prior live run that never sent a request', async () => {
@@ -846,7 +1016,7 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
    * document with a hash-bound line locator — the only resolver output whose
    * claims pass PB-038's deterministic checks and reach the reviewer.
    */
-  function documentBackedLaw(dir: string): CaseResolvers {
+  function documentBackedLaw(dir: string, fieldId = 'standards.max_height'): CaseResolvers {
     const docRef = `document:policy;sha256:${policySha(dir)}`;
     return fixtureResolvers({
       law: () => ({
@@ -876,7 +1046,7 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
               locator: `${docRef};line:1`,
               heading: 'Maximum height in the R-1 district',
               text: PASSAGE,
-              fieldIds: ['standards.max_height'],
+              fieldIds: [fieldId],
               status: 'current',
               effectiveOn: '2026-01-01',
               history: [],
@@ -1006,6 +1176,42 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
     expect(record.metrics.estimatedCostUsd).toMatchObject({
       value: expect.closeTo(2 * 0.004 + reviewer.spending.estimatedCostUsd, 6),
     });
+  });
+
+  it('PB-053: writes the attempt marker before a support review that comes first', async () => {
+    const out = roots.newRoot();
+    const caseDir = documentedCase();
+    // max_lot_coverage is refused before launch (PB-052), so no synthesis
+    // request is sent and the review is the run's first request.
+    for (const file of ['request-a.json', 'request-b.json']) {
+      const path = join(caseDir, 'requests', file);
+      const request = JSON.parse(readFileSync(path, 'utf8')) as { requestedFieldIds: string[] };
+      request.requestedFieldIds = ['parcel.apn', 'standards.max_lot_coverage'];
+      writeFileSync(path, JSON.stringify(request));
+    }
+    const runtime = scriptedRuntime();
+    const reviewer = stubReviewer('supports');
+    const seen: boolean[] = [];
+    const watched = Object.assign(Object.create(reviewer) as typeof reviewer, {
+      reviewSupport(request: unknown): PassageSupportReview {
+        const [runId] = readdirSync(join(out, 'documented-case'));
+        seen.push(existsSync(join(out, 'documented-case', runId!, 'live-attempt.json')));
+        return reviewer.reviewSupport(request);
+      },
+    });
+    const { runDir } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      resolvers: documentBackedLaw(caseDir, 'standards.max_lot_coverage'),
+      mode: 'live',
+      live: liveOptions(runtime, watched),
+    });
+    expect(runtime.launches).toHaveLength(0);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every(Boolean)).toBe(true);
+    const attempt = JSON.parse(readFileSync(join(runDir, 'live-attempt.json'), 'utf8')) as {
+      firstRequest: { role: string };
+    };
+    expect(attempt.firstRequest.role).toBe('support-reviewer');
   });
 
   it('fails the task when the reviewer cannot run, rather than verifying without it', async () => {

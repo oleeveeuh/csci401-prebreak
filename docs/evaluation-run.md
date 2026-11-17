@@ -11,8 +11,8 @@ file is in git). The runner lives in `src/evaluation/run-case.ts`; the CLI is
 ```bash
 pnpm build
 pnpm evaluation:run                                                  # Sanger case, dry run
-pnpm evaluation:run -- --reference /private/sanger-reference.json    # record the reference's hash
-pnpm evaluation:run -- --live --authorization /private/authorization.json
+pnpm evaluation:run -- --reference tmp/sanger-reference.json       # record the reference's hash
+pnpm evaluation:run -- --live --authorization authorization.sanger-run-01.json
 pnpm evaluation:run -- --live --authorization authorization.sanger-run-01.json --support-reviewer
 ```
 
@@ -116,6 +116,11 @@ tmp/evaluation/<caseId>/<runId>/
 reuses or overwrites a directory; a second run of the same case gets a new ID
 and lists the earlier ones in `priorRunIds`. `tmp/` is gitignored.
 
+The run date every workspace artifact carries (`configuration.runDate`)
+defaults to today in Pacific time (America/Los_Angeles), so an evening run is
+not stamped with the next day; `--run-date` overrides it. Timestamps
+(`startedAt`, `recordedAt`, the run ID) stay UTC.
+
 ## The record
 
 `src/schemas/evaluation-run.ts` validates `run-record.json`
@@ -188,8 +193,9 @@ reads one task. From the record:
   `comparison.reference`; the scorer, not the runner, parses it.
 
 The Sanger reference is transcribed from the private report and is never
-committed. Keep it outside the repository (or under the gitignored `tmp/`) and
-pass its path with `--reference` so the record names the exact bytes scored.
+committed. Keep it under the gitignored `tmp/` or outside the checkout: a
+reference saved anywhere else in the repository is not gitignored. Pass its
+path with `--reference` so the record names the exact bytes scored.
 
 ## Dry run and live step
 
@@ -201,8 +207,8 @@ Live mode spends shared credits and is gated:
 
 1. `--live` needs `--authorization <file>`. The file is
    `{ caseId, ceilingUsd, maxRequests, model, authorizedBy, date }`; its
-   `caseId` must match the case, or nothing runs. Its SHA-256 goes in
-   `configuration.authorizationSha256`.
+   `caseId` must match the case and its `date` must equal the run date, or
+   nothing runs. Its SHA-256 goes in `configuration.authorizationSha256`.
 2. `ANTHROPIC_API_KEY` comes from the environment or a local `.env`
    (gitignored). The CLI builds a `ClaudeHarnessRuntime` with
    `defaultModel` = the authorized model, `maxRequests` and `maxTotalCostUsd`
@@ -221,19 +227,34 @@ Live mode spends shared credits and is gated:
    are never sent (`max_density` is computed in code, and `max_lot_coverage`
    is refused before launch), so a live Sanger run sends 8 and reserves at
    most about $1.73, or about $2.24 with the support reviewer (D6 §12).
-3. One authorization pays for one live run. Before anything else, a live run
-   is refused if an earlier live run of the same case made at least one
-   request under an authorization with the same SHA-256 (its
-   `live-attempt.json` names it), or if such a file cannot be read. A live run
-   that never sent a request does not use up its authorization, and dry runs
-   are never affected. Another paid run needs a new authorization file.
-4. Before the first launch the runner writes `live-attempt.json` with an
-   exclusive create and fsync (the `claude:smoke` pattern), so an attempt is
-   never silently reused. When the run ends it writes `live-receipt.json` with
-   the launch count and usage totals.
-5. `--support-reviewer` (PB-049) injects the Claude passage-support reviewer
+3. A second live run of a case stops before anything is sent (PB-053). The
+   runner reads every earlier run of the case under the same `--out` root; one
+   whose `live-attempt.json` exists sent at least one request. If any did, a
+   live run is refused unless `--allow-rerun` is passed, and even then one
+   authorization never pays twice: a run under an authorization with the same
+   SHA-256 as a spent one is refused, as is any run when an earlier
+   `live-attempt.json` cannot be read. A live run that never sent a request
+   does not count, and dry runs are never affected. Another paid run needs
+   `--allow-rerun` and a new authorization file dated that day. The guard
+   sees only runs under the same output root: do not pass a different `--out`
+   to get around it.
+4. Before the first request, a synthesis launch or a support review, the
+   runner writes `live-attempt.json` with an exclusive create and fsync (the
+   `claude:smoke` pattern), so an attempt is never silently reused. It holds
+   the run ID, the parsed authorization, its SHA-256, and the first request's
+   role. When the run ends it writes `live-receipt.json` with the request
+   count and usage totals.
+5. Ctrl+C stops the run before its next model request. The record ends
+   `interrupted` and, in live mode, `live-receipt.json` records what was sent
+   (zero requests included). A request already in flight finishes, and may be
+   billed, first. Support reviews run synchronously inside a task's
+   verification step, so Ctrl+C there takes effect when that step ends. A
+   second Ctrl+C exits at once, leaving the record at `running` and no
+   receipt; use it only if the first does not return.
+6. `--support-reviewer` (PB-049) injects the Claude passage-support reviewer
    into PB-038 verification: one bounded model call per claim, on the same
-   PB-014 budget and request count as the synthesis launches. It is refused
+   PB-014 cost budget as the synthesis launches. Its request cap is its own:
+   the runtime and the reviewer each allow up to `maxRequests`. It is refused
    without `--live`, and a dry run never carries a reviewer — the
    reviewer-less limitation note stays byte-for-byte as before. Without the
    flag, live verification behaves exactly as before PB-049.
@@ -249,10 +270,15 @@ Williamson Act exports, the two large PDFs):
 
 - Site request (anchor): `parcel.apn`, `parcel.county`, `parcel.state`,
   `jurisdiction.planning_agency`, `land_use.base_zoning_code` (AE20),
-  `land_use.base_zoning_name` (Exclusive Agricultural), and
-  `physical.flood_zone` are evidenced. `parcel.gross_acres` and
-  `parcel.boundary` need the parcel export. All eight `standards.*` fields are
-  planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
+  `land_use.base_zoning_name` (Exclusive Agricultural),
+  `standards.max_density` (computed in code from the ordinance, PB-052), and
+  `physical.flood_zone` are evidenced: eight fields. PB-038 marks the
+  `max_density` claim `unsupported`, because its passage is a derived
+  statement rather than a verbatim quote of the ordinance, so the one
+  deterministic standards value carries that verdict in the verification
+  record and the scorecard. `parcel.gross_acres` and
+  `parcel.boundary` need the parcel export. The other seven `standards.*`
+  fields are planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
   residential pages so its request fits the payload cap.
   Ownership, general plan, overlays, sphere, and controlling entity have no
   producing stage or resolver.

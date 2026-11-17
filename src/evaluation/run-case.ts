@@ -422,7 +422,11 @@ export interface RunEvaluationCaseOptions {
   mode: EvaluationRunMode;
   resolvers: CaseResolvers;
   config?: EvaluationCaseConfigInput;
-  /** The date every workspace artifact carries; defaults to the clock's UTC date. */
+  /**
+   * The date every workspace artifact carries; defaults to the clock's date in
+   * Pacific time (America/Los_Angeles), so an evening run is not stamped with
+   * tomorrow's UTC date. Timestamps (startedAt, recordedAt, run ids) stay UTC.
+   */
   runDate?: IsoDate;
   /** Wall clock for the run record and events only. */
   clock?: () => Date;
@@ -448,6 +452,11 @@ export interface RunEvaluationCaseOptions {
   /** The externally supplied RunReference file: hashed, never read. */
   referencePath?: string;
   signal?: AbortSignal;
+  /**
+   * PB-053: allow a live run when an earlier live run of this case already sent
+   * a request. Even then, an authorization that already paid is refused.
+   */
+  allowRerun?: boolean;
   onEvent?: (event: RunEvent) => void;
 }
 
@@ -480,6 +489,21 @@ const packageInfo = (() => {
 const stamp = (date: Date): string => `${date.toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
 
 /** Exclusive create + fsync, the smoke test's rule: never silently reuse an attempt. */
+/** The run-date time zone (PB-053): the team and the sponsor are in California. */
+export const RUN_DATE_TIME_ZONE = 'America/Los_Angeles';
+
+/** `YYYY-MM-DD` for an instant in Pacific time. */
+export function pacificDate(instant: Date): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: RUN_DATE_TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(instant);
+  const part = (type: string): string => parts.find((entry) => entry.type === type)!.value;
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 function writeOnce(path: string, value: unknown): void {
   const descriptor = openSync(path, 'wx', 0o600);
   try {
@@ -636,7 +660,7 @@ export async function runEvaluationCase(
   const clock = options.clock ?? (() => new Date());
   const config = EvaluationCaseConfig.parse(options.config ?? {});
   const loaded = loadEvaluationCase(options.caseDir, config);
-  const runDate = IsoDate.parse(options.runDate ?? clock().toISOString().slice(0, 10));
+  const runDate = IsoDate.parse(options.runDate ?? pacificDate(clock()));
   const extraction = { maxPages: options.extraction?.maxPages ?? 500 };
   const extractionTimeoutMs = options.extraction?.timeoutMs ?? 30_000;
   const synthesisLimits = options.synthesisLimits ?? DEFAULT_SYNTHESIS_LIMITS;
@@ -659,6 +683,12 @@ export async function runEvaluationCase(
     if (parsed.data.caseId !== loaded.caseId) {
       throw new LiveModeRefused(
         `the authorization is for case ${parsed.data.caseId}, not ${loaded.caseId}`,
+      );
+    }
+    // PB-053: the authorization's date is the run date it approves.
+    if (parsed.data.date !== runDate) {
+      throw new LiveModeRefused(
+        `the authorization is dated ${parsed.data.date} but the run date is ${runDate}; an authorization approves one run on its own date. Nothing was run`,
       );
     }
     authorization = parsed.data;
@@ -686,10 +716,13 @@ export async function runEvaluationCase(
     .filter((entry) => entry.isDirectory() && /^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(entry.name))
     .map((entry) => entry.name)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-  // One authorization pays for one live run. A prior live run of this case
-  // that sent at least one request (its live-attempt.json exists) used it
-  // up, so running the same command again cannot spend a second time.
+  // PB-053: a second live run of a case stops before anything is sent. A prior
+  // live run that sent at least one request (its live-attempt.json exists)
+  // blocks the next one unless the caller passes allowRerun, and one
+  // authorization never pays for two runs, override or not. The guard reads
+  // the case directory, not the new run's, since every run gets a new one.
   if (authorizationSha256 !== null) {
+    const spentRuns: string[] = [];
     for (const priorId of priorRunIds) {
       const priorAttempt = join(caseRoot, priorId, 'live-attempt.json');
       if (!existsSync(priorAttempt)) continue;
@@ -707,6 +740,12 @@ export async function runEvaluationCase(
           `this authorization already paid for live run ${priorId}; a further paid run needs a new authorization. Nothing was run`,
         );
       }
+      spentRuns.push(priorId);
+    }
+    if (spentRuns.length > 0 && options.allowRerun !== true) {
+      throw new LiveModeRefused(
+        `case ${loaded.caseId} already has a live run that sent requests (${spentRuns.join(', ')}); pass --allow-rerun with a new authorization to spend again. Nothing was run`,
+      );
     }
   }
   const startedAtDate = clock();
@@ -753,8 +792,28 @@ export async function runEvaluationCase(
    * and a live run without one), and naming the reviewer when PB-049's
    * explicit injection is active in live mode.
    */
-  const reviewerInLive = (): PassageSupportReviewer | undefined =>
-    options.mode === 'live' ? options.live?.supportReviewer : undefined;
+  const injectedReviewer = options.mode === 'live' ? options.live?.supportReviewer : undefined;
+  // The reviewer as verification sees it: the same identity and spending, but
+  // a call is refused once the run is aborted and is preceded by the attempt
+  // marker, so a run whose first request is a review still counts as paid.
+  const liveReviewer: (PassageSupportReviewer & { readonly spending: unknown }) | undefined =
+    injectedReviewer === undefined
+      ? undefined
+      : {
+          name: injectedReviewer.name,
+          version: injectedReviewer.version,
+          get spending(): unknown {
+            return 'spending' in injectedReviewer ? injectedReviewer.spending : undefined;
+          },
+          reviewSupport: (request) => {
+            if (options.signal?.aborted) {
+              throw new EvaluationInterrupt('aborted before a support review');
+            }
+            markAttempt({ role: 'support-reviewer', limits: null });
+            return injectedReviewer.reviewSupport(request);
+          },
+        };
+  const reviewerInLive = (): PassageSupportReviewer | undefined => liveReviewer;
   const verificationLimitation = (): string => {
     const reviewer = reviewerInLive();
     return reviewer === undefined
@@ -966,21 +1025,26 @@ export async function runEvaluationCase(
       : {
           launchSubagent: async (request) => {
             if (options.signal?.aborted) throw new EvaluationInterrupt('aborted before a launch');
-            if (!attempted) {
-              writeOnce(attemptPath, {
-                formatVersion: 1,
-                caseId: loaded.caseId,
-                runId,
-                recordedAt: clock().toISOString(),
-                authorization,
-                authorizationSha256,
-                firstRequest: { role: request.role, limits: request.limits },
-              });
-              attempted = true;
-            }
+            markAttempt({ role: request.role, limits: request.limits });
             return options.live!.runtime.launchSubagent(request);
           },
         };
+
+  // Written (exclusive create, fsync) before the first request of any kind,
+  // synthesis or support review, so the re-run guard sees every paid run.
+  function markAttempt(firstRequest: { role: string; limits: unknown }): void {
+    if (attempted) return;
+    writeOnce(attemptPath, {
+      formatVersion: 1,
+      caseId: loaded.caseId,
+      runId,
+      recordedAt: clock().toISOString(),
+      authorization,
+      authorizationSha256,
+      firstRequest,
+    });
+    attempted = true;
+  }
 
   const checkInterrupt = (): void => {
     if (options.signal?.aborted) throw new EvaluationInterrupt('the run was aborted');
@@ -1033,7 +1097,9 @@ export async function runEvaluationCase(
     status = 'interrupted';
     finishedAt = clock().toISOString();
     runError = describe(error);
-    if (options.live !== undefined && attempted) writeReceipt();
+    // PB-053: an interrupted live run always leaves a receipt, even one that
+    // records zero requests, so the person who pressed Ctrl+C sees what was sent.
+    if (options.live !== undefined) writeReceipt();
     emit('run-interrupted', null, { error: runError });
     save();
     throw error;
@@ -1648,8 +1714,15 @@ export function readEvaluationRunRecord(runDir: string): EvaluationRunRecord {
   );
 }
 
-/** Parse and check a live authorization against the case it must name. */
-export function requireLiveAuthorization(caseId: string, input: unknown): LiveAuthorization {
+/**
+ * Parse and check a live authorization against the case it must name and,
+ * when given, the run date it must carry (PB-053).
+ */
+export function requireLiveAuthorization(
+  caseId: string,
+  input: unknown,
+  runDate?: string,
+): LiveAuthorization {
   const parsed = LiveAuthorization.safeParse(input);
   if (!parsed.success) {
     throw new LiveModeRefused(
@@ -1658,6 +1731,11 @@ export function requireLiveAuthorization(caseId: string, input: unknown): LiveAu
   }
   if (parsed.data.caseId !== caseId) {
     throw new LiveModeRefused(`the authorization is for case ${parsed.data.caseId}, not ${caseId}`);
+  }
+  if (runDate !== undefined && parsed.data.date !== runDate) {
+    throw new LiveModeRefused(
+      `the authorization is dated ${parsed.data.date} but the run date is ${runDate}; an authorization approves one run on its own date. Nothing was run`,
+    );
   }
   return parsed.data;
 }
