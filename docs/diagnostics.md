@@ -318,16 +318,31 @@ pnpm evaluation:run -- --live --authorization authorization.sanger-run-01.json -
 Mapping (OTLP spans; Langfuse reads observation types from
 `langfuse.observation.type` attributes):
 
-| PB-048 field      | Langfuse object                                                                                                                                                                       |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `runId`           | one **trace** per run; a root span named from the trace context (default `prebreak-run`) creates it                                                                                   |
-| trace context     | `langfuse.trace.name`, `langfuse.session.id`, `langfuse.user.id`, `langfuse.trace.tags`, `langfuse.environment`, `langfuse.trace.metadata.<key>` — copied onto every exported span    |
-| `executionId`     | one **span** per execution (start = first event, end = last) — the per-delegation waterfall in the UI                                                                                 |
-| model executions  | synthesis and PB-049 support-review calls export as distinct **`generation`** spans, with model, timing, measured token usage, and `langfuse.observation.cost_details` when available |
-| each event        | one zero-duration **`event`** span under its execution (or the root), named by its stable code                                                                                        |
-| `severity`        | `langfuse.observation.level` (`debug→DEBUG`, `info→DEFAULT`, `warning→WARNING`, `error→ERROR`); failed executions also carry OTEL ERROR status                                        |
-| failures/refusals | `langfuse.observation.status_message` and the span status message carry the bounded, sanitized text                                                                                   |
-| whole event       | `langfuse.observation.metadata.event` (JSON), redacted exactly like the local file                                                                                                    |
+| PB-048 field       | Langfuse object                                                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`            | one **trace** per run; a root span named from the trace context (default `prebreak-run`) creates it                                                                                   |
+| trace context      | `langfuse.trace.name`, `langfuse.session.id`, `langfuse.user.id`, `langfuse.trace.tags`, `langfuse.environment`, `langfuse.trace.metadata.<key>` — copied onto every exported span    |
+| `executionId`      | one **span** per execution (start = first event, end = last) — the per-delegation waterfall in the UI                                                                                 |
+| model executions   | synthesis and PB-049 support-review calls export as distinct **`generation`** spans, with model, timing, measured token usage, and `langfuse.observation.cost_details` when available |
+| each event         | one zero-duration **`event`** span under its execution (or the root), named by its stable code                                                                                        |
+| `severity`         | `langfuse.observation.level` (`debug→DEBUG`, `info→DEFAULT`, `warning→WARNING`, `error→ERROR`); failed executions also carry OTEL ERROR status                                        |
+| failures/refusals  | `langfuse.observation.status_message` and the span status message carry the bounded, sanitized text                                                                                   |
+| whole event        | `langfuse.observation.metadata.event` (JSON), redacted exactly like the local file                                                                                                    |
+| trace Input/Output | the root span's observation input/output: a run summary (case id, run date, revision / event count, last event) — Langfuse renders the trace-level fields from it                     |
+
+**Content capture (opt-in).** Off, generations carry only safe metadata
+(request shape, status, usage) and no prompt or reply text anywhere in the
+payload. Set `LANGFUSE_CAPTURE_CONTENT=true` (environment or `.env`) to
+export each live model call's prompt and reply on its generation's
+Input/Output: the synthesis call exports `{role, callType, systemPrompt,
+task}` in and `{status, finalText}` out; the support-review call exports the
+full `PassageSupportRequest` in and `{status, outcome, rationale}` out
+(failures export the normalized, sanitized error). The content still passes
+a sanitizer before export — absolute workspace paths become `<workspace>`,
+control characters are stripped, and each side is capped at 100,000
+characters — delivered through the sink's `recordGeneration` content
+channel, so the event pipeline (`record`) stays content-free for every
+other sink.
 
 Behavior: `sanitizeEvent` runs **before** anything is buffered (no absolute
 paths, no control characters, bounded text — pinned by tests against the
@@ -360,7 +375,9 @@ bridged onto it (`runEventToDiagnostic`), PB-038 verification events through
 the runner's diagnostics hook, and — in live mode — distinct generations for
 every synthesis call and every support-review call. Generations carry model
 identity, timing, safe status, and measured token/cost usage when available;
-they never carry prompts, passages, replies, or rationales. The CLI loads the
+they never carry prompts, passages, replies, or rationales unless
+`LANGFUSE_CAPTURE_CONTENT=true` opts the run into the content channel
+(above). The CLI loads the
 gitignored `.env` in every mode and flushes before exit.
 
 Known limitations of the export: it ships after the fact per flush (not a
@@ -368,8 +385,8 @@ live tail); a POST whose response is lost after a successful write can
 duplicate spans on retry, so deterministic IDs do not make delivery exactly
 once; retention,
 project settings, and access control live in your Langfuse project, not in
-this repository; and no customer content, prompts, or model replies ever
-enters the payload by construction.
+this repository; and — content capture off — no customer content, prompts,
+or model replies ever enters the payload by construction.
 
 ## Verification
 

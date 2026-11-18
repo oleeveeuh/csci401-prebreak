@@ -27,16 +27,26 @@
  *
  * Safety, in order: `sanitizeEvent` runs BEFORE anything is buffered (same
  * redaction as the JSONL recorder — no absolute paths, no control
- * characters, bounded text, no prompts or model replies); ids are
- * deterministic hashes of correlation identity; export is fail-open like
- * every other emit path —
+ * characters, bounded text); ids are deterministic hashes of correlation
+ * identity; export is fail-open like every other emit path —
  * a network failure is counted and dropped, never thrown into the run.
- * Trace-level input/output are not emitted: research content and model text
- * stay out of the observability vendor by design.
+ * Trace-level input/output carry the run summary only (Langfuse renders the
+ * trace's Input/Output from the root observation's). Model prompts and
+ * replies are exported ONLY through the opt-in content channel
+ * (`captureContent` / LANGFUSE_CAPTURE_CONTENT): when enabled, each
+ * generation's input and output carry the real prompt and reply — still
+ * path-redacted, control-character-stripped, and bounded like every other
+ * string. Off by default; the event pipeline (`record`) never sees content.
  */
 import { createHash } from 'node:crypto';
 import type { DiagnosticEvent as DiagnosticEventType } from '../schemas/diagnostics.js';
-import { sanitizeEvent, type DiagnosticRecorder } from './diagnostics.js';
+import {
+  redactAbsolutePaths,
+  sanitizeEvent,
+  sanitizeText,
+  type DiagnosticRecorder,
+  type GenerationContent,
+} from './diagnostics.js';
 
 /** Langfuse observation levels (ingested from span status or the level attribute). */
 type LangfuseLevel = 'DEBUG' | 'DEFAULT' | 'WARNING' | 'ERROR';
@@ -126,6 +136,52 @@ const NOTABLE_STATUSES: ReadonlySet<string> = new Set([
 const isModelExecution = (events: readonly BufferedEvent[]): boolean =>
   events.length > 0 && events.every((entry) => entry.event.category === 'provider');
 
+/**
+ * Per-side bound for exported generation content (a synthesis prompt fits in
+ * the adapter's 32,768-byte input cap; a reply in its 16,384-token output
+ * cap). The event pipeline's 1,024-char bound is far below prompt size, so
+ * the content channel carries its own larger one.
+ */
+const MAX_GENERATION_CONTENT_CHARS = 100_000;
+
+/**
+ * Path-redact, control-character-strip, bound, serialize, and bound one
+ * content payload. Strings are sanitized BEFORE serializing: JSON.stringify
+ * escapes control characters into legal `\u001b` text that a byte-oriented
+ * strip would miss, and the escape decodes back to the raw character when
+ * Langfuse parses the attribute. Redaction runs before bounding so a
+ * truncated absolute path cannot escape the pattern match. Returns
+ * undefined for unserializable payloads (dropped, fail-open).
+ */
+const sanitizeGenerationContent = (
+  content: unknown,
+  roots: readonly string[],
+): string | undefined => {
+  const clean = (value: unknown): unknown => {
+    if (typeof value === 'string') {
+      return sanitizeText(redactAbsolutePaths(value, roots), MAX_GENERATION_CONTENT_CHARS);
+    }
+    if (Array.isArray(value)) return value.map(clean);
+    if (value !== null && typeof value === 'object') {
+      return Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([key, entry]) => [key, clean(entry)]),
+      );
+    }
+    return value;
+  };
+  let serialized: string;
+  try {
+    serialized = JSON.stringify(clean(content)) ?? String(content);
+  } catch {
+    return undefined;
+  }
+  // The total bound across the payload; the strings inside are already clean.
+  return sanitizeText(serialized, MAX_GENERATION_CONTENT_CHARS);
+};
+
+/** Sanitized generation content by executionId, rendered onto input/output. */
+export type GenerationContentAttributes = ReadonlyMap<string, { input?: string; output?: string }>;
+
 /** The sanitized observation metadata: the whole event, bounded by the sanitizer. */
 const eventMetadataAttribute = (event: DiagnosticEventType): OtlpAttribute =>
   str('langfuse.observation.metadata.event', JSON.stringify(event));
@@ -152,12 +208,16 @@ export interface LangfuseOtlpBody {
 /**
  * The sanitized OTLP/HTTP JSON request body for a set of buffered events.
  * Pure, so tests pin the exact mapping: one trace per runId, one root span
- * carrying the trace context, one child span per execution (generation when
- * the execution is a model call), and one `event` span per diagnostic event.
+ * carrying the trace context (and the run-summary input/output Langfuse
+ * renders at trace level), one child span per execution (generation when
+ * the execution is a model call), and one `event` span per diagnostic
+ * event. Generation content (opt-in capture) is pre-sanitized by the
+ * recorder and rendered wholesale onto the generation's input/output.
  */
 export function langfuseOtlpRequestBody(
   buffered: readonly BufferedEvent[],
   context: LangfuseTraceContext = {},
+  generationContent: GenerationContentAttributes = new Map(),
 ): LangfuseOtlpBody {
   const traces = new Map<
     string,
@@ -222,7 +282,12 @@ export function langfuseOtlpRequestBody(
       (max, entry) => (entry.event.at > max ? entry.event.at : max),
       trace.start,
     );
-    // The root span creates the trace; its name is the trace name.
+    const lastEntry = all.reduce((latest, entry) =>
+      entry.event.at > latest.event.at ? entry : latest,
+    );
+    // The root span creates the trace; its name is the trace name. Langfuse
+    // renders the trace-level Input/Output from the root observation's, so
+    // they carry the run summary — never model content.
     spans.push({
       traceId,
       spanId: spanIdOf(`root:${traceId}`),
@@ -234,10 +299,28 @@ export function langfuseOtlpRequestBody(
         ...attributesForTrace,
         str('langfuse.observation.type', 'span'),
         str('langfuse.observation.metadata.events', String(all.length)),
+        str(
+          'langfuse.observation.input',
+          JSON.stringify({
+            name: traceName,
+            ...(context.sessionId !== undefined ? { sessionId: context.sessionId } : {}),
+            ...context.metadata,
+          }),
+        ),
+        str(
+          'langfuse.observation.output',
+          JSON.stringify({
+            eventsExported: all.length,
+            lastEvent: lastEntry.event.code,
+            endedAt: end,
+          }),
+        ),
       ],
     });
     for (const span of trace.spans.values()) {
-      spans.push(otlpSpan(traceId, spanIdOf(`root:${traceId}`), span, attributesForTrace));
+      spans.push(
+        otlpSpan(traceId, spanIdOf(`root:${traceId}`), span, attributesForTrace, generationContent),
+      );
       const parentSpanId = span.id;
       for (const entry of span.events) {
         spans.push(otlpEventSpan(traceId, parentSpanId, entry, attributesForTrace));
@@ -270,6 +353,7 @@ function otlpSpan(
   rootSpanId: string,
   span: PlannedSpan,
   traceAttributes: readonly OtlpAttribute[],
+  generationContent: GenerationContentAttributes = new Map(),
 ): Record<string, unknown> {
   const events = span.events;
   const final = events[events.length - 1]!.event;
@@ -288,6 +372,10 @@ function otlpSpan(
   ];
   if (span.observationType === 'generation') {
     const usage = final.usage ?? started.usage;
+    // Opt-in content capture: the sanitized prompt/reply replaces the
+    // content-free request shape when the channel delivered one.
+    const content =
+      final.executionId !== undefined ? generationContent.get(final.executionId) : undefined;
     const callType =
       typeof final.detail === 'object' &&
       final.detail !== null &&
@@ -327,34 +415,36 @@ function otlpSpan(
         : []),
       str(
         'langfuse.observation.input',
-        JSON.stringify({
-          role: started.role ?? final.role ?? 'unknown',
-          callType,
-          model:
-            typeof started.detail === 'object' &&
-            started.detail !== null &&
-            'model' in started.detail
-              ? (started.detail as Record<string, unknown>).model
-              : undefined,
-          requestBytes:
-            typeof started.detail === 'object' &&
-            started.detail !== null &&
-            'requestBytes' in started.detail
-              ? (started.detail as Record<string, unknown>).requestBytes
-              : undefined,
-        }),
+        content?.input ??
+          JSON.stringify({
+            role: started.role ?? final.role ?? 'unknown',
+            callType,
+            model:
+              typeof started.detail === 'object' &&
+              started.detail !== null &&
+              'model' in started.detail
+                ? (started.detail as Record<string, unknown>).model
+                : undefined,
+            requestBytes:
+              typeof started.detail === 'object' &&
+              started.detail !== null &&
+              'requestBytes' in started.detail
+                ? (started.detail as Record<string, unknown>).requestBytes
+                : undefined,
+          }),
       ),
       str(
         'langfuse.observation.output',
-        JSON.stringify({
-          status: final.status,
-          elapsedMs: usage?.elapsedMs ?? final.elapsedMs ?? 0,
-          estimatedCostUsd: usage?.estimatedCostUsd,
-          incomplete:
-            usage?.inputTokens === undefined &&
-            usage?.outputTokens === undefined &&
-            usage?.estimatedCostUsd === undefined,
-        }),
+        content?.output ??
+          JSON.stringify({
+            status: final.status,
+            elapsedMs: usage?.elapsedMs ?? final.elapsedMs ?? 0,
+            estimatedCostUsd: usage?.estimatedCostUsd,
+            incomplete:
+              usage?.inputTokens === undefined &&
+              usage?.outputTokens === undefined &&
+              usage?.estimatedCostUsd === undefined,
+          }),
       ),
     );
   }
@@ -432,11 +522,15 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly batchSize: number;
   private readonly maxBuffered: number;
+  private readonly maxContentEntries: number;
   private readonly redactRoots: readonly string[];
   private readonly authHeader: string;
   private readonly traceContext: LangfuseTraceContext;
+  private readonly captureContent: boolean;
 
   private buffer: BufferedEvent[] = [];
+  /** Sanitized prompt/reply by executionId, exported with the generation span. */
+  private readonly generationContent = new Map<string, { input?: string; output?: string }>();
   private flushChain: Promise<void> = Promise.resolve();
   private readonly counters: LangfuseSpanStats = {
     accepted: 0,
@@ -450,8 +544,10 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     this.fetchImpl = options.fetch ?? ((url, init) => fetch(url, init));
     this.batchSize = Math.max(1, options.batchSize ?? 20);
     this.maxBuffered = options.maxBuffered ?? Math.max(1000, this.batchSize);
+    this.maxContentEntries = Math.max(1, options.maxContentEntries ?? 500);
     this.redactRoots = options.redactRoots ?? [];
     this.traceContext = options.trace ?? {};
+    this.captureContent = options.captureContent === true;
     const credentials = Buffer.from(`${options.publicKey}:${options.secretKey}`, 'utf8').toString(
       'base64',
     );
@@ -504,6 +600,28 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     );
   }
 
+  /**
+   * The opt-in content channel (`DiagnosticRecorder.recordGeneration`):
+   * store this call's sanitized prompt or reply for its generation span.
+   * Ignored unless the sink was built with `captureContent`. Bounded — the
+   * oldest generation's content is dropped first — and never written into
+   * the `record` event pipeline.
+   */
+  recordGeneration(content: GenerationContent): void {
+    if (!this.captureContent) return;
+    const serialized = sanitizeGenerationContent(content.content, this.redactRoots);
+    if (serialized === undefined) return;
+    const entry = this.generationContent.get(content.executionId) ?? {};
+    if (content.side === 'input') entry.input = serialized;
+    else entry.output = serialized;
+    this.generationContent.set(content.executionId, entry);
+    while (this.generationContent.size > this.maxContentEntries) {
+      const oldest = this.generationContent.keys().next();
+      if (oldest.done === true) break;
+      this.generationContent.delete(oldest.value);
+    }
+  }
+
   /** Wait for all scheduled sends, then send whatever is still buffered. */
   async flush(): Promise<LangfuseSpanStats> {
     await this.flushChain.catch(() => {});
@@ -522,34 +640,50 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     if (this.buffer.length === 0) return;
     const batch = this.buffer;
     this.buffer = [];
-    const body = JSON.stringify(langfuseOtlpRequestBody(batch, this.traceContext));
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      try {
-        const response = await this.fetchImpl(`${this.baseUrl}/api/public/otel/v1/traces`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: this.authHeader,
-            'x-langfuse-ingestion-version': '4',
-          },
-          body,
-        });
-        if (response.status === 429 || response.status >= 500) {
+    const batchExecutionIds = new Set(
+      batch.flatMap((entry) =>
+        entry.event.executionId !== undefined ? [entry.event.executionId] : [],
+      ),
+    );
+    const contentForBatch = new Map<string, { input?: string; output?: string }>();
+    for (const executionId of batchExecutionIds) {
+      const entry = this.generationContent.get(executionId);
+      if (entry !== undefined) contentForBatch.set(executionId, entry);
+    }
+    const body = JSON.stringify(langfuseOtlpRequestBody(batch, this.traceContext, contentForBatch));
+    try {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        try {
+          const response = await this.fetchImpl(`${this.baseUrl}/api/public/otel/v1/traces`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: this.authHeader,
+              'x-langfuse-ingestion-version': '4',
+            },
+            body,
+          });
+          if (response.status === 429 || response.status >= 500) {
+            if (attempt === 0) continue;
+            this.counters.dropped += batch.length;
+            return;
+          }
+          if (!response.ok) {
+            this.counters.rejected += batch.length;
+            return;
+          }
+          this.counters.sent += batch.length;
+          return;
+        } catch {
           if (attempt === 0) continue;
           this.counters.dropped += batch.length;
           return;
         }
-        if (!response.ok) {
-          this.counters.rejected += batch.length;
-          return;
-        }
-        this.counters.sent += batch.length;
-        return;
-      } catch {
-        if (attempt === 0) continue;
-        this.counters.dropped += batch.length;
-        return;
       }
+    } finally {
+      // Export is fail-open: whatever happened on the wire, this batch's
+      // content is spent (kept memory bounded for the next one).
+      for (const executionId of batchExecutionIds) this.generationContent.delete(executionId);
     }
   }
 }
@@ -571,6 +705,14 @@ export interface LangfuseSinkOptions {
   redactRoots?: readonly string[];
   /** Trace-level context stamped onto every exported span of a run. */
   trace?: LangfuseTraceContext;
+  /**
+   * Opt in to exporting model prompts and replies: generation spans then
+   * carry the real input/output through the content channel — path-redacted,
+   * control-character-stripped, bounded per side. Off by default.
+   */
+  captureContent?: boolean;
+  /** Bound on tracked generations' content; the oldest is dropped first. */
+  maxContentEntries?: number;
 }
 
 export type LangfuseConfigurationResult =

@@ -2,7 +2,12 @@
 import type { PassageSupportRequest, PassageSupportReviewer } from '../evidence/verify-claims.js';
 import { supportReviewFailureOf } from '../evidence/verify-claims.js';
 import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
-import { emitEvent, normalizeFailure, type DiagnosticRecorder } from './diagnostics.js';
+import {
+  emitEvent,
+  normalizeFailure,
+  type DiagnosticRecorder,
+  type GenerationContent,
+} from './diagnostics.js';
 
 export type EvaluationModelCallType = 'synthesis' | 'support-review';
 
@@ -12,9 +17,26 @@ export interface ModelCallObserverOptions {
   getRunId: () => string | undefined;
   getTaskId?: () => string | undefined;
   redactRoots?: readonly string[];
+  /**
+   * Deliver each call's prompt and reply through the recorder's opt-in
+   * content channel (`DiagnosticRecorder.recordGeneration`). The regular
+   * diagnostic events stay content-free either way; recorders without the
+   * channel receive nothing.
+   */
+  captureContent?: boolean;
   /** Test clock; production uses wall time for diagnostic timing only. */
   now?: () => number;
 }
+
+/** Deliver one content payload to the opt-in channel; never affects the run. */
+const deliverContent = (options: ModelCallObserverOptions, content: GenerationContent): void => {
+  if (options.captureContent !== true) return;
+  try {
+    options.recorder.recordGeneration?.(content);
+  } catch {
+    // Content capture is diagnostics; a broken channel never affects the run.
+  }
+};
 
 type EvaluationRuntime = {
   launchSubagent(request: SubagentRequest): Promise<SubagentResult>;
@@ -194,10 +216,25 @@ export function observeEvaluationRuntime(
         requestBytes,
         elapsedMs: 0,
       });
+      deliverContent(options, {
+        executionId,
+        side: 'input',
+        content: {
+          role: request.role,
+          callType,
+          systemPrompt: request.systemPrompt,
+          task: request.task,
+        },
+      });
       try {
         const result = await runtime.launchSubagent(request);
         const elapsedMs = Math.max(0, observer.now() - startedAt);
         const usage = measuredUsage(result.usage, elapsedMs);
+        deliverContent(options, {
+          executionId,
+          side: 'output',
+          content: { status: 'completed', finalText: result.finalText },
+        });
         observer.emit(callType, 'completed', {
           executionId,
           role: request.role,
@@ -209,13 +246,19 @@ export function observeEvaluationRuntime(
       } catch (error) {
         const elapsedMs = Math.max(0, observer.now() - startedAt);
         const usage = errorUsage(error, elapsedMs);
+        const failure = safeFailure(callType, error, options.redactRoots ?? []);
+        deliverContent(options, {
+          executionId,
+          side: 'output',
+          content: { status: 'failed', error: failure },
+        });
         observer.emit(callType, 'failed', {
           executionId,
           role: request.role,
           requestBytes,
           elapsedMs,
           ...(usage !== undefined ? { usage } : {}),
-          error: safeFailure(callType, error, options.redactRoots ?? []),
+          error: failure,
         });
         throw error;
       }
@@ -248,10 +291,16 @@ export function observeSupportReviewer(
         requestBytes,
         elapsedMs: 0,
       });
+      deliverContent(options, { executionId, side: 'input', content: request });
       try {
         const result = reviewer.reviewSupport(request);
         const elapsedMs = Math.max(0, observer.now() - startedAt);
         const usage = spendingDelta(before, spendingOf(reviewer), elapsedMs);
+        deliverContent(options, {
+          executionId,
+          side: 'output',
+          content: { status: 'completed', outcome: result.outcome, rationale: result.rationale },
+        });
         observer.emit(callType, 'completed', {
           executionId,
           role,
@@ -271,6 +320,12 @@ export function observeSupportReviewer(
         // when it was available. The reviewer's cumulative spending may use
         // a conservative reservation, which must not be exported as measured.
         const usage = errorUsage(error, elapsedMs);
+        const normalized = safeFailure(callType, error, options.redactRoots ?? []);
+        deliverContent(options, {
+          executionId,
+          side: 'output',
+          content: { status: phase, error: normalized },
+        });
         observer.emit(callType, phase, {
           executionId,
           role,
@@ -278,7 +333,7 @@ export function observeSupportReviewer(
           elapsedMs,
           ...(usage !== undefined ? { usage } : {}),
           ...(failure !== undefined ? { failureCategory: failure.category } : {}),
-          error: safeFailure(callType, error, options.redactRoots ?? []),
+          error: normalized,
         });
         throw error;
       }

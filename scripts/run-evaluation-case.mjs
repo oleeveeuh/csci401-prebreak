@@ -40,6 +40,9 @@
  * gitignored `.env`, which this CLI loads in every mode — the run's events
  * are exported to that Langfuse project as one trace per run over the OTLP
  * v4 endpoint. No keys, no export; nothing else about the run changes.
+ * Content capture is its own opt-in: with LANGFUSE_CAPTURE_CONTENT=true,
+ * each live model call's prompt and reply are exported with its generation
+ * (path-redacted and bounded); off, generations carry only safe metadata.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -126,13 +129,19 @@ if (existsSync(envPath)) loadEnvFile(envPath);
 // the runtime here — the composition root, where the model id is known.
 // Absolute paths never enter the export (redactRoots); trace metadata stays
 // non-sensitive by construction (caseId, runDate, gitHead — no paths).
+// LANGFUSE_CAPTURE_CONTENT=true additionally exports each generation's
+// prompt and reply (the content channel; see docs/diagnostics.md).
 const gitRevision = gitHead();
+const captureContent = ['1', 'true'].includes(
+  (process.env['LANGFUSE_CAPTURE_CONTENT'] ?? '').trim().toLowerCase(),
+);
 const langfuseConfiguration = langfuseConfigurationFromEnv({
   redactRoots: [projectRoot],
   // Evaluation runs flush once on exit so a complete run is assembled into
   // one coherent OTLP payload. Memory remains bounded at 1,000 safe events.
   batchSize: 1000,
   maxBuffered: 1000,
+  captureContent,
   trace: {
     name: 'evaluation-run',
     sessionId: loaded.caseId,
@@ -151,6 +160,12 @@ if (
 }
 const langfuseSink =
   langfuseConfiguration.status === 'enabled' ? langfuseConfiguration.sink : undefined;
+if (langfuseSink !== undefined && captureContent) {
+  console.log(
+    'langfuse: content capture on (LANGFUSE_CAPTURE_CONTENT) — ' +
+      'model prompts and replies export with the generation spans',
+  );
+}
 // The runner announces its runId with the first event; launch events use it
 // so generations land on the same trace as the bridged run events.
 let currentRunId;
@@ -220,6 +235,7 @@ if (live) {
           getRunId: () => currentRunId,
           getTaskId: () => currentTaskId,
           redactRoots: [projectRoot],
+          captureContent,
         });
   // PB-049: the passage-support reviewer is an explicit opt-in (--support-reviewer).
   // It shares the run's cost budget; its request cap is its own (maxRequests,
@@ -249,6 +265,7 @@ if (live) {
           getRunId: () => currentRunId,
           getTaskId: () => currentTaskId,
           redactRoots: [projectRoot],
+          captureContent,
         });
   liveOptions = {
     runtime: observedRuntime,
