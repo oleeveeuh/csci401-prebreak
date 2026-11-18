@@ -472,11 +472,7 @@ const scriptedFetch = async (url, init) => {
   wire.push({ url: String(url), body: JSON.parse(String(init.body)) });
   // Response is a Node 18+ global; this script's ESLint env is script-scoped.
   // eslint-disable-next-line no-undef
-  const response = new Response(
-    JSON.stringify({ results: wire.at(-1).body.batch.map(() => ({ status: 'SUCCESS' })) }),
-    { status: 207 },
-  );
-  return response;
+  return new Response('', { status: 200 });
 };
 const langfuse = new LangfuseDiagnosticRecorder({
   publicKey: 'pk-lf-demo-not-real',
@@ -491,17 +487,29 @@ for (const entry of readDiagnosticEvents(workspace, 'diagnostics/events.jsonl'))
   langfuse.record(entry);
 for (const entry of scoutRecorder.all) langfuse.record(entry);
 const sinkStats = await langfuse.flush();
-const batch = wire[0].body.batch;
+const spans = wire[0].body.resourceSpans
+  .flatMap((resource) => resource.scopeSpans)
+  .flatMap((scope) => scope.spans);
+const attrOf = (span, key) => span.attributes.find((entry) => entry.key === key)?.value.stringValue;
 const byType = {};
-for (const item of batch) byType[item.type] = (byType[item.type] ?? 0) + 1;
-console.log(`   one POST to ${wire[0].url} with ${batch.length} items: ${JSON.stringify(byType)}`);
-const spanNames = batch.filter((item) => item.type === 'span-create').map((item) => item.body.name);
+for (const span of spans) {
+  const type = attrOf(span, 'langfuse.observation.type') ?? 'span';
+  byType[type] = (byType[type] ?? 0) + 1;
+}
 console.log(
-  `   spans (one per execution): ${spanNames.slice(0, 3).join(', ')}${spanNames.length > 3 ? ' …' : ''}`,
+  `   one POST to ${wire[0].url} (OTLP v4) with ${spans.length} spans: ${JSON.stringify(byType)}`,
 );
-const sample = batch.find((item) => item.type === 'event-create');
-console.log(`   example event: ${sample.body.name} (level ${sample.body.level})`);
-const wireText = JSON.stringify(batch);
+const executionNames = spans
+  .filter((span) => attrOf(span, 'langfuse.observation.type') === 'span' && span.parentSpanId)
+  .map((span) => span.name);
+console.log(
+  `   spans (one per execution): ${executionNames.slice(0, 3).join(', ')}${executionNames.length > 3 ? ' …' : ''}`,
+);
+const sample = spans.find((span) => attrOf(span, 'langfuse.observation.type') === 'event');
+console.log(
+  `   example event: ${sample.name} (level ${attrOf(sample, 'langfuse.observation.level')})`,
+);
+const wireText = JSON.stringify(spans);
 assert.ok(!wireText.includes(workspace), 'the wire payload must be redacted');
 // eslint-disable-next-line no-control-regex
 assert.ok(!/[\u0000-\u001f]/.test(wireText), 'control characters must be stripped');

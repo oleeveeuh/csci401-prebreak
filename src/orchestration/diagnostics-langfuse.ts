@@ -1,37 +1,44 @@
-/**
- * Langfuse export for diagnostic events (PB-048).
+/** Langfuse export for diagnostic events (PB-048, OTLP v4 transport).
  *
  * A `DiagnosticRecorder` that ships sanitized events to a Langfuse project
- * (cloud or self-hosted) through the public ingestion API — plain `fetch`,
- * no new dependency. Opt-in: the recorder exists only when API keys are
- * configured (LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL),
- * so demos and tests stay credential-free by default.
+ * through the OTLP/HTTP JSON endpoint (`POST /api/public/otel/v1/traces`)
+ * with the `x-langfuse-ingestion-version: 4` header. Plain `fetch`, no new
+ * dependency. Opt-in: the recorder exists only when API keys are configured
+ * (LANGFUSE_PUBLIC_KEY / LANGFUSE_SECRET_KEY / LANGFUSE_BASE_URL), so demos
+ * and tests stay credential-free by default.
  *
- * Mapping (docs/diagnostics.md "Exporting to Langfuse"):
+ * Why OTLP: Langfuse deprecated trace/observation events on the legacy
+ * `/api/public/ingestion` path (cloud serves them only until 2026-11-16);
+ * the v4 transport is the supported write path. This module maps the
+ * repository's event stream onto it as follows:
  *
- *   runId                -> one Langfuse trace per run (name "prebreak-run",
- *                          sessionId groups a task's runs together)
- *   executionId          -> one SPAN per execution (start = first event,
- *                          end = last), so the UI shows the per-delegation
- *                          waterfall the trace summary prints
- *   each DiagnosticEvent -> one EVENT observation nested under its
- *                          execution's span (or the trace), named by its
- *                          stable code, with the event's severity mapped to
- *                          Langfuse's level and the full sanitized event
- *                          carried as metadata
+ *   runId                     -> one OTEL trace (32-hex id) per run
+ *   the run itself            -> one root span named from the trace context
+ *                                (default `prebreak-run`), carrying the
+ *                                Langfuse trace attributes (name, session,
+ *                                user, tags, environment, metadata)
+ *   executionId               -> one child span per execution; when every
+ *                                event in the execution is a `provider`
+ *                                model call, the span is a Langfuse
+ *                                `generation` (model name + usage details)
+ *   each DiagnosticEvent      -> one `event`-typed zero-duration child
+ *                                span named by its stable code, level from
+ *                                severity, the sanitized event as metadata
  *
  * Safety, in order: `sanitizeEvent` runs BEFORE anything is buffered (same
  * redaction as the JSONL recorder — no absolute paths, no control
  * characters, bounded text, no prompts or model replies); ids are
- * deterministic hashes of content, so a re-send is an idempotent upsert,
- * never a duplicate; export is fail-open like every other emit path — a
- * network failure is counted and dropped, never thrown into the run.
+ * deterministic hashes of correlation identity; export is fail-open like
+ * every other emit path —
+ * a network failure is counted and dropped, never thrown into the run.
+ * Trace-level input/output are not emitted: research content and model text
+ * stay out of the observability vendor by design.
  */
 import { createHash } from 'node:crypto';
 import type { DiagnosticEvent as DiagnosticEventType } from '../schemas/diagnostics.js';
 import { sanitizeEvent, type DiagnosticRecorder } from './diagnostics.js';
 
-/** Langfuse observation levels. */
+/** Langfuse observation levels (ingested from span status or the level attribute). */
 type LangfuseLevel = 'DEBUG' | 'DEFAULT' | 'WARNING' | 'ERROR';
 
 const LEVEL_BY_SEVERITY: Record<string, LangfuseLevel> = {
@@ -48,9 +55,31 @@ const SEVERITY_DROP_ORDER: Record<string, number> = {
   error: 3,
 };
 
-/** 32-hex ids: Langfuse's canonical id shape; deterministic for idempotent upserts. */
-const sha32 = (seed: string): string =>
+/** OTEL trace ids are 16 bytes (32 hex); span ids are 8 bytes (16 hex). */
+const traceIdOf = (seed: string): string =>
   createHash('sha256').update(seed).digest('hex').slice(0, 32);
+const spanIdOf = (seed: string): string =>
+  createHash('sha256').update(seed).digest('hex').slice(0, 16);
+
+/** ISO timestamp -> OTLP startTimeUnixNano (a string: 64-bit values travel as strings in OTLP JSON). */
+const unixNanoOf = (iso: string): string => String(Date.parse(iso) * 1_000_000);
+
+/** One OTLP attribute; scalar values use the Protobuf-JSON AnyValue wrappers. */
+type OtlpValue =
+  | { stringValue: string }
+  | { boolValue: boolean }
+  | { intValue: string }
+  | { arrayValue: { values: OtlpValue[] } };
+type OtlpAttribute = { key: string; value: OtlpValue };
+
+const str = (key: string, value: string): OtlpAttribute => ({
+  key,
+  value: { stringValue: value },
+});
+const strArray = (key: string, values: readonly string[]): OtlpAttribute => ({
+  key,
+  value: { arrayValue: { values: values.map((v) => ({ stringValue: v })) } },
+});
 
 interface BufferedEvent {
   event: DiagnosticEventType;
@@ -59,74 +88,85 @@ interface BufferedEvent {
   spanId: string | undefined;
 }
 
-export interface LangfuseSinkStats {
+/** Trace-level context stamped onto every exported span of a run. */
+export interface LangfuseTraceContext {
+  /** The trace (and root span) name; stable and low-cardinality. Default `prebreak-run`. */
+  name?: string;
+  /** Groups runs, e.g. the evaluation case id. */
+  sessionId?: string;
+  userId?: string;
+  /** Immutable at creation time; known-upfront dimensions only (mode, feature). */
+  tags?: readonly string[];
+  /** `production` / `staging` / `development`, or a custom environment name. */
+  environment?: string;
+  release?: string;
+  version?: string;
+  /** JSON-serialized per key onto `langfuse.trace.metadata.<key>`. */
+  metadata?: Record<string, unknown>;
+}
+
+export interface LangfuseSpanStats {
   /** Events accepted into the buffer (post-sanitization). */
   accepted: number;
-  /** Events delivered to Langfuse (SUCCESS at the ingestion API). */
+  /** Events exported in POSTs the endpoint accepted (HTTP 2xx). */
   sent: number;
-  /** Events that reached Langfuse but the item was rejected. */
+  /** Events the endpoint refused (per-item accounting is not part of OTLP). */
   rejected: number;
   /** Events dropped: buffer overflow or a failed POST (fail-open). */
   dropped: number;
 }
 
-export type LangfuseIngestionItem = {
-  type: 'trace-create' | 'span-create' | 'event-create';
-  id: string;
-  body: Record<string, unknown>;
-};
+const NOTABLE_STATUSES: ReadonlySet<string> = new Set([
+  'failed',
+  'rejected',
+  'denied',
+  'cancelled',
+]);
 
-const eventObservation = (
-  traceId: string,
-  spanId: string | undefined,
-  entry: BufferedEvent,
-): LangfuseIngestionItem => {
-  const event = entry.event;
-  const serialized = JSON.stringify(event);
-  const notable =
-    event.severity === 'warning' ||
-    event.severity === 'error' ||
-    event.status === 'failed' ||
-    event.status === 'rejected' ||
-    event.status === 'denied' ||
-    event.status === 'cancelled';
-  return {
-    type: 'event-create',
-    id: sha32(`event-create:${traceId}:${serialized}`),
-    body: {
-      id: sha32(`obs:${traceId}:${serialized}`),
-      traceId,
-      ...(spanId !== undefined ? { parentObservationId: spanId } : {}),
-      name: event.code,
-      startTime: event.at,
-      level: LEVEL_BY_SEVERITY[event.severity] ?? 'DEFAULT',
-      ...(notable ? { statusMessage: event.error?.message ?? event.code } : {}),
-      metadata: { event: event as unknown },
-    },
-  };
-};
+const isModelExecution = (events: readonly BufferedEvent[]): boolean =>
+  events.length > 0 && events.every((entry) => entry.event.category === 'provider');
+
+/** The sanitized observation metadata: the whole event, bounded by the sanitizer. */
+const eventMetadataAttribute = (event: DiagnosticEventType): OtlpAttribute =>
+  str('langfuse.observation.metadata.event', JSON.stringify(event));
+
+interface PlannedSpan {
+  id: string;
+  parentSpanId: string | undefined;
+  name: string;
+  start: DiagnosticEventType['at'];
+  end: DiagnosticEventType['at'];
+  events: BufferedEvent[];
+  /** `generation` for model executions, `event` for zero-duration observations, else `span`. */
+  observationType: 'span' | 'generation' | 'event';
+}
+
+/** The OTLP/HTTP JSON body shape the sink POSTs (one resource, one scope). */
+export interface LangfuseOtlpBody {
+  resourceSpans: Array<{
+    resource: { attributes: OtlpAttribute[] };
+    scopeSpans: Array<{ scope: { name: string; version: string }; spans: unknown[] }>;
+  }>;
+}
 
 /**
- * The sanitized Langfuse ingestion payload for a set of buffered events.
- * Pure, so tests pin the exact mapping: one trace-create per trace, one
- * span-create per execution (start = first event, end = last), one
- * event-create per event nested under its span.
+ * The sanitized OTLP/HTTP JSON request body for a set of buffered events.
+ * Pure, so tests pin the exact mapping: one trace per runId, one root span
+ * carrying the trace context, one child span per execution (generation when
+ * the execution is a model call), and one `event` span per diagnostic event.
  */
-export function langfuseIngestionItems(
+export function langfuseOtlpRequestBody(
   buffered: readonly BufferedEvent[],
-): LangfuseIngestionItem[] {
+  context: LangfuseTraceContext = {},
+): LangfuseOtlpBody {
   const traces = new Map<
     string,
-    {
-      start: string;
-      spans: Map<string, { start: string; end: string; events: BufferedEvent[] }>;
-      loose: BufferedEvent[];
-    }
+    { start: string; spans: Map<string, PlannedSpan>; loose: BufferedEvent[] }
   >();
   for (const entry of buffered) {
     const trace = traces.get(entry.traceId) ?? {
       start: entry.event.at,
-      spans: new Map<string, { start: string; end: string; events: BufferedEvent[] }>(),
+      spans: new Map<string, PlannedSpan>(),
       loose: [] as BufferedEvent[],
     };
     if (entry.event.at < trace.start) trace.start = entry.event.at;
@@ -134,51 +174,256 @@ export function langfuseIngestionItems(
       trace.loose.push(entry);
     } else {
       const span = trace.spans.get(entry.spanId) ?? {
+        id: entry.spanId,
+        parentSpanId: undefined,
+        name: entry.event.stage ?? entry.event.executionId ?? entry.spanId,
         start: entry.event.at,
         end: entry.event.at,
         events: [] as BufferedEvent[],
+        observationType: 'span' as const,
       };
       if (entry.event.at < span.start) span.start = entry.event.at;
       if (entry.event.at > span.end) span.end = entry.event.at;
       span.events.push(entry);
+      if (isModelExecution(span.events)) span.observationType = 'generation';
       trace.spans.set(entry.spanId, span);
     }
     traces.set(entry.traceId, trace);
   }
 
-  const items: LangfuseIngestionItem[] = [];
+  const traceName = context.name ?? 'prebreak-run';
+  const traceAttributes: OtlpAttribute[] = [
+    str('langfuse.trace.name', traceName),
+    ...(context.sessionId !== undefined ? [str('langfuse.session.id', context.sessionId)] : []),
+    ...(context.userId !== undefined ? [str('langfuse.user.id', context.userId)] : []),
+    ...(context.tags !== undefined && context.tags.length > 0
+      ? [strArray('langfuse.trace.tags', context.tags)]
+      : []),
+    ...(context.environment !== undefined
+      ? [str('langfuse.environment', context.environment)]
+      : []),
+    ...(context.release !== undefined ? [str('langfuse.release', context.release)] : []),
+    ...(context.version !== undefined ? [str('langfuse.version', context.version)] : []),
+    ...Object.entries(context.metadata ?? {}).map(([key, value]) =>
+      str(`langfuse.trace.metadata.${key}`, JSON.stringify(value)),
+    ),
+  ];
+
+  const spans: unknown[] = [];
   for (const [traceId, trace] of traces) {
-    const sample = [...trace.spans.values()].flatMap((span) => span.events)[0] ?? trace.loose[0];
-    if (sample === undefined) continue;
-    items.push({
-      type: 'trace-create',
-      id: sha32(`trace-create:${traceId}`),
-      body: {
-        id: traceId,
-        timestamp: trace.start,
-        name: 'prebreak-run',
-        metadata: { runId: sample.event.runId, taskId: sample.event.taskId },
-      },
+    const all = [...trace.spans.values()].flatMap((span) => span.events).concat(trace.loose);
+    if (all.length === 0) continue;
+    const runId = all.find((entry) => entry.event.runId !== undefined)?.event.runId;
+    const attributesForTrace = [
+      ...traceAttributes,
+      ...(runId !== undefined ? [str('langfuse.trace.metadata.runId', JSON.stringify(runId))] : []),
+    ];
+    const end = all.reduce(
+      (max, entry) => (entry.event.at > max ? entry.event.at : max),
+      trace.start,
+    );
+    // The root span creates the trace; its name is the trace name.
+    spans.push({
+      traceId,
+      spanId: spanIdOf(`root:${traceId}`),
+      name: traceName,
+      kind: 1,
+      startTimeUnixNano: unixNanoOf(trace.start),
+      endTimeUnixNano: unixNanoOf(end),
+      attributes: [
+        ...attributesForTrace,
+        str('langfuse.observation.type', 'span'),
+        str('langfuse.observation.metadata.events', String(all.length)),
+      ],
     });
-    for (const [spanId, span] of trace.spans) {
-      const sampleEvent = span.events[0]!.event;
-      items.push({
-        type: 'span-create',
-        id: sha32(`span-create:${traceId}:${spanId}`),
-        body: {
-          id: spanId,
-          traceId,
-          name: sampleEvent.executionId ?? spanId,
-          startTime: span.start,
-          endTime: span.end,
-          metadata: { executionId: sampleEvent.executionId, stage: sampleEvent.stage },
-        },
-      });
-      for (const entry of span.events) items.push(eventObservation(traceId, spanId, entry));
+    for (const span of trace.spans.values()) {
+      spans.push(otlpSpan(traceId, spanIdOf(`root:${traceId}`), span, attributesForTrace));
+      const parentSpanId = span.id;
+      for (const entry of span.events) {
+        spans.push(otlpEventSpan(traceId, parentSpanId, entry, attributesForTrace));
+      }
     }
-    for (const entry of trace.loose) items.push(eventObservation(traceId, undefined, entry));
+    for (const entry of trace.loose) {
+      spans.push(otlpEventSpan(traceId, spanIdOf(`root:${traceId}`), entry, attributesForTrace));
+    }
   }
-  return items;
+  return {
+    resourceSpans: [
+      {
+        resource: {
+          attributes: [str('service.name', 'prebreak')],
+        },
+        scopeSpans: [
+          {
+            scope: { name: 'prebreak-diagnostics', version: '1' },
+            spans: spans as Record<string, unknown>[],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** One execution (or generation) span with its trace context copied on. */
+function otlpSpan(
+  traceId: string,
+  rootSpanId: string,
+  span: PlannedSpan,
+  traceAttributes: readonly OtlpAttribute[],
+): Record<string, unknown> {
+  const events = span.events;
+  const final = events[events.length - 1]!.event;
+  const started = events[0]!.event;
+  const notable =
+    final.severity === 'warning' ||
+    final.severity === 'error' ||
+    NOTABLE_STATUSES.has(final.status);
+  const attributes: OtlpAttribute[] = [
+    ...traceAttributes,
+    str('langfuse.observation.type', span.observationType),
+    str('langfuse.observation.metadata.executionId', final.executionId ?? span.id),
+    ...(final.stage !== undefined ? [str('langfuse.observation.metadata.stage', final.stage)] : []),
+    str('langfuse.observation.metadata.eventCount', String(events.length)),
+    eventMetadataAttribute(final),
+  ];
+  if (span.observationType === 'generation') {
+    const usage = final.usage ?? started.usage;
+    const callType =
+      typeof final.detail === 'object' &&
+      final.detail !== null &&
+      'callType' in final.detail &&
+      typeof (final.detail as Record<string, unknown>).callType === 'string'
+        ? ((final.detail as Record<string, unknown>).callType as string)
+        : 'model';
+    const usageDetails = {
+      ...(usage?.inputTokens !== undefined ? { input: usage.inputTokens } : {}),
+      ...(usage?.outputTokens !== undefined ? { output: usage.outputTokens } : {}),
+    };
+    attributes.push(
+      // Verb-first, stable, low-cardinality: the dynamic bits live in metadata.
+      str('langfuse.observation.metadata.requestRole', started.role ?? final.role ?? 'unknown'),
+      {
+        key: 'langfuse.observation.model.name',
+        value: {
+          stringValue:
+            typeof final.detail === 'object' &&
+            final.detail !== null &&
+            'model' in final.detail &&
+            typeof (final.detail as Record<string, unknown>).model === 'string'
+              ? ((final.detail as Record<string, unknown>).model as string)
+              : 'unknown',
+        },
+      },
+      ...(Object.keys(usageDetails).length > 0
+        ? [str('langfuse.observation.usage_details', JSON.stringify(usageDetails))]
+        : []),
+      ...(usage?.estimatedCostUsd !== undefined
+        ? [
+            str(
+              'langfuse.observation.cost_details',
+              JSON.stringify({ total: usage.estimatedCostUsd }),
+            ),
+          ]
+        : []),
+      str(
+        'langfuse.observation.input',
+        JSON.stringify({
+          role: started.role ?? final.role ?? 'unknown',
+          callType,
+          model:
+            typeof started.detail === 'object' &&
+            started.detail !== null &&
+            'model' in started.detail
+              ? (started.detail as Record<string, unknown>).model
+              : undefined,
+          requestBytes:
+            typeof started.detail === 'object' &&
+            started.detail !== null &&
+            'requestBytes' in started.detail
+              ? (started.detail as Record<string, unknown>).requestBytes
+              : undefined,
+        }),
+      ),
+      str(
+        'langfuse.observation.output',
+        JSON.stringify({
+          status: final.status,
+          elapsedMs: usage?.elapsedMs ?? final.elapsedMs ?? 0,
+          estimatedCostUsd: usage?.estimatedCostUsd,
+          incomplete:
+            usage?.inputTokens === undefined &&
+            usage?.outputTokens === undefined &&
+            usage?.estimatedCostUsd === undefined,
+        }),
+      ),
+    );
+  }
+  if (final.severity === 'warning' || final.severity === 'error') {
+    attributes.push({
+      key: 'langfuse.observation.level',
+      value: { stringValue: LEVEL_BY_SEVERITY[final.severity] ?? 'DEFAULT' },
+    });
+  }
+  return {
+    traceId,
+    spanId: span.id,
+    parentSpanId:
+      started.parentExecutionId !== undefined
+        ? spanIdOf(`exec:${started.parentExecutionId}`)
+        : rootSpanId,
+    name:
+      span.observationType === 'generation'
+        ? typeof final.detail === 'object' &&
+          final.detail !== null &&
+          (final.detail as Record<string, unknown>).callType === 'support-review'
+          ? 'support-review-model-call'
+          : 'synthesis-model-call'
+        : (span.name ?? span.id),
+    kind: 1,
+    startTimeUnixNano: unixNanoOf(span.start),
+    endTimeUnixNano: unixNanoOf(span.end),
+    attributes,
+    ...(notable
+      ? {
+          status: {
+            code: 2,
+            message: final.error?.message ?? final.code,
+          },
+        }
+      : {}),
+  };
+}
+
+/** One zero-duration `event` observation span named by its stable code. */
+function otlpEventSpan(
+  traceId: string,
+  parentSpanId: string,
+  entry: BufferedEvent,
+  traceAttributes: readonly OtlpAttribute[],
+): Record<string, unknown> {
+  const event = entry.event;
+  const notable =
+    event.severity === 'warning' ||
+    event.severity === 'error' ||
+    NOTABLE_STATUSES.has(event.status);
+  return {
+    traceId,
+    spanId: spanIdOf(`obs:${traceId}:${JSON.stringify(event)}`),
+    parentSpanId,
+    name: event.code,
+    kind: 1,
+    startTimeUnixNano: unixNanoOf(event.at),
+    endTimeUnixNano: unixNanoOf(event.at),
+    attributes: [
+      ...traceAttributes,
+      str('langfuse.observation.type', 'event'),
+      str('langfuse.observation.level', LEVEL_BY_SEVERITY[event.severity] ?? 'DEFAULT'),
+      ...(notable
+        ? [str('langfuse.observation.status_message', event.error?.message ?? event.code)]
+        : []),
+      eventMetadataAttribute(event),
+    ],
+  };
 }
 
 /** Records diagnostic events to a Langfuse project. Opt-in; fail-open. */
@@ -189,10 +434,11 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
   private readonly maxBuffered: number;
   private readonly redactRoots: readonly string[];
   private readonly authHeader: string;
+  private readonly traceContext: LangfuseTraceContext;
 
   private buffer: BufferedEvent[] = [];
   private flushChain: Promise<void> = Promise.resolve();
-  private readonly counters: LangfuseSinkStats = {
+  private readonly counters: LangfuseSpanStats = {
     accepted: 0,
     sent: 0,
     rejected: 0,
@@ -205,6 +451,7 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     this.batchSize = Math.max(1, options.batchSize ?? 20);
     this.maxBuffered = options.maxBuffered ?? Math.max(1000, this.batchSize);
     this.redactRoots = options.redactRoots ?? [];
+    this.traceContext = options.trace ?? {};
     const credentials = Buffer.from(`${options.publicKey}:${options.secretKey}`, 'utf8').toString(
       'base64',
     );
@@ -212,7 +459,7 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
   }
 
   /** Counters so a caller can see export health without events about events. */
-  get stats(): LangfuseSinkStats {
+  get stats(): LangfuseSpanStats {
     return { ...this.counters };
   }
 
@@ -227,10 +474,10 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     this.counters.accepted += 1;
     this.accept({
       event,
-      traceId: sha32(
+      traceId: traceIdOf(
         event.runId !== undefined ? `run:${event.runId}` : `task:${event.taskId ?? 'unknown'}`,
       ),
-      spanId: event.executionId !== undefined ? sha32(`exec:${event.executionId}`) : undefined,
+      spanId: event.executionId !== undefined ? spanIdOf(`exec:${event.executionId}`) : undefined,
     });
   }
 
@@ -258,7 +505,7 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
   }
 
   /** Wait for all scheduled sends, then send whatever is still buffered. */
-  async flush(): Promise<LangfuseSinkStats> {
+  async flush(): Promise<LangfuseSpanStats> {
     await this.flushChain.catch(() => {});
     if (this.buffer.length > 0) {
       this.flushChain = this.flushChain.then(
@@ -275,16 +522,17 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
     if (this.buffer.length === 0) return;
     const batch = this.buffer;
     this.buffer = [];
-    const items = langfuseIngestionItems(batch);
+    const body = JSON.stringify(langfuseOtlpRequestBody(batch, this.traceContext));
     for (let attempt = 0; attempt < 2; attempt += 1) {
       try {
-        const response = await this.fetchImpl(`${this.baseUrl}/api/public/ingestion`, {
+        const response = await this.fetchImpl(`${this.baseUrl}/api/public/otel/v1/traces`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             Authorization: this.authHeader,
+            'x-langfuse-ingestion-version': '4',
           },
-          body: JSON.stringify({ batch: items, metadata: { app: 'prebreak' } }),
+          body,
         });
         if (response.status === 429 || response.status >= 500) {
           if (attempt === 0) continue;
@@ -292,17 +540,10 @@ export class LangfuseDiagnosticRecorder implements DiagnosticRecorder {
           return;
         }
         if (!response.ok) {
-          this.counters.dropped += batch.length;
+          this.counters.rejected += batch.length;
           return;
         }
-        const parsed = (await response.json().catch(() => undefined)) as
-          { results?: Array<{ status?: string }> } | undefined;
-        const results = parsed?.results ?? [];
-        for (const result of results) {
-          if (result.status === 'SUCCESS') this.counters.sent += 1;
-          else this.counters.rejected += 1;
-        }
-        if (results.length < items.length) this.counters.rejected += items.length - results.length;
+        this.counters.sent += batch.length;
         return;
       } catch {
         if (attempt === 0) continue;
@@ -328,6 +569,49 @@ export interface LangfuseSinkOptions {
   maxBuffered?: number;
   /** Absolute paths replaced with `<workspace>` before anything is buffered. */
   redactRoots?: readonly string[];
+  /** Trace-level context stamped onto every exported span of a run. */
+  trace?: LangfuseTraceContext;
+}
+
+export type LangfuseConfigurationResult =
+  | { status: 'disabled'; reason: 'not-configured' }
+  | {
+      status: 'disabled';
+      reason: 'incomplete-credentials';
+      missing: Array<'LANGFUSE_PUBLIC_KEY' | 'LANGFUSE_SECRET_KEY'>;
+    }
+  | { status: 'enabled'; sink: LangfuseDiagnosticRecorder };
+
+/** Resolve configuration without ever exposing a configured value. */
+export function langfuseConfigurationFromEnv(
+  options: Omit<LangfuseSinkOptions, 'publicKey' | 'secretKey' | 'baseUrl'> = {},
+  env: NodeJS.ProcessEnv = process.env,
+): LangfuseConfigurationResult {
+  const publicKey = env.LANGFUSE_PUBLIC_KEY?.trim() ?? '';
+  const secretKey = env.LANGFUSE_SECRET_KEY?.trim() ?? '';
+  if (publicKey === '' && secretKey === '') {
+    return { status: 'disabled', reason: 'not-configured' };
+  }
+  if (publicKey === '' || secretKey === '') {
+    return {
+      status: 'disabled',
+      reason: 'incomplete-credentials',
+      missing: [
+        ...(publicKey === '' ? (['LANGFUSE_PUBLIC_KEY'] as const) : []),
+        ...(secretKey === '' ? (['LANGFUSE_SECRET_KEY'] as const) : []),
+      ],
+    };
+  }
+  const baseUrl = env.LANGFUSE_BASE_URL?.trim();
+  return {
+    status: 'enabled',
+    sink: new LangfuseDiagnosticRecorder({
+      ...options,
+      publicKey,
+      secretKey,
+      ...(baseUrl !== undefined && baseUrl !== '' ? { baseUrl } : {}),
+    }),
+  };
 }
 
 /**
@@ -337,17 +621,8 @@ export interface LangfuseSinkOptions {
  */
 export function langfuseSinkFromEnv(
   options: Omit<LangfuseSinkOptions, 'publicKey' | 'secretKey' | 'baseUrl'> = {},
+  env: NodeJS.ProcessEnv = process.env,
 ): LangfuseDiagnosticRecorder | undefined {
-  const publicKey = process.env.LANGFUSE_PUBLIC_KEY;
-  const secretKey = process.env.LANGFUSE_SECRET_KEY;
-  if (publicKey === undefined || publicKey === '' || secretKey === undefined || secretKey === '') {
-    return undefined;
-  }
-  const baseUrl = process.env.LANGFUSE_BASE_URL;
-  return new LangfuseDiagnosticRecorder({
-    ...options,
-    publicKey,
-    secretKey,
-    ...(baseUrl !== undefined ? { baseUrl } : {}),
-  });
+  const result = langfuseConfigurationFromEnv(options, env);
+  return result.status === 'enabled' ? result.sink : undefined;
 }

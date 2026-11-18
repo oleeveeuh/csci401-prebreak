@@ -32,6 +32,7 @@ import {
 } from '../../src/evaluation/run-case.js';
 import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
 import type { PassageSupportReview } from '../../src/evidence/verify-claims.js';
+import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
 import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
 import {
   EvaluationRunRecord,
@@ -980,6 +981,27 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
       note: expect.stringMatching(/floor/) as string,
     });
     expect(record.metrics.budgetRecordedCostUsd).toMatchObject({ value: 'unavailable' });
+  });
+});
+
+describe('PB-048 diagnostics threading (evaluation runner)', () => {
+  it('emits verification boundary events onto the supplied recorder with the run id', async () => {
+    const out = roots.newRoot();
+    const recorder = new InMemoryDiagnosticRecorder();
+    const { record } = await runEvaluationCase({
+      ...baseOptions(syntheticCase(), out),
+      diagnostics: recorder,
+    });
+    expect(record.status).toBe('completed');
+    const verification = recorder.all.filter((event) => event.category === 'verification');
+    expect(verification.length).toBeGreaterThan(0);
+    for (const event of verification) {
+      expect(event.runId).toBe(record.runId);
+      expect(event.code).toMatch(/^verification\./);
+    }
+    const completed = verification.find((event) => event.code === 'verification.run.completed');
+    expect(completed).toBeDefined();
+    expect(completed!.detail).toMatchObject({ reviewer: 'none' });
   });
 });
 

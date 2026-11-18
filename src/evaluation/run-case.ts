@@ -111,6 +111,7 @@ import {
   type ZoningPlanningOutcome,
   type ZoningPlanningResolver,
 } from '../orchestration/zoning-planning.js';
+import type { DiagnosticRecorder } from '../orchestration/diagnostics.js';
 import { readResearchResult, saveResearchResult } from '../output/research-result.js';
 import {
   AssemblageManifest,
@@ -451,6 +452,12 @@ export interface RunEvaluationCaseOptions {
   };
   /** The externally supplied RunReference file: hashed, never read. */
   referencePath?: string;
+  /**
+   * PB-048 diagnostic recorder (e.g. the Langfuse export sink). When set,
+   * PB-038 claim verification emits its boundary events onto it with this
+   * run's id; a recorder failure never affects the run itself.
+   */
+  diagnostics?: DiagnosticRecorder;
   signal?: AbortSignal;
   /**
    * PB-053: allow a live run when an earlier live run of this case already sent
@@ -1641,6 +1648,8 @@ export async function runEvaluationCase(
       taskId,
       extractionPath: extracted.relativePath,
       verifiedOn: runDate,
+      ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
+      ...(options.diagnostics !== undefined ? { runId } : {}),
       ...(supportReviewer !== undefined ? { reviewer: supportReviewer } : {}),
     });
     const spendingAfter = reviewerSpending(supportReviewer);
