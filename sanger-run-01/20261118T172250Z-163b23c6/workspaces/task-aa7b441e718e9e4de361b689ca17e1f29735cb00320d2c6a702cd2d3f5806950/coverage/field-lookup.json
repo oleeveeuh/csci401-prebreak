@@ -1,0 +1,424 @@
+{
+  "version": 1,
+  "id": "prebreak-site-dossier",
+  "fieldCount": 139,
+  "fields": [
+    {
+      "id": "parcel.apn"
+    },
+    {
+      "id": "parcel.assessor_id"
+    },
+    {
+      "id": "parcel.situs_address"
+    },
+    {
+      "id": "parcel.city"
+    },
+    {
+      "id": "parcel.zip_code"
+    },
+    {
+      "id": "parcel.county"
+    },
+    {
+      "id": "parcel.state"
+    },
+    {
+      "id": "parcel.location"
+    },
+    {
+      "id": "parcel.boundary"
+    },
+    {
+      "id": "parcel.legal_description"
+    },
+    {
+      "id": "parcel.gross_acres"
+    },
+    {
+      "id": "parcel.net_acres"
+    },
+    {
+      "id": "parcel.lot_dimensions"
+    },
+    {
+      "id": "parcel.frontage"
+    },
+    {
+      "id": "parcel.current_use"
+    },
+    {
+      "id": "parcel.vacancy_status"
+    },
+    {
+      "id": "parcel.improvements"
+    },
+    {
+      "id": "ownership.vesting_owner"
+    },
+    {
+      "id": "ownership.owner_type"
+    },
+    {
+      "id": "ownership.mail_address"
+    },
+    {
+      "id": "ownership.title_vesting"
+    },
+    {
+      "id": "assessment.land_value"
+    },
+    {
+      "id": "assessment.improvement_value"
+    },
+    {
+      "id": "assessment.total_value"
+    },
+    {
+      "id": "assessment.year"
+    },
+    {
+      "id": "assessment.tax_amount"
+    },
+    {
+      "id": "assessment.tax_status"
+    },
+    {
+      "id": "transfer.last_date"
+    },
+    {
+      "id": "transfer.last_price"
+    },
+    {
+      "id": "transfer.instrument_type"
+    },
+    {
+      "id": "transfer.document_number"
+    },
+    {
+      "id": "transfer.prior_history"
+    },
+    {
+      "id": "jurisdiction.controlling_entity"
+    },
+    {
+      "id": "jurisdiction.coverage"
+    },
+    {
+      "id": "jurisdiction.planning_agency"
+    },
+    {
+      "id": "jurisdiction.sphere_or_annexation"
+    },
+    {
+      "id": "land_use.assessor_zoning"
+    },
+    {
+      "id": "land_use.base_zoning_code"
+    },
+    {
+      "id": "land_use.base_zoning_name"
+    },
+    {
+      "id": "land_use.general_plan_designation"
+    },
+    {
+      "id": "land_use.gp_density_min"
+    },
+    {
+      "id": "land_use.gp_density_max"
+    },
+    {
+      "id": "land_use.specific_plan"
+    },
+    {
+      "id": "land_use.planning_area"
+    },
+    {
+      "id": "land_use.overlay_zones"
+    },
+    {
+      "id": "land_use.housing_element_site"
+    },
+    {
+      "id": "land_use.housing_element_capacity"
+    },
+    {
+      "id": "land_use.growth_management_rule"
+    },
+    {
+      "id": "land_use.development_agreement"
+    },
+    {
+      "id": "land_use.existing_entitlements"
+    },
+    {
+      "id": "land_use.pending_applications"
+    },
+    {
+      "id": "land_use.coastal_status"
+    },
+    {
+      "id": "land_use.airport_influence"
+    },
+    {
+      "id": "land_use.tribal_jurisdiction"
+    },
+    {
+      "id": "standards.allowed_uses"
+    },
+    {
+      "id": "standards.max_density"
+    },
+    {
+      "id": "standards.max_units"
+    },
+    {
+      "id": "standards.max_far"
+    },
+    {
+      "id": "standards.max_height"
+    },
+    {
+      "id": "standards.max_stories"
+    },
+    {
+      "id": "standards.max_lot_coverage"
+    },
+    {
+      "id": "standards.min_lot_area"
+    },
+    {
+      "id": "standards.front_setback"
+    },
+    {
+      "id": "standards.side_setback"
+    },
+    {
+      "id": "standards.rear_setback"
+    },
+    {
+      "id": "standards.open_space"
+    },
+    {
+      "id": "standards.landscaping"
+    },
+    {
+      "id": "standards.parking"
+    },
+    {
+      "id": "standards.loading"
+    },
+    {
+      "id": "standards.design_review"
+    },
+    {
+      "id": "standards.inclusionary"
+    },
+    {
+      "id": "standards.affordability"
+    },
+    {
+      "id": "standards.unit_mix"
+    },
+    {
+      "id": "standards.impact_fees"
+    },
+    {
+      "id": "physical.topography"
+    },
+    {
+      "id": "physical.slope"
+    },
+    {
+      "id": "physical.soil_series"
+    },
+    {
+      "id": "physical.geotechnical"
+    },
+    {
+      "id": "physical.liquefaction"
+    },
+    {
+      "id": "physical.fault_zone"
+    },
+    {
+      "id": "physical.landslide"
+    },
+    {
+      "id": "physical.flood_zone"
+    },
+    {
+      "id": "physical.drainage"
+    },
+    {
+      "id": "physical.wetlands"
+    },
+    {
+      "id": "physical.waters"
+    },
+    {
+      "id": "physical.habitat"
+    },
+    {
+      "id": "physical.protected_species"
+    },
+    {
+      "id": "physical.wildfire"
+    },
+    {
+      "id": "physical.contamination"
+    },
+    {
+      "id": "physical.historic"
+    },
+    {
+      "id": "physical.cultural"
+    },
+    {
+      "id": "physical.noise"
+    },
+    {
+      "id": "physical.air_quality"
+    },
+    {
+      "id": "physical.trees"
+    },
+    {
+      "id": "physical.utility_poles"
+    },
+    {
+      "id": "physical.overhead_lines"
+    },
+    {
+      "id": "physical.underground_lines"
+    },
+    {
+      "id": "physical.pipelines"
+    },
+    {
+      "id": "physical.wells_or_septic"
+    },
+    {
+      "id": "physical.site_access"
+    },
+    {
+      "id": "physical.road_conditions"
+    },
+    {
+      "id": "physical.encroachments"
+    },
+    {
+      "id": "services.water_provider"
+    },
+    {
+      "id": "services.water_service"
+    },
+    {
+      "id": "services.water_capacity"
+    },
+    {
+      "id": "services.sewer_provider"
+    },
+    {
+      "id": "services.sewer_service"
+    },
+    {
+      "id": "services.sewer_capacity"
+    },
+    {
+      "id": "services.stormwater"
+    },
+    {
+      "id": "services.electric"
+    },
+    {
+      "id": "services.electric_capacity"
+    },
+    {
+      "id": "services.gas"
+    },
+    {
+      "id": "services.telecom"
+    },
+    {
+      "id": "services.fire"
+    },
+    {
+      "id": "services.police"
+    },
+    {
+      "id": "services.schools"
+    },
+    {
+      "id": "services.transit"
+    },
+    {
+      "id": "services.refuse"
+    },
+    {
+      "id": "title.report_effective_date"
+    },
+    {
+      "id": "title.schedule_b_exceptions"
+    },
+    {
+      "id": "title.easements"
+    },
+    {
+      "id": "title.rights_of_way"
+    },
+    {
+      "id": "title.covenants"
+    },
+    {
+      "id": "title.use_restrictions"
+    },
+    {
+      "id": "title.liens"
+    },
+    {
+      "id": "title.other_encumbrances"
+    },
+    {
+      "id": "title.mineral_rights"
+    },
+    {
+      "id": "title.access_rights"
+    },
+    {
+      "id": "title.encroachments"
+    },
+    {
+      "id": "history.prior_projects"
+    },
+    {
+      "id": "history.entitlement_cases"
+    },
+    {
+      "id": "history.approvals_denials"
+    },
+    {
+      "id": "history.permits"
+    },
+    {
+      "id": "history.code_enforcement"
+    },
+    {
+      "id": "history.environmental_filings"
+    },
+    {
+      "id": "history.preapplication"
+    },
+    {
+      "id": "history.public_hearings"
+    },
+    {
+      "id": "history.litigation"
+    },
+    {
+      "id": "history.recorded_maps"
+    }
+  ]
+}

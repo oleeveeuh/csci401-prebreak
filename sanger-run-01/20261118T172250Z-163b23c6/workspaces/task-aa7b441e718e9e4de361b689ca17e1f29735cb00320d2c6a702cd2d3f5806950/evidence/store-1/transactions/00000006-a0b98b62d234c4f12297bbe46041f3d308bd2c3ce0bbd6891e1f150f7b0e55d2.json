@@ -1,0 +1,60 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "high",
+        "confidenceRationale": "Deterministic arithmetic: 1 unit per zone designation number for zone AE20.",
+        "evidenceId": "evidence-4aae4cb01b52d1698544bb1def9c0225d480568d79a63234f51b02612ceba033",
+        "fact": {
+          "assumptions": [
+            "AE-zone pattern: 1 du per zone-designation-number acres (zone = AE20)"
+          ],
+          "calculationVersion": "pb033-v1",
+          "claimType": "regulatory-standard",
+          "derivation": "arithmetic-from-cited-inputs",
+          "factId": "fact-8d6bd604a3e9d56d35a0f0fec84209488cd79b1a79bc8ac1290bdab924c83986",
+          "normalizedValue": {
+            "numeric": 0.05,
+            "unit": "du/acre"
+          },
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:18",
+          "supportingPassage": "Density 0.05 du/acre derived arithmetically: 1 / AE20 zone designation number. Source quotation evidence: evidence-265ef65c79107bf070312fd931082592703495b9693e5ce7d784f99a6efe231f.",
+          "value": "0.05 du/acre"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "standards.max_density"
+      }
+    ],
+    "exportSources": [],
+    "facts": [
+      {
+        "assumptions": [
+          "AE-zone pattern: 1 du per zone-designation-number acres (zone = AE20)"
+        ],
+        "calculationVersion": "pb033-v1",
+        "claimType": "regulatory-standard",
+        "derivation": "arithmetic-from-cited-inputs",
+        "factId": "fact-8d6bd604a3e9d56d35a0f0fec84209488cd79b1a79bc8ac1290bdab924c83986",
+        "normalizedValue": {
+          "numeric": 0.05,
+          "unit": "du/acre"
+        },
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:18",
+        "supportingPassage": "Density 0.05 du/acre derived arithmetically: 1 / AE20 zone designation number. Source quotation evidence: evidence-265ef65c79107bf070312fd931082592703495b9693e5ce7d784f99a6efe231f.",
+        "value": "0.05 du/acre"
+      }
+    ],
+    "packets": [],
+    "sources": [],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "7d73c17ae49e323d5fe731f56692c15743d9fa6ddbadd359f3271c6d90f1a60a",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "36f395d6218568fe77f9fd61c4ab9ae0e75bc0a518f1745fbe16d1dbb100afd4",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 6
+}

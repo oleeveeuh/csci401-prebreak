@@ -1,0 +1,530 @@
+{
+  "decisions": [
+    {
+      "evidenceIds": [
+        "evidence-2bb64efa311fffbd1c8de4d1d2e96dca1a1de974e8414aa93688946e8e6c3eec",
+        "evidence-f737fc215bea52f7a9fb3a222c1a1d3ee131824a12ae99161505e01d0cd96c79"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+          "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "332-100-04"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 2 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-2bb64efa311fffbd1c8de4d1d2e96dca1a1de974e8414aa93688946e8e6c3eec",
+          "value": {
+            "kind": "text",
+            "value": "332-100-04"
+          }
+        },
+        {
+          "evidenceId": "evidence-f737fc215bea52f7a9fb3a222c1a1d3ee131824a12ae99161505e01d0cd96c79",
+          "value": {
+            "kind": "text",
+            "value": "332-100-04"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-e8270f3c906b92870624fe36a45cf4c1002d7feb53920abffe084bf6cfda8011"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 78.76
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-e8270f3c906b92870624fe36a45cf4c1002d7feb53920abffe084bf6cfda8011",
+          "value": {
+            "kind": "number",
+            "value": 78.76
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-b4a98a3301061f27dbe7eabd2d3916c9d591f0242eaf330a511828f17403cde6"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-b4a98a3301061f27dbe7eabd2d3916c9d591f0242eaf330a511828f17403cde6",
+          "value": {
+            "kind": "text",
+            "value": "Fresno County"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-2707361deca21111228a9b7f56b52106159d78ede5daf17da3b8df36c310e20d"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-2707361deca21111228a9b7f56b52106159d78ede5daf17da3b8df36c310e20d",
+          "value": {
+            "kind": "text",
+            "value": "CA"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-25cbdbb2b2c91112feb00d6764d7a94645fafe6480721d2c46962a6257e1cbf8"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.boundary",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-25cbdbb2b2c91112feb00d6764d7a94645fafe6480721d2c46962a6257e1cbf8",
+          "value": {
+            "kind": "text",
+            "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-d379991f4d3b5df0de605f7ebca6bcd104f176524b1dc3cc53d3aa57d1651b0b"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.planning_agency",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-d379991f4d3b5df0de605f7ebca6bcd104f176524b1dc3cc53d3aa57d1651b0b",
+          "value": {
+            "kind": "text",
+            "value": "Fresno County"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-97c94d1f569e107e17359fc3b2f93ad83366db76edbf78d5e2b37deddd66c599"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_code",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "AE20"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-97c94d1f569e107e17359fc3b2f93ad83366db76edbf78d5e2b37deddd66c599",
+          "value": {
+            "kind": "text",
+            "value": "AE20"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-d650c34534710de7b239fa86fd6c0f3bcebeebfc6351ea5966e838688fe4d4ac"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_name",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Exclusive Agricultural"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-d650c34534710de7b239fa86fd6c0f3bcebeebfc6351ea5966e838688fe4d4ac",
+          "value": {
+            "kind": "text",
+            "value": "Exclusive Agricultural"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-4aae4cb01b52d1698544bb1def9c0225d480568d79a63234f51b02612ceba033"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_density",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-4aae4cb01b52d1698544bb1def9c0225d480568d79a63234f51b02612ceba033",
+          "value": {
+            "kind": "number",
+            "value": 0.05
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-3ca2b4e50692222ec5852c9979f362a79be94a70df5417961a89495eef1ff9e0"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "physical.flood_zone",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-3ca2b4e50692222ec5852c9979f362a79be94a70df5417961a89495eef1ff9e0",
+          "value": {
+            "kind": "text",
+            "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+          }
+        }
+      ]
+    }
+  ],
+  "formatVersion": "evidence-preparation-1",
+  "patch": {
+    "authoritySearches": [],
+    "controls": [],
+    "facts": [
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+          "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "332-100-04"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 78.76
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.boundary",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.planning_agency",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_code",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "AE20"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_name",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Exclusive Agricultural"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_density",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "physical.flood_zone",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+        }
+      }
+    ],
+    "id": "evaluation-run",
+    "sources": [
+      {
+        "id": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+        "locator": "inputs/research-request.json",
+        "primary": false,
+        "publisher": "Stakeholder request",
+        "sourceType": "intake-record",
+        "title": "Validated research request subject"
+      },
+      {
+        "id": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-04"
+      },
+      {
+        "id": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+      },
+      {
+        "id": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+        "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf",
+        "primary": true,
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "sourceType": "municipal-code",
+        "title": "Fresno County Zoning Ordinance, Article 2: Zones, Allowable Land Uses, and Zone Specific Standards (March 2026)"
+      },
+      {
+        "id": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf",
+        "primary": true,
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "sourceType": "municipal-code",
+        "title": "Fresno County Zoning Ordinance, Article 2: Zones, Allowable Land Uses, and Zone Specific Standards (March 2026)"
+      },
+      {
+        "id": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d",
+        "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "Federal Emergency Management Agency",
+        "sourceType": "gis",
+        "title": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box"
+      },
+      {
+        "id": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+      },
+      {
+        "id": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box"
+      }
+    ]
+  },
+  "stateSha256": "d09fe7ca8e3c8219ffaee1bdb204252ed3e3d0b438c1139505ee2fd50af6606f",
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

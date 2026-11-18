@@ -1,0 +1,67 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "County assessor record. Proposals are unverified assertions.",
+        "evidenceId": "evidence-f737fc215bea52f7a9fb3a222c1a1d3ee131824a12ae99161505e01d0cd96c79",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "source-extracted-value",
+          "factId": "fact-79a1983a171864d21bd899562beb19ea68dc3c7422306d4413e7215700665688",
+          "sourceId": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf",
+          "supportingLocator": "OBJECTID 90979",
+          "supportingPassage": "APN: 33210004",
+          "value": "332-100-04"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.apn"
+      }
+    ],
+    "exportSources": [
+      {
+        "authorityLevel": "county",
+        "output": {
+          "id": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "sourceId": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "source-extracted-value",
+        "factId": "fact-79a1983a171864d21bd899562beb19ea68dc3c7422306d4413e7215700665688",
+        "sourceId": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf",
+        "supportingLocator": "OBJECTID 90979",
+        "supportingPassage": "APN: 33210004",
+        "value": "332-100-04"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "authority": "agency-database",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-e3daa6e7d0e13e30a5d9e6a53087f95c7e01d9abf69b28116e154a792d19b0bf",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "253adf1b6c148d050e81ea507d5b5a948080421b2a9c1d33c52ef111a6a9faf3",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "4cef711b351b31b819b11362cd854ee434c578ecc2f4f978f28866bc3f195629",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 2
+}

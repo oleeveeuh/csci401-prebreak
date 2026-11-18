@@ -1,0 +1,16 @@
+{
+  "assessments": [
+    {
+      "evidenceId": "evidence-43f18fb2175f083e66e9f82aae2d4a3c53ec0ec526a60270610b6d8fb38e7429",
+      "treatment": "binding-requirement"
+    }
+  ],
+  "assignmentSha256": "28102cf7920ccbda0cd11b87ab7736871fcd109e91f4a35fc87bee1657dabbb9",
+  "assignmentTaskId": "land-use-cb938025f0b4428d781a0016bfafc6da5966099fd9ec674f57f10e7cf069410b",
+  "catalogRowId": "standards.max_height",
+  "formatVersion": "land-use-assessments-1",
+  "packetId": "land-use-packet-cb938025f0b4428d781a0016bfafc6da5966099fd9ec674f57f10e7cf069410b",
+  "recordedAt": "2026-11-18",
+  "requiresLegalCounsel": false,
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

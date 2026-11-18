@@ -1,0 +1,36 @@
+{
+  "formatVersion": "evaluation-assemblage-1",
+  "caseId": "sanger-run-01",
+  "runId": "20261118T172250Z-163b23c6",
+  "anchorRule": "the configured anchor request file (request-site.json)",
+  "tasks": [
+    {
+      "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a",
+      "role": "identity",
+      "apn": "332-080-39",
+      "requestFile": "request-p1.json",
+      "workspacePath": "workspaces/task-210069260fa165321186cfcf4b8ad387661c6eb249183a485a2e9e19261424ff"
+    },
+    {
+      "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13",
+      "role": "identity",
+      "apn": "332-100-22",
+      "requestFile": "request-p2.json",
+      "workspacePath": "workspaces/task-1fdb24f047a5c584b46206c0f651486e454ea66f783d7749b512bc9bc83fa033"
+    },
+    {
+      "taskId": "615b36bf-1179-44a7-959c-167e6fb89db6",
+      "role": "identity",
+      "apn": "332-100-23",
+      "requestFile": "request-p3.json",
+      "workspacePath": "workspaces/task-acf96a71371aa6fb8da56dfd018029b27492bc3a955dfcd1cc4da4b1dc628f8e"
+    },
+    {
+      "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689",
+      "role": "anchor",
+      "apn": "332-100-04",
+      "requestFile": "request-site.json",
+      "workspacePath": "workspaces/task-aa7b441e718e9e4de361b689ca17e1f29735cb00320d2c6a702cd2d3f5806950"
+    }
+  ]
+}

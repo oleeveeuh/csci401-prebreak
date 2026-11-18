@@ -1,0 +1,16 @@
+{
+  "assessments": [
+    {
+      "evidenceId": "evidence-97c94d1f569e107e17359fc3b2f93ad83366db76edbf78d5e2b37deddd66c599",
+      "treatment": "guidance"
+    }
+  ],
+  "assignmentSha256": "8fba0486def886fe1e51bb8b6569ace2036463dd2a5d8ff2bdc76227c0cce3f7",
+  "assignmentTaskId": "land-use-f39a996e8ef02b29f0fa6ffa9002f16ae405e764864320a49a0c4911445abb25",
+  "catalogRowId": "land_use.base_zoning_code",
+  "formatVersion": "land-use-assessments-1",
+  "packetId": "land-use-packet-f39a996e8ef02b29f0fa6ffa9002f16ae405e764864320a49a0c4911445abb25",
+  "recordedAt": "2026-11-18",
+  "requiresLegalCounsel": false,
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

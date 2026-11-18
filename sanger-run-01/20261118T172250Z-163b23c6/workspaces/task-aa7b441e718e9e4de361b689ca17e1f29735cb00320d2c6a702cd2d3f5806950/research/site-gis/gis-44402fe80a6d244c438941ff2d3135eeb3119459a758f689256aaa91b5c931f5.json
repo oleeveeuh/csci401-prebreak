@@ -1,0 +1,98 @@
+{
+  "formatVersion": "site-gis-1",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "resolverName": "sanger-saved-gis",
+  "resolverVersion": "1",
+  "result": {
+    "conflicts": [],
+    "coverageGaps": [],
+    "invalidValues": [],
+    "kind": "found",
+    "layers": [
+      {
+        "coverage": "covered",
+        "fieldIds": [
+          "parcel.boundary",
+          "parcel.gross_acres"
+        ],
+        "layer": "county-parcels",
+        "parcelMatch": {
+          "apn": "33210004",
+          "basis": "apn"
+        },
+        "sourceIndex": 0,
+        "values": {
+          "parcel.boundary": {
+            "supportingLocator": "OBJECTID 90979",
+            "supportingPassage": "Polygon feature OBJECTID 90979 with APN 33210004",
+            "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+          },
+          "parcel.gross_acres": {
+            "supportingLocator": "OBJECTID 90979",
+            "supportingPassage": "Shape__Area 3430786.3115234375 square feet / 43560 = 78.76 acres",
+            "unit": "acre",
+            "value": "78.76"
+          }
+        }
+      },
+      {
+        "coverage": "covered",
+        "fieldIds": [
+          "physical.flood_zone"
+        ],
+        "layer": "fema-flood-zones",
+        "parcelMatch": {
+          "apn": "332-100-04",
+          "basis": "boundary"
+        },
+        "sourceIndex": 1,
+        "values": {
+          "physical.flood_zone": {
+            "supportingLocator": "FLD_AR_ID 06019C_1414",
+            "supportingPassage": "FLD_ZONE: X; ZONE_SUBTY: AREA OF MINIMAL FLOOD HAZARD; SFHA_TF: F. The only zone intersecting the site bounding box.",
+            "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+          }
+        }
+      }
+    ],
+    "outOfScope": [],
+    "proposedFieldIds": [
+      "parcel.boundary",
+      "parcel.gross_acres",
+      "physical.flood_zone"
+    ],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "authorityLevel": "county",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "outputSource": {
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "publisher": "County of Fresno",
+        "service": "REGIONAL_PARCELS_VW/FeatureServer/11",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      },
+      {
+        "asOf": "2009-02-18",
+        "authorityLevel": "federal",
+        "citation": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box",
+        "outputSource": {
+          "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+          "primary": true,
+          "sourceType": "gis",
+          "title": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box"
+        },
+        "publisher": "Federal Emergency Management Agency",
+        "service": "public/NFHL/MapServer/28",
+        "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+      }
+    ],
+    "unconfirmed": []
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

@@ -1,0 +1,21 @@
+{
+  "formatVersion": 1,
+  "caseId": "sanger-run-01",
+  "runId": "20261118T172250Z-163b23c6",
+  "status": "completed",
+  "recordedAt": "2026-11-18T17:26:50.258Z",
+  "requests": 20,
+  "usage": {
+    "inputTokens": 61395,
+    "outputTokens": 37200,
+    "estimatedCostUsd": 0.49479,
+    "floor": false
+  },
+  "budgetRecorded": {
+    "inputTokens": 61395,
+    "outputTokens": 37200,
+    "toolCalls": 0,
+    "elapsedMs": 238035,
+    "estimatedCostUsd": 0.49479
+  }
+}

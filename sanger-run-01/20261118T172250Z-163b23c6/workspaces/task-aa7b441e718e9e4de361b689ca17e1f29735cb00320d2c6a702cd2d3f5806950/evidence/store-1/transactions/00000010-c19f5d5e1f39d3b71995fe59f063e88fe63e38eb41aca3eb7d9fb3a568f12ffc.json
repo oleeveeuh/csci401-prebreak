@@ -1,0 +1,130 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "land-use-researcher",
+        "catalogRowId": "standards.front_setback",
+        "createdAt": "2026-11-18",
+        "jurisdictions": [
+          "Fresno County"
+        ],
+        "question": "What does the governing law provide for Front setback (standards.front_setback)?",
+        "taskId": "land-use-b701706e989686dde33581198860d863cab449c3697ccc339472fdd77f2fca15"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "binding text quoted from County of Fresno, Department of Public Works and Planning; applicability to standards.front_setback is not yet interpreted. Proposals are unverified assertions.",
+        "evidenceId": "evidence-bb551525664ebd8b879ddb9768762dca8a4e9594959465a875455f9f27d37669",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "direct-source-quotation",
+          "factId": "fact-0b3e05f4937e2ff350b28b8c7cbab38927ce13375d4c79aa84557513a7bad092",
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:19",
+          "supportingPassage": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft.",
+          "value": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft."
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "standards.front_setback"
+      }
+    ],
+    "exportSources": [],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "direct-source-quotation",
+        "factId": "fact-0b3e05f4937e2ff350b28b8c7cbab38927ce13375d4c79aa84557513a7bad092",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:19",
+        "supportingPassage": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft.",
+        "value": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft."
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [],
+        "catalogRowId": "standards.front_setback",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The supplied passage is a table excerpt whose column headings (AE and AL) appear after the setback rows; the excerpt does not identify which zone applies to any particular parcel.",
+            "The passage refers to Section 822.3.100 (Setback Regulations and Exceptions) for measurement, projections and exceptions, but that section was not supplied.",
+            "Only the primary-structure front setback is read; the footnote and any other zones' standards were not supplied.",
+            "The 2026-11-18 date is a retrieval date, not an effective date; no effective date was supplied."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "land-use-packet-b701706e989686dde33581198860d863cab449c3697ccc339472fdd77f2fca15",
+        "packetVersion": 1,
+        "producedAt": "2026-11-18",
+        "proposedFacts": [
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "direct-source-quotation",
+            "factId": "fact-0b3e05f4937e2ff350b28b8c7cbab38927ce13375d4c79aa84557513a7bad092",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:19",
+            "supportingPassage": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft.",
+            "value": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft."
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "municipal-code",
+            "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+            "jurisdiction": "Fresno County",
+            "publisher": "County of Fresno, Department of Public Works and Planning",
+            "retrievedOn": "2026-11-18",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-0b3e05f4937e2ff350b28b8c7cbab38927ce13375d4c79aa84557513a7bad092",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:19",
+            "passage": "Setbacks Required   These are minimum setbacks required for primary structures. See\nSection 822.3.100 (Setback Regulations and Exceptions) for\nsetback measurement, allowed projections into setbacks, and\nexceptions. \nFront   35 ft.   35 ft. \nSide (each)   20 ft.   20 ft. \nStreet side   35 ft.   35 ft. \nReversed corner (street side)   35 ft.   35 ft. \nRear   20 ft.   20 ft. \nAccessory structures   See Section 834.4.020 (Accessory Structures). Exception: Zero-\nfoot setback is 100 ft. from property line. \nMaximum Parcel Coverage (10)   None   None \nDevelopment Feature   AE   AL \nMinimum dimensions required for each   NEWLY CREATED   parcel. \nMinimum Parcel Size   20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AE-20 or\nAE-640), except as provided for\nin 822.3.080.F (Homesites). \nRezoning to AE-5 is not\nallowed. \n20 acres (or by the stated zone\ndesignation: 20, 40, 80, 160,\n320, 640 acres, as in AL-20 or\nAL-640), except as provided for\nin 822.3.080.F (Homesites). \nMinimum Distance Between Structures\non the Same Parcel \n6 ft. \n(40 ft. when related to animals)   None \nMain Structure - Maximum Height \nMaximum height of structures without discretionary approval. See\nSection 822.3.060 (Height Measurement and Height Limit\nExceptions) for possible increase in height limit. \n35 ft. \n(If exceeding two stories, an\nemergency exit (door/window no\nless than two feet wide and\nhaving a minimum area of six\nsquare feet shall be provided to\nthe uppermost story no more\nthan 28 feet above the finished \ngrade below the opening.) \n35 ft.",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+          }
+        ],
+        "task": {
+          "assignedRole": "land-use-researcher",
+          "catalogRowId": "standards.front_setback",
+          "createdAt": "2026-11-18",
+          "jurisdictions": [
+            "Fresno County"
+          ],
+          "question": "What does the governing law provide for Front setback (standards.front_setback)?",
+          "taskId": "land-use-b701706e989686dde33581198860d863cab449c3697ccc339472fdd77f2fca15"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "Front   35 ft.   35 ft."
+      }
+    ],
+    "sources": [
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "524209cf68f3bd8e61f9772e8a506539033265b5f92e5594f366375709ad2db6",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "e665fd81caaa3b6ad1d674c3d1e8fa5814dc6234ec941751e73b538c5bd92a9c",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 10
+}
