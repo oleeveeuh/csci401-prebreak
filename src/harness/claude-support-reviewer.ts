@@ -59,7 +59,7 @@ import type {
 
 /** Identity hashed into every verification record this reviewer touches. */
 export const CLAUDE_SUPPORT_REVIEWER_NAME = 'claude-support-reviewer';
-export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-16';
+export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-18';
 
 /** Strict bounds for one review call. The defaults mirror the PB-045 runtime. */
 export const ClaudeSupportReviewerConfig = z.strictObject({
@@ -258,6 +258,7 @@ const SYSTEM_PROMPT = [
   '- "supports": the passage itself states enough to establish the proposed value as this field\'s answer.',
   '- "contradicts": the passage states something incompatible with the proposed value.',
   '- "insufficient": the passage does not settle the question either way (too vague, about something else, or answerable only with outside knowledge).',
+  'When typedValue is not null, it is the value claimed for this field, read from the passage, and proposedValue is only the quoted text it was read from: decide whether the passage establishes typedValue as the answer.',
   'Judge only what the passage says. Do not use outside knowledge or plausibility; a value merely appearing in the passage is not support unless the passage asserts it for this field.',
   'Reply with ONLY a JSON object and no other text:',
   '{"outcome":"supports|contradicts|insufficient","rationale":"<one or two sentences quoting the decisive words>"}',

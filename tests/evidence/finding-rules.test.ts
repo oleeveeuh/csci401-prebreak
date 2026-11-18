@@ -3,9 +3,11 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  decideAdoptedPackets,
   decideFindings,
   limitToRequested,
   toFindingValue,
+  type PacketValueReader,
 } from '../../src/evidence/finding-rules.js';
 import { appendEvidence, readEvidenceStore, type EvidenceState } from '../../src/evidence/store.js';
 import { prepareEvidenceOutput } from '../../src/evidence/prepare-output.js';
@@ -246,6 +248,88 @@ describe('decideFindings', () => {
 });
 
 // ─── limitToRequested ────────────────────────────────────────────────────────
+
+describe('decideAdoptedPackets', () => {
+  const QUOTE = 'Front   35 ft.   35 ft.';
+  function packet(fieldId: string, overrides: Record<string, unknown> = {}) {
+    return {
+      packetId: `packet-${fieldId}`,
+      catalogRowId: fieldId,
+      resolutionStatus: 'evidenced',
+      value: QUOTE,
+      proposedFacts: [{ factId: 'fact-q1' }],
+      ...overrides,
+    };
+  }
+  function withPackets(evidence: unknown[], packets: unknown[], conflicts: unknown[] = []) {
+    return { ...state(evidence, conflicts), packets } as unknown as EvidenceState;
+  }
+  const feet: PacketValueReader = (_fieldId, adopted) => {
+    const match = /(\d+) ft/.exec(adopted.value);
+    return match ? { kind: 'number', value: Number(match[1]) } : { refused: 'no feet' };
+  };
+
+  it('types an adopted reading in code and maps every cited evidence item to it', () => {
+    const quote = item('q1', 'standards.front_setback', `Table 2-3 ${QUOTE}`, 'src-ordinance');
+    const { decisions, skipped } = decideAdoptedPackets(
+      withPackets([quote], [packet('standards.front_setback')]),
+      ['standards.front_setback'],
+      feet,
+    );
+    expect(skipped).toEqual([]);
+    expect(decisions).toHaveLength(1);
+    expect(decisions[0]!.finding).toMatchObject({
+      fieldId: 'standards.front_setback',
+      status: 'evidenced',
+      value: { kind: 'number', value: 35 },
+      sourceIds: ['src-ordinance'],
+    });
+    expect(decisions[0]!.packetIds).toEqual(['packet-standards.front_setback']);
+    expect(decisions[0]!.valueMappings).toEqual([
+      { evidenceId: 'q1', value: { kind: 'number', value: 35 } },
+    ]);
+  });
+
+  it('ignores fields with no packet and refuses every case it cannot decide, with a reason', () => {
+    const field = 'standards.front_setback';
+    const quote = item('q1', field, QUOTE);
+    const cases: [EvidenceState, RegExp][] = [
+      [withPackets([quote], [packet(field), packet(field, { packetId: 'p2' })]), /2 adopted/],
+      [
+        withPackets(
+          [quote],
+          [packet(field, { resolutionStatus: 'unavailable', value: undefined })],
+        ),
+        /unavailable/,
+      ],
+      [withPackets([quote], [packet(field)], [conflict(field, ['q1'])]), /conflict/],
+      [withPackets([], [packet(field)]), /no stored evidence/],
+      [withPackets([quote], [packet(field, { value: 'None' })]), /could not be typed: no feet/],
+    ];
+    for (const [input, reason] of cases) {
+      const { decisions, skipped } = decideAdoptedPackets(input, [field], feet);
+      expect(decisions).toEqual([]);
+      expect(skipped).toHaveLength(1);
+      expect(skipped[0]!.reason).toMatch(reason);
+    }
+    expect(decideAdoptedPackets(withPackets([quote], []), [field], feet)).toEqual({
+      decisions: [],
+      skipped: [],
+    });
+  });
+
+  it('refuses a reading typed as the wrong kind for the field', () => {
+    const quote = item('q1', 'standards.front_setback', QUOTE);
+    const text: PacketValueReader = () => ({ kind: 'text', value: '35 ft' });
+    const { decisions, skipped } = decideAdoptedPackets(
+      withPackets([quote], [packet('standards.front_setback')]),
+      ['standards.front_setback'],
+      text,
+    );
+    expect(decisions).toEqual([]);
+    expect(skipped[0]!.reason).toMatch(/typed as text, but the field is number/);
+  });
+});
 
 describe('limitToRequested', () => {
   it('drops evidence and conflicts for unrequested fields and names them', () => {

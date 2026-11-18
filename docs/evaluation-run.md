@@ -175,10 +175,15 @@ rule's reason (`only PB-029 quotations; ...`), the synthesis refusal (for
 example an assignment over the 32,768-byte payload cap), or
 `no producing stage or resolver: ...`.
 
-In live mode an adopted packet whose value was read from quotations stays out
-of the result snapshot: `decideFindings` reads value evidence only. The field's
-reason and `limitations` say so; PB-040 field discipline is the planned
-replacement.
+In live mode an adopted packet whose value was read from quotations becomes a
+finding through `decideAdoptedPackets`, but only after code types the reading:
+Table 2-3 standards through `normalizeDevelopmentStandard` with the parcel's
+zone, other fields through `toFindingValue`. Every evidence item the packet
+rests on maps to that typed value, and the same mappings go to PB-038, so the
+support reviewer judges the typed value, not the whole quotation. A packet
+that cannot be typed, is not `evidenced`, shares its field with another packet
+or a stored conflict stays remaining, and the field's reason says why. PB-040
+field discipline may replace these rules.
 
 ## How PB-044 consumes a run
 

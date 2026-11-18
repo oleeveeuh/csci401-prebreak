@@ -39,7 +39,10 @@ import { adoptLandUseResult, type LandUseAdoption } from './land-use-adopt.js';
 import { landUseEvidenceFromLaw, type LawHandoff } from './land-use-from-law.js';
 import { readEvidenceStore, evidenceRecordId } from '../evidence/store.js';
 import { ingestResearchBatch } from './packet-ingestion.js';
-import { normalizeDevelopmentStandard } from '../calculations/standards-normalize.js';
+import {
+  NORMALIZED_STANDARDS_FIELDS,
+  normalizeDevelopmentStandard,
+} from '../calculations/standards-normalize.js';
 
 // ---------------------------------------------------------------------------
 // PB-033: deterministic density ingestion
@@ -537,12 +540,15 @@ export async function runStandardsSynthesis(
     //
     // For all other numeric standards fields: only run when the model returned an
     // evidenced value.  Unavailable or conflicting results proceed to adoption so
-    // that the finding status is recorded in the store.
+    // that the finding status is recorded in the store.  Fields the normalizer
+    // does not cover (standards.allowed_uses) skip the gate; validation against
+    // the assignment still applies.
     {
       const alwaysBlock = fieldId === 'standards.max_lot_coverage';
       const hasEvidencedValue =
         result.packet.resolutionStatus === 'evidenced' && result.packet.value !== undefined;
-      if (alwaysBlock || hasEvidencedValue) {
+      const normalized = NORMALIZED_STANDARDS_FIELDS.has(fieldId);
+      if (alwaysBlock || (hasEvidencedValue && normalized)) {
         const normResult = normalizeDevelopmentStandard(
           fieldId,
           result.packet.value ?? '',

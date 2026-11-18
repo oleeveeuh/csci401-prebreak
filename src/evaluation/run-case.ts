@@ -59,7 +59,17 @@ import {
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents/extraction.js';
-import { decideFindings, limitToRequested } from '../evidence/finding-rules.js';
+import {
+  decideAdoptedPackets,
+  decideFindings,
+  limitToRequested,
+  toFindingValue,
+  type PacketValueReader,
+} from '../evidence/finding-rules.js';
+import {
+  NORMALIZED_STANDARDS_FIELDS,
+  normalizeDevelopmentStandard,
+} from '../calculations/standards-normalize.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import {
@@ -791,7 +801,7 @@ export async function runEvaluationCase(
   const synthesisStepsRun = new Set<string>();
   const limitations = new Set<string>([
     'The comparison system was not executed; its reference is supplied externally and read only by PB-044 scoring.',
-    'Findings come from the fixed rules in src/evidence/finding-rules.ts (decideFindings), which read value evidence only; PB-040 field discipline may replace them.',
+    'Findings come from the fixed rules in src/evidence/finding-rules.ts: decideFindings reads value evidence, and decideAdoptedPackets adds an adopted synthesis reading only after code types it (Table 2-3 standards through normalizeDevelopmentStandard). PB-040 field discipline may replace them.',
   ]);
   /**
    * The verification limitation states the reviewer truthfully: identical to
@@ -1538,12 +1548,36 @@ export async function runEvaluationCase(
     // Findings, coverage, result.
     checkInterrupt();
     const state = readEvidenceStore(ws, taskId);
-    const { decisions, skipped } = decideFindings(state, requested, {
+    const ruled = decideFindings(state, requested, {
       exclude: {
         evidenceIds: lawEvidenceIds,
         reason: 'only PB-029 quotations; interpreting them is PB-032/PB-033 work',
       },
     });
+    const ruledIds = new Set(ruled.decisions.map((decision) => decision.finding.fieldId));
+    const readAdopted: PacketValueReader = (fieldId, packet) => {
+      if (NORMALIZED_STANDARDS_FIELDS.has(fieldId)) {
+        const normalized = normalizeDevelopmentStandard(fieldId, packet.value, zoningDistricts[0]);
+        return normalized.kind === 'ok'
+          ? { kind: 'number', value: normalized.normalizedValue.numeric }
+          : { refused: normalized.reason };
+      }
+      const field = getField(fieldId);
+      const typed = field ? toFindingValue(field.valueKind, { value: packet.value }) : null;
+      return typed ?? { refused: `not readable as ${field?.valueKind ?? 'a catalog value'}` };
+    };
+    const adopted = decideAdoptedPackets(
+      state,
+      requested.filter((fieldId) => !ruledIds.has(fieldId)),
+      readAdopted,
+    );
+    const order = new Map(requested.map((fieldId, index) => [fieldId, index]));
+    const decisions = [...ruled.decisions, ...adopted.decisions].sort(
+      (a, b) => order.get(a.finding.fieldId)! - order.get(b.finding.fieldId)!,
+    );
+    const adoptedIds = new Set(adopted.decisions.map((decision) => decision.finding.fieldId));
+    const adoptedRefusals = new Map(adopted.skipped.map((entry) => [entry.fieldId, entry.reason]));
+    const skipped = ruled.skipped.filter((entry) => !adoptedIds.has(entry.fieldId));
     const decided = new Map(decisions.map((decision) => [decision.finding.fieldId, decision]));
     const skippedReasons = new Map(skipped.map((entry) => [entry.fieldId, entry.reason]));
     task.fields = requested.map((fieldId): FieldOutcome => {
@@ -1584,10 +1618,10 @@ export async function runEvaluationCase(
         parts.push(`${synthesis.step} ${synthesis.kind}: ${synthesis.detail}`);
         if (synthesis.kind === 'adopted') {
           parts.push(
-            'the adopted packet is in the store and its assessments sidecar, but the fixed finding rules read value evidence only, so it does not reach the result snapshot until PB-040 replaces them',
+            `the adopted packet is in the store but did not become a finding: ${adoptedRefusals.get(fieldId) ?? 'no rule decided it'}`,
           );
           limitations.add(
-            'Adopted synthesis packets stay out of the result snapshot: decideFindings reads value evidence only (PB-040 field discipline is the planned replacement).',
+            'Some adopted synthesis packets did not become findings; each such field gives the reason.',
           );
         }
       }
@@ -1644,10 +1678,14 @@ export async function runEvaluationCase(
     checkInterrupt();
     const supportReviewer = reviewerInLive();
     const spendingBefore = reviewerSpending(supportReviewer);
+    // An adopted reading's evidence is a quotation; the typed reading is what
+    // the claim asserts, so verification checks and reviews that value.
+    const typedValueMappings = adopted.decisions.flatMap((decision) => decision.valueMappings);
     const verification = verifyTaskClaims(ws, {
       taskId,
       extractionPath: extracted.relativePath,
       verifiedOn: runDate,
+      ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
       ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
       ...(options.diagnostics !== undefined ? { runId } : {}),
       ...(supportReviewer !== undefined ? { reviewer: supportReviewer } : {}),

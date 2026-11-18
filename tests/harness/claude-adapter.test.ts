@@ -218,6 +218,31 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     expect(rt.spending.reservedCostUsd).toBeGreaterThan(0);
   });
   it.each([
+    '```json\n{"answer":"fixture"}\n```',
+    'Here is the packet:\n{"answer":"fixture"}',
+    '{"answer":"fixture"}\nThat is all.',
+  ])('reads structured output wrapped in a fence or a sentence: %j', async (text) => {
+    const fetch = fakeFetch(message({ content: [{ type: 'text', text }] }));
+    const rt = runtime(fetch);
+    await rt.start();
+    const result = await rt.launchSubagent(request);
+    expect(result.structured).toEqual({ answer: 'fixture' });
+    expect(result.structuredParseError).toBeUndefined();
+  });
+  it.each([
+    'no braces at all',
+    '```json\n{"answer":"cut off\n```',
+    '{"answer":"fixture","extra":1}',
+    'Two objects: {"answer":"a"} and {"answer":"b"}',
+  ])('still rejects a reply that is not one valid object: %j', async (text) => {
+    const fetch = fakeFetch(message({ content: [{ type: 'text', text }] }));
+    const rt = runtime(fetch);
+    await rt.start();
+    const result = await rt.launchSubagent(request);
+    expect(result.structured).toBeUndefined();
+    expect(result.structuredParseError).toContain('validation');
+  });
+  it.each([
     { stop_reason: 'max_tokens' },
     { stop_reason: 'tool_use' },
     { content: [{ type: 'tool_use', name: 'web_search' }] },

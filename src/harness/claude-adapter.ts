@@ -89,6 +89,23 @@ export class ClaudeRequestError extends HarnessRuntimeError {
   }
 }
 
+/**
+ * A paid reply in a Markdown fence or with a sentence around it is still the
+ * same JSON: bare JSON is tried first, then the text from the first `{` to the
+ * last `}`, as the support reviewer and audit judge already read theirs. The
+ * output schema stays the strict check.
+ */
+export function parseJsonReply(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch (error) {
+    const start = text.indexOf('{');
+    const end = text.lastIndexOf('}');
+    if (start === -1 || end <= start) throw error;
+    return JSON.parse(text.slice(start, end + 1)) as unknown;
+  }
+}
+
 /** Classify a failed request by what is known about it, without any provider text. */
 function describeFailure(input: {
   aborted: boolean;
@@ -240,7 +257,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     let structuredParseError: string | undefined;
     if (request.outputSchema !== undefined) {
       try {
-        structured = request.outputSchema.parse(JSON.parse(result.finalText) as unknown);
+        structured = request.outputSchema.parse(parseJsonReply(result.finalText));
       } catch {
         // Do not log model output or a validator's unrestricted error text.
         structuredParseError = 'Claude response failed JSON/schema validation';
