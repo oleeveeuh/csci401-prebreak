@@ -99,6 +99,21 @@ function parseFeet(rawText: string): NormalizeResult {
 }
 
 /**
+ * The Table 2-3 fields this module normalizes. A standards field outside this
+ * set (standards.allowed_uses, a Table 2-2 list) has no numeric form to check,
+ * so the pre-adoption gate must not treat it as unrecognized.
+ */
+export const NORMALIZED_STANDARDS_FIELDS: ReadonlySet<string> = new Set([
+  'standards.front_setback',
+  'standards.side_setback',
+  'standards.rear_setback',
+  'standards.max_height',
+  'standards.min_lot_area',
+  'standards.max_density',
+  'standards.max_lot_coverage',
+]);
+
+/**
  * Normalize a single development-standards field value extracted by the model.
  *
  * fieldId   — the catalog field ID (e.g. 'standards.front_setback')

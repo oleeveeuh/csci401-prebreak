@@ -9,7 +9,10 @@
  * constraint stated in the PB-033 prompt, not live model behaviour.
  */
 import { describe, expect, it } from 'vitest';
-import { normalizeDevelopmentStandard } from '../../src/calculations/standards-normalize.js';
+import {
+  NORMALIZED_STANDARDS_FIELDS,
+  normalizeDevelopmentStandard,
+} from '../../src/calculations/standards-normalize.js';
 import { calcMaxUnitsRatio } from '../../src/calculations/acreage.js';
 
 // ─── ft-valued fields ─────────────────────────────────────────────────────────
@@ -267,6 +270,28 @@ describe('unrecognized fields', () => {
 
   it('a non-standards field → unrecognized-field', () => {
     expect(normalizeDevelopmentStandard('land_use.base_zoning_code', 'AE-20')).toMatchObject({
+      kind: 'indeterminate',
+      reason: 'unrecognized-field',
+    });
+  });
+});
+
+// ─── Gate scope ───────────────────────────────────────────────────────────────
+
+describe('NORMALIZED_STANDARDS_FIELDS', () => {
+  it('lists exactly the fields the normalizer handles', () => {
+    for (const fieldId of NORMALIZED_STANDARDS_FIELDS) {
+      const result = normalizeDevelopmentStandard(fieldId, '35 ft.', 'AE20');
+      if (result.kind === 'indeterminate') expect(result.reason).not.toBe('unrecognized-field');
+    }
+    expect(NORMALIZED_STANDARDS_FIELDS.size).toBe(7);
+  });
+
+  it('leaves out standards.allowed_uses, which has no numeric form for the gate to check', () => {
+    expect(NORMALIZED_STANDARDS_FIELDS.has('standards.allowed_uses')).toBe(false);
+    expect(
+      normalizeDevelopmentStandard('standards.allowed_uses', 'Single-Family Dwelling'),
+    ).toEqual({
       kind: 'indeterminate',
       reason: 'unrecognized-field',
     });
