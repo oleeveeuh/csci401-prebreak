@@ -1,0 +1,18 @@
+{
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689",
+  "pathBase": "caller-input-bundle",
+  "entries": [
+    {
+      "documentId": "46777430-4396-427f-9113-7dbd5de7fd29",
+      "displayName": "Fresno County Zoning Ordinance, Article 2 (March 2026).pdf",
+      "originalPath": "sources/fresno-county/fresno-county-zoning-ordinance-article-2.pdf",
+      "normalizedPath": "sources/fresno-county/fresno-county-zoning-ordinance-article-2.pdf",
+      "status": "available",
+      "reason": null,
+      "sizeBytes": 2066996,
+      "sha256": "6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+      "format": "pdf"
+    }
+  ],
+  "createdAt": "2026-11-18T00:00:00.000Z"
+}

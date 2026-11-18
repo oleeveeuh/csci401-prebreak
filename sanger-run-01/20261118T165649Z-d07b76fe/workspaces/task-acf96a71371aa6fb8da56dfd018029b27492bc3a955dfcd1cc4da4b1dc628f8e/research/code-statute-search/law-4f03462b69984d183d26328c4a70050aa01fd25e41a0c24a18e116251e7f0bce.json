@@ -1,0 +1,33 @@
+{
+  "formatVersion": "code-statute-search-1",
+  "query": {
+    "county": "Fresno County",
+    "developmentIntent": "Confirm the identity of one parcel in a four-parcel development site.",
+    "jurisdiction": "Fresno County",
+    "jurisdictionLevel": "county",
+    "relatedJurisdictions": [
+      {
+        "level": "city",
+        "name": "City of Sanger",
+        "reason": "sphere-of-influence city for the annexation path"
+      }
+    ],
+    "requestedFieldIds": [
+      "land_use.overlay_zones"
+    ],
+    "state": "CA",
+    "topics": [],
+    "zoningDistricts": [
+      "AE20"
+    ]
+  },
+  "requestSha256": "de0202f31a465aa6e7243734e06c945007bb2447f534aa7682ba6a0b90963075",
+  "resolverName": "sanger-saved-code-statute",
+  "resolverVersion": "1",
+  "result": {
+    "kind": "not-found",
+    "searchNote": "The saved provisions do not bear on land_use.overlay_zones."
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "615b36bf-1179-44a7-959c-167e6fb89db6"
+}

@@ -1,0 +1,82 @@
+{
+  "formatVersion": "subject-location-1",
+  "requestSha256": "680dd60a8d726356b7b478191606e370d93952e49004cd79715f5895a98e5af4",
+  "result": {
+    "apn": "332-100-22",
+    "appliedRules": [],
+    "aspects": [
+      {
+        "aspect": "county",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-9e3e96e16461caf0788b355bce2466648bf47d4039950cfb33cb057867a41713"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "city",
+        "basis": "supplied-data-rule",
+        "candidates": [],
+        "caveats": [
+          "City taken from the supplied \"City of ...\" jurisdiction label; incorporation not independently verified."
+        ],
+        "level": "city",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-bd18cc5d0a0e666585c2a018f995249be24bbaf9472615980501edecbc6a36cb"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "permittingJurisdiction",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-9e3e96e16461caf0788b355bce2466648bf47d4039950cfb33cb057867a41713"
+        ],
+        "value": "Fresno County"
+      }
+    ],
+    "caveats": [],
+    "components": null,
+    "conflicts": [],
+    "coordinates": null,
+    "county": "Fresno County",
+    "normalizedAddressLine": null,
+    "originalSubject": {
+      "apn": "332-100-22",
+      "county": "Fresno County",
+      "jurisdiction": "Fresno County",
+      "state": "CA"
+    },
+    "outOfScope": [
+      {
+        "aspect": "city",
+        "fieldId": "parcel.city",
+        "reason": "field is not in this task's requestedFieldIds; proposal skipped"
+      },
+      {
+        "aspect": "permittingJurisdiction",
+        "fieldId": "jurisdiction.planning_agency",
+        "reason": "field is not in this task's requestedFieldIds; proposal skipped"
+      }
+    ],
+    "resolver": {
+      "name": "sanger-saved-jurisdiction",
+      "version": "1"
+    },
+    "state": "CA"
+  },
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13"
+}

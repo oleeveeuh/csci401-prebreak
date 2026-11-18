@@ -1,0 +1,24 @@
+{
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a",
+  "status": "initialized",
+  "requestedFieldIds": [
+    "parcel.apn",
+    "parcel.gross_acres",
+    "parcel.county",
+    "parcel.state",
+    "ownership.vesting_owner",
+    "land_use.overlay_zones",
+    "jurisdiction.sphere_or_annexation"
+  ],
+  "attemptedFieldIds": [],
+  "remainingFieldIds": [
+    "parcel.apn",
+    "parcel.gross_acres",
+    "parcel.county",
+    "parcel.state",
+    "ownership.vesting_owner",
+    "land_use.overlay_zones",
+    "jurisdiction.sphere_or_annexation"
+  ],
+  "existingFindingsHandling": "preserved-schema-validated-in-request"
+}

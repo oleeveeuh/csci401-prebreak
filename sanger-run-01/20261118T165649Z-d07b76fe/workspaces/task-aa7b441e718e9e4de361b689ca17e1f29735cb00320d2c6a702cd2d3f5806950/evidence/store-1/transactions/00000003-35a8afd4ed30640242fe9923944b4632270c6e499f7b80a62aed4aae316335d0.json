@@ -1,0 +1,146 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "GIS county-parcels layer, matched to the parcel by apn. Proposals are unverified.",
+        "evidenceId": "evidence-25cbdbb2b2c91112feb00d6764d7a94645fafe6480721d2c46962a6257e1cbf8",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-784f8c27496fe3be47c689b6db518278fc8af5ced5913f92db910992804cd4b3",
+          "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+          "supportingLocator": "OBJECTID 90979",
+          "supportingPassage": "Polygon feature OBJECTID 90979 with APN 33210004",
+          "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.boundary"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "GIS fema-flood-zones layer, matched to the parcel by boundary. Proposals are unverified.",
+        "evidenceId": "evidence-3ca2b4e50692222ec5852c9979f362a79be94a70df5417961a89495eef1ff9e0",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-2b2b7018e812ac2faa05dbe02fe2f291496e7275a0efa450a50f09a14995c4c7",
+          "sourceId": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d",
+          "supportingLocator": "FLD_AR_ID 06019C_1414",
+          "supportingPassage": "FLD_ZONE: X; ZONE_SUBTY: AREA OF MINIMAL FLOOD HAZARD; SFHA_TF: F. The only zone intersecting the site bounding box.",
+          "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "physical.flood_zone"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "GIS county-parcels layer, matched to the parcel by apn. Proposals are unverified.",
+        "evidenceId": "evidence-e8270f3c906b92870624fe36a45cf4c1002d7feb53920abffe084bf6cfda8011",
+        "fact": {
+          "claimType": "measured-quantity",
+          "derivation": "source-extracted-value",
+          "factId": "fact-82ea000f357eb650436d21e827f7e84bbc60f91daae1880fe39de8a28dc05c94",
+          "normalizedValue": {
+            "numeric": 78.76,
+            "unit": "acre"
+          },
+          "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+          "supportingLocator": "OBJECTID 90979",
+          "supportingPassage": "Shape__Area 3430786.3115234375 square feet / 43560 = 78.76 acres",
+          "value": "78.76"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.gross_acres"
+      }
+    ],
+    "exportSources": [
+      {
+        "authorityLevel": "county",
+        "output": {
+          "id": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd"
+      },
+      {
+        "authorityLevel": "federal",
+        "output": {
+          "id": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d",
+          "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "Federal Emergency Management Agency",
+          "sourceType": "gis",
+          "title": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box"
+        },
+        "sourceId": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-2b2b7018e812ac2faa05dbe02fe2f291496e7275a0efa450a50f09a14995c4c7",
+        "sourceId": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d",
+        "supportingLocator": "FLD_AR_ID 06019C_1414",
+        "supportingPassage": "FLD_ZONE: X; ZONE_SUBTY: AREA OF MINIMAL FLOOD HAZARD; SFHA_TF: F. The only zone intersecting the site bounding box.",
+        "value": "Zone X (AREA OF MINIMAL FLOOD HAZARD)"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-784f8c27496fe3be47c689b6db518278fc8af5ced5913f92db910992804cd4b3",
+        "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+        "supportingLocator": "OBJECTID 90979",
+        "supportingPassage": "Polygon feature OBJECTID 90979 with APN 33210004",
+        "value": "County parcel layer REGIONAL_PARCELS_VW, OBJECTID 90979, APN 33210004"
+      },
+      {
+        "claimType": "measured-quantity",
+        "derivation": "source-extracted-value",
+        "factId": "fact-82ea000f357eb650436d21e827f7e84bbc60f91daae1880fe39de8a28dc05c94",
+        "normalizedValue": {
+          "numeric": 78.76,
+          "unit": "acre"
+        },
+        "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+        "supportingLocator": "OBJECTID 90979",
+        "supportingPassage": "Shape__Area 3430786.3115234375 square feet / 43560 = 78.76 acres",
+        "value": "78.76"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "authority": "agency-database",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-85fe0de1b4565fcab3aa7209e0b282272d0fbae4729d4af57c3da2a21fc0d7dd",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      },
+      {
+        "asOf": "2009-02-18",
+        "authority": "agency-database",
+        "citation": "FEMA National Flood Hazard Layer, flood hazard zones intersecting the site bounding box",
+        "publisher": "Federal Emergency Management Agency",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-e31f3e375528c527d2be7628f86cb0c8c40f7e86561537267752ccdc63fb287d",
+        "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "28773e25b373e3ab26768ddee74c9a0da5aae5a023694a11082db9ed91262ad7",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "21c0d3627d4506065b7215ace0f521b00ee23c445e9165cde00e10149a335dc0",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 3
+}

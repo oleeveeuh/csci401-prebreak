@@ -1,0 +1,114 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Zoning and planning record. Proposals are unverified assertions.",
+        "evidenceId": "evidence-97c94d1f569e107e17359fc3b2f93ad83366db76edbf78d5e2b37deddd66c599",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "source-extracted-value",
+          "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+          "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+          "supportingLocator": "OBJECTID 670",
+          "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+          "value": "AE20"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "land_use.base_zoning_code"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Zoning and planning record. Proposals are unverified assertions.",
+        "evidenceId": "evidence-d650c34534710de7b239fa86fd6c0f3bcebeebfc6351ea5966e838688fe4d4ac",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "source-extracted-value",
+          "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+          "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+          "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+          "value": "Exclusive Agricultural"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "land_use.base_zoning_name"
+      }
+    ],
+    "exportSources": [
+      {
+        "authorityLevel": "county",
+        "output": {
+          "id": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+          "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf",
+          "primary": true,
+          "publisher": "County of Fresno, Department of Public Works and Planning",
+          "sourceType": "municipal-code",
+          "title": "Fresno County Zoning Ordinance, Article 2: Zones, Allowable Land Uses, and Zone Specific Standards (March 2026)"
+        },
+        "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49"
+      },
+      {
+        "authorityLevel": "county",
+        "output": {
+          "id": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box"
+        },
+        "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "source-extracted-value",
+        "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+        "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+        "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+        "value": "Exclusive Agricultural"
+      },
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "source-extracted-value",
+        "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+        "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+        "supportingLocator": "OBJECTID 670",
+        "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+        "value": "AE20"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      },
+      {
+        "asOf": "2026-10-30",
+        "authority": "agency-database",
+        "citation": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "f392b1e55f97e056e5480252df88d7e08ed6db57ce172a75374917285c3e051d",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "35a8afd4ed30640242fe9923944b4632270c6e499f7b80a62aed4aae316335d0",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 4
+}

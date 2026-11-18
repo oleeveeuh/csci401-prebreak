@@ -1,0 +1,77 @@
+{
+  "formatVersion": "subject-location-1",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "result": {
+    "apn": "332-100-04",
+    "appliedRules": [],
+    "aspects": [
+      {
+        "aspect": "county",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "city",
+        "basis": "supplied-data-rule",
+        "candidates": [],
+        "caveats": [
+          "City taken from the supplied \"City of ...\" jurisdiction label; incorporation not independently verified."
+        ],
+        "level": "city",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "permittingJurisdiction",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+        ],
+        "value": "Fresno County"
+      }
+    ],
+    "caveats": [],
+    "components": null,
+    "conflicts": [],
+    "coordinates": null,
+    "county": "Fresno County",
+    "normalizedAddressLine": null,
+    "originalSubject": {
+      "apn": "332-100-04",
+      "county": "Fresno County",
+      "jurisdiction": "Fresno County",
+      "state": "CA"
+    },
+    "outOfScope": [
+      {
+        "aspect": "city",
+        "fieldId": "parcel.city",
+        "reason": "field is not in this task's requestedFieldIds; proposal skipped"
+      }
+    ],
+    "resolver": {
+      "name": "sanger-saved-jurisdiction",
+      "version": "1"
+    },
+    "state": "CA"
+  },
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

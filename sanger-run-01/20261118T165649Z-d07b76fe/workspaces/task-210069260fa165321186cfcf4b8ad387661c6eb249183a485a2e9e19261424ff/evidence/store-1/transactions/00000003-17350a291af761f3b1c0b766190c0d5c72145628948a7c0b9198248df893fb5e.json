@@ -1,0 +1,75 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "GIS county-parcels layer, matched to the parcel by apn. Proposals are unverified.",
+        "evidenceId": "evidence-f802ca13877275e3676529e15daac352cda8f4a927ed92437f4519ec4858cf08",
+        "fact": {
+          "claimType": "measured-quantity",
+          "derivation": "source-extracted-value",
+          "factId": "fact-6af18e99e02780c35665b77436b8ba9ef979e6f246434bf5393a8e1af8357db4",
+          "normalizedValue": {
+            "numeric": 20.09,
+            "unit": "acre"
+          },
+          "sourceId": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+          "supportingLocator": "OBJECTID 90918",
+          "supportingPassage": "Shape__Area 875304.41796875 square feet / 43560 = 20.09 acres",
+          "value": "20.09"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.gross_acres"
+      }
+    ],
+    "exportSources": [
+      {
+        "authorityLevel": "county",
+        "output": {
+          "id": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "sourceId": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "measured-quantity",
+        "derivation": "source-extracted-value",
+        "factId": "fact-6af18e99e02780c35665b77436b8ba9ef979e6f246434bf5393a8e1af8357db4",
+        "normalizedValue": {
+          "numeric": 20.09,
+          "unit": "acre"
+        },
+        "sourceId": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+        "supportingLocator": "OBJECTID 90918",
+        "supportingPassage": "Shape__Area 875304.41796875 square feet / 43560 = 20.09 acres",
+        "value": "20.09"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "authority": "agency-database",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      }
+    ],
+    "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+  },
+  "batchId": "ed3f78a525700ef3eba167a83f819974759e1a0b0d87432c216b9c5a66feb35e",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "6f4f13871ae7bf43cea4c55a5363ca5c680a4eb8dc5882ddeb90987960a534e8",
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "sequence": 3
+}

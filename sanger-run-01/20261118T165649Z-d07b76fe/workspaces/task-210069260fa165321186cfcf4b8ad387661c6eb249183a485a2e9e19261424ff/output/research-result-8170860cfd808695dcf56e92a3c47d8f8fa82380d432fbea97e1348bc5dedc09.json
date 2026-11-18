@@ -1,0 +1,184 @@
+{
+  "coverage": {
+    "catalog": {
+      "id": "prebreak-site-dossier",
+      "version": 1
+    },
+    "coverageVersion": 1,
+    "records": [
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.apn",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.gross_acres",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.county",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.state",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "ownership",
+        "fieldId": "ownership.vesting_owner",
+        "state": "remaining",
+        "valueKind": "text"
+      },
+      {
+        "domain": "land_use",
+        "fieldId": "land_use.overlay_zones",
+        "state": "remaining",
+        "valueKind": "list"
+      },
+      {
+        "domain": "jurisdiction",
+        "fieldId": "jurisdiction.sphere_or_annexation",
+        "state": "remaining",
+        "valueKind": "text"
+      }
+    ],
+    "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+  },
+  "formatVersion": "research-result-2",
+  "output": {
+    "attemptedFieldIds": [
+      "parcel.apn",
+      "parcel.gross_acres",
+      "parcel.county",
+      "parcel.state"
+    ],
+    "dossierPatches": [
+      {
+        "authoritySearches": [],
+        "controls": [],
+        "facts": [
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.apn",
+            "inputFactIds": [],
+            "sourceIds": [
+              "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+              "source-ecbc80be212ee6b6857e65515785c74f9674f28e6cfb93bd8e54ba68ff8111ad"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "332-080-39"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.gross_acres",
+            "inputFactIds": [],
+            "sourceIds": [
+              "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 20.09
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.county",
+            "inputFactIds": [],
+            "sourceIds": [
+              "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "Fresno County"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.state",
+            "inputFactIds": [],
+            "sourceIds": [
+              "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "CA"
+            }
+          }
+        ],
+        "id": "evaluation-run",
+        "sources": [
+          {
+            "id": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+            "locator": "inputs/research-request.json",
+            "primary": false,
+            "publisher": "Stakeholder request",
+            "sourceType": "intake-record",
+            "title": "Validated research request subject"
+          },
+          {
+            "id": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+            "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+            "primary": true,
+            "publisher": "County of Fresno",
+            "sourceType": "gis",
+            "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-080-39"
+          },
+          {
+            "id": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+            "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+            "primary": true,
+            "publisher": "County of Fresno",
+            "sourceType": "gis",
+            "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+          },
+          {
+            "id": "source-ecbc80be212ee6b6857e65515785c74f9674f28e6cfb93bd8e54ba68ff8111ad",
+            "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+            "primary": true,
+            "publisher": "County of Fresno",
+            "sourceType": "gis",
+            "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+          }
+        ]
+      }
+    ],
+    "remainingFieldIds": [
+      "ownership.vesting_owner",
+      "land_use.overlay_zones",
+      "jurisdiction.sphere_or_annexation"
+    ],
+    "summary": "Evaluation run over case sanger-run-01: 7 field(s) requested, 4 evidenced, 0 conflicting, 3 remaining. Values come from saved public sources read offline by the case resolvers; synthesis ran in dry-run mode (planned only).",
+    "supportingPaths": [
+      "evidence/prepared-e69094b96a61626ac8ab73e950d907e242021e2dc243c0c796455cda01e1b7eb.json",
+      "research/subject-location/location-247f43f123e0a93e8d5c6804994738aec29d93c3ee3aee615ed9a8367e8e5720.json",
+      "research/parcel-assessor/assessor-1016517a5459f5ca3f768b0118e1b1a9ca8d5dbd02fda6cba0ccbce33f674612.json",
+      "research/site-gis/gis-add2a3d0b34eeedb8244d4698d53d8993cb37953fc6e46e9c13fb5d067687f7f.json",
+      "research/zoning-planning/zoning-5a3af390e1cb309a4d046ea8c6540ecca75dd619cae34b1fcd77225f44b3bc06.json",
+      "research/code-statute-search/law-868586e32805cd11c914cfb2753230b3c60e99e515a734200243e876aaf9c203.json",
+      "research/extractions/extraction-5c10dc4e28e7936ddf6e5d31fb5024f6da08b667ce9858da4aae94a4d84a73b8.json"
+    ]
+  },
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+}

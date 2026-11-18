@@ -1,0 +1,151 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 4,
+    "unsupported": 0,
+    "unverifiable": 4,
+    "verified": 0
+  },
+  "extractionPath": "research/extractions/extraction-86a03d4707f247bda366d668df2c5d5a93847fae7864bb34e7aede62b18f59c6.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.",
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "reviewer": null,
+  "stateSha256": "abcc1f077bbd2b5b6c30e9b2dc706231268bfee8d391d4c9d4b2440d32d90bb6",
+  "subjects": [
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-1b32cff47100dc88e8107c853fbe125dd5d66ba87e5cbf5d3604975757a79bcb#source",
+              "method": "source-consistency",
+              "note": "the cited locator OBJECTID 90998 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-a3bf88df53a34dd7045ac9de0e0604fbcc8aaad96da53a88df8e5689da9ca287",
+          "factId": "fact-1b32cff47100dc88e8107c853fbe125dd5d66ba87e5cbf5d3604975757a79bcb",
+          "locator": "OBJECTID 90998",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-dc6b913cb02df4b86845e2b0d72d7c7e6829a187434faa3d8e4087a036fd27f3",
+          "verdict": "unverifiable"
+        },
+        {
+          "checks": [
+            {
+              "checkId": "fact-e52865f9b33237898a6027ecab4a3c59455013600d47b521cbfacffde6f34461#source",
+              "method": "source-consistency",
+              "note": "the cited locator subject.apn does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-a4c503c4cb27e84e4a03b53dcf244bac7d1cf01fab5f09108a6780c4d0efc2b2",
+          "factId": "fact-e52865f9b33237898a6027ecab4a3c59455013600d47b521cbfacffde6f34461",
+          "locator": "subject.apn",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-e4dc5baa874489f09871c0272a798609b8d4fd9d24da900792ebb981f28f23e4",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.apn",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-de068cb2357edd26d8569539b8e4dbf312e28e163f7e7cab1d7da553fb2a286f#source",
+              "method": "source-consistency",
+              "note": "the cited locator resolver:sanger-saved-jurisdiction does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-239070f32a8c5b3cba09812e46417d6fb2818602972e0eac426ce802bdf85fd0",
+          "factId": "fact-de068cb2357edd26d8569539b8e4dbf312e28e163f7e7cab1d7da553fb2a286f",
+          "locator": "resolver:sanger-saved-jurisdiction",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-632f0f4e97a06ea4fd347b7e4470a8d02669a9ac3da261ca18c72d08719063cf",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.county",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-9538dd2cc827b146faad6814c9b8b8e54b4d631619e85446490e8de71a5518ba#source",
+              "method": "source-consistency",
+              "note": "the cited locator OBJECTID 90998 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-5f2853729f6b1b78108935a370a5f866d18c1369aab6224358b7b4328ff3e18c",
+          "factId": "fact-9538dd2cc827b146faad6814c9b8b8e54b4d631619e85446490e8de71a5518ba",
+          "locator": "OBJECTID 90998",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-1607f8d198f85281cf3c03ebc92179cabfe0a9f2cc09acbfe0f0c510bb76dca8",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.gross_acres",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-c986f1b9efd36bd4345e3f92a70323dc11dde8f6f119f4266441c092d4f075ea#source",
+              "method": "source-consistency",
+              "note": "the cited locator subject.state does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-0d446ddaf4e47de844668fcf03b39a4609e133545fc69d69a6328005d5b070c1",
+          "factId": "fact-c986f1b9efd36bd4345e3f92a70323dc11dde8f6f119f4266441c092d4f075ea",
+          "locator": "subject.state",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-e4dc5baa874489f09871c0272a798609b8d4fd9d24da900792ebb981f28f23e4",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.state",
+      "verdict": "unverifiable"
+    }
+  ],
+  "taskId": "615b36bf-1179-44a7-959c-167e6fb89db6",
+  "typedValueMappings": [],
+  "unresolvedSourceIds": [
+    "source-1607f8d198f85281cf3c03ebc92179cabfe0a9f2cc09acbfe0f0c510bb76dca8",
+    "source-632f0f4e97a06ea4fd347b7e4470a8d02669a9ac3da261ca18c72d08719063cf",
+    "source-dc6b913cb02df4b86845e2b0d72d7c7e6829a187434faa3d8e4087a036fd27f3",
+    "source-e4dc5baa874489f09871c0272a798609b8d4fd9d24da900792ebb981f28f23e4"
+  ],
+  "verificationId": "claim-verify-fa6c0a51fe10bd82",
+  "verifiedOn": "2026-11-18"
+}
