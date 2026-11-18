@@ -1254,6 +1254,60 @@ describe('claim verification review regressions (PB-038)', () => {
     expect(subject.conflicts[0]!.checks[0]!.passed).toBe(false);
     expect(subject.verdict).toBe('unverifiable');
   });
+
+  it('verifies an adopted reading of a quotation through its typed value', async () => {
+    const task = buildTask();
+    const paths = await process(task);
+    const source = documentSource(task, NOTES_ID);
+    const line = NOTES_LINES[0]!;
+    // The stored fact is the whole quotation; the packet reads one span of it.
+    const quotation = fact('fact-quote', source, line, locatorOf(task, NOTES_ID, 'line', 1), line);
+    store(
+      task,
+      [packet(task, ZONING, [quotation], [source], { value: 'R-2' })],
+      [stored(quotation, ZONING)],
+    );
+    const requests: { typedValue: unknown; proposedValue: string }[] = [];
+    const reviewer: PassageSupportReviewer = {
+      name: 'stub-reviewer',
+      version: '1',
+      reviewSupport: (request) => {
+        requests.push({ typedValue: request.typedValue, proposedValue: request.proposedValue });
+        return { outcome: 'supports', rationale: 'the line zones the parcel R-2.' };
+      },
+    };
+    const run = verify(task, {
+      extractionPath: paths.extractionPath,
+      reviewer,
+      mappings: [{ evidenceId: 'fact-quote', value: { kind: 'text', value: 'R-2' } }],
+    });
+    const subject = subjectOf(run, ZONING);
+    expect(requests).toEqual([{ typedValue: { kind: 'text', value: 'R-2' }, proposedValue: line }]);
+    const anchor = subject.checks.find((check) => check.checkId.endsWith('value-anchor'));
+    expect(anchor?.passed).toBe(true);
+    expect(subject.verdict).toBe('verified');
+  });
+
+  it('still refuses a packet value that no proposed fact contains', async () => {
+    const task = buildTask();
+    const paths = await process(task);
+    const source = documentSource(task, NOTES_ID);
+    const line = NOTES_LINES[0]!;
+    const quotation = fact('fact-quote', source, line, locatorOf(task, NOTES_ID, 'line', 1), line);
+    store(
+      task,
+      [packet(task, ZONING, [quotation], [source], { value: 'R-4' })],
+      [stored(quotation, ZONING)],
+    );
+    const run = verify(task, {
+      extractionPath: paths.extractionPath,
+      reviewer: reviewerAll('supports'),
+    });
+    const subject = subjectOf(run, ZONING);
+    const anchor = subject.checks.find((check) => check.checkId.endsWith('value-anchor'));
+    expect(anchor?.passed).toBe(false);
+    expect(subject.verdict).toBe('unsupported');
+  });
 });
 
 describe('a failed support review call (PB-051)', () => {

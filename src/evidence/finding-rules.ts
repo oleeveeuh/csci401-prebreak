@@ -10,6 +10,7 @@
 import { FindingValue, type Finding } from '../schemas/finding.js';
 import { getField, type ValueKind } from '../schemas/field-catalog.js';
 import type { EvidenceItem } from '../schemas/evidence.js';
+import type { ResearchPacket } from '../schemas/research-packet.js';
 import { canonicalJson } from '../orchestration/task-artifacts.js';
 import type { EvidenceState } from './store.js';
 
@@ -225,6 +226,90 @@ export function decideFindings(
         reason: 'a conflict is stored but the typed values agree; needs review',
       });
     }
+  }
+  return { decisions, skipped };
+}
+
+/**
+ * Turns an adopted packet's value, a model's reading of quoted evidence, into
+ * a typed value in code, or says why it can't.
+ */
+export type PacketValueReader = (
+  fieldId: string,
+  packet: ResearchPacket & { value: string },
+) => FindingValue | { refused: string };
+
+/**
+ * Findings from adopted synthesis packets, for fields the value rules left
+ * undecided. The typed value comes from `read`, never from the model alone,
+ * and every evidence item the packet rests on maps to it, so export still
+ * checks each citation. A field with several packets, a packet that is not
+ * `evidenced`, or a stored conflict stays remaining with a reason.
+ */
+export function decideAdoptedPackets(
+  state: EvidenceState,
+  fieldIds: readonly string[],
+  read: PacketValueReader,
+): { decisions: RuleDecision[]; skipped: SkippedField[] } {
+  const decisions: RuleDecision[] = [];
+  const skipped: SkippedField[] = [];
+  for (const fieldId of fieldIds) {
+    const packets = state.packets.filter((packet) => packet.catalogRowId === fieldId);
+    if (packets.length === 0) continue;
+    const field = getField(fieldId);
+    const refuse = (reason: string) => skipped.push({ fieldId, reason });
+    if (field === undefined) {
+      refuse('not a catalog field');
+      continue;
+    }
+    if (packets.length > 1) {
+      refuse(`${packets.length} adopted packets propose for this field; none is chosen`);
+      continue;
+    }
+    const packet = packets[0]!;
+    if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
+      refuse(`the adopted packet is ${packet.resolutionStatus} with no value to export`);
+      continue;
+    }
+    if (state.conflicts.some((conflict) => conflict.subjectId === fieldId)) {
+      refuse('a conflict is stored for this field; an adopted reading cannot resolve it');
+      continue;
+    }
+    const factIds = new Set(packet.proposedFacts.map((fact) => fact.factId));
+    const items = state.evidence.filter(
+      (item) => item.subjectId === fieldId && factIds.has(item.fact.factId),
+    );
+    if (items.length === 0) {
+      refuse('the adopted packet rests on no stored evidence for this field');
+      continue;
+    }
+    const value = read(fieldId, { ...packet, value: packet.value });
+    if ('refused' in value) {
+      refuse(`the adopted reading could not be typed: ${value.refused}`);
+      continue;
+    }
+    if (value.kind !== field.valueKind) {
+      refuse(`the adopted reading typed as ${value.kind}, but the field is ${field.valueKind}`);
+      continue;
+    }
+    decisions.push({
+      finding: {
+        fieldId,
+        sourceIds: sorted(items.map((item) => item.fact.sourceId)),
+        inputFactIds: [],
+        documentTypes: [],
+        status: 'evidenced',
+        value,
+        candidates: [],
+      },
+      evidenceIds: sorted(items.map((item) => item.evidenceId)),
+      packetIds: [packet.packetId],
+      valueMappings: sorted(items.map((item) => item.evidenceId)).map((evidenceId) => ({
+        evidenceId,
+        value,
+      })),
+      rationale: `Adopted reading: packet ${packet.packetId} read the cited evidence, and code typed the reading as ${canonicalJson(value)}.`,
+    });
   }
   return { decisions, skipped };
 }

@@ -679,9 +679,14 @@ function verifyPacketClaims(
         );
         break;
       }
-      const carrying = candidates.filter(
-        (entry) => normalizeQuoted(entry.fact.value) === normalizeQuoted(value),
-      );
+      // A reading of a quotation restates a span of that quotation, so a fact
+      // whose value contains the packet value carries it. The verdict still
+      // follows that fact's own verification, typed value and review included.
+      const wanted = normalizeQuoted(value);
+      const carrying = candidates.filter((entry) => {
+        const factValue = normalizeQuoted(entry.fact.value);
+        return factValue === wanted || (wanted !== '' && factValue.includes(wanted));
+      });
       if (carrying.length === 0) {
         add(
           'value-anchor',
