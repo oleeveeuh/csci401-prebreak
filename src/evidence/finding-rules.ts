@@ -231,6 +231,28 @@ export function decideFindings(
 }
 
 /**
+ * Type a model's reading for a field outside the standards normalizer. A list
+ * field takes only a JSON array of non-empty strings: the stages' convention
+ * of wrapping one raw string as a one-item list would turn any sentence the
+ * model returned into an "allowed use". Other kinds read as toFindingValue
+ * reads stage values.
+ */
+export function readAdoptedValue(kind: ValueKind, raw: string): FindingValue | { refused: string } {
+  if (kind === 'list') {
+    const parsed = parseJson(raw.trim());
+    const items = Array.isArray(parsed)
+      ? parsed.map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
+      : [];
+    if (items.length === 0 || items.some((entry) => entry === '')) {
+      return { refused: 'the reading is not a JSON list of values' };
+    }
+    const value = FindingValue.safeParse({ kind, value: items });
+    return value.success ? value.data : { refused: 'the reading is not a valid list value' };
+  }
+  return toFindingValue(kind, { value: raw }) ?? { refused: `not readable as ${kind}` };
+}
+
+/**
  * Turns an adopted packet's value, a model's reading of quoted evidence, into
  * a typed value in code, or says why it can't.
  */
