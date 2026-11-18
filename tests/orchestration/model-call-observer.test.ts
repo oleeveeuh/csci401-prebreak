@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
 import { LangfuseDiagnosticRecorder } from '../../src/orchestration/diagnostics-langfuse.js';
+import type { GenerationContent } from '../../src/orchestration/diagnostics.js';
 import {
   observeEvaluationRuntime,
   observeSupportReviewer,
@@ -234,5 +235,187 @@ describe('evaluation model-call observers', () => {
       expect(attr(generation, 'langfuse.observation.usage_details')).toBeUndefined();
       expect(attr(generation, 'langfuse.observation.cost_details')).toBeUndefined();
     }
+  });
+
+  it('delivers the prompt and reply through the content channel when capture is on', async () => {
+    const generations: GenerationContent[] = [];
+    const recorder = {
+      record: () => {},
+      recordGeneration: (content: GenerationContent) => {
+        generations.push(content);
+      },
+    };
+    const runtime = observeEvaluationRuntime(
+      {
+        launchSubagent: async () => ({
+          finalText: 'MODEL REPLY',
+          structured: undefined,
+          sessionId: 'session-a',
+          childSessionIds: [],
+          usage: { toolCalls: 0, elapsedMs: 1 },
+        }),
+      },
+      { recorder, model: 'claude-sonnet-5-5', getRunId: () => RUN_ID, captureContent: true },
+    );
+    await runtime.launchSubagent({
+      role: 'researcher',
+      systemPrompt: 'SYSTEM PROMPT',
+      task: 'TASK',
+      delegationDepth: 1,
+      toolAllowlist: [],
+      limits: { maxElapsedMs: 1000 },
+    });
+    expect(generations).toHaveLength(2);
+    expect(generations[0]).toMatchObject({
+      side: 'input',
+      content: {
+        role: 'researcher',
+        callType: 'synthesis',
+        systemPrompt: 'SYSTEM PROMPT',
+        task: 'TASK',
+      },
+    });
+    expect(generations[1]).toMatchObject({
+      side: 'output',
+      content: { status: 'completed', finalText: 'MODEL REPLY' },
+    });
+  });
+
+  it('delivers nothing when capture is off, and tolerates a recorder without the channel', async () => {
+    const generations: GenerationContent[] = [];
+    const recorder = {
+      record: () => {},
+      recordGeneration: (content: GenerationContent) => {
+        generations.push(content);
+      },
+    };
+    const launch = () => ({
+      finalText: 'result',
+      structured: undefined,
+      sessionId: 'session-a',
+      childSessionIds: [],
+      usage: { toolCalls: 0, elapsedMs: 1 },
+    });
+    const request = {
+      role: 'researcher',
+      systemPrompt: 'SYSTEM PROMPT',
+      task: 'TASK',
+      delegationDepth: 1,
+      toolAllowlist: [],
+      limits: { maxElapsedMs: 1000 },
+    };
+    const off = observeEvaluationRuntime(
+      { launchSubagent: async () => launch() },
+      { recorder, model: 'claude-sonnet-5-5', getRunId: () => RUN_ID },
+    );
+    await off.launchSubagent(request);
+    expect(generations).toHaveLength(0);
+
+    const withoutChannel = observeEvaluationRuntime(
+      { launchSubagent: async () => launch() },
+      {
+        recorder: { record: () => {} },
+        model: 'claude-sonnet-5-5',
+        getRunId: () => RUN_ID,
+        captureContent: true,
+      },
+    );
+    await expect(withoutChannel.launchSubagent(request)).resolves.toMatchObject({
+      finalText: 'result',
+    });
+  });
+
+  it('a throwing content channel never affects the call', async () => {
+    const expected = {
+      finalText: 'result',
+      structured: undefined,
+      sessionId: 'session-a',
+      childSessionIds: [],
+      usage: { toolCalls: 0, elapsedMs: 1 },
+    };
+    const runtime = observeEvaluationRuntime(
+      { launchSubagent: async () => expected },
+      {
+        recorder: {
+          record: () => {},
+          recordGeneration: () => {
+            throw new Error('content sink down');
+          },
+        },
+        model: 'claude-sonnet-5-5',
+        getRunId: () => RUN_ID,
+        captureContent: true,
+      },
+    );
+    await expect(
+      runtime.launchSubagent({
+        role: 'researcher',
+        systemPrompt: 'SYSTEM PROMPT',
+        task: 'TASK',
+        delegationDepth: 1,
+        toolAllowlist: [],
+        limits: { maxElapsedMs: 1000 },
+      }),
+    ).resolves.toBe(expected);
+  });
+
+  it('a failed call exports its normalized error as the content output', async () => {
+    const generations: GenerationContent[] = [];
+    const recorder = {
+      record: () => {},
+      recordGeneration: (content: GenerationContent) => {
+        generations.push(content);
+      },
+    };
+    const failure = new Error('provider outage');
+    const runtime = observeEvaluationRuntime(
+      { launchSubagent: async () => Promise.reject(failure) },
+      {
+        recorder,
+        model: 'claude-sonnet-5-5',
+        getRunId: () => RUN_ID,
+        captureContent: true,
+        redactRoots: [],
+      },
+    );
+    await expect(
+      runtime.launchSubagent({
+        role: 'researcher',
+        systemPrompt: 'SYSTEM PROMPT',
+        task: 'TASK',
+        delegationDepth: 1,
+        toolAllowlist: [],
+        limits: { maxElapsedMs: 1000 },
+      }),
+    ).rejects.toBe(failure);
+    expect(generations[1]!.side).toBe('output');
+    const content = generations[1]!.content as { status: string; error: { code: string } };
+    expect(content.status).toBe('failed');
+    expect(content.error.code).toBe('provider-failure');
+  });
+
+  it('the support reviewer exports its request and verdict on the content channel', () => {
+    const generations: GenerationContent[] = [];
+    const recorder = {
+      record: () => {},
+      recordGeneration: (content: GenerationContent) => {
+        generations.push(content);
+      },
+    };
+    const reviewer = observeSupportReviewer(
+      {
+        name: 'claude-support-reviewer',
+        version: '1',
+        reviewSupport: () => ({ outcome: 'supports', rationale: 'the passage states it' }),
+      },
+      { recorder, model: 'claude-sonnet-5-5', getRunId: () => RUN_ID, captureContent: true },
+    );
+    const result = reviewer.reviewSupport(supportRequest);
+    expect(result.outcome).toBe('supports');
+    expect(generations[0]).toMatchObject({ side: 'input', content: supportRequest });
+    expect(generations[1]).toMatchObject({
+      side: 'output',
+      content: { status: 'completed', outcome: 'supports', rationale: 'the passage states it' },
+    });
   });
 });

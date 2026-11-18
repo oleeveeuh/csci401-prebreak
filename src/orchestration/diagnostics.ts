@@ -309,9 +309,33 @@ export function normalizeFailure(input: NormalizeFailureInput): NormalizedErrorT
   });
 }
 
+/**
+ * One side of one model call's content, for `DiagnosticRecorder.recordGeneration`.
+ * The regular event channel stays content-free by contract (`sanitizeEvent`
+ * bounds every string at MAX_DIAGNOSTIC_TEXT, far below prompt size), so
+ * prompts and replies travel only here — the channel a sink implements when
+ * its operator explicitly opted in to exporting model content, and no other
+ * recorder sees. Implementations apply their own bounds and redaction
+ * before any export; delivery is best-effort and never affects the run.
+ */
+export interface GenerationContent {
+  /** Correlates with the `executionId` of the call's diagnostic events. */
+  executionId: string;
+  /** Which side of the call this payload carries. */
+  side: 'input' | 'output';
+  /** A JSON-serializable prompt (input) or reply/failure summary (output). */
+  content: unknown;
+}
+
 /** Receives one validated diagnostic event. Implementations must not drop audit-grade events. */
 export interface DiagnosticRecorder {
   record(event: DiagnosticEventType): void;
+  /**
+   * The opt-in content channel. Optional: recorders without it simply never
+   * capture model prompts or replies, and every caller must treat delivery
+   * as best-effort (a throwing implementation is ignored, not propagated).
+   */
+  recordGeneration?(content: GenerationContent): void;
 }
 
 /** Keeps every event in memory, in order. The test/demo recorder. */

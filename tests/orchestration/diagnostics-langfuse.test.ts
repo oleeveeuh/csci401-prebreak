@@ -397,6 +397,213 @@ describe('LangfuseDiagnosticRecorder', () => {
   });
 });
 
+describe('generation content capture', () => {
+  const providerEvents = (executionId: string) => [
+    event({
+      at: AT,
+      runId: 'run-1',
+      category: 'provider',
+      code: 'model.synthesis.started',
+      status: 'started',
+      executionId,
+      role: 'land-use-researcher',
+      detail: { model: 'claude-sonnet-5-5', requestBytes: 4096 },
+      usage: { toolCalls: 0, elapsedMs: 0 },
+    }),
+    event({
+      at: LATER,
+      runId: 'run-1',
+      category: 'provider',
+      code: 'model.synthesis.completed',
+      status: 'completed',
+      executionId,
+      role: 'land-use-researcher',
+      elapsedMs: 5000,
+      detail: { model: 'claude-sonnet-5-5' },
+      usage: { toolCalls: 0, elapsedMs: 5000, inputTokens: 1000, outputTokens: 100 },
+    }),
+  ];
+
+  it('gives the root span a run-summary input/output (what Langfuse shows at trace level)', () => {
+    const body = langfuseOtlpRequestBody(
+      [{ event: event({ runId: 'run-1' }), traceId: TRACE, spanId: undefined }],
+      {
+        name: 'evaluation-run',
+        sessionId: 'sanger-run-01',
+        metadata: { caseId: 'sanger-run-01', runDate: '2026-11-18' },
+      },
+    );
+    const root = spansOf(body).find((span) => span.parentSpanId === undefined)!;
+    expect(JSON.parse(attr(root, 'langfuse.observation.input')!)).toEqual({
+      name: 'evaluation-run',
+      sessionId: 'sanger-run-01',
+      caseId: 'sanger-run-01',
+      runDate: '2026-11-18',
+    });
+    expect(JSON.parse(attr(root, 'langfuse.observation.output')!)).toEqual({
+      eventsExported: 1,
+      lastEvent: 'lead.step.delegation-started',
+      endedAt: AT,
+    });
+  });
+
+  it('renders captured content wholesale onto the generation input and output', () => {
+    const content = new Map([
+      ['launch:1', { input: '{"systemPrompt":"PROMPT"}', output: '{"finalText":"REPLY"}' }],
+    ]);
+    const body = langfuseOtlpRequestBody(
+      providerEvents('launch:1').map((evt) => ({ event: evt, traceId: TRACE, spanId: EXEC })),
+      {},
+      content,
+    );
+    const generation = spansOf(body).find(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    )!;
+    expect(JSON.parse(attr(generation, 'langfuse.observation.input')!)).toEqual({
+      systemPrompt: 'PROMPT',
+    });
+    expect(JSON.parse(attr(generation, 'langfuse.observation.output')!)).toEqual({
+      finalText: 'REPLY',
+    });
+  });
+
+  it('keeps the content-free request shape for generations without captured content', () => {
+    const body = langfuseOtlpRequestBody(
+      providerEvents('launch:1').map((evt) => ({ event: evt, traceId: TRACE, spanId: EXEC })),
+    );
+    const generation = spansOf(body).find(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    )!;
+    const input = JSON.parse(attr(generation, 'langfuse.observation.input')!) as {
+      role: string;
+      requestBytes: number;
+    };
+    expect(input.role).toBe('land-use-researcher');
+    expect(input.requestBytes).toBe(4096);
+    expect(attr(generation, 'langfuse.observation.input')).not.toContain('PROMPT');
+  });
+
+  it('exports sanitized prompts and replies with their generation when capture is on', async () => {
+    const { fetch, requests } = scriptedFetch();
+    const sink = recorderWith(fetch, { captureContent: true });
+    sink.record(
+      event({
+        runId: 'run-1',
+        category: 'provider',
+        code: 'model.synthesis.started',
+        status: 'started',
+        executionId: EXEC,
+        usage: { toolCalls: 0, elapsedMs: 0 },
+      }),
+    );
+    sink.recordGeneration({
+      executionId: EXEC,
+      side: 'input',
+      content: { systemPrompt: `read ${WORKSPACE}/notes\u001b[31mnow` },
+    });
+    sink.recordGeneration({ executionId: EXEC, side: 'output', content: { finalText: 'reply' } });
+    const stats = await sink.flush();
+    expect(stats.sent).toBe(1);
+    const generation = spansOf(requests[0]!.body).find(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    )!;
+    expect(JSON.parse(attr(generation, 'langfuse.observation.input')!)).toEqual({
+      systemPrompt: 'read <workspace>/notes [31mnow',
+    });
+    expect(JSON.parse(attr(generation, 'langfuse.observation.output')!)).toEqual({
+      finalText: 'reply',
+    });
+  });
+
+  it('ignores content unless capture is on (the wire keeps the content-free shape)', async () => {
+    const { fetch, requests } = scriptedFetch();
+    const sink = recorderWith(fetch);
+    sink.record(
+      event({
+        runId: 'run-1',
+        category: 'provider',
+        code: 'model.synthesis.started',
+        status: 'started',
+        executionId: EXEC,
+        usage: { toolCalls: 0, elapsedMs: 0 },
+      }),
+    );
+    sink.recordGeneration({
+      executionId: EXEC,
+      side: 'input',
+      content: { systemPrompt: 'PROMPT' },
+    });
+    await sink.flush();
+    const generation = spansOf(requests[0]!.body).find(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    )!;
+    expect(attr(generation, 'langfuse.observation.input')).not.toContain('PROMPT');
+  });
+
+  it('bounds tracked content, dropping the oldest generation first', async () => {
+    const { fetch, requests } = scriptedFetch();
+    const sink = recorderWith(fetch, { captureContent: true, maxContentEntries: 1 });
+    for (const executionId of ['launch:1', 'launch:2']) {
+      sink.record(
+        event({
+          runId: 'run-1',
+          category: 'provider',
+          code: 'model.synthesis.started',
+          status: 'started',
+          executionId,
+          usage: { toolCalls: 0, elapsedMs: 0 },
+        }),
+      );
+    }
+    sink.recordGeneration({
+      executionId: 'launch:1',
+      side: 'input',
+      content: { systemPrompt: 'FIRST' },
+    });
+    sink.recordGeneration({
+      executionId: 'launch:2',
+      side: 'input',
+      content: { systemPrompt: 'SECOND' },
+    });
+    await sink.flush();
+    const generationOf = (executionId: string) =>
+      spansOf(requests[0]!.body).find(
+        (span) => attr(span, 'langfuse.observation.metadata.executionId') === executionId,
+      )!;
+    expect(attr(generationOf('launch:1'), 'langfuse.observation.input')).not.toContain('FIRST');
+    expect(attr(generationOf('launch:2'), 'langfuse.observation.input')).toContain('SECOND');
+  });
+
+  it('honors captureContent passed through langfuseConfigurationFromEnv', async () => {
+    const { fetch, requests } = scriptedFetch();
+    const config = langfuseConfigurationFromEnv(
+      { captureContent: true, fetch, batchSize: 100 },
+      { LANGFUSE_PUBLIC_KEY: 'pk-lf-test', LANGFUSE_SECRET_KEY: 'sk-lf-test' },
+    );
+    if (config.status !== 'enabled') throw new Error('expected an enabled configuration');
+    config.sink.record(
+      event({
+        runId: 'run-1',
+        category: 'provider',
+        code: 'model.synthesis.started',
+        status: 'started',
+        executionId: EXEC,
+        usage: { toolCalls: 0, elapsedMs: 0 },
+      }),
+    );
+    config.sink.recordGeneration({
+      executionId: EXEC,
+      side: 'input',
+      content: { systemPrompt: 'PROMPT' },
+    });
+    await config.sink.flush();
+    const generation = spansOf(requests[0]!.body).find(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    )!;
+    expect(attr(generation, 'langfuse.observation.input')).toContain('PROMPT');
+  });
+});
+
 describe('langfuseSinkFromEnv', () => {
   it('returns undefined without keys (the credential-free default)', () => {
     restoreProcessEnv();
