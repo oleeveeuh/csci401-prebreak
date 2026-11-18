@@ -6,6 +6,7 @@ import {
   decideAdoptedPackets,
   decideFindings,
   limitToRequested,
+  readAdoptedValue,
   toFindingValue,
   type PacketValueReader,
 } from '../../src/evidence/finding-rules.js';
@@ -328,6 +329,33 @@ describe('decideAdoptedPackets', () => {
     );
     expect(decisions).toEqual([]);
     expect(skipped[0]!.reason).toMatch(/typed as text, but the field is number/);
+  });
+});
+
+describe('readAdoptedValue', () => {
+  it('takes a list reading only when it is a JSON list of non-empty strings', () => {
+    expect(readAdoptedValue('list', '["Single-Family Dwelling", " Farmworker Housing "]')).toEqual({
+      kind: 'list',
+      value: ['Single-Family Dwelling', 'Farmworker Housing'],
+    });
+  });
+
+  it.each([
+    'Table 2-2 indicates the uses allowed within each agricultural zone',
+    '[]',
+    '["Single-Family Dwelling", ""]',
+    '["Single-Family Dwelling", 3]',
+    '{"uses": ["Single-Family Dwelling"]}',
+  ])('refuses a list reading that is not a list of values: %j', (raw) => {
+    expect(readAdoptedValue('list', raw)).toEqual({
+      refused: 'the reading is not a JSON list of values',
+    });
+  });
+
+  it('reads other kinds as stage values are read', () => {
+    expect(readAdoptedValue('text', ' AE20 ')).toEqual({ kind: 'text', value: 'AE20' });
+    expect(readAdoptedValue('number', '35')).toEqual({ kind: 'number', value: 35 });
+    expect(readAdoptedValue('number', '35 ft')).toEqual({ refused: 'not readable as number' });
   });
 });
 

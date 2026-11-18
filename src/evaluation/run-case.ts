@@ -63,7 +63,7 @@ import {
   decideAdoptedPackets,
   decideFindings,
   limitToRequested,
-  toFindingValue,
+  readAdoptedValue,
   type PacketValueReader,
 } from '../evidence/finding-rules.js';
 import {
@@ -1563,8 +1563,8 @@ export async function runEvaluationCase(
           : { refused: normalized.reason };
       }
       const field = getField(fieldId);
-      const typed = field ? toFindingValue(field.valueKind, { value: packet.value }) : null;
-      return typed ?? { refused: `not readable as ${field?.valueKind ?? 'a catalog value'}` };
+      if (field === undefined) return { refused: 'not a catalog field' };
+      return readAdoptedValue(field.valueKind, packet.value);
     };
     const adopted = decideAdoptedPackets(
       state,

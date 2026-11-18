@@ -178,7 +178,11 @@ example an assignment over the 32,768-byte payload cap), or
 In live mode an adopted packet whose value was read from quotations becomes a
 finding through `decideAdoptedPackets`, but only after code types the reading:
 Table 2-3 standards through `normalizeDevelopmentStandard` with the parcel's
-zone, other fields through `toFindingValue`. Every evidence item the packet
+zone, other fields through `readAdoptedValue`. A list field (such as
+`standards.allowed_uses`) takes only a JSON array of non-empty strings; a
+sentence is refused rather than wrapped as a one-item list, which the second
+live Sanger run showed would export the sentence introducing Table 2-2 as the
+allowed use. Every evidence item the packet
 rests on maps to that typed value, and the same mappings go to PB-038, so the
 support reviewer judges the typed value, not the whole quotation. A packet
 that cannot be typed, is not `evidenced`, shares its field with another packet
