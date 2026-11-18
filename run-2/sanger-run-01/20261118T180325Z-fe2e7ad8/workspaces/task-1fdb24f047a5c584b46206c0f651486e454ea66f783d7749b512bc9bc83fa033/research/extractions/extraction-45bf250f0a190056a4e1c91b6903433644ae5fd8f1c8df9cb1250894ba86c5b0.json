@@ -1,0 +1,13 @@
+{
+  "formatVersion": "document-extraction-1",
+  "limits": {
+    "maxBytes": 67108864,
+    "maxCharacters": 1000000,
+    "maxPages": 500,
+    "maxSegments": 10000,
+    "timeoutMs": 30000
+  },
+  "manifestSha256": "65a2fc96046014b57bd163a7234d321f6ece864f7bfa418c3c1468e0979681ef",
+  "results": [],
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13"
+}

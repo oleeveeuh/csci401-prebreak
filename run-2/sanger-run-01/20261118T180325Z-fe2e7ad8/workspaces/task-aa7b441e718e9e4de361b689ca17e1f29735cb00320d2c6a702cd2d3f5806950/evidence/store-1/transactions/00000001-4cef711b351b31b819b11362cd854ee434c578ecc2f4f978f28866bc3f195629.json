@@ -1,0 +1,160 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Customer-supplied state; unverified.",
+        "evidenceId": "evidence-2707361deca21111228a9b7f56b52106159d78ede5daf17da3b8df36c310e20d",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "customer-provided",
+          "factId": "fact-0d2fa140c525cde1e006be1313e919b5d753ae2b4a1115d45870b56f7eb3c070",
+          "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+          "supportingLocator": "subject.state",
+          "supportingPassage": "Supplied subject state: CA",
+          "value": "CA"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.state"
+      },
+      {
+        "confidence": "low",
+        "confidenceRationale": "Customer-supplied identifier; unverified. Proposals are not verified facts.",
+        "evidenceId": "evidence-2bb64efa311fffbd1c8de4d1d2e96dca1a1de974e8414aa93688946e8e6c3eec",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "customer-provided",
+          "factId": "fact-9cbca447bfdc9efdaf71c7b8db889727ae98de7daa566bdd1fe6c1b0d464dec7",
+          "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+          "supportingLocator": "subject.apn",
+          "supportingPassage": "Supplied subject APN: 332-100-04",
+          "value": "332-100-04"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.apn"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Resolved by the injected authoritative resolver. Proposals are not verified research facts.",
+        "evidenceId": "evidence-b4a98a3301061f27dbe7eabd2d3916c9d591f0242eaf330a511828f17403cde6",
+        "fact": {
+          "claimType": "assertion",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1ee33490c65c9aafc60ffd9c7d3e45c1484bcc210f82afd477c8cce45e971a79",
+          "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+          "supportingLocator": "resolver:sanger-saved-jurisdiction",
+          "supportingPassage": "Authoritative resolver entry supporting county \"Fresno County\" (county level)",
+          "value": "Fresno County"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.county"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Resolved by the injected authoritative resolver. Proposals are not verified research facts.",
+        "evidenceId": "evidence-d379991f4d3b5df0de605f7ebca6bcd104f176524b1dc3cc53d3aa57d1651b0b",
+        "fact": {
+          "claimType": "assertion",
+          "derivation": "source-extracted-value",
+          "factId": "fact-6524cd2dc9246c2377877f2966f3e638991aa4fa602e6f8248b16cb39c81e398",
+          "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+          "supportingLocator": "resolver:sanger-saved-jurisdiction",
+          "supportingPassage": "Authoritative resolver entry supporting permittingJurisdiction \"Fresno County\" (county level)",
+          "value": "Fresno County"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "jurisdiction.planning_agency"
+      }
+    ],
+    "exportSources": [
+      {
+        "output": {
+          "id": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+          "locator": "inputs/research-request.json",
+          "primary": false,
+          "publisher": "Stakeholder request",
+          "sourceType": "intake-record",
+          "title": "Validated research request subject"
+        },
+        "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d"
+      },
+      {
+        "output": {
+          "id": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-04"
+        },
+        "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "document-extract",
+        "derivation": "customer-provided",
+        "factId": "fact-0d2fa140c525cde1e006be1313e919b5d753ae2b4a1115d45870b56f7eb3c070",
+        "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+        "supportingLocator": "subject.state",
+        "supportingPassage": "Supplied subject state: CA",
+        "value": "CA"
+      },
+      {
+        "claimType": "assertion",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1ee33490c65c9aafc60ffd9c7d3e45c1484bcc210f82afd477c8cce45e971a79",
+        "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+        "supportingLocator": "resolver:sanger-saved-jurisdiction",
+        "supportingPassage": "Authoritative resolver entry supporting county \"Fresno County\" (county level)",
+        "value": "Fresno County"
+      },
+      {
+        "claimType": "assertion",
+        "derivation": "source-extracted-value",
+        "factId": "fact-6524cd2dc9246c2377877f2966f3e638991aa4fa602e6f8248b16cb39c81e398",
+        "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+        "supportingLocator": "resolver:sanger-saved-jurisdiction",
+        "supportingPassage": "Authoritative resolver entry supporting permittingJurisdiction \"Fresno County\" (county level)",
+        "value": "Fresno County"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "customer-provided",
+        "factId": "fact-9cbca447bfdc9efdaf71c7b8db889727ae98de7daa566bdd1fe6c1b0d464dec7",
+        "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d",
+        "supportingLocator": "subject.apn",
+        "supportingPassage": "Supplied subject APN: 332-100-04",
+        "value": "332-100-04"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "authority": "primary-document",
+        "citation": "inputs/research-request.json (validated subject; customer-supplied values)",
+        "publisher": "Stakeholder request",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-2aeb2e58e078668fce6b270807f1cbada76bdc15dc60e4a3e4e1a2f0551e8b8d"
+      },
+      {
+        "asOf": "2026-10-30",
+        "authority": "agency-database",
+        "citation": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-100-04",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-8588824f859e758cb1bd069d91d98c886aeab822d493cc8022c8476d0b270d2f",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "075723a9d1f08b4c4fd36b8e0b1c76ff8665a8b91974542cf5323a45f73868c8",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": null,
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 1
+}

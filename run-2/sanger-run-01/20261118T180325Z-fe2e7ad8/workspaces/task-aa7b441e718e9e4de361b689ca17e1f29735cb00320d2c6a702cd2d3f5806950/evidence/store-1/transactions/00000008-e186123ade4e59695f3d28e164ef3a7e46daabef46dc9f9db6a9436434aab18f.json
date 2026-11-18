@@ -1,0 +1,185 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "land-use-researcher",
+        "catalogRowId": "land_use.base_zoning_name",
+        "createdAt": "2026-11-18",
+        "jurisdictions": [
+          "Fresno County"
+        ],
+        "question": "What does the governing law provide for Base zoning district name (land_use.base_zoning_name)?",
+        "taskId": "land-use-537a136e73f559adca9efeee5fd9378d8d9637d46a374b7d043e1f694e5dc954"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "binding text quoted from County of Fresno, Department of Public Works and Planning; applicability to land_use.base_zoning_name is not yet interpreted. Proposals are unverified assertions.",
+        "evidenceId": "evidence-a7d52cc8918e17372119582bfbc79bad542dcebd21ee9c02b6d48a0d959b74e8",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "direct-source-quotation",
+          "factId": "fact-05043627c6409bf6c3f2124b2e0ab52adcc954e881f3cbc9091079ee67ef5212",
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+          "supportingPassage": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5.",
+          "value": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5."
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "land_use.base_zoning_name"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Zoning and planning record. Proposals are unverified assertions.",
+        "evidenceId": "evidence-d650c34534710de7b239fa86fd6c0f3bcebeebfc6351ea5966e838688fe4d4ac",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "source-extracted-value",
+          "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+          "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+          "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+          "value": "Exclusive Agricultural"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "land_use.base_zoning_name"
+      }
+    ],
+    "exportSources": [],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "direct-source-quotation",
+        "factId": "fact-05043627c6409bf6c3f2124b2e0ab52adcc954e881f3cbc9091079ee67ef5212",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+        "supportingPassage": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5.",
+        "value": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5."
+      },
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "source-extracted-value",
+        "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+        "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+        "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+        "value": "Exclusive Agricultural"
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [],
+        "catalogRowId": "land_use.base_zoning_name",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The supplied evidence establishes the zone name in the Fresno County zoning ordinance text only; it does not establish which zone applies to any particular parcel. No effective date was supplied."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "land-use-packet-537a136e73f559adca9efeee5fd9378d8d9637d46a374b7d043e1f694e5dc954",
+        "packetVersion": 1,
+        "producedAt": "2026-11-18",
+        "proposedFacts": [
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "source-extracted-value",
+            "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+            "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+            "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+            "value": "Exclusive Agricultural"
+          },
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "direct-source-quotation",
+            "factId": "fact-05043627c6409bf6c3f2124b2e0ab52adcc954e881f3cbc9091079ee67ef5212",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+            "supportingPassage": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5.",
+            "value": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5."
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "municipal-code",
+            "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+            "jurisdiction": "Fresno County",
+            "publisher": "County of Fresno, Department of Public Works and Planning",
+            "retrievedOn": "2026-11-18",
+            "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+          },
+          {
+            "authority": "municipal-code",
+            "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+            "jurisdiction": "Fresno County",
+            "publisher": "County of Fresno, Department of Public Works and Planning",
+            "retrievedOn": "2026-11-18",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-4991b315745f27f2532ad6b152a41a6401739b032e910e1f315ddb237c0fce30",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+            "passage": "A.   AE (Exclusive Agricultural) Zone.",
+            "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49"
+          },
+          {
+            "factId": "fact-05043627c6409bf6c3f2124b2e0ab52adcc954e881f3cbc9091079ee67ef5212",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+            "passage": "A.   AE (Exclusive Agricultural) Zone. \n1.   The AE zone is intended to protect agricultural land and provide for those uses which are\nnecessary and an integral part of an agricultural operation. This zone is intended to protect\nthe general welfare of the agricultural community from encroachments of non-related\nagricultural uses. \n2.   The AE zone shall be accompanied by an acreage designation which establishes the\nminimum size of parcels that may be created within the zone, including designations of\n640, 320, 160, 80, 40, and 20 acres. The AE zone is consistent with the Agriculture,\nIrrigated Agriculture, and Westside/Eastside Rangeland land use designations of the\nGeneral Plan. \n3.   See Section 806.2.030.C for Obsolete and Deleted Zones regarding AE-5.",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+          }
+        ],
+        "task": {
+          "assignedRole": "land-use-researcher",
+          "catalogRowId": "land_use.base_zoning_name",
+          "createdAt": "2026-11-18",
+          "jurisdictions": [
+            "Fresno County"
+          ],
+          "question": "What does the governing law provide for Base zoning district name (land_use.base_zoning_name)?",
+          "taskId": "land-use-537a136e73f559adca9efeee5fd9378d8d9637d46a374b7d043e1f694e5dc954"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "Exclusive Agricultural"
+      }
+    ],
+    "sources": [
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-a433faa1cc2f833f35a2d1d48382a1666ac680d3ae418d4243c1a35072505c49",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      },
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "fa54cf64aded2e5f958e95b4da55173b8d899590f9f1bf9d4b23de83f3308d21",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "df7b7f77fb1fc9bbb50fc00399d28444efb84cd49fd23fb4fb8c1c57a51f6412",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 8
+}

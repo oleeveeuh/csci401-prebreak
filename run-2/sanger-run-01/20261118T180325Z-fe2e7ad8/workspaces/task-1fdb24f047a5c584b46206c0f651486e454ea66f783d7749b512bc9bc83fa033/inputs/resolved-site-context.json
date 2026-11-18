@@ -1,0 +1,17 @@
+{
+  "jurisdictionChain": null,
+  "parcels": null,
+  "situsAddress": null,
+  "city": null,
+  "stateOrProvince": null,
+  "postalCode": null,
+  "coordinates": null,
+  "parcelBoundary": null,
+  "measuredAcreage": null,
+  "permittingJurisdiction": null,
+  "parcelDataSource": null,
+  "matchConfidence": null,
+  "matchCaveat": null,
+  "resolvedAt": null,
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13"
+}

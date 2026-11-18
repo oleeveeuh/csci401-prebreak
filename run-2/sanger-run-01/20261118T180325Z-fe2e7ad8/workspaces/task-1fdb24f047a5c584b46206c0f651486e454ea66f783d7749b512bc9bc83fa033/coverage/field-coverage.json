@@ -1,0 +1,56 @@
+{
+  "coverageVersion": 1,
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13",
+  "catalog": {
+    "id": "prebreak-site-dossier",
+    "version": 1
+  },
+  "records": [
+    {
+      "fieldId": "parcel.apn",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "parcel.gross_acres",
+      "domain": "parcel",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "parcel.county",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "parcel.state",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "ownership.vesting_owner",
+      "domain": "ownership",
+      "valueKind": "text",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "land_use.overlay_zones",
+      "domain": "land_use",
+      "valueKind": "list",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "jurisdiction.sphere_or_annexation",
+      "domain": "jurisdiction",
+      "valueKind": "text",
+      "state": "remaining"
+    }
+  ]
+}

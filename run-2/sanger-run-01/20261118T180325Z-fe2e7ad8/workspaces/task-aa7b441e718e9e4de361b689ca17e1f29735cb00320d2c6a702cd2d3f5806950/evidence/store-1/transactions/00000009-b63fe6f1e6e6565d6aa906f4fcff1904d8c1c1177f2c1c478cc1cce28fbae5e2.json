@@ -1,0 +1,210 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "land-use-researcher",
+        "catalogRowId": "standards.allowed_uses",
+        "createdAt": "2026-11-18",
+        "jurisdictions": [
+          "Fresno County"
+        ],
+        "question": "What does the governing law provide for Allowed uses (standards.allowed_uses)?",
+        "taskId": "land-use-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "binding text quoted from County of Fresno, Department of Public Works and Planning; applicability to standards.allowed_uses is not yet interpreted. Proposals are unverified assertions.",
+        "evidenceId": "evidence-2427711f56df12ec58418f4bfbd4bae3aa1d2d87ac80c1f63b8ef4bbf998c034",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "direct-source-quotation",
+          "factId": "fact-2303a5933d84ce1a594ebfccd361930f39df571bf708815d6ae4aeb3bdcdb274",
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:9",
+          "supportingPassage": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply.",
+          "value": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply."
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "binding text quoted from County of Fresno, Department of Public Works and Planning; applicability to standards.allowed_uses is not yet interpreted. Proposals are unverified assertions.",
+        "evidenceId": "evidence-cde82ad9005b97c3e6ad28edcb77e07985715fbd9a095957cda5e04afd92d6db",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "direct-source-quotation",
+          "factId": "fact-90fd47277dfd72060054e86710826e4a41d83114ff0a6dd89e03541686b8a8c5",
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:13",
+          "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P",
+          "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "binding text quoted from County of Fresno, Department of Public Works and Planning; applicability to standards.allowed_uses is not yet interpreted. Proposals are unverified assertions.",
+        "evidenceId": "evidence-f878327e4f8fe6088ef153b278e3e7cb988683107084b13896e6f9eecf43695c",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "direct-source-quotation",
+          "factId": "fact-0b889f946f7381f13be00114646e26e012ae92b4ac467084484fa75cd10d798a",
+          "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:15",
+          "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review).",
+          "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review)."
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "standards.allowed_uses"
+      }
+    ],
+    "exportSources": [],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "direct-source-quotation",
+        "factId": "fact-0b889f946f7381f13be00114646e26e012ae92b4ac467084484fa75cd10d798a",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:15",
+        "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review).",
+        "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review)."
+      },
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "direct-source-quotation",
+        "factId": "fact-2303a5933d84ce1a594ebfccd361930f39df571bf708815d6ae4aeb3bdcdb274",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:9",
+        "supportingPassage": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply.",
+        "value": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply."
+      },
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "direct-source-quotation",
+        "factId": "fact-90fd47277dfd72060054e86710826e4a41d83114ff0a6dd89e03541686b8a8c5",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:13",
+        "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P",
+        "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P"
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [],
+        "catalogRowId": "standards.allowed_uses",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Supplied passages are flattened text extractions of Table 2-2; column alignment for AE, AL, A-1, A-2 is not preserved, so per-zone permit levels for rows with fewer than four entries cannot be determined from the text.",
+            "Only pages 9, 13 and 15 were supplied; pages 10-12 and 14 of Table 2-2 are not included, so the table is incomplete.",
+            "No specific parcel, zone, or proposed use was provided, so applicability is not resolved; the zone-specific standards, Chapters 842.5/846.5 and Section 802.1.020 were not supplied.",
+            "The document is a March 2026 Article 2 file; its effective date is not stated in the supplied evidence and none is asserted."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "land-use-packet-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e",
+        "packetVersion": 1,
+        "producedAt": "2026-11-18",
+        "proposedFacts": [
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "direct-source-quotation",
+            "factId": "fact-2303a5933d84ce1a594ebfccd361930f39df571bf708815d6ae4aeb3bdcdb274",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:9",
+            "supportingPassage": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply.",
+            "value": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply."
+          },
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "direct-source-quotation",
+            "factId": "fact-90fd47277dfd72060054e86710826e4a41d83114ff0a6dd89e03541686b8a8c5",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:13",
+            "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P",
+            "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P"
+          },
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "direct-source-quotation",
+            "factId": "fact-0b889f946f7381f13be00114646e26e012ae92b4ac467084484fa75cd10d798a",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:15",
+            "supportingPassage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review).",
+            "value": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review)."
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "municipal-code",
+            "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+            "jurisdiction": "Fresno County",
+            "publisher": "County of Fresno, Department of Public Works and Planning",
+            "retrievedOn": "2026-11-18",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-2303a5933d84ce1a594ebfccd361930f39df571bf708815d6ae4aeb3bdcdb274",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:9",
+            "passage": "A.   Allowed land uses. \n1.   Table 2-2 indicates the uses allowed within each agricultural zone and the planning\npermit required to establish each use, in compliance with Article 5 (Land Use and\nDevelopment Review Procedures). \n2.   Agricultural uses represent the principal allowed use, and only those additional uses that\nare complementary to, and can exist in harmony with, the agricultural character of each\nzone may be allowed as accessory, conditionally permitted, and/or temporary uses. \nB.   Prohibited land uses.   If a land use is not listed in a specific zone district or if a table cell\nassociated with a listed land use is “blank”, that land use is prohibited in that specific zone\ndistrict, unless listed as a permitted unclassified use in Chapter 842.5 or Chapter 846.5. \nC.   Unclassified uses.   Certain specified land uses are allowed as unclassified uses through\nan Unclassified Conditional Use Permit (Chapter 842.5) or Unclassified Director’s\nReview and Approval (Chapter 846.5). \nD.   Land uses not listed.   For land uses not listed in Table 2-2, the provisions of Section\n802.1.020 (Rules of Interpretation) shall apply.",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+          },
+          {
+            "factId": "fact-90fd47277dfd72060054e86710826e4a41d83114ff0a6dd89e03541686b8a8c5",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:13",
+            "passage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1 3   A-2 3   See \nSection \nAgricultural Sales and Service Uses (Continued) \nFeed and Farm Supplies Sales   C   C \nHorticultural Services   D   C   C   C \nHorticultural Services, Accessory   P   D   P \nLiquefied Petroleum Gas Distribution\nSales, and Storage   C   C   C \nPlant Nurseries   D   834.4.180 \nPlant Nurseries, Private   P   834.4.180 \nRoadside Agricultural Stands,\nPermanent   D   D   D   D   834.4.370 \nRoadside Agricultural Stands,\nTemporary   P   P   P   P   834.4.370 \nStables, Commercial   D   D   D   D   834.4.050 \nStables, Private   P   P   P   P   834.4.050 \nVeterinary Clinics and Animal\nHospitals   D   D   D   D \nWater Well Drilling/Pump Installation   P   P   P   P \nWelding and Blacksmith (as part of\nfarm equipment sales and service).   P   P \nResidential Uses \nAccessory Structures   P   P   P   P   834.4.020 \nAdditional On-Site Dwellings \nAccessory Dwelling \nUnits   P   P   P   P   834.4.030.B \nSecond Dwelling Units   D   D   D   D   834.4.030.C \nChild Day Care Home, (up to 14\nchildren)   P   P   P   P   834.4.100 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSix or fewer residents   P   P   P   P   See Art 7 \nDrug and Alcohol Treatment Facilities\n(HSC 11834.23) \nSeven or more residents   C   C   C   C   See Art 7 \nEmployee Housing (six or fewer\nresidents)   P   P   P   P",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+          },
+          {
+            "factId": "fact-0b889f946f7381f13be00114646e26e012ae92b4ac467084484fa75cd10d798a",
+            "locator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:15",
+            "passage": "TABLE 2-2 \nALLOWABLE USES AND PERMIT REQUIREMENTS\nFOR AGRICULTURAL ZONES (Continued) \nLand Use 1   Permit Requirement by Zone 2 \nAE   AL   A-1   A-2   See Section \nResidential Uses (Continued) \nFarmworker Housing, Complexes   P   P   P   P   834.4.160 \nFarmworker Housing, Temporary   P   P   P   P   834.4.150 \nHome Occupations, Class I   P   P   P   P   834.4.190 \nHome Occupations, Class II   D   D   D   D   834.4.190 \nHousehold Pets   P   P   P   P \nKennels, Private   P   D   P   D \nManufactured/Factory Built\nHousing   P   P   P   P \nMobile Home, Temporary (If 2 nd\nResidence)   D   D   D   D \nLow Barrier Navigation Center \nSingle-Family Dwelling   P   P   P   P \nSupportive Housing or\nTransitional Housing (GC\n65583(c)(3)) – subject to the\nrestrictions and density of the\nunderlying zone \nP   P   P   P \nSwimming Lessons   C   C   834.4.360 \nTemporary Uses   TUP   TUP   858.5 \nNonresidential Uses \nObservatories   C   C   C   C \nPublic Facilities   D   D   D   D \nPublic Utility Facilities   C   C   C   C \nKey to Permit Requirements \nSymbol   Applicable Process   See Chapter \nP   Permitted use \nC   Conditional Use Permit required   842.5 \nD   Director’s Review and Approval required   846.5 \nTUP   Temporary Use Permit required   858.5 \nBlank   Use not allowed \nNotes: \n1   See Article 7 for definitions of the land uses listed. \n2   For any land use listed as permitted (P), a Director approved Site Plan Review Permit may be required for\nall construction activities (e.g., additions, alterations, construction, reconstruction, or remodeling) in\ncompliance with Chapter 854.5 (Site Plan Review).",
+            "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef"
+          }
+        ],
+        "task": {
+          "assignedRole": "land-use-researcher",
+          "catalogRowId": "standards.allowed_uses",
+          "createdAt": "2026-11-18",
+          "jurisdictions": [
+            "Fresno County"
+          ],
+          "question": "What does the governing law provide for Allowed uses (standards.allowed_uses)?",
+          "taskId": "land-use-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "Table 2-2 indicates the uses allowed within each agricultural zone and the planning"
+      }
+    ],
+    "sources": [
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-c4c9e0e2d51c2c444af26d6e64198b558dac59744a5d8778b8712f1fbfe446ef",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "87283f56fc74862811f8a73b013507785db80a40d2c6a008cd2c8307e0d8b75d",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "e186123ade4e59695f3d28e164ef3a7e46daabef46dc9f9db6a9436434aab18f",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 9
+}

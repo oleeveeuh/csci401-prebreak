@@ -1,0 +1,84 @@
+{
+  "formatVersion": "subject-location-1",
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "result": {
+    "apn": "332-080-39",
+    "appliedRules": [],
+    "aspects": [
+      {
+        "aspect": "county",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "city",
+        "basis": "supplied-data-rule",
+        "candidates": [],
+        "caveats": [
+          "City taken from the supplied \"City of ...\" jurisdiction label; incorporation not independently verified."
+        ],
+        "level": "city",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+        ],
+        "value": "Fresno County"
+      },
+      {
+        "aspect": "permittingJurisdiction",
+        "basis": "resolver",
+        "candidates": [],
+        "caveats": [
+          "Resolved by the injected authoritative resolver."
+        ],
+        "level": "county",
+        "outcome": "resolved",
+        "sourceIds": [
+          "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+        ],
+        "value": "Fresno County"
+      }
+    ],
+    "caveats": [
+      "Parcel 332-080-39 intersects the Sanger city-limit polygon as well as the County's. The saved export has no geometry, so it cannot show whether the parcel only touches that boundary or lies partly inside the city. The County is reported because the request names it; confirm before relying on this for the parcel."
+    ],
+    "components": null,
+    "conflicts": [],
+    "coordinates": null,
+    "county": "Fresno County",
+    "normalizedAddressLine": null,
+    "originalSubject": {
+      "apn": "332-080-39",
+      "county": "Fresno County",
+      "jurisdiction": "Fresno County",
+      "state": "CA"
+    },
+    "outOfScope": [
+      {
+        "aspect": "city",
+        "fieldId": "parcel.city",
+        "reason": "field is not in this task's requestedFieldIds; proposal skipped"
+      },
+      {
+        "aspect": "permittingJurisdiction",
+        "fieldId": "jurisdiction.planning_agency",
+        "reason": "field is not in this task's requestedFieldIds; proposal skipped"
+      }
+    ],
+    "resolver": {
+      "name": "sanger-saved-jurisdiction",
+      "version": "1"
+    },
+    "state": "CA"
+  },
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+}

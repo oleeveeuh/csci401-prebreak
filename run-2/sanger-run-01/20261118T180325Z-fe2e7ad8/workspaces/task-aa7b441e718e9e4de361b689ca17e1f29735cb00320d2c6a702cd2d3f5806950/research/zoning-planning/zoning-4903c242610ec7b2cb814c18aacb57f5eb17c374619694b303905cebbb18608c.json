@@ -1,0 +1,69 @@
+{
+  "formatVersion": "zoning-planning-1",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "resolverName": "sanger-saved-zoning",
+  "resolverVersion": "1",
+  "result": {
+    "conflicts": [],
+    "echoAddress": null,
+    "echoApn": "332-100-04",
+    "fields": {
+      "land_use.base_zoning_code": [
+        {
+          "sourceIndex": 0,
+          "supportingLocator": "OBJECTID 670",
+          "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+          "value": "AE20"
+        }
+      ],
+      "land_use.base_zoning_name": [
+        {
+          "sourceIndex": 1,
+          "supportingLocator": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67;page:8",
+          "supportingPassage": "A.   AE (Exclusive Agricultural) Zone.",
+          "value": "Exclusive Agricultural"
+        }
+      ]
+    },
+    "kind": "found",
+    "outOfScope": [],
+    "rejectedCandidates": [],
+    "sources": [
+      {
+        "asOf": "2026-10-30",
+        "authority": "agency-database",
+        "citation": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box",
+        "jurisdiction": {
+          "level": "county",
+          "name": "Fresno County"
+        },
+        "outputSource": {
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json",
+          "primary": true,
+          "sourceType": "gis",
+          "title": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box"
+        },
+        "publisher": "County of Fresno",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "municipal-code",
+        "citation": "document:46777430-4396-427f-9113-7dbd5de7fd29;sha256:6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67",
+        "jurisdiction": {
+          "level": "county",
+          "name": "Fresno County"
+        },
+        "outputSource": {
+          "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf",
+          "primary": true,
+          "sourceType": "municipal-code",
+          "title": "Fresno County Zoning Ordinance, Article 2: Zones, Allowable Land Uses, and Zone Specific Standards (March 2026)"
+        },
+        "publisher": "County of Fresno, Department of Public Works and Planning",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/2026-march-article-2-zones-allowable-land-uses-and-zone-specific-standards.pdf"
+      }
+    ]
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

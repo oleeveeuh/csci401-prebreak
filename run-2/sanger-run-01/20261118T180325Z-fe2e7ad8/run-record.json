@@ -1,0 +1,1326 @@
+{
+  "formatVersion": "evaluation-run-1",
+  "caseId": "sanger-run-01",
+  "runId": "20261118T180325Z-fe2e7ad8",
+  "mode": "live",
+  "status": "completed",
+  "startedAt": "2026-11-18T18:03:25.853Z",
+  "finishedAt": "2026-11-18T18:07:29.704Z",
+  "priorRunIds": [
+    "20261111T051609Z-22611b62",
+    "20261111T052114Z-50512630",
+    "20261111T170420Z-8ee8871e",
+    "20261114T183540Z-a5de0b11",
+    "20261116T015702Z-f3fa3a6f",
+    "20261116T025225Z-20e0303a",
+    "20261116T050536Z-acabb351",
+    "20261116T062035Z-a8706ea8",
+    "20261116T074528Z-b021f772",
+    "20261118T165649Z-d07b76fe",
+    "20261118T172250Z-163b23c6",
+    "20261118T174041Z-323a5cd1",
+    "20261118T180319Z-aa8da3c2"
+  ],
+  "engine": {
+    "packageName": "prebreak",
+    "packageVersion": "0.1.0",
+    "gitHead": "a29167cafb3b0f3aacd76f6b04947ac9e913e676"
+  },
+  "harness": {
+    "packageName": "@deepseek-ai/dsh",
+    "packageVersion": "0.1.5-rc.2"
+  },
+  "provider": {
+    "adapter": {
+      "name": "anthropic-messages-api",
+      "version": "2026-10-21",
+      "profile": "text-only"
+    },
+    "models": [
+      "claude-sonnet-5-5"
+    ],
+    "note": "model IDs are those of the configuration the runtime was built with"
+  },
+  "tools": {
+    "resolvers": [
+      {
+        "stage": "PB-024",
+        "name": "sanger-saved-jurisdiction",
+        "version": "1"
+      },
+      {
+        "stage": "PB-025",
+        "name": "sanger-saved-assessor",
+        "version": "1"
+      },
+      {
+        "stage": "PB-026",
+        "name": "sanger-saved-gis",
+        "version": "1"
+      },
+      {
+        "stage": "PB-028",
+        "name": "sanger-saved-zoning",
+        "version": "1"
+      },
+      {
+        "stage": "PB-029",
+        "name": "sanger-saved-code-statute",
+        "version": "1"
+      }
+    ],
+    "stagesRun": [
+      "PB-020",
+      "PB-024",
+      "PB-025",
+      "PB-026",
+      "PB-028",
+      "PB-029"
+    ],
+    "synthesisStepsRun": [
+      "PB-032 runLandUseSynthesis",
+      "PB-033 runStandardsSynthesis"
+    ],
+    "findingRules": "decideFindings (src/evidence/finding-rules.ts), excluding PB-029 quotations",
+    "verification": "PB-038 verifyTaskClaims with support reviewer claude-support-reviewer 2026-11-18"
+  },
+  "configuration": {
+    "caseDir": "C:/Users/user1/Desktop/cs401/csci401-prebreak/examples/evaluation/sanger-run-01",
+    "runDate": "2026-11-18",
+    "extraction": {
+      "maxPages": 500
+    },
+    "synthesisLimits": {
+      "maxElapsedMs": 120000,
+      "maxOutputTokens": 16384
+    },
+    "fallbackZoningDistricts": [
+      "AE20"
+    ],
+    "budget": {
+      "ceilingUsd": 3,
+      "maxRequests": 100
+    },
+    "authorizationSha256": "c0652283df2553c76cbe40613715f70fb3a688a0833e522cfb9238e84dacd380",
+    "sources": [
+      {
+        "id": "county-parcels",
+        "file": "sources/fresno-county/county-parcels.geojson",
+        "inGit": false,
+        "status": "verified",
+        "sha256": "51d43701d9e7bc4df20905ce3eb25cf9a05d48902e0e0aa1604b5cdee12ed3bb"
+      },
+      {
+        "id": "county-zoning-site",
+        "file": "sources/fresno-county/county-zoning-site.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "655874f235c386190c4621325875ddd2f5ace49593aa04a38a3cdf026e492104"
+      },
+      {
+        "id": "county-city-limits-33208039",
+        "file": "sources/fresno-county/county-city-limits-33208039.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "6b89c27c0c411f290975c2eca9204faca667d86a025883bd0616368d6048d7cf"
+      },
+      {
+        "id": "county-city-limits-33210004",
+        "file": "sources/fresno-county/county-city-limits-33210004.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c"
+      },
+      {
+        "id": "county-city-limits-33210022",
+        "file": "sources/fresno-county/county-city-limits-33210022.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c"
+      },
+      {
+        "id": "county-city-limits-33210023",
+        "file": "sources/fresno-county/county-city-limits-33210023.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "00808ae2080c0544dc59012a565b4211a5f49640967c9cd01b058046a54cb11c"
+      },
+      {
+        "id": "doc-williamson-act-2025-apns",
+        "file": "sources/doc/williamson-act-2025-apns.json",
+        "inGit": false,
+        "status": "verified",
+        "sha256": "d797e756bcce1ca1481dece90e9c7442e52466e03f9f45513ded4c23c9430582"
+      },
+      {
+        "id": "doc-williamson-act-2025-site",
+        "file": "sources/doc/williamson-act-2025-site.geojson",
+        "inGit": false,
+        "status": "verified",
+        "sha256": "ed778c73ea51338d6576fb5992b189f2b94d9f3d5e199f46c1af520d6b0b3e6c"
+      },
+      {
+        "id": "fema-nfhl-flood-zones-site",
+        "file": "sources/fema/nfhl-flood-zones-site.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "f0eb022823ff73e7df5f133da8b06bfd8fe5f3d39aebc3e802247d28d4e800bb"
+      },
+      {
+        "id": "fema-nfhl-firm-panels-site",
+        "file": "sources/fema/nfhl-firm-panels-site.json",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "fee0665c9a8f1b2098af1f8f5285c02a8bf14e693162ef6c5c503f792b8f9562"
+      },
+      {
+        "id": "doc-fmmp-2022-site",
+        "file": "sources/doc/fmmp-2022-site.geojson",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "4fe189ff70e3d5bbf12477688361126549e5e1fcf325b2abbe5b440eb37f928a"
+      },
+      {
+        "id": "lafco-sanger-sphere-map",
+        "file": "sources/lafco/fresno-lafco-sanger-2023-08-07.pdf",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "bba0d40a812e08a503269bea919ff1d57c183f0d77b13cb56b4de4c7fb21c641"
+      },
+      {
+        "id": "sanger-2035-gp-land-use-map",
+        "file": "sources/sanger/sanger-2035-gp-land-use-map-2023-10-02.pdf",
+        "inGit": false,
+        "status": "verified",
+        "sha256": "d0130c6ebaf2c506ed3ab9cb81e145a92d767b0a5e85c1b15f70cbdd15e069d5"
+      },
+      {
+        "id": "county-zoning-ordinance-article-2",
+        "file": "sources/fresno-county/fresno-county-zoning-ordinance-article-2.pdf",
+        "inGit": true,
+        "status": "verified",
+        "sha256": "6aaca01a8e650df6da8fca15d1ef3b109b72a9321714361042baf0cf2231de67"
+      },
+      {
+        "id": "county-general-plan-2024",
+        "file": "sources/fresno-county/fresno-county-general-plan-2024-02.pdf",
+        "inGit": false,
+        "status": "verified",
+        "sha256": "31e3891271b7305261940c303864e66af3d96c91e6ee05bfd4a2505ad427a293"
+      }
+    ]
+  },
+  "tasks": [
+    {
+      "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a",
+      "requestFile": "request-p1.json",
+      "role": "identity",
+      "apn": "332-080-39",
+      "status": "completed",
+      "workspacePath": "workspaces/task-210069260fa165321186cfcf4b8ad387661c6eb249183a485a2e9e19261424ff",
+      "extraction": {
+        "relativePath": "research/extractions/extraction-5c10dc4e28e7936ddf6e5d31fb5024f6da08b667ce9858da4aae94a4d84a73b8.json",
+        "documents": []
+      },
+      "stages": [
+        {
+          "card": "PB-024",
+          "name": "subject location",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-jurisdiction",
+            "version": "1"
+          },
+          "outcome": "permittingJurisdiction:resolved",
+          "artifactPath": "research/subject-location/location-247f43f123e0a93e8d5c6804994738aec29d93c3ee3aee615ed9a8367e8e5720.json",
+          "stored": 3,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-025",
+          "name": "parcel assessor",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-assessor",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/parcel-assessor/assessor-1016517a5459f5ca3f768b0118e1b1a9ca8d5dbd02fda6cba0ccbce33f674612.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-026",
+          "name": "site GIS",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-gis",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/site-gis/gis-add2a3d0b34eeedb8244d4698d53d8993cb37953fc6e46e9c13fb5d067687f7f.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-028",
+          "name": "zoning and planning",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-zoning",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/zoning-planning/zoning-5a3af390e1cb309a4d046ea8c6540ecca75dd619cae34b1fcd77225f44b3bc06.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation.",
+          "error": null
+        },
+        {
+          "card": "PB-029",
+          "name": "code and statute search",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-code-statute",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/code-statute-search/law-868586e32805cd11c914cfb2753230b3c60e99e515a734200243e876aaf9c203.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved provisions do not bear on land_use.overlay_zones.; zoningDistricts [\"AE20\"] (case fallback)",
+          "error": null
+        }
+      ],
+      "synthesis": [
+        {
+          "step": "PB-032 runLandUseSynthesis",
+          "status": "completed",
+          "dryRun": false,
+          "outcomes": [
+            {
+              "fieldId": "land_use.overlay_zones",
+              "kind": "refused",
+              "detail": "PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+            }
+          ],
+          "requests": 0,
+          "usage": {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "estimatedCostUsd": 0,
+            "incomplete": false
+          },
+          "note": "adopted through adoptLandUseResult inside the step (the function ingestResearchBatch(\"land-use-result\") wraps); stage proposals were ingested first",
+          "error": null
+        }
+      ],
+      "fields": [
+        {
+          "fieldId": "parcel.apn",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024",
+            "PB-025"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 2 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.gross_acres",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.county",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.state",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "ownership.vesting_owner",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: the County does not publish ownership online (Government Code section 6254.21), so no saved source answers it"
+        },
+        {
+          "fieldId": "land_use.overlay_zones",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": "PB-032 refused",
+          "reason": "no producing stage or resolver: the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it | PB-028 not-found: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. | PB-029 not-found: The saved provisions do not bear on land_use.overlay_zones. | PB-032 refused: PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+        },
+        {
+          "fieldId": "jurisdiction.sphere_or_annexation",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read"
+        }
+      ],
+      "attemptedFieldIds": [
+        "parcel.apn",
+        "parcel.gross_acres",
+        "parcel.county",
+        "parcel.state"
+      ],
+      "remainingFieldIds": [
+        "ownership.vesting_owner",
+        "land_use.overlay_zones",
+        "jurisdiction.sphere_or_annexation"
+      ],
+      "resultPath": "output/research-result-7f1409705924bf6aadf76172e2928802ac9399ec3ada2e6990d10f14513681ae.json",
+      "verificationPath": "verification/claim-1d215b8d2d2d6e5bd1fdb94447dc1d32292fbd24a6c87a17548860eb9658af30.json",
+      "verification": {
+        "recordPath": "verification/claim-1d215b8d2d2d6e5bd1fdb94447dc1d32292fbd24a6c87a17548860eb9658af30.json",
+        "verifiedOn": "2026-11-18",
+        "reviewer": {
+          "name": "claude-support-reviewer",
+          "version": "2026-11-18"
+        },
+        "counts": {
+          "subjects": 4,
+          "verified": 0,
+          "unsupported": 0,
+          "contradicted": 0,
+          "unverifiable": 4
+        },
+        "note": "support reviewer claude-support-reviewer 2026-11-18: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity"
+      },
+      "error": null
+    },
+    {
+      "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13",
+      "requestFile": "request-p2.json",
+      "role": "identity",
+      "apn": "332-100-22",
+      "status": "completed",
+      "workspacePath": "workspaces/task-1fdb24f047a5c584b46206c0f651486e454ea66f783d7749b512bc9bc83fa033",
+      "extraction": {
+        "relativePath": "research/extractions/extraction-45bf250f0a190056a4e1c91b6903433644ae5fd8f1c8df9cb1250894ba86c5b0.json",
+        "documents": []
+      },
+      "stages": [
+        {
+          "card": "PB-024",
+          "name": "subject location",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-jurisdiction",
+            "version": "1"
+          },
+          "outcome": "permittingJurisdiction:resolved",
+          "artifactPath": "research/subject-location/location-4e7c9c325db62224ebe3b564e982aca0892ad19c0d22e8923097534294475d53.json",
+          "stored": 3,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-025",
+          "name": "parcel assessor",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-assessor",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/parcel-assessor/assessor-f8a560f7e793ea4d5b3c07f6f53d8d4396d2cc48b80a3cf51196ef816ba5a54b.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-026",
+          "name": "site GIS",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-gis",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/site-gis/gis-4cb7d311a032b27c4246f4c8d956c86ebbbebec544741b73fb60b4b36e71dd3f.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-028",
+          "name": "zoning and planning",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-zoning",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/zoning-planning/zoning-3fe8b6804d8c9d865259a6eb892b3fb471dea52e1f7793bd01e3c848b06e8649.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation.",
+          "error": null
+        },
+        {
+          "card": "PB-029",
+          "name": "code and statute search",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-code-statute",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/code-statute-search/law-7f487f425d52c01dd3ff0235b04b1dcb375660beadce467ab2c4b6948f5df9f2.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved provisions do not bear on land_use.overlay_zones.; zoningDistricts [\"AE20\"] (case fallback)",
+          "error": null
+        }
+      ],
+      "synthesis": [
+        {
+          "step": "PB-032 runLandUseSynthesis",
+          "status": "completed",
+          "dryRun": false,
+          "outcomes": [
+            {
+              "fieldId": "land_use.overlay_zones",
+              "kind": "refused",
+              "detail": "PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+            }
+          ],
+          "requests": 0,
+          "usage": {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "estimatedCostUsd": 0,
+            "incomplete": false
+          },
+          "note": "adopted through adoptLandUseResult inside the step (the function ingestResearchBatch(\"land-use-result\") wraps); stage proposals were ingested first",
+          "error": null
+        }
+      ],
+      "fields": [
+        {
+          "fieldId": "parcel.apn",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024",
+            "PB-025"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 2 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.gross_acres",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.county",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.state",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "ownership.vesting_owner",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: the County does not publish ownership online (Government Code section 6254.21), so no saved source answers it"
+        },
+        {
+          "fieldId": "land_use.overlay_zones",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": "PB-032 refused",
+          "reason": "no producing stage or resolver: the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it | PB-028 not-found: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. | PB-029 not-found: The saved provisions do not bear on land_use.overlay_zones. | PB-032 refused: PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+        },
+        {
+          "fieldId": "jurisdiction.sphere_or_annexation",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read"
+        }
+      ],
+      "attemptedFieldIds": [
+        "parcel.apn",
+        "parcel.gross_acres",
+        "parcel.county",
+        "parcel.state"
+      ],
+      "remainingFieldIds": [
+        "ownership.vesting_owner",
+        "land_use.overlay_zones",
+        "jurisdiction.sphere_or_annexation"
+      ],
+      "resultPath": "output/research-result-337516c434b8fc991cdee3a7121b487b50811453d048a2df292f581c7f747bca.json",
+      "verificationPath": "verification/claim-e20f93e0ceadec815ec8f2455629a677020cd94e42c7e51e514b2600e5af8df4.json",
+      "verification": {
+        "recordPath": "verification/claim-e20f93e0ceadec815ec8f2455629a677020cd94e42c7e51e514b2600e5af8df4.json",
+        "verifiedOn": "2026-11-18",
+        "reviewer": {
+          "name": "claude-support-reviewer",
+          "version": "2026-11-18"
+        },
+        "counts": {
+          "subjects": 4,
+          "verified": 0,
+          "unsupported": 0,
+          "contradicted": 0,
+          "unverifiable": 4
+        },
+        "note": "support reviewer claude-support-reviewer 2026-11-18: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity"
+      },
+      "error": null
+    },
+    {
+      "taskId": "615b36bf-1179-44a7-959c-167e6fb89db6",
+      "requestFile": "request-p3.json",
+      "role": "identity",
+      "apn": "332-100-23",
+      "status": "completed",
+      "workspacePath": "workspaces/task-acf96a71371aa6fb8da56dfd018029b27492bc3a955dfcd1cc4da4b1dc628f8e",
+      "extraction": {
+        "relativePath": "research/extractions/extraction-86a03d4707f247bda366d668df2c5d5a93847fae7864bb34e7aede62b18f59c6.json",
+        "documents": []
+      },
+      "stages": [
+        {
+          "card": "PB-024",
+          "name": "subject location",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-jurisdiction",
+            "version": "1"
+          },
+          "outcome": "permittingJurisdiction:resolved",
+          "artifactPath": "research/subject-location/location-c28e4d934a576fe75b6c4b67076d8cafd430afa6a1a3e8b969712385ed76096e.json",
+          "stored": 3,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-025",
+          "name": "parcel assessor",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-assessor",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/parcel-assessor/assessor-cdf174cf90536ec1a75827f503b06c29568bd6fe4b9d4def14ef1ef3c61815f2.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-026",
+          "name": "site GIS",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-gis",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/site-gis/gis-2465fccb503314c4b827f56f92d85ccc1c767ce093a680b493d3f3b8846b5ba1.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-028",
+          "name": "zoning and planning",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-zoning",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/zoning-planning/zoning-358ba3cb1cfa1f19fae569be45d1fb43592d78294cc994c4aa16642dcbeefe56.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation.",
+          "error": null
+        },
+        {
+          "card": "PB-029",
+          "name": "code and statute search",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-code-statute",
+            "version": "1"
+          },
+          "outcome": "not-found",
+          "artifactPath": "research/code-statute-search/law-4f03462b69984d183d26328c4a70050aa01fd25e41a0c24a18e116251e7f0bce.json",
+          "stored": 0,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "The saved provisions do not bear on land_use.overlay_zones.; zoningDistricts [\"AE20\"] (case fallback)",
+          "error": null
+        }
+      ],
+      "synthesis": [
+        {
+          "step": "PB-032 runLandUseSynthesis",
+          "status": "completed",
+          "dryRun": false,
+          "outcomes": [
+            {
+              "fieldId": "land_use.overlay_zones",
+              "kind": "refused",
+              "detail": "PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+            }
+          ],
+          "requests": 0,
+          "usage": {
+            "inputTokens": 0,
+            "outputTokens": 0,
+            "estimatedCostUsd": 0,
+            "incomplete": false
+          },
+          "note": "adopted through adoptLandUseResult inside the step (the function ingestResearchBatch(\"land-use-result\") wraps); stage proposals were ingested first",
+          "error": null
+        }
+      ],
+      "fields": [
+        {
+          "fieldId": "parcel.apn",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024",
+            "PB-025"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 2 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.gross_acres",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.county",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.state",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "ownership.vesting_owner",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: the County does not publish ownership online (Government Code section 6254.21), so no saved source answers it"
+        },
+        {
+          "fieldId": "land_use.overlay_zones",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": "PB-032 refused",
+          "reason": "no producing stage or resolver: the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it | PB-028 not-found: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. | PB-029 not-found: The saved provisions do not bear on land_use.overlay_zones. | PB-032 refused: PB-028 found no zoning record: The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation. PB-029 found no governing authority: The saved provisions do not bear on land_use.overlay_zones."
+        },
+        {
+          "fieldId": "jurisdiction.sphere_or_annexation",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read"
+        }
+      ],
+      "attemptedFieldIds": [
+        "parcel.apn",
+        "parcel.gross_acres",
+        "parcel.county",
+        "parcel.state"
+      ],
+      "remainingFieldIds": [
+        "ownership.vesting_owner",
+        "land_use.overlay_zones",
+        "jurisdiction.sphere_or_annexation"
+      ],
+      "resultPath": "output/research-result-4d97bd287244ebb384b39e9cc23e1c978ec6efe6762d51a561095d9005cd3204.json",
+      "verificationPath": "verification/claim-638c8ded89b5ee7eee19e3e6065ab989fa6748fd98cf47b060e9aa64df73db95.json",
+      "verification": {
+        "recordPath": "verification/claim-638c8ded89b5ee7eee19e3e6065ab989fa6748fd98cf47b060e9aa64df73db95.json",
+        "verifiedOn": "2026-11-18",
+        "reviewer": {
+          "name": "claude-support-reviewer",
+          "version": "2026-11-18"
+        },
+        "counts": {
+          "subjects": 4,
+          "verified": 0,
+          "unsupported": 0,
+          "contradicted": 0,
+          "unverifiable": 4
+        },
+        "note": "support reviewer claude-support-reviewer 2026-11-18: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity"
+      },
+      "error": null
+    },
+    {
+      "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689",
+      "requestFile": "request-site.json",
+      "role": "anchor",
+      "apn": "332-100-04",
+      "status": "completed",
+      "workspacePath": "workspaces/task-aa7b441e718e9e4de361b689ca17e1f29735cb00320d2c6a702cd2d3f5806950",
+      "extraction": {
+        "relativePath": "research/extractions/extraction-393d413cc48509cf33660bfed233936950b6431a5a5a6a97d03f21c61bcb1ff2.json",
+        "documents": [
+          {
+            "documentId": "46777430-4396-427f-9113-7dbd5de7fd29",
+            "status": "success"
+          }
+        ]
+      },
+      "stages": [
+        {
+          "card": "PB-024",
+          "name": "subject location",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-jurisdiction",
+            "version": "1"
+          },
+          "outcome": "permittingJurisdiction:resolved",
+          "artifactPath": "research/subject-location/location-47723ae550f2da5f4c758bd8ddf8e7dbf285fd8fd01dee5fdee0bdd25b510404.json",
+          "stored": 4,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-025",
+          "name": "parcel assessor",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-assessor",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/parcel-assessor/assessor-0552c8fce299da9becb0d2db32a1731113ddbc5a7353058db5534e98e8cef8f1.json",
+          "stored": 1,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-026",
+          "name": "site GIS",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-gis",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/site-gis/gis-44402fe80a6d244c438941ff2d3135eeb3119459a758f689256aaa91b5c931f5.json",
+          "stored": 3,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-028",
+          "name": "zoning and planning",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-zoning",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/zoning-planning/zoning-4903c242610ec7b2cb814c18aacb57f5eb17c374619694b303905cebbb18608c.json",
+          "stored": 2,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": null,
+          "error": null
+        },
+        {
+          "card": "PB-029",
+          "name": "code and statute search",
+          "status": "completed",
+          "resolver": {
+            "name": "sanger-saved-code-statute",
+            "version": "1"
+          },
+          "outcome": "found",
+          "artifactPath": "research/code-statute-search/law-55c370cc8a80f4937b7d9e23e4f04f7a803cea0ab92f7c6c3df3819f7a20b195.json",
+          "stored": 11,
+          "dropped": 0,
+          "conflicts": 0,
+          "note": "zoningDistricts [\"AE20\"] (from PB-028)",
+          "error": null
+        }
+      ],
+      "synthesis": [
+        {
+          "step": "PB-032 runLandUseSynthesis",
+          "status": "completed",
+          "dryRun": false,
+          "outcomes": [
+            {
+              "fieldId": "land_use.base_zoning_code",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "land_use.base_zoning_name",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 2/2 evidence reused"
+            },
+            {
+              "fieldId": "land_use.general_plan_designation",
+              "kind": "refused",
+              "detail": "PB-028 recorded no value for land_use.general_plan_designation PB-029 recorded no provision bearing on land_use.general_plan_designation"
+            },
+            {
+              "fieldId": "land_use.overlay_zones",
+              "kind": "refused",
+              "detail": "PB-028 recorded no value for land_use.overlay_zones PB-029 recorded no provision bearing on land_use.overlay_zones"
+            }
+          ],
+          "requests": 2,
+          "usage": {
+            "inputTokens": 7623,
+            "outputTokens": 4234,
+            "estimatedCostUsd": 0.057586,
+            "incomplete": false
+          },
+          "note": "adopted through adoptLandUseResult inside the step (the function ingestResearchBatch(\"land-use-result\") wraps); stage proposals were ingested first",
+          "error": null
+        },
+        {
+          "step": "PB-033 runStandardsSynthesis",
+          "status": "completed",
+          "dryRun": false,
+          "outcomes": [
+            {
+              "fieldId": "standards.allowed_uses",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 3/3 evidence reused"
+            },
+            {
+              "fieldId": "standards.max_density",
+              "kind": "deterministic-skipped",
+              "detail": "deterministic-skipped: deterministic evidence evidence-4aae4cb01b52d1698544bb1def9c0225d480568d79a63234f51b02612ceba033 is already in the store from ingestDeterministicDensity; paid launch skipped"
+            },
+            {
+              "fieldId": "standards.min_lot_area",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "standards.front_setback",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "standards.side_setback",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "standards.rear_setback",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "standards.max_height",
+              "kind": "adopted",
+              "detail": "resolutionStatus evidenced; 1/1 evidence reused"
+            },
+            {
+              "fieldId": "standards.max_lot_coverage",
+              "kind": "normalization-rejected",
+              "detail": "normalization-rejected: footnote (10) is not defined in the saved Article 2 source"
+            }
+          ],
+          "requests": 6,
+          "usage": {
+            "inputTokens": 32368,
+            "outputTokens": 31318,
+            "estimatedCostUsd": 0.377916,
+            "incomplete": false
+          },
+          "note": "adopted through adoptLandUseResult inside the step; the step reports no usage totals, so these are summed from its per-field outcomes",
+          "error": null
+        }
+      ],
+      "fields": [
+        {
+          "fieldId": "parcel.apn",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024",
+            "PB-025"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 2 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.gross_acres",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.county",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.state",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "parcel.boundary",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "ownership.vesting_owner",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: the County does not publish ownership online (Government Code section 6254.21), so no saved source answers it"
+        },
+        {
+          "fieldId": "jurisdiction.controlling_entity",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: PB-024 maps the permitting jurisdiction to jurisdiction.planning_agency only"
+        },
+        {
+          "fieldId": "jurisdiction.planning_agency",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-024"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "jurisdiction.sphere_or_annexation",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": null,
+          "reason": "no producing stage or resolver: no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read"
+        },
+        {
+          "fieldId": "land_use.base_zoning_code",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-028"
+          ],
+          "synthesis": "PB-032 adopted",
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "land_use.base_zoning_name",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-028",
+            "PB-029"
+          ],
+          "synthesis": "PB-032 adopted",
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "land_use.general_plan_designation",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": "PB-032 refused",
+          "reason": "no producing stage or resolver: the bundle holds the General Plan as PDFs, not a layer, and a designation read off a countywide map by eye would not be a checkable source | PB-032 refused: PB-028 recorded no value for land_use.general_plan_designation PB-029 recorded no provision bearing on land_use.general_plan_designation"
+        },
+        {
+          "fieldId": "land_use.overlay_zones",
+          "outcome": "remaining",
+          "producers": [],
+          "synthesis": "PB-032 refused",
+          "reason": "no producing stage or resolver: the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it | PB-032 refused: PB-028 recorded no value for land_use.overlay_zones PB-029 recorded no provision bearing on land_use.overlay_zones"
+        },
+        {
+          "fieldId": "standards.allowed_uses",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e read the cited evidence, and code typed the reading as {\n  \"kind\": \"list\",\n  \"value\": [\n    \"Table 2-2 indicates the uses allowed within each agricultural zone and the planning\"\n  ]\n}\n."
+        },
+        {
+          "fieldId": "standards.max_density",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 deterministic-skipped",
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        },
+        {
+          "fieldId": "standards.min_lot_area",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-dc98cf7ad9a056cc637733bec7739d19f2b0749af7196d040aa5736241ed94f2 read the cited evidence, and code typed the reading as {\n  \"kind\": \"number\",\n  \"value\": 20\n}\n."
+        },
+        {
+          "fieldId": "standards.front_setback",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-b701706e989686dde33581198860d863cab449c3697ccc339472fdd77f2fca15 read the cited evidence, and code typed the reading as {\n  \"kind\": \"number\",\n  \"value\": 35\n}\n."
+        },
+        {
+          "fieldId": "standards.side_setback",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-03b6c4a9b4228b9a9a965f49dd26721524416a19e8f5c720ff48ab0330ddf35e read the cited evidence, and code typed the reading as {\n  \"kind\": \"number\",\n  \"value\": 20\n}\n."
+        },
+        {
+          "fieldId": "standards.rear_setback",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-de30097c896efc222065d908411dae285bbeb2b44c726e2d5ac5534c9476d205 read the cited evidence, and code typed the reading as {\n  \"kind\": \"number\",\n  \"value\": 20\n}\n."
+        },
+        {
+          "fieldId": "standards.max_height",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 adopted",
+          "reason": "Adopted reading: packet land-use-packet-cb938025f0b4428d781a0016bfafc6da5966099fd9ec674f57f10e7cf069410b read the cited evidence, and code typed the reading as {\n  \"kind\": \"number\",\n  \"value\": 35\n}\n."
+        },
+        {
+          "fieldId": "standards.max_lot_coverage",
+          "outcome": "remaining",
+          "producers": [
+            "PB-029"
+          ],
+          "synthesis": "PB-033 normalization-rejected",
+          "reason": "only PB-029 quotations; interpreting them is PB-032/PB-033 work | PB-033 normalization-rejected: normalization-rejected: footnote (10) is not defined in the saved Article 2 source"
+        },
+        {
+          "fieldId": "physical.flood_zone",
+          "outcome": "evidenced",
+          "producers": [
+            "PB-026"
+          ],
+          "synthesis": null,
+          "reason": "Fixed rule: 1 evidence item(s) agree on one value."
+        }
+      ],
+      "attemptedFieldIds": [
+        "parcel.apn",
+        "parcel.gross_acres",
+        "parcel.county",
+        "parcel.state",
+        "parcel.boundary",
+        "jurisdiction.planning_agency",
+        "land_use.base_zoning_code",
+        "land_use.base_zoning_name",
+        "standards.allowed_uses",
+        "standards.max_density",
+        "standards.min_lot_area",
+        "standards.front_setback",
+        "standards.side_setback",
+        "standards.rear_setback",
+        "standards.max_height",
+        "physical.flood_zone"
+      ],
+      "remainingFieldIds": [
+        "ownership.vesting_owner",
+        "jurisdiction.controlling_entity",
+        "jurisdiction.sphere_or_annexation",
+        "land_use.general_plan_designation",
+        "land_use.overlay_zones",
+        "standards.max_lot_coverage"
+      ],
+      "resultPath": "output/research-result-28df434080dbda6dbddec449094589d0c28a4b58270c159335161cfe3ed06ddb.json",
+      "verificationPath": "verification/claim-4bd9a639e10cbcb466f81d7f592f4629aa0d614361d100fbecaefe21b3808ac8.json",
+      "verification": {
+        "recordPath": "verification/claim-4bd9a639e10cbcb466f81d7f592f4629aa0d614361d100fbecaefe21b3808ac8.json",
+        "verifiedOn": "2026-11-18",
+        "reviewer": {
+          "name": "claude-support-reviewer",
+          "version": "2026-11-18"
+        },
+        "counts": {
+          "subjects": 17,
+          "verified": 5,
+          "unsupported": 4,
+          "contradicted": 0,
+          "unverifiable": 8
+        },
+        "note": "support reviewer claude-support-reviewer 2026-11-18: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity"
+      },
+      "error": null
+    }
+  ],
+  "metrics": {
+    "wallTimeMs": {
+      "value": 243851,
+      "floor": false
+    },
+    "modelRequests": {
+      "value": 20,
+      "floor": false,
+      "note": "launches the synthesis steps attempted"
+    },
+    "inputTokens": {
+      "value": 62420,
+      "floor": false
+    },
+    "outputTokens": {
+      "value": 36763,
+      "floor": false
+    },
+    "estimatedCostUsd": {
+      "value": 0.49247,
+      "floor": false
+    },
+    "retries": {
+      "value": 0,
+      "floor": false,
+      "note": "by design: the Claude adapter never retries"
+    },
+    "failures": {
+      "value": 0,
+      "floor": false,
+      "note": "stages, synthesis steps, per-field synthesis launches, and tasks that threw"
+    },
+    "failedFieldIds": [],
+    "budgetRecordedCostUsd": {
+      "value": 0.49247,
+      "floor": false,
+      "note": "what the PB-014 controller recorded: measured usage, or the reservation when the provider reported none"
+    }
+  },
+  "limitations": [
+    "The comparison system was not executed; its reference is supplied externally and read only by PB-044 scoring.",
+    "Findings come from the fixed rules in src/evidence/finding-rules.ts: decideFindings reads value evidence, and decideAdoptedPackets adds an adopted synthesis reading only after code types it (Table 2-3 standards through normalizeDevelopmentStandard). PB-040 field discipline may replace them.",
+    "Claim verification used support reviewer claude-support-reviewer 2026-11-18: a 'verified' verdict rests on its structured review of one bounded model call per claim, not on deterministic proof."
+  ],
+  "comparison": {
+    "status": "not-executed",
+    "note": "The comparison system (the stakeholder report) was not executed; its reference is supplied externally as a PB-044 RunReference file, whose contents the engine never reads.",
+    "reference": {
+      "path": "C:/Users/user1/Desktop/cs401/csci401-prebreak/tmp/evaluation/sanger-reference.json",
+      "sha256": "ea9300f8a1c5506d669539cde74cd9b2e8be10955ee7315205052afcf862b918",
+      "contentsRead": false
+    }
+  },
+  "artifacts": {
+    "events": "events.jsonl",
+    "assemblage": "assemblage.json",
+    "liveAttempt": "live-attempt.json",
+    "liveReceipt": "live-receipt.json"
+  },
+  "error": null
+}

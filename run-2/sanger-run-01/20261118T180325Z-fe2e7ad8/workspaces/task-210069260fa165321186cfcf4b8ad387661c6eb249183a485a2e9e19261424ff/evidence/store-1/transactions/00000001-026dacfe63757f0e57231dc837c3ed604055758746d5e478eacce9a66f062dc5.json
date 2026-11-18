@@ -1,0 +1,135 @@
+{
+  "batch": {
+    "assignments": [],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Customer-supplied state; unverified.",
+        "evidenceId": "evidence-44c949100e482b306fadec68231847cdc332d7f34718a03eb740bfba5d5c47af",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "customer-provided",
+          "factId": "fact-1a62527382ae4ad091ec23df12d4f1cd44b2e41e8b61238862fa4e6a63330f7e",
+          "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+          "supportingLocator": "subject.state",
+          "supportingPassage": "Supplied subject state: CA",
+          "value": "CA"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.state"
+      },
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Resolved by the injected authoritative resolver. Proposals are not verified research facts.",
+        "evidenceId": "evidence-96816522f272a811e58ad2acdcbf0cb411e7328d90ef120e3a6b5bf12b26936f",
+        "fact": {
+          "claimType": "assertion",
+          "derivation": "source-extracted-value",
+          "factId": "fact-b9e9f796cde98cc1d535efd581993ad969350f919fa7992879d1ff2ff3977151",
+          "sourceId": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+          "supportingLocator": "resolver:sanger-saved-jurisdiction",
+          "supportingPassage": "Authoritative resolver entry supporting county \"Fresno County\" (county level)",
+          "value": "Fresno County"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.county"
+      },
+      {
+        "confidence": "low",
+        "confidenceRationale": "Customer-supplied identifier; unverified. Proposals are not verified facts.",
+        "evidenceId": "evidence-efda3ef9a8c719787a62f2f0b6b23b53d669f98b8de82e64e9ee534b84ceb458",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "customer-provided",
+          "factId": "fact-980cd497a406e4e62f866ab3b8e14b18f48e5c40b90e1b9cd9b7d0b9cb4c2da0",
+          "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+          "supportingLocator": "subject.apn",
+          "supportingPassage": "Supplied subject APN: 332-080-39",
+          "value": "332-080-39"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "parcel.apn"
+      }
+    ],
+    "exportSources": [
+      {
+        "output": {
+          "id": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+          "locator": "inputs/research-request.json",
+          "primary": false,
+          "publisher": "Stakeholder request",
+          "sourceType": "intake-record",
+          "title": "Validated research request subject"
+        },
+        "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+      },
+      {
+        "output": {
+          "id": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+          "primary": true,
+          "publisher": "County of Fresno",
+          "sourceType": "gis",
+          "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-080-39"
+        },
+        "sourceId": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "document-extract",
+        "derivation": "customer-provided",
+        "factId": "fact-1a62527382ae4ad091ec23df12d4f1cd44b2e41e8b61238862fa4e6a63330f7e",
+        "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+        "supportingLocator": "subject.state",
+        "supportingPassage": "Supplied subject state: CA",
+        "value": "CA"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "customer-provided",
+        "factId": "fact-980cd497a406e4e62f866ab3b8e14b18f48e5c40b90e1b9cd9b7d0b9cb4c2da0",
+        "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+        "supportingLocator": "subject.apn",
+        "supportingPassage": "Supplied subject APN: 332-080-39",
+        "value": "332-080-39"
+      },
+      {
+        "claimType": "assertion",
+        "derivation": "source-extracted-value",
+        "factId": "fact-b9e9f796cde98cc1d535efd581993ad969350f919fa7992879d1ff2ff3977151",
+        "sourceId": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+        "supportingLocator": "resolver:sanger-saved-jurisdiction",
+        "supportingPassage": "Authoritative resolver entry supporting county \"Fresno County\" (county level)",
+        "value": "Fresno County"
+      }
+    ],
+    "packets": [],
+    "sources": [
+      {
+        "authority": "primary-document",
+        "citation": "inputs/research-request.json (validated subject; customer-supplied values)",
+        "publisher": "Stakeholder request",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+      },
+      {
+        "asOf": "2026-10-30",
+        "authority": "agency-database",
+        "citation": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-080-39",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query"
+      }
+    ],
+    "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+  },
+  "batchId": "f0a032b1c0b05e9ccaa11f82bdaac34248e345f2691ca850332664ca1ec277ca",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": null,
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "sequence": 1
+}

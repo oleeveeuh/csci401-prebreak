@@ -1,0 +1,37 @@
+{
+  "formatVersion": "parcel-assessor-1",
+  "requestSha256": "680dd60a8d726356b7b478191606e370d93952e49004cd79715f5895a98e5af4",
+  "resolverName": "sanger-saved-assessor",
+  "resolverVersion": "1",
+  "result": {
+    "conflicts": [],
+    "fields": {
+      "parcel.apn": [
+        {
+          "sourceIndex": 0,
+          "supportingLocator": "OBJECTID 90997",
+          "supportingPassage": "APN: 33210022",
+          "value": "332-100-22"
+        }
+      ]
+    },
+    "kind": "found",
+    "outOfScope": [],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "outputSource": {
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "publisher": "County of Fresno",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      }
+    ]
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13"
+}

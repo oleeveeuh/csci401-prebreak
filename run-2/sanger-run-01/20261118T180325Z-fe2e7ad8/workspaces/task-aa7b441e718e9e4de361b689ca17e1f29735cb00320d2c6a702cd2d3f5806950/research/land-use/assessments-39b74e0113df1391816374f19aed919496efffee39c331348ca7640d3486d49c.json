@@ -1,0 +1,24 @@
+{
+  "assessments": [
+    {
+      "evidenceId": "evidence-2427711f56df12ec58418f4bfbd4bae3aa1d2d87ac80c1f63b8ef4bbf998c034",
+      "treatment": "binding-requirement"
+    },
+    {
+      "evidenceId": "evidence-cde82ad9005b97c3e6ad28edcb77e07985715fbd9a095957cda5e04afd92d6db",
+      "treatment": "binding-requirement"
+    },
+    {
+      "evidenceId": "evidence-f878327e4f8fe6088ef153b278e3e7cb988683107084b13896e6f9eecf43695c",
+      "treatment": "binding-requirement"
+    }
+  ],
+  "assignmentSha256": "b9093d56c0ee58da3a4be0f835f02ae67823a2c27fb84af8ecf4418dc28a6fce",
+  "assignmentTaskId": "land-use-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e",
+  "catalogRowId": "standards.allowed_uses",
+  "formatVersion": "land-use-assessments-1",
+  "packetId": "land-use-packet-513753fdfd9cf7608fd2c47b3d399c430024d663df2346c09d424afa77ed088e",
+  "recordedAt": "2026-11-18",
+  "requiresLegalCounsel": false,
+  "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+}

@@ -1,0 +1,234 @@
+{
+  "decisions": [
+    {
+      "evidenceIds": [
+        "evidence-871a5889714b6f220872711f7a9a8edaf0842d3962e5a69e69592f133c7a53b6",
+        "evidence-efda3ef9a8c719787a62f2f0b6b23b53d669f98b8de82e64e9ee534b84ceb458"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+          "source-ecbc80be212ee6b6857e65515785c74f9674f28e6cfb93bd8e54ba68ff8111ad"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "332-080-39"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 2 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-871a5889714b6f220872711f7a9a8edaf0842d3962e5a69e69592f133c7a53b6",
+          "value": {
+            "kind": "text",
+            "value": "332-080-39"
+          }
+        },
+        {
+          "evidenceId": "evidence-efda3ef9a8c719787a62f2f0b6b23b53d669f98b8de82e64e9ee534b84ceb458",
+          "value": {
+            "kind": "text",
+            "value": "332-080-39"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-f802ca13877275e3676529e15daac352cda8f4a927ed92437f4519ec4858cf08"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 20.09
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-f802ca13877275e3676529e15daac352cda8f4a927ed92437f4519ec4858cf08",
+          "value": {
+            "kind": "number",
+            "value": 20.09
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-96816522f272a811e58ad2acdcbf0cb411e7328d90ef120e3a6b5bf12b26936f"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-96816522f272a811e58ad2acdcbf0cb411e7328d90ef120e3a6b5bf12b26936f",
+          "value": {
+            "kind": "text",
+            "value": "Fresno County"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-44c949100e482b306fadec68231847cdc332d7f34718a03eb740bfba5d5c47af"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      },
+      "packetIds": [],
+      "rationale": "Fixed rule: 1 evidence item(s) agree on one value.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-44c949100e482b306fadec68231847cdc332d7f34718a03eb740bfba5d5c47af",
+          "value": {
+            "kind": "text",
+            "value": "CA"
+          }
+        }
+      ]
+    }
+  ],
+  "formatVersion": "evidence-preparation-1",
+  "patch": {
+    "authoritySearches": [],
+    "controls": [],
+    "facts": [
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+          "source-ecbc80be212ee6b6857e65515785c74f9674f28e6cfb93bd8e54ba68ff8111ad"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "332-080-39"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 20.09
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Fresno County"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      }
+    ],
+    "id": "evaluation-run",
+    "sources": [
+      {
+        "id": "source-031f1e8b2736628944c16307f87fd6a2d87fafe32d71be8d2847c9f765d78841",
+        "locator": "inputs/research-request.json",
+        "primary": false,
+        "publisher": "Stakeholder request",
+        "sourceType": "intake-record",
+        "title": "Validated research request subject"
+      },
+      {
+        "id": "source-5763e27db82c7c9f5f50cc4a9efbaa412a866c37c999fe47b5d722260081d8af",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_CITY_LIMITS_VW/FeatureServer/1/query",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional city limits (REGIONAL_CITY_LIMITS_VW), areas intersecting parcel 332-080-39"
+      },
+      {
+        "id": "source-b189aad6fa3f92e21599a52196d58414c9262efcd85191f1a3d08eeb53bed9ac",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+      },
+      {
+        "id": "source-ecbc80be212ee6b6857e65515785c74f9674f28e6cfb93bd8e54ba68ff8111ad",
+        "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+        "primary": true,
+        "publisher": "County of Fresno",
+        "sourceType": "gis",
+        "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+      }
+    ]
+  },
+  "stateSha256": "37a31bd9a6431a800bbd45f7bcdf7e4cad4411b8bcc1f92a65d8fd4b15837a9b",
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+}

@@ -1,0 +1,22 @@
+{
+  "formatVersion": 1,
+  "caseId": "sanger-run-01",
+  "runId": "20261118T180325Z-fe2e7ad8",
+  "recordedAt": "2026-11-18T18:03:26.970Z",
+  "authorization": {
+    "caseId": "sanger-run-01",
+    "ceilingUsd": 3,
+    "maxRequests": 100,
+    "model": "claude-sonnet-5-5",
+    "authorizedBy": "jiny03",
+    "date": "2026-11-18"
+  },
+  "authorizationSha256": "c0652283df2553c76cbe40613715f70fb3a688a0833e522cfb9238e84dacd380",
+  "firstRequest": {
+    "role": "land-use-researcher",
+    "limits": {
+      "maxElapsedMs": 120000,
+      "maxOutputTokens": 16384
+    }
+  }
+}

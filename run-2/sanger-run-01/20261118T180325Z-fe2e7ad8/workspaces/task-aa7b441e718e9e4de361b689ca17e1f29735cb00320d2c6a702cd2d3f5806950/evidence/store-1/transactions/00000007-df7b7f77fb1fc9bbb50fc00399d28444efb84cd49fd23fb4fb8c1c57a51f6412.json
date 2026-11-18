@@ -1,0 +1,131 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "land-use-researcher",
+        "catalogRowId": "land_use.base_zoning_code",
+        "createdAt": "2026-11-18",
+        "jurisdictions": [
+          "Fresno County"
+        ],
+        "question": "What does the governing law provide for Base zoning code (land_use.base_zoning_code)?",
+        "taskId": "land-use-f39a996e8ef02b29f0fa6ffa9002f16ae405e764864320a49a0c4911445abb25"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "medium",
+        "confidenceRationale": "Zoning and planning record. Proposals are unverified assertions.",
+        "evidenceId": "evidence-97c94d1f569e107e17359fc3b2f93ad83366db76edbf78d5e2b37deddd66c599",
+        "fact": {
+          "claimType": "regulatory-standard",
+          "derivation": "source-extracted-value",
+          "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+          "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+          "supportingLocator": "OBJECTID 670",
+          "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+          "value": "AE20"
+        },
+        "recordedAt": "2026-11-18",
+        "subjectId": "land_use.base_zoning_code"
+      }
+    ],
+    "exportSources": [],
+    "facts": [
+      {
+        "claimType": "regulatory-standard",
+        "derivation": "source-extracted-value",
+        "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+        "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+        "supportingLocator": "OBJECTID 670",
+        "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+        "value": "AE20"
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [],
+        "catalogRowId": "land_use.base_zoning_code",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The only evidence is a guidance-treated agency database record; no binding zoning ordinance text was supplied. The value is a proposal, not a legal conclusion."
+          ],
+          "toolLimitations": [
+            "PB-029 recorded no provision bearing on land_use.base_zoning_code"
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "land-use-packet-f39a996e8ef02b29f0fa6ffa9002f16ae405e764864320a49a0c4911445abb25",
+        "packetVersion": 1,
+        "producedAt": "2026-11-18",
+        "proposedFacts": [
+          {
+            "claimType": "regulatory-standard",
+            "derivation": "source-extracted-value",
+            "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+            "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+            "supportingLocator": "OBJECTID 670",
+            "supportingPassage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+            "value": "AE20"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "asOf": "2026-10-30",
+            "authority": "agency-database",
+            "citation": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box",
+            "jurisdiction": "Fresno County",
+            "publisher": "County of Fresno",
+            "retrievedOn": "2026-11-18",
+            "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+            "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-4ede46d93663eaec92a9a98f073597e04646c1e26dd35f2e6f863a1731c09d9e",
+            "locator": "OBJECTID 670",
+            "passage": "ZONE_BASE: AE20. The only zone intersecting the site bounding box.",
+            "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb"
+          }
+        ],
+        "task": {
+          "assignedRole": "land-use-researcher",
+          "catalogRowId": "land_use.base_zoning_code",
+          "createdAt": "2026-11-18",
+          "jurisdictions": [
+            "Fresno County"
+          ],
+          "question": "What does the governing law provide for Base zoning code (land_use.base_zoning_code)?",
+          "taskId": "land-use-f39a996e8ef02b29f0fa6ffa9002f16ae405e764864320a49a0c4911445abb25"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "AE20"
+      }
+    ],
+    "sources": [
+      {
+        "asOf": "2026-10-30",
+        "authority": "agency-database",
+        "citation": "Fresno County regional zoning (REGIONAL_ZONING_VW), zones intersecting the site bounding box",
+        "jurisdiction": "Fresno County",
+        "publisher": "County of Fresno",
+        "retrievedOn": "2026-11-18",
+        "sourceId": "source-f42ff00acdc69ca74e8f2cf235049f85f3060c641d1b1e48afcdd0788cdba2eb",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_ZONING_VW/FeatureServer/1/query?where=1%3D1&outFields=*&geometry=-119.585616875234%2C36.6777447990099%2C-119.574414024348%2C36.6867817941679&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&returnGeometry=false&f=json"
+      }
+    ],
+    "taskId": "cb2209c5-d587-40a8-a1ba-34040a91e689"
+  },
+  "batchId": "cda2bc068515ac58f1111671af0c9a3dce8d908aca7e061316afdb4d771a5edc",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "a0b98b62d234c4f12297bbe46041f3d308bd2c3ce0bbd6891e1f150f7b0e55d2",
+  "requestSha256": "e824fb0270df10744929070e2566468ef9c71ae9b331062fba6bc56391cae927",
+  "sequence": 7
+}

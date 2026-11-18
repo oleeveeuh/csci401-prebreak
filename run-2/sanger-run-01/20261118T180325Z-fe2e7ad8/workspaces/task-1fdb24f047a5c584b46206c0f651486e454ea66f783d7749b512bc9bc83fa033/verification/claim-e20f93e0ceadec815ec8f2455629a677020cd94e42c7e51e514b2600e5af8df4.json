@@ -1,0 +1,153 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 4,
+    "unsupported": 0,
+    "unverifiable": 4,
+    "verified": 0
+  },
+  "extractionPath": "research/extractions/extraction-45bf250f0a190056a4e1c91b6903433644ae5fd8f1c8df9cb1250894ba86c5b0.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "reviewer": {
+    "name": "claude-support-reviewer",
+    "version": "2026-11-18"
+  },
+  "stateSha256": "0ea6fa9b454e9e1b138909e463a331b8845e254d3234e95cad927ea2e6f9e236",
+  "subjects": [
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-4d92c7e13462e1cb37dfd16cd0e4f1aa5f9e65cd010361d849fbe6720291e7e0#source",
+              "method": "source-consistency",
+              "note": "the cited locator subject.apn does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-060c33d0c4ec35370a51c718e72ac93c3e5be9020a88f91f351fbc75e4362f7f",
+          "factId": "fact-4d92c7e13462e1cb37dfd16cd0e4f1aa5f9e65cd010361d849fbe6720291e7e0",
+          "locator": "subject.apn",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-bd18cc5d0a0e666585c2a018f995249be24bbaf9472615980501edecbc6a36cb",
+          "verdict": "unverifiable"
+        },
+        {
+          "checks": [
+            {
+              "checkId": "fact-9da4f90d17b67b4231d1ffe6c12d2beb327c2a39c1af4e9f7f022af20f2349a4#source",
+              "method": "source-consistency",
+              "note": "the cited locator OBJECTID 90997 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-ecd5b2c75a282cfa3108ba8b6e73956847be1b9ca361e24e937c5168409f2b52",
+          "factId": "fact-9da4f90d17b67b4231d1ffe6c12d2beb327c2a39c1af4e9f7f022af20f2349a4",
+          "locator": "OBJECTID 90997",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-a6699ab52f13c33a0cd0490f228b177d53cb988b31e5ce670204f380b123e066",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.apn",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-d2ce88338efa63301ffc4eb4e3822173874ca6e12c149ad41e73daf9d4f75460#source",
+              "method": "source-consistency",
+              "note": "the cited locator resolver:sanger-saved-jurisdiction does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-2ef7fe6ef9906c6362bf63943e9f6c24a25c6104d820936972ac2585035df6c3",
+          "factId": "fact-d2ce88338efa63301ffc4eb4e3822173874ca6e12c149ad41e73daf9d4f75460",
+          "locator": "resolver:sanger-saved-jurisdiction",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-9e3e96e16461caf0788b355bce2466648bf47d4039950cfb33cb057867a41713",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.county",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-842155dcd4ecbd5196c328a2fdc625487d2a99a77f2f738f9ff86974b256b679#source",
+              "method": "source-consistency",
+              "note": "the cited locator OBJECTID 90997 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-661140f19d3132d9272ef231f5816c3ce77458b80e73380a522ed7719a5a17aa",
+          "factId": "fact-842155dcd4ecbd5196c328a2fdc625487d2a99a77f2f738f9ff86974b256b679",
+          "locator": "OBJECTID 90997",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-653c0397a42d7e40a8ca4574cd0395cd03d4936e9b5b71e42c716adbccb232a7",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.gross_acres",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "checks": [
+            {
+              "checkId": "fact-96f46969eb5d82c8257b4cc122d086ae6739b2aefb1e986ab501c4ebc74783e4#source",
+              "method": "source-consistency",
+              "note": "the cited locator subject.state does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-fa38122c03e9a4ecb0e6319aa1b58c9d896b0ca3c81abc089aec3f873d9c0e26",
+          "factId": "fact-96f46969eb5d82c8257b4cc122d086ae6739b2aefb1e986ab501c4ebc74783e4",
+          "locator": "subject.state",
+          "lowConfidenceOcr": false,
+          "sourceId": "source-bd18cc5d0a0e666585c2a018f995249be24bbaf9472615980501edecbc6a36cb",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [],
+      "subjectId": "parcel.state",
+      "verdict": "unverifiable"
+    }
+  ],
+  "taskId": "f652aa02-fea1-4bc3-a529-4b7fe2779b13",
+  "typedValueMappings": [],
+  "unresolvedSourceIds": [
+    "source-653c0397a42d7e40a8ca4574cd0395cd03d4936e9b5b71e42c716adbccb232a7",
+    "source-9e3e96e16461caf0788b355bce2466648bf47d4039950cfb33cb057867a41713",
+    "source-a6699ab52f13c33a0cd0490f228b177d53cb988b31e5ce670204f380b123e066",
+    "source-bd18cc5d0a0e666585c2a018f995249be24bbaf9472615980501edecbc6a36cb"
+  ],
+  "verificationId": "claim-verify-0ad9749d9c2795c3",
+  "verifiedOn": "2026-11-18"
+}

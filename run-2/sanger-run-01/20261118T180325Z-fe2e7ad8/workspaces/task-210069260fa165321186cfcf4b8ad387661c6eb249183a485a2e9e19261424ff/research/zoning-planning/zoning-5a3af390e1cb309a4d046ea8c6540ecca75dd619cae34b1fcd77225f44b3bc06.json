@@ -1,0 +1,12 @@
+{
+  "formatVersion": "zoning-planning-1",
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "resolverName": "sanger-saved-zoning",
+  "resolverVersion": "1",
+  "result": {
+    "kind": "not-found",
+    "searchNote": "The saved zoning sources do not answer parcel.apn, parcel.gross_acres, parcel.county, parcel.state, ownership.vesting_owner, land_use.overlay_zones, jurisdiction.sphere_or_annexation."
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+}

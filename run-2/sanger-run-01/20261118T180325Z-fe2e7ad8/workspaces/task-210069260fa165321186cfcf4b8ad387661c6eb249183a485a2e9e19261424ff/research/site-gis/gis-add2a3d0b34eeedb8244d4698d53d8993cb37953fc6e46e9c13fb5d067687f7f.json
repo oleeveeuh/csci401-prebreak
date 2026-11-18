@@ -1,0 +1,57 @@
+{
+  "formatVersion": "site-gis-1",
+  "requestSha256": "d102d9ba0a17c41164ae46a183613bbd7d7487229253896e1c311f4b7a2e32b0",
+  "resolverName": "sanger-saved-gis",
+  "resolverVersion": "1",
+  "result": {
+    "conflicts": [],
+    "coverageGaps": [],
+    "invalidValues": [],
+    "kind": "found",
+    "layers": [
+      {
+        "coverage": "covered",
+        "fieldIds": [
+          "parcel.gross_acres"
+        ],
+        "layer": "county-parcels",
+        "parcelMatch": {
+          "apn": "33208039",
+          "basis": "apn"
+        },
+        "sourceIndex": 0,
+        "values": {
+          "parcel.gross_acres": {
+            "supportingLocator": "OBJECTID 90918",
+            "supportingPassage": "Shape__Area 875304.41796875 square feet / 43560 = 20.09 acres",
+            "unit": "acre",
+            "value": "20.09"
+          }
+        }
+      }
+    ],
+    "outOfScope": [],
+    "proposedFieldIds": [
+      "parcel.gross_acres"
+    ],
+    "sources": [
+      {
+        "asOf": "2026-11-13",
+        "authorityLevel": "county",
+        "citation": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs",
+        "outputSource": {
+          "locator": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson",
+          "primary": true,
+          "sourceType": "gis",
+          "title": "Fresno County regional parcels (REGIONAL_PARCELS_VW), the four site APNs"
+        },
+        "publisher": "County of Fresno",
+        "service": "REGIONAL_PARCELS_VW/FeatureServer/11",
+        "url": "https://services3.arcgis.com/ibgDyuD2DLBge82s/arcgis/rest/services/REGIONAL_PARCELS_VW/FeatureServer/11/query?where=APN+IN+%28%2733208039%27%2C%2733210004%27%2C%2733210022%27%2C%2733210023%27%29&outFields=*&outSR=4326&returnGeometry=true&f=geojson"
+      }
+    ],
+    "unconfirmed": []
+  },
+  "retrievedOn": "2026-11-18",
+  "taskId": "76ea8b29-33ad-4ebb-8092-8104e319df7a"
+}
