@@ -1,0 +1,287 @@
+/** Content-safe diagnostics for both paid model paths used by evaluation. */
+import type { PassageSupportRequest, PassageSupportReviewer } from '../evidence/verify-claims.js';
+import { supportReviewFailureOf } from '../evidence/verify-claims.js';
+import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
+import { emitEvent, normalizeFailure, type DiagnosticRecorder } from './diagnostics.js';
+
+export type EvaluationModelCallType = 'synthesis' | 'support-review';
+
+export interface ModelCallObserverOptions {
+  recorder: DiagnosticRecorder;
+  model: string;
+  getRunId: () => string | undefined;
+  getTaskId?: () => string | undefined;
+  redactRoots?: readonly string[];
+  /** Test clock; production uses wall time for diagnostic timing only. */
+  now?: () => number;
+}
+
+type EvaluationRuntime = {
+  launchSubagent(request: SubagentRequest): Promise<SubagentResult>;
+};
+
+interface ReviewerSpending {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  incomplete: boolean;
+}
+type SpendingReviewer = PassageSupportReviewer & { readonly spending?: ReviewerSpending };
+
+const finite = (value: unknown): number | undefined =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+
+function measuredUsage(value: unknown, elapsedMs: number): UsageSnapshot | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const candidate = value as Record<string, unknown>;
+  const inputTokens = finite(candidate.inputTokens);
+  const outputTokens = finite(candidate.outputTokens);
+  const estimatedCostUsd = finite(candidate.estimatedCostUsd);
+  if (inputTokens === undefined && outputTokens === undefined && estimatedCostUsd === undefined) {
+    return undefined;
+  }
+  return {
+    toolCalls: 0,
+    elapsedMs,
+    ...(inputTokens !== undefined ? { inputTokens: Math.floor(inputTokens) } : {}),
+    ...(outputTokens !== undefined ? { outputTokens: Math.floor(outputTokens) } : {}),
+    ...(estimatedCostUsd !== undefined ? { estimatedCostUsd } : {}),
+  };
+}
+
+function errorUsage(error: unknown, elapsedMs: number): UsageSnapshot | undefined {
+  return typeof error === 'object' && error !== null
+    ? measuredUsage((error as { usage?: unknown }).usage, elapsedMs)
+    : undefined;
+}
+
+function spendingOf(reviewer: SpendingReviewer): ReviewerSpending | undefined {
+  const spending = reviewer.spending;
+  return typeof spending === 'object' && spending !== null ? spending : undefined;
+}
+
+function spendingDelta(
+  before: ReviewerSpending | undefined,
+  after: ReviewerSpending | undefined,
+  elapsedMs: number,
+): UsageSnapshot | undefined {
+  if (
+    before === undefined ||
+    after === undefined ||
+    after.requests <= before.requests ||
+    (after.incomplete && !before.incomplete)
+  ) {
+    return undefined;
+  }
+  return {
+    toolCalls: 0,
+    elapsedMs,
+    inputTokens: Math.max(0, after.inputTokens - before.inputTokens),
+    outputTokens: Math.max(0, after.outputTokens - before.outputTokens),
+    estimatedCostUsd:
+      Math.round(Math.max(0, after.estimatedCostUsd - before.estimatedCostUsd) * 1e6) / 1e6,
+  };
+}
+
+function safeFailure(
+  callType: EvaluationModelCallType,
+  error: unknown,
+  redactRoots: readonly string[],
+) {
+  const kind =
+    typeof error === 'object' &&
+    error !== null &&
+    typeof (error as { kind?: unknown }).kind === 'string'
+      ? (error as { kind: string }).kind
+      : undefined;
+  const reviewFailure = supportReviewFailureOf(error);
+  const code =
+    kind === 'credential-missing'
+      ? 'credential-missing'
+      : kind === 'budget-exceeded'
+        ? 'budget-exhausted'
+        : kind === 'validation-failed'
+          ? 'schema-validation-failed'
+          : 'provider-failure';
+  const outcome = reviewFailure?.skipped === true ? 'refused' : 'failed';
+  // Never pass the thrown object or its message: it can contain customer
+  // text, provider output, absolute paths, or credentials.
+  return normalizeFailure({
+    code,
+    cause: `${callType} model call ${outcome}${reviewFailure === undefined ? '' : ` (${reviewFailure.category})`}`,
+    stage: 'evaluation-run',
+    operation: callType,
+    partialWorkPreserved: true,
+    redactRoots,
+  });
+}
+
+function createObserver(options: ModelCallObserverOptions) {
+  let sequence = 0;
+  const now = options.now ?? Date.now;
+  return {
+    now,
+    nextId(callType: EvaluationModelCallType, role: string) {
+      sequence += 1;
+      return `model:${callType}:${sequence}:${role}`;
+    },
+    emit(
+      callType: EvaluationModelCallType,
+      phase: 'started' | 'completed' | 'failed' | 'refused',
+      input: {
+        executionId: string;
+        role: string;
+        requestBytes: number;
+        elapsedMs: number;
+        usage?: UsageSnapshot;
+        failureCategory?: string;
+        error?: ReturnType<typeof safeFailure>;
+      },
+    ) {
+      const taskId = options.getTaskId?.();
+      const runId = options.getRunId();
+      emitEvent(
+        options.recorder,
+        {
+          severity:
+            phase === 'failed' || phase === 'refused'
+              ? 'error'
+              : phase === 'started'
+                ? 'debug'
+                : 'info',
+          category: 'provider',
+          code: `model.${callType}.${phase}`,
+          status: phase,
+          executionId: input.executionId,
+          ...(taskId !== undefined ? { taskId, parentExecutionId: `task:${taskId}` } : {}),
+          ...(runId !== undefined ? { runId } : {}),
+          role: input.role,
+          elapsedMs: input.elapsedMs,
+          detail: {
+            callType,
+            model: options.model,
+            requestBytes: input.requestBytes,
+            ...(input.failureCategory !== undefined
+              ? { failureCategory: input.failureCategory }
+              : {}),
+          },
+          usage: input.usage ?? { toolCalls: 0, elapsedMs: input.elapsedMs },
+          ...(input.error !== undefined ? { error: input.error } : {}),
+          redactRoots: options.redactRoots ?? [],
+        },
+        () => new Date(now()),
+      );
+    },
+  };
+}
+
+/** Wrap the evaluation synthesis runtime without changing its result. */
+export function observeEvaluationRuntime(
+  runtime: EvaluationRuntime,
+  options: ModelCallObserverOptions,
+): EvaluationRuntime {
+  const observer = createObserver(options);
+  return {
+    async launchSubagent(request) {
+      const callType = 'synthesis' as const;
+      const executionId = observer.nextId(callType, request.role);
+      const requestBytes = Buffer.byteLength(request.systemPrompt + request.task, 'utf8');
+      const startedAt = observer.now();
+      observer.emit(callType, 'started', {
+        executionId,
+        role: request.role,
+        requestBytes,
+        elapsedMs: 0,
+      });
+      try {
+        const result = await runtime.launchSubagent(request);
+        const elapsedMs = Math.max(0, observer.now() - startedAt);
+        const usage = measuredUsage(result.usage, elapsedMs);
+        observer.emit(callType, 'completed', {
+          executionId,
+          role: request.role,
+          requestBytes,
+          elapsedMs,
+          ...(usage !== undefined ? { usage } : {}),
+        });
+        return result;
+      } catch (error) {
+        const elapsedMs = Math.max(0, observer.now() - startedAt);
+        const usage = errorUsage(error, elapsedMs);
+        observer.emit(callType, 'failed', {
+          executionId,
+          role: request.role,
+          requestBytes,
+          elapsedMs,
+          ...(usage !== undefined ? { usage } : {}),
+          error: safeFailure(callType, error, options.redactRoots ?? []),
+        });
+        throw error;
+      }
+    },
+  };
+}
+
+/** Wrap PB-049's independent synchronous transport as model generations. */
+export function observeSupportReviewer(
+  reviewer: SpendingReviewer,
+  options: ModelCallObserverOptions,
+): PassageSupportReviewer & { readonly spending: ReviewerSpending | undefined } {
+  const observer = createObserver(options);
+  return {
+    name: reviewer.name,
+    version: reviewer.version,
+    get spending() {
+      return spendingOf(reviewer);
+    },
+    reviewSupport(request: PassageSupportRequest) {
+      const callType = 'support-review' as const;
+      const role = reviewer.name;
+      const executionId = observer.nextId(callType, role);
+      const requestBytes = Buffer.byteLength(JSON.stringify(request), 'utf8');
+      const before = spendingOf(reviewer);
+      const startedAt = observer.now();
+      observer.emit(callType, 'started', {
+        executionId,
+        role,
+        requestBytes,
+        elapsedMs: 0,
+      });
+      try {
+        const result = reviewer.reviewSupport(request);
+        const elapsedMs = Math.max(0, observer.now() - startedAt);
+        const usage = spendingDelta(before, spendingOf(reviewer), elapsedMs);
+        observer.emit(callType, 'completed', {
+          executionId,
+          role,
+          requestBytes,
+          elapsedMs,
+          ...(usage !== undefined ? { usage } : {}),
+        });
+        return result;
+      } catch (error) {
+        const elapsedMs = Math.max(0, observer.now() - startedAt);
+        const after = spendingOf(reviewer);
+        const failure = supportReviewFailureOf(error);
+        const sent =
+          before !== undefined && after !== undefined && after.requests > before.requests;
+        const phase = failure?.skipped === true || !sent ? 'refused' : 'failed';
+        // Failed reviewer calls expose measured provider usage on the error
+        // when it was available. The reviewer's cumulative spending may use
+        // a conservative reservation, which must not be exported as measured.
+        const usage = errorUsage(error, elapsedMs);
+        observer.emit(callType, phase, {
+          executionId,
+          role,
+          requestBytes,
+          elapsedMs,
+          ...(usage !== undefined ? { usage } : {}),
+          ...(failure !== undefined ? { failureCategory: failure.category } : {}),
+          error: safeFailure(callType, error, options.redactRoots ?? []),
+        });
+        throw error;
+      }
+    },
+  };
+}

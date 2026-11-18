@@ -1,0 +1,238 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
+import { LangfuseDiagnosticRecorder } from '../../src/orchestration/diagnostics-langfuse.js';
+import {
+  observeEvaluationRuntime,
+  observeSupportReviewer,
+} from '../../src/orchestration/model-call-observer.js';
+
+const RUN_ID = '20261116T120000Z-abcdef01';
+const TASK_ID = 'task-a';
+const PRIVATE_PATH = '/private/customer/reference.json';
+
+const attributes = (span: Record<string, unknown>) =>
+  span.attributes as Array<{ key: string; value: { stringValue?: string } }>;
+const attr = (span: Record<string, unknown>, key: string) =>
+  attributes(span).find((entry) => entry.key === key)?.value.stringValue;
+
+function fixture() {
+  const requests: Array<{
+    body: { resourceSpans: Array<{ scopeSpans: Array<{ spans: Record<string, unknown>[] }> }> };
+  }> = [];
+  const fetch = vi.fn(async (_url: string | URL, init?: RequestInit) => {
+    requests.push({ body: JSON.parse(String(init?.body)) });
+    return new Response('', { status: 200 });
+  }) as unknown as typeof globalThis.fetch;
+  const sink = new LangfuseDiagnosticRecorder({
+    publicKey: 'pk-lf-test',
+    secretKey: 'sk-lf-test',
+    baseUrl: 'https://langfuse.invalid',
+    fetch,
+    batchSize: 100,
+    trace: { name: 'evaluation-run', sessionId: 'case-a' },
+    redactRoots: ['/private'],
+  });
+  return { requests, sink };
+}
+
+const spansOf = (request: ReturnType<typeof fixture>['requests'][number]) =>
+  request.body.resourceSpans.flatMap((resource) =>
+    resource.scopeSpans.flatMap((scope) => scope.spans),
+  );
+
+const supportRequest: PassageSupportRequest = {
+  fieldId: 'height-limit',
+  fieldLabel: 'Height limit',
+  valueKind: 'text',
+  question: 'PRIVATE QUESTION',
+  resolutionStatus: null,
+  passage: `PRIVATE PASSAGE ${PRIVATE_PATH}`,
+  proposedValue: 'PRIVATE VALUE',
+  typedValue: null,
+};
+
+describe('evaluation model-call observers', () => {
+  it('cannot change a synthesis result when the recorder throws', async () => {
+    const expected = {
+      finalText: 'result',
+      structured: undefined,
+      sessionId: 'session-a',
+      childSessionIds: [],
+      usage: { toolCalls: 0, elapsedMs: 1 },
+    };
+    const runtime = observeEvaluationRuntime(
+      { launchSubagent: vi.fn(async () => expected) },
+      {
+        recorder: {
+          record: () => {
+            throw new Error('exporter failed');
+          },
+        },
+        model: 'claude-sonnet-5-5',
+        getRunId: () => RUN_ID,
+      },
+    );
+    await expect(
+      runtime.launchSubagent({
+        role: 'researcher',
+        systemPrompt: 'private',
+        task: 'private',
+        delegationDepth: 1,
+        toolAllowlist: [],
+        limits: { maxElapsedMs: 1000 },
+      }),
+    ).resolves.toBe(expected);
+  });
+
+  it('exports synthesis and support-review calls as distinct generations with usage and cost', async () => {
+    const { requests, sink } = fixture();
+    const options = {
+      recorder: sink,
+      model: 'claude-sonnet-5-5',
+      getRunId: () => RUN_ID,
+      getTaskId: () => TASK_ID,
+    };
+    const runtime = observeEvaluationRuntime(
+      {
+        launchSubagent: vi.fn(async () => ({
+          finalText: 'PRIVATE MODEL REPLY',
+          structured: undefined,
+          sessionId: 'session-a',
+          childSessionIds: [],
+          usage: {
+            inputTokens: 120,
+            outputTokens: 30,
+            toolCalls: 0,
+            elapsedMs: 25,
+            estimatedCostUsd: 0.012,
+          },
+        })),
+      },
+      options,
+    );
+    await runtime.launchSubagent({
+      role: 'land-use-researcher',
+      systemPrompt: 'PRIVATE SYSTEM PROMPT',
+      task: `PRIVATE TASK ${PRIVATE_PATH}`,
+      delegationDepth: 1,
+      toolAllowlist: [],
+      limits: { maxElapsedMs: 1000 },
+    });
+
+    let spending = {
+      requests: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      estimatedCostUsd: 0,
+      incomplete: false,
+    };
+    const reviewer = observeSupportReviewer(
+      {
+        name: 'claude-support-reviewer',
+        version: '1',
+        get spending() {
+          return spending;
+        },
+        reviewSupport: () => {
+          spending = {
+            requests: 1,
+            inputTokens: 80,
+            outputTokens: 20,
+            estimatedCostUsd: 0.006,
+            incomplete: false,
+          };
+          return { outcome: 'supports', rationale: 'PRIVATE RATIONALE' };
+        },
+      },
+      options,
+    );
+    reviewer.reviewSupport(supportRequest);
+    await sink.flush();
+
+    expect(requests).toHaveLength(1);
+    const spans = spansOf(requests[0]!);
+    const generations = spans.filter(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    );
+    expect(generations.map((span) => span.name).sort()).toEqual([
+      'support-review-model-call',
+      'synthesis-model-call',
+    ]);
+    for (const generation of generations) {
+      expect(generation.parentSpanId).toBeDefined();
+      expect(attr(generation, 'langfuse.observation.model.name')).toBe('claude-sonnet-5-5');
+      expect(attr(generation, 'langfuse.observation.usage_details')).toBeDefined();
+      expect(attr(generation, 'langfuse.observation.cost_details')).toBeDefined();
+    }
+    const wire = JSON.stringify(requests[0]!.body);
+    for (const privateText of [
+      'PRIVATE SYSTEM PROMPT',
+      'PRIVATE TASK',
+      'PRIVATE MODEL REPLY',
+      'PRIVATE QUESTION',
+      'PRIVATE PASSAGE',
+      'PRIVATE VALUE',
+      'PRIVATE RATIONALE',
+      PRIVATE_PATH,
+      'sk-lf-test',
+    ]) {
+      expect(wire).not.toContain(privateText);
+    }
+  });
+
+  it('records failed and refused calls without raw error details or fabricated usage', async () => {
+    const { requests, sink } = fixture();
+    const options = {
+      recorder: sink,
+      model: 'claude-sonnet-5-5',
+      getRunId: () => RUN_ID,
+      getTaskId: () => TASK_ID,
+    };
+    const failure = new Error(`SECRET=abc reply at ${PRIVATE_PATH}`);
+    const runtime = observeEvaluationRuntime(
+      { launchSubagent: vi.fn(async () => Promise.reject(failure)) },
+      options,
+    );
+    await expect(
+      runtime.launchSubagent({
+        role: 'researcher',
+        systemPrompt: 'PROMPT SECRET',
+        task: 'TASK SECRET',
+        delegationDepth: 1,
+        toolAllowlist: [],
+        limits: { maxElapsedMs: 1000 },
+      }),
+    ).rejects.toBe(failure);
+
+    const refused = Object.assign(new Error('RAW PROVIDER REFUSAL'), {
+      supportReviewFailure: { category: 'budget-refused', skipped: true },
+    });
+    const reviewer = observeSupportReviewer(
+      {
+        name: 'claude-support-reviewer',
+        version: '1',
+        reviewSupport: () => {
+          throw refused;
+        },
+      },
+      options,
+    );
+    expect(() => reviewer.reviewSupport(supportRequest)).toThrow(refused);
+    await sink.flush();
+
+    const wire = JSON.stringify(requests[0]!.body);
+    expect(wire).toContain('model.synthesis.failed');
+    expect(wire).toContain('model.support-review.refused');
+    expect(wire).not.toContain('SECRET=abc');
+    expect(wire).not.toContain('RAW PROVIDER REFUSAL');
+    expect(wire).not.toContain('PROMPT SECRET');
+    expect(wire).not.toContain(PRIVATE_PATH);
+    const generations = spansOf(requests[0]!).filter(
+      (span) => attr(span, 'langfuse.observation.type') === 'generation',
+    );
+    for (const generation of generations) {
+      expect(attr(generation, 'langfuse.observation.usage_details')).toBeUndefined();
+      expect(attr(generation, 'langfuse.observation.cost_details')).toBeUndefined();
+    }
+  });
+});

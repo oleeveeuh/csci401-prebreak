@@ -289,36 +289,56 @@ stage, redactRoots: [resolve(workspacePath)]}, now)` and emit
 
 `src/orchestration/diagnostics-langfuse.ts` ships the same events to a
 Langfuse project (cloud or self-hosted) for shared trace tracking — plain
-`fetch` against the public ingestion API, **no new dependency**. Opt-in:
-the sink exists only when API keys are configured, so demos and tests stay
-credential-free.
+`fetch` over the **OTLP/HTTP JSON endpoint** (`POST /api/public/otel/v1/traces`)
+with the `x-langfuse-ingestion-version: 4` header, **no new dependency**.
+The legacy `/api/public/ingestion` trace path is deprecated by Langfuse
+(cloud serves it only until 2026-11-16), so the sink speaks the supported
+v4 transport. Opt-in: the sink exists only when API keys are configured, so
+demos and tests stay credential-free.
 
 ```sh
 cp .env.example .env   # then set:
+# ANTHROPIC_API_KEY=sk-ant-…      (required only for the live command below)
 # LANGFUSE_PUBLIC_KEY=pk-lf-…     (project API key)
 # LANGFUSE_SECRET_KEY=sk-lf-…     (never commit; CI keeps it out too)
-# LANGFUSE_BASE_URL=…             # optional; self-hosted or EU cloud
+# LANGFUSE_BASE_URL=…             # optional; self-hosted or non-EU cloud
 ```
 
-Mapping:
+After this branch is merged, the repository owner should put the real values
+in that gitignored `.env` (never in a committed file). Langfuse export starts
+automatically when both Langfuse keys are present. Supplying only one key
+leaves export disabled and prints which variable is missing.
 
-| PB-048 field      | Langfuse object                                                                                       |
-| ----------------- | ----------------------------------------------------------------------------------------------------- |
-| `runId`           | one **trace** per run (`prebreak-run`); a task's runs group under one session                         |
-| `executionId`     | one **span** per execution (start = first event, end = last) — the per-delegation waterfall in the UI |
-| each event        | one **event observation** under its span (or the trace), named by its stable code                     |
-| `severity`        | Langfuse level (`debug→DEBUG`, `info→DEFAULT`, `warning→WARNING`, `error→ERROR`)                      |
-| failures/refusals | `statusMessage` carries the bounded, sanitized error message                                          |
-| whole event       | carried as the observation's `metadata` (JSON), redacted exactly like the local file                  |
+The approved live command is:
+
+```sh
+pnpm evaluation:run -- --live --authorization authorization.sanger-run-01.json --support-reviewer --reference /private/path/to/sanger-reference.json
+```
+
+Mapping (OTLP spans; Langfuse reads observation types from
+`langfuse.observation.type` attributes):
+
+| PB-048 field      | Langfuse object                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `runId`           | one **trace** per run; a root span named from the trace context (default `prebreak-run`) creates it                                                                                   |
+| trace context     | `langfuse.trace.name`, `langfuse.session.id`, `langfuse.user.id`, `langfuse.trace.tags`, `langfuse.environment`, `langfuse.trace.metadata.<key>` — copied onto every exported span    |
+| `executionId`     | one **span** per execution (start = first event, end = last) — the per-delegation waterfall in the UI                                                                                 |
+| model executions  | synthesis and PB-049 support-review calls export as distinct **`generation`** spans, with model, timing, measured token usage, and `langfuse.observation.cost_details` when available |
+| each event        | one zero-duration **`event`** span under its execution (or the root), named by its stable code                                                                                        |
+| `severity`        | `langfuse.observation.level` (`debug→DEBUG`, `info→DEFAULT`, `warning→WARNING`, `error→ERROR`); failed executions also carry OTEL ERROR status                                        |
+| failures/refusals | `langfuse.observation.status_message` and the span status message carry the bounded, sanitized text                                                                                   |
+| whole event       | `langfuse.observation.metadata.event` (JSON), redacted exactly like the local file                                                                                                    |
 
 Behavior: `sanitizeEvent` runs **before** anything is buffered (no absolute
 paths, no control characters, bounded text — pinned by tests against the
-wire payload); item ids are deterministic hashes of content, so a re-send is
-an idempotent upsert, never a duplicate; batches POST when the buffer fills
-(default 20) and `flush()` drains the rest; a network failure, 429, or 5xx is
-retried once, then counted in `stats` (`accepted / sent / rejected / dropped`)
-and **dropped — never thrown into the run**; the buffer is bounded (default 1000) and drops lowest-severity events first, so failures and checkpoints
-survive pressure that would clip `debug` noise.
+wire payload); ids are deterministic hashes of correlation identity (OTEL
+shapes: 32-hex trace ids, 16-hex span ids); batches
+POST when the buffer fills (default 20) and `flush()` drains the rest; a
+network failure, 429, or 5xx is retried once, then counted in `stats`
+(`accepted / sent / rejected / dropped`) and **dropped — never thrown into
+the run**; the buffer is bounded (default 1000) and drops lowest-severity
+events first, so failures and checkpoints survive pressure that would clip
+`debug` noise.
 
 Usage — fan out so the local file stays the source of truth:
 
@@ -333,12 +353,20 @@ const diagnostics = new CompositeDiagnosticRecorder(sinks);
 // … pass as the run's diagnostics option; await sink.flush() at the end.
 ```
 
-`pnpm observability:example` demonstrates the mapping end to end with a
-scripted wire (no keys needed): one POST, per-execution spans, redacted
-payload.
+The evaluation CLI wires this automatically: with keys configured, every
+`pnpm evaluation:run` exports one `evaluation-run` trace per run (session =
+case id; tags `dry-run`/`live` + `evaluation`), with the run's event stream
+bridged onto it (`runEventToDiagnostic`), PB-038 verification events through
+the runner's diagnostics hook, and — in live mode — distinct generations for
+every synthesis call and every support-review call. Generations carry model
+identity, timing, safe status, and measured token/cost usage when available;
+they never carry prompts, passages, replies, or rationales. The CLI loads the
+gitignored `.env` in every mode and flushes before exit.
 
 Known limitations of the export: it ships after the fact per flush (not a
-live tail); item-level rejections are counted, not requeued; retention,
+live tail); a POST whose response is lost after a successful write can
+duplicate spans on retry, so deterministic IDs do not make delivery exactly
+once; retention,
 project settings, and access control live in your Langfuse project, not in
 this repository; and no customer content, prompts, or model replies ever
 enters the payload by construction.

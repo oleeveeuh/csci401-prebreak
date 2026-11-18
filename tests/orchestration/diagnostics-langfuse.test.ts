@@ -1,7 +1,10 @@
 /**
- * The Langfuse export sink (PB-048): the trace/span/event mapping, batching,
- * fail-open behavior, deterministic idempotent ids, and the opt-in env
- * boundary. All requests go to an injected fetch — no network, no keys.
+ * The Langfuse export sink (PB-048, OTLP v4 transport): the trace/span/event
+ * mapping, batching, fail-open behavior, deterministic idempotent ids, and
+ * the opt-in env boundary. All requests go to an injected fetch — no
+ * network, no keys. The pinned wire format is the OTLP/HTTP JSON body for
+ * `/api/public/otel/v1/traces` with `x-langfuse-ingestion-version: 4` (the
+ * legacy /ingestion trace path is deprecated by Langfuse).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticEvent, DIAGNOSTIC_EVENT_FORMAT_VERSION } from '../../src/schemas/diagnostics.js';
@@ -12,14 +15,19 @@ import {
 } from '../../src/orchestration/diagnostics.js';
 import {
   LangfuseDiagnosticRecorder,
-  langfuseIngestionItems,
+  langfuseConfigurationFromEnv,
+  langfuseOtlpRequestBody,
   langfuseSinkFromEnv,
+  type LangfuseOtlpBody,
+  type LangfuseTraceContext,
 } from '../../src/orchestration/diagnostics-langfuse.js';
 import { restoreProcessEnv } from '../helpers/process-env.js';
 
 const AT = '2026-11-11T00:00:00.000Z';
 const LATER = '2026-11-11T00:00:05.000Z';
 const WORKSPACE = '/tmp/some-prebreak-workspace';
+const TRACE = 'a'.repeat(32);
+const EXEC = 'b'.repeat(16);
 
 const event = (overrides: Partial<DiagnosticEvent> = {}): DiagnosticEvent =>
   DiagnosticEvent.parse({
@@ -35,26 +43,25 @@ const event = (overrides: Partial<DiagnosticEvent> = {}): DiagnosticEvent =>
 interface RecordedRequest {
   url: string;
   auth: string | undefined;
-  body: {
-    batch: Array<{ type: string; id: string; body: Record<string, unknown> }>;
-    metadata: Record<string, unknown>;
-  };
+  ingestionVersion: string | undefined;
+  body: LangfuseOtlpBody;
 }
 
-/** A fetch that records every request and answers like the ingestion API. */
-function scriptedFetch(
-  status = 207,
-  results: Array<{ status: string }> = [],
-): { fetch: typeof globalThis.fetch; requests: RecordedRequest[] } {
+/** A fetch that records every request and answers like the OTLP endpoint. */
+function scriptedFetch(status = 200): {
+  fetch: typeof globalThis.fetch;
+  requests: RecordedRequest[];
+} {
   const requests: RecordedRequest[] = [];
   const impl = vi.fn(async (url: string | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     requests.push({
       url: String(url),
       auth: headers.get('Authorization') ?? undefined,
+      ingestionVersion: headers.get('x-langfuse-ingestion-version') ?? undefined,
       body: JSON.parse(String(init?.body)) as RecordedRequest['body'],
     });
-    return new Response(JSON.stringify({ results }), { status });
+    return new Response('', { status });
   }) as unknown as typeof globalThis.fetch;
   return { fetch: impl, requests };
 }
@@ -73,13 +80,23 @@ const recorderWith = (
     ...options,
   });
 
+const spansOf = (body: RecordedRequest['body']): Record<string, unknown>[] =>
+  body.resourceSpans.flatMap((resource) =>
+    resource.scopeSpans.flatMap((scope) => scope.spans as Record<string, unknown>[]),
+  );
+
+const attr = (span: Record<string, unknown>, key: string): string | undefined => {
+  const attributes = span.attributes as Array<{ key: string; value: { stringValue?: string } }>;
+  return attributes.find((entry) => entry.key === key)?.value.stringValue;
+};
+
 afterEach(() => {
   vi.restoreAllMocks();
   restoreProcessEnv();
 });
 
-describe('langfuseIngestionItems mapping', () => {
-  it('maps runId to a trace, executionIds to spans, events to nested observations', () => {
+describe('langfuseOtlpRequestBody mapping', () => {
+  it('maps a run to a root span, executions to child spans, events to event spans', () => {
     const events = [
       event({
         at: AT,
@@ -102,7 +119,7 @@ describe('langfuseIngestionItems mapping', () => {
           stage: 'lead-step',
         }),
       }),
-      // No executionId: attaches to the trace directly.
+      // No executionId: attaches to the root span directly.
       event({
         at: AT,
         runId: 'run-1',
@@ -111,85 +128,172 @@ describe('langfuseIngestionItems mapping', () => {
         status: 'started',
       }),
     ];
-    const buffered = events.map((evt) => ({
-      event: evt,
-      traceId: 'trace-1',
-      spanId: evt.executionId !== undefined ? 'span-1' : undefined,
-    }));
-    const items = langfuseIngestionItems(buffered);
+    const body = langfuseOtlpRequestBody(
+      events.map((evt) => ({
+        event: evt,
+        traceId: TRACE,
+        spanId: evt.executionId !== undefined ? EXEC : undefined,
+      })),
+    );
 
-    const traces = items.filter((item) => item.type === 'trace-create');
-    const spans = items.filter((item) => item.type === 'span-create');
-    const observations = items.filter((item) => item.type === 'event-create');
-    expect(traces).toHaveLength(1);
-    expect(spans).toHaveLength(1);
-    expect(observations).toHaveLength(3);
+    const spans = spansOf(body);
+    // One root + one execution span + three event observations.
+    expect(spans).toHaveLength(5);
+    const root = spans.find((span) => span.parentSpanId === undefined)!;
+    expect(root.name).toBe('prebreak-run');
+    expect(root.traceId).toBe(TRACE);
+    expect(root.startTimeUnixNano).toBe(String(Date.parse(AT) * 1_000_000));
+    expect(attr(root, 'langfuse.trace.name')).toBe('prebreak-run');
 
-    const trace = traces[0]!.body;
-    expect(trace.name).toBe('prebreak-run');
-    expect(trace.metadata).toEqual({ runId: 'run-1', taskId: 'task-1' });
+    const execution = spans.find((span) => span.spanId === EXEC)!;
+    expect(execution.parentSpanId).toBe(root.spanId);
+    expect(execution.startTimeUnixNano).toBe(String(Date.parse(AT) * 1_000_000));
+    expect(execution.endTimeUnixNano).toBe(String(Date.parse(LATER) * 1_000_000));
+    expect(attr(execution, 'langfuse.observation.type')).toBe('span');
+    // The failed execution carries OTEL ERROR status with a bounded message.
+    expect(execution.status).toEqual({ code: 2, message: 'the adapter timed out' });
 
-    const span = spans[0]!.body;
-    expect(span.traceId).toBe('trace-1');
-    expect(span.name).toBe('lead:f:a1');
-    // The span covers its events: start = first, end = last.
-    expect(span.startTime).toBe(AT);
-    expect(span.endTime).toBe(LATER);
-
-    const nested = observations.filter(
-      (observation) => observation.body.parentObservationId === 'span-1',
+    const nested = spans.filter(
+      (span) => span.parentSpanId === EXEC && attr(span, 'langfuse.observation.type') === 'event',
     );
     expect(nested).toHaveLength(2);
-    const loose = observations.find(
-      (observation) => observation.body.parentObservationId === undefined,
+    const loose = spans.find(
+      (span) =>
+        span.parentSpanId === root.spanId &&
+        attr(span, 'langfuse.observation.type') === 'event' &&
+        span.name === 'lead.step.started',
     )!;
-    expect(loose.body.name).toBe('lead.step.started');
-
-    const failure = observations.find(
-      (observation) =>
-        observation.body.name === 'lead.step.delegation-failed' ||
-        observation.body.name === 'lead.step.delegation-started',
-    );
-    // The failed event carries its level and a bounded status message.
-    const failed = items
-      .map((item) => item.body)
-      .find((body) => body.statusMessage !== undefined && body.level === 'ERROR');
-    expect(failed).toBeDefined();
-    expect(failure).toBeDefined();
+    expect(loose).toBeDefined();
+    // OTEL id shapes: trace 32 hex, span 16 hex, hex-only.
+    expect(TRACE).toMatch(/^[a-f0-9]{32}$/);
+    expect(EXEC).toMatch(/^[a-f0-9]{16}$/);
+    for (const span of spans) {
+      expect(span.traceId).toMatch(/^[a-f0-9]{32}$/);
+      expect(span.spanId).toMatch(/^[a-f0-9]{16}$/);
+    }
   });
 
-  it('produces deterministic ids: the same events map to the same items', () => {
+  it('maps a provider-model execution to a generation with model and usage', () => {
+    const events = [
+      event({
+        at: AT,
+        runId: 'run-1',
+        category: 'provider',
+        code: 'model.request.started',
+        status: 'started',
+        executionId: 'launch:1:land-use-researcher',
+        role: 'land-use-researcher',
+        detail: { model: 'claude-sonnet-5-5', requestBytes: 4096 },
+        usage: { toolCalls: 0, elapsedMs: 0 },
+      }),
+      event({
+        at: LATER,
+        runId: 'run-1',
+        category: 'provider',
+        code: 'model.request.completed',
+        status: 'completed',
+        executionId: 'launch:1:land-use-researcher',
+        role: 'land-use-researcher',
+        elapsedMs: 5000,
+        detail: { model: 'claude-sonnet-5-5' },
+        usage: {
+          toolCalls: 0,
+          elapsedMs: 5000,
+          inputTokens: 1000,
+          outputTokens: 100,
+          estimatedCostUsd: 0.004,
+        },
+      }),
+    ];
+    const body = langfuseOtlpRequestBody(
+      events.map((evt) => ({ event: evt, traceId: TRACE, spanId: EXEC })),
+      { name: 'evaluation-run', sessionId: 'sanger-run-01', tags: ['live', 'evaluation'] },
+    );
+    const spans = spansOf(body);
+    const generation = spans.find((span) => span.spanId === EXEC)!;
+    expect(generation.name).toBe('synthesis-model-call');
+    expect(attr(generation, 'langfuse.observation.type')).toBe('generation');
+    expect(attr(generation, 'langfuse.observation.model.name')).toBe('claude-sonnet-5-5');
+    expect(JSON.parse(attr(generation, 'langfuse.observation.usage_details')!)).toEqual({
+      input: 1000,
+      output: 100,
+    });
+    expect(JSON.parse(attr(generation, 'langfuse.observation.cost_details')!)).toEqual({
+      total: 0.004,
+    });
+    const output = JSON.parse(attr(generation, 'langfuse.observation.output')!) as {
+      status: string;
+      estimatedCostUsd: number;
+    };
+    expect(output.status).toBe('completed');
+    expect(output.estimatedCostUsd).toBe(0.004);
+    // Input is the bounded request shape, never the prompt text.
+    const input = JSON.parse(attr(generation, 'langfuse.observation.input')!) as {
+      role: string;
+      requestBytes: number;
+    };
+    expect(input.role).toBe('land-use-researcher');
+    expect(input.requestBytes).toBe(4096);
+    // Trace context is stamped on every span, root and children alike.
+    const root = spans.find((span) => span.parentSpanId === undefined)!;
+    expect(root.name).toBe('evaluation-run');
+    for (const span of spans) {
+      expect(attr(span, 'langfuse.session.id')).toBe('sanger-run-01');
+      expect(attr(span, 'langfuse.trace.name')).toBe('evaluation-run');
+      expect(attr(span, 'langfuse.trace.metadata.runId')).toBe('"run-1"');
+    }
+    const tags = spans[0]!.attributes as Array<{
+      key: string;
+      value: { arrayValue?: { values: { stringValue: string }[] } };
+    }>;
+    expect(
+      tags.find((entry) => entry.key === 'langfuse.trace.tags')?.value.arrayValue?.values,
+    ).toEqual([{ stringValue: 'live' }, { stringValue: 'evaluation' }]);
+  });
+
+  it('carries trace metadata as langfuse.trace.metadata.<key> attributes', () => {
+    const context: LangfuseTraceContext = {
+      metadata: { caseId: 'sanger-run-01', runDate: '2026-11-15' },
+      environment: 'development',
+    };
+    const body = langfuseOtlpRequestBody(
+      [{ event: event({ runId: 'run-1' }), traceId: TRACE, spanId: undefined }],
+      context,
+    );
+    const root = spansOf(body).find((span) => span.parentSpanId === undefined)!;
+    expect(attr(root, 'langfuse.trace.metadata.caseId')).toBe('"sanger-run-01"');
+    expect(attr(root, 'langfuse.trace.metadata.runDate')).toBe('"2026-11-15"');
+    expect(attr(root, 'langfuse.environment')).toBe('development');
+  });
+
+  it('produces deterministic ids: the same events map to the same body', () => {
     const make = () =>
-      langfuseIngestionItems([
+      langfuseOtlpRequestBody([
         {
           event: event({ runId: 'run-1', executionId: 'lead:f:a1' }),
-          traceId: 'trace-1',
-          spanId: 'span-1',
+          traceId: TRACE,
+          spanId: EXEC,
         },
       ]);
-    const first = make();
-    const second = make();
-    expect(second).toEqual(first);
+    expect(make()).toEqual(make());
   });
 });
 
 describe('LangfuseDiagnosticRecorder', () => {
-  it('batches at the configured size and flushes the remainder', async () => {
-    const { fetch, requests } = scriptedFetch(207, [
-      { status: 'SUCCESS' },
-      { status: 'SUCCESS' },
-      { status: 'SUCCESS' },
-    ]);
+  it('batches at the configured size and flushes the remainder over OTLP v4', async () => {
+    const { fetch, requests } = scriptedFetch();
     const recorder = recorderWith(fetch, { batchSize: 2 });
     recorder.record(event({ runId: 'run-1', executionId: 'e1' }));
     recorder.record(event({ runId: 'run-1', executionId: 'e2', at: LATER }));
     // The batch-size flush was scheduled, not awaited yet; flush() drains.
     const stats = await recorder.flush();
     expect(requests).toHaveLength(1);
-    expect(requests[0]!.url).toBe('https://langfuse.example.test/api/public/ingestion');
+    expect(requests[0]!.url).toBe('https://langfuse.example.test/api/public/otel/v1/traces');
     expect(requests[0]!.auth).toMatch(/^Basic /);
-    expect(requests[0]!.body.batch.length).toBeGreaterThanOrEqual(4); // trace + 2 spans + 2 events
-    expect(stats.sent).toBe(3);
+    // The v4 ingestion-version header is required for real-time ingestion.
+    expect(requests[0]!.ingestionVersion).toBe('4');
+    expect(requests[0]!.body.resourceSpans).toHaveLength(1);
+    expect(stats.sent).toBe(2);
     expect(stats.accepted).toBe(2);
     expect(recorder.pending).toBe(0);
   });
@@ -233,14 +337,25 @@ describe('LangfuseDiagnosticRecorder', () => {
     const flaky = vi.fn(async () => {
       calls += 1;
       if (calls === 1) return new Response('overloaded', { status: 503 });
-      return new Response(JSON.stringify({ results: [] }), { status: 207 });
+      return new Response('', { status: 200 });
     }) as unknown as typeof globalThis.fetch;
     const recorder = recorderWith(flaky);
     recorder.record(event({ runId: 'run-1' }));
     const stats = await recorder.flush();
     expect(calls).toBe(2);
-    expect(stats.sent + stats.rejected).toBeGreaterThanOrEqual(0);
+    expect(stats.sent).toBe(1);
     expect(stats.dropped).toBe(0);
+    expect(recorder.pending).toBe(0);
+  });
+
+  it('counts a non-ok response as rejected and drops nothing buffered', async () => {
+    const { fetch, requests } = scriptedFetch(400);
+    const recorder = recorderWith(fetch);
+    recorder.record(event({ runId: 'run-1', executionId: 'e1' }));
+    const stats = await recorder.flush();
+    expect(requests).toHaveLength(1);
+    expect(stats.rejected).toBe(1);
+    expect(stats.sent).toBe(0);
     expect(recorder.pending).toBe(0);
   });
 
@@ -294,5 +409,19 @@ describe('langfuseSinkFromEnv', () => {
     process.env.LANGFUSE_BASE_URL = 'https://eu.cloud.langfuse.com';
     const recorder = langfuseSinkFromEnv();
     expect(recorder).toBeInstanceOf(LangfuseDiagnosticRecorder);
+  });
+
+  it('reports one-key configuration as disabled without constructing a sink', () => {
+    const result = langfuseConfigurationFromEnv(
+      {},
+      {
+        LANGFUSE_PUBLIC_KEY: 'pk-lf-test',
+      },
+    );
+    expect(result).toEqual({
+      status: 'disabled',
+      reason: 'incomplete-credentials',
+      missing: ['LANGFUSE_SECRET_KEY'],
+    });
   });
 });

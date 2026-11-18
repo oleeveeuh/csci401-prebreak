@@ -383,8 +383,50 @@ PB-048, in the same PR:
 The diagnostics, checkpoint, and Langfuse tests check the cleaning against
 both the local file and the network payload. `pnpm verified-release:example`
 and `pnpm observability:example` run without credentials. The evaluation
-runner does not yet pass a diagnostics recorder, so the Sanger run writes no
-diagnostic events.
+runner passes a diagnostics recorder only when Langfuse keys are configured
+(section 8.4); with none, the Sanger run writes no diagnostic events.
+
+### 8.4 Langfuse evaluation run tracing (#91)
+
+PR [#91](https://github.com/oleeveeuh/csci401-prebreak/pull/91) · Code:
+`src/orchestration/diagnostics-langfuse.ts`,
+`src/orchestration/model-call-observer.ts`,
+`src/orchestration/run-event-bridge.ts` · Docs:
+[team credentials and observability setup](team-observability-setup.md)
+
+PB-048's export becomes a shared view of an evaluation run: one run is one
+trace, correlated by the run ID, with the case ID as the session identity and
+tags recording dry-run versus live and the committed revision. Teammates
+opt in by setting both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` in the
+gitignored `.env` (`LANGFUSE_BASE_URL` selects a region or self-hosted
+deployment); with no keys, no client is created and nothing about the run
+changes.
+
+- **Coherent run structure.** Run lifecycle, task, stage, extraction,
+  synthesis, verification, failure, and completion events share one trace
+  identity, with tasks and stages nested so the trace shows the evaluation's
+  execution hierarchy rather than a flat event list.
+- **Every paid model path.** Synthesis calls and PB-049 passage-support
+  review calls are distinct Langfuse generations recording the model,
+  timing, outcome, and measured token and estimated-cost usage when the
+  provider reports it. Dry runs emit no provider generations.
+- **Content-safe.** The exporter sends no prompts, model replies, cited
+  passages, stakeholder content, authorization contents, credentials,
+  absolute paths, stacks, or raw thrown errors; metadata is bounded and
+  sanitized before buffering.
+- **Fail-open delivery.** The buffer is bounded and drops lower-severity
+  events first; retryable failures get one retry. Export and flush failures
+  are counted but never alter the run result. The CLI flushes before exit
+  and prints only accepted, sent, rejected, and dropped counts.
+
+Verified without live Claude or Langfuse requests: typecheck, lint, format,
+and build pass; a credential-free Sanger dry run completes with
+`modelRequests: 0`; tests cover disabled and partial credentials, the OTLP
+endpoint and headers, trace and session attributes, hierarchy, synthesis and
+support-review generations, redaction, retry and rate-limit handling,
+bounded buffering, flush, and fail-open behavior. With credentials
+configured, a dry run exported 48 events, all accepted and sent, and remained
+a dry run.
 
 ## 9. PB-049: Claude passage-support reviewer and release review (Olivia, Rishi)
 
