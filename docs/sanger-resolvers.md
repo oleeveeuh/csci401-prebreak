@@ -88,7 +88,6 @@ them unavailable.
 | `land_use.general_plan_designation`  | The bundle holds the General Plan as PDFs, not a layer, and the Sanger map is image-only. A designation read off a countywide map by eye wouldn't be a checkable source.                                                         |
 | `land_use.overlay_zones`             | The zoning layer's blank `ZONE_CONDITION` doesn't prove there are no overlays.                                                                                                                                                   |
 | `jurisdiction.sphere_or_annexation`  | No stage in this set proposes it. The LAFCo sphere map is a saved PDF, which the Tier 2 services resolver would use.                                                                                                             |
-| `jurisdiction.controlling_entity`    | PB-024 maps the permitting jurisdiction to `jurisdiction.planning_agency` only.                                                                                                                                                  |
 | County-vs-State Williamson Act check | Nothing to compare. The County layer has no contract attribute, and the State's 2025 layer has no record for these APNs or inside the bounding box. The run reports no conflict, and that doesn't show the land is uncontracted. |
 
 The `standards.*` fields stay remaining in a fixed-rule run, because PB-029 quotes

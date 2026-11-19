@@ -1204,12 +1204,15 @@ function buildProposals(
     if (aspect.outcome !== 'resolved' || aspect.value === null) continue;
     const aspectSourceId = aspect.sourceIds[0] ?? null;
     const fromResolver = aspect.basis === 'resolver' && aspectSourceId !== null;
-    const fieldId =
+    // The permitting jurisdiction is the government that holds land-use
+    // authority over the parcel, which is what controlling_entity asks for;
+    // planning_agency keeps its earlier, approximate mapping.
+    const fieldIds =
       aspect.aspect === 'city'
-        ? 'parcel.city'
+        ? ['parcel.city']
         : aspect.aspect === 'county'
-          ? 'parcel.county'
-          : 'jurisdiction.planning_agency';
+          ? ['parcel.county']
+          : ['jurisdiction.planning_agency', 'jurisdiction.controlling_entity'];
     const confidence: 'low' | 'medium' | 'high' = fromResolver
       ? context.resolverConfidence === 'high'
         ? 'high'
@@ -1217,22 +1220,23 @@ function buildProposals(
           ? 'medium'
           : 'low'
       : 'low';
-    push({
-      fieldId,
-      aspect: aspect.aspect,
-      value: aspect.value,
-      supportingPassage: fromResolver
-        ? `Authoritative resolver entry supporting ${aspect.aspect} "${aspect.value}"${aspect.level ? ` (${aspect.level} level)` : ''}`
-        : `Supplied subject data supporting ${aspect.aspect} "${aspect.value}"`,
-      supportingLocator: fromResolver
-        ? `resolver:${result.resolver?.name ?? 'unknown'}`
-        : 'subject inputs',
-      sourceId: fromResolver ? aspectSourceId! : context.requestSource.sourceId,
-      derivation: fromResolver ? 'source-extracted-value' : 'customer-provided',
-      claimType: fromResolver ? 'assertion' : 'document-extract',
-      confidence,
-      confidenceRationale: `${aspect.caveats.join(' ')} Proposals are not verified research facts.`,
-    });
+    for (const fieldId of fieldIds)
+      push({
+        fieldId,
+        aspect: aspect.aspect,
+        value: aspect.value,
+        supportingPassage: fromResolver
+          ? `Authoritative resolver entry supporting ${aspect.aspect} "${aspect.value}"${aspect.level ? ` (${aspect.level} level)` : ''}`
+          : `Supplied subject data supporting ${aspect.aspect} "${aspect.value}"`,
+        supportingLocator: fromResolver
+          ? `resolver:${result.resolver?.name ?? 'unknown'}`
+          : 'subject inputs',
+        sourceId: fromResolver ? aspectSourceId! : context.requestSource.sourceId,
+        derivation: fromResolver ? 'source-extracted-value' : 'customer-provided',
+        claimType: fromResolver ? 'assertion' : 'document-extract',
+        confidence,
+        confidenceRationale: `${aspect.caveats.join(' ')} Proposals are not verified research facts.`,
+      });
   }
   // Explicit public metadata for every source, so a later PB-019 export
   // can cite them; this is still not verification. Adapter sources keep the

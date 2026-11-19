@@ -85,7 +85,8 @@ identity: resolver values stay caveated proposals.
 Resolved values become PB-021-ready proposals mapped to requested catalog
 fields only: `parcel.apn`, `parcel.situs_address`, `parcel.city`,
 `parcel.county`, `parcel.state`, `parcel.location`, and
-`jurisdiction.planning_agency` for the permitting jurisdiction. Supplied
+`jurisdiction.planning_agency` and `jurisdiction.controlling_entity` for the
+permitting jurisdiction. Supplied
 values are proposed with derivation `customer-provided` from a
 `Stakeholder request` source; resolver values with derivation
 `source-extracted-value` from the adapter's linked sources. A resolver
@@ -147,9 +148,10 @@ node scripts/demo-phase3.mjs
   an unsplit street line plus a caveat rather than a wrong parse.
 - The bundled fixture gazetteer is synthetic; real resolution requires a real
   authoritative adapter (and its own licensing/accuracy review).
-- "Permitting jurisdiction" maps to `jurisdiction.planning_agency`; the
-  sponsor catalog has no dedicated field, so the semantic fit is approximate
-  and noted in each proposal's rationale.
+- "Permitting jurisdiction" maps to `jurisdiction.controlling_entity`, the
+  government that holds land-use authority over the parcel. It also maps to
+  `jurisdiction.planning_agency`, where the fit is approximate: the
+  jurisdiction is named, not its planning department.
 - Supplied-data resolutions are explicitly low-confidence; they are customer
   claims carried forward, not lookups.
 - Canonicalization preserves supplied casing and never validates

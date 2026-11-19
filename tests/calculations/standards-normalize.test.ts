@@ -234,18 +234,32 @@ describe('density exactness: AE-20 through calcMaxUnitsRatio', () => {
 
 describe('max_lot_coverage normalization', () => {
   it('always returns indeterminate with footnote reason, regardless of rawText', () => {
-    const expected = {
-      kind: 'indeterminate',
-      reason: 'footnote (10) is not defined in the saved Article 2 source',
-    };
-    expect(normalizeDevelopmentStandard('standards.max_lot_coverage', 'None (10)')).toMatchObject(
-      expected,
-    );
-    expect(normalizeDevelopmentStandard('standards.max_lot_coverage', 'None')).toMatchObject(
-      expected,
-    );
+    const footnote = 'footnote (10) is not defined in the saved Article 2 source';
     // Even an empty value (unavailable result) must not bypass the block
-    expect(normalizeDevelopmentStandard('standards.max_lot_coverage', '')).toMatchObject(expected);
+    expect(normalizeDevelopmentStandard('standards.max_lot_coverage', '')).toEqual({
+      kind: 'indeterminate',
+      reason: footnote,
+    });
+    expect(normalizeDevelopmentStandard('standards.max_lot_coverage', '30%')).toEqual({
+      kind: 'indeterminate',
+      reason: footnote,
+    });
+  });
+
+  it('names a "None" reading in its reason and still blocks it', () => {
+    for (const raw of ['None', 'None (10)', ' none ']) {
+      const result = normalizeDevelopmentStandard('standards.max_lot_coverage', raw);
+      expect(result.kind).toBe('indeterminate');
+      if (result.kind === 'indeterminate') {
+        expect(result.reason).toContain('Table 2-3 reads "None"');
+        expect(result.reason).toContain('footnote (10) is not defined');
+      }
+    }
+    // A word that merely starts with "none" is not a "None" reading.
+    const other = normalizeDevelopmentStandard('standards.max_lot_coverage', 'Nonetheless 30%');
+    expect(other).toMatchObject({
+      reason: 'footnote (10) is not defined in the saved Article 2 source',
+    });
   });
 
   it('never coerces "None" to 0', () => {

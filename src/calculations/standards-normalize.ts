@@ -28,6 +28,7 @@
  *   2. standards.max_lot_coverage is blocked until footnote (10) is confirmed:
  *      its definition is not in the saved Article 2 source.  "None" must not be
  *      coerced to 0 or not-applicable; requires-document is the only safe status.
+ *      A "None" reading gets its own reason so the record shows what the table said.
  *   3. AL zone is not covered here.  sangerCodeStatuteResolver returns not-found
  *      for AL zones; this normalizer returns unrecognized-field for non-AE field
  *      references that arrive (they should not).
@@ -163,7 +164,15 @@ export function normalizeDevelopmentStandard(
 
     case 'standards.max_lot_coverage':
       // "None (10)" in Table 2-3; footnote (10) is not in the saved Article 2 source.
-      // Must not be coerced to 0 or not-applicable until a human confirms the footnote.
+      // Must not be coerced to 0 or not-applicable until a human confirms the footnote,
+      // since the footnote may qualify "None".
+      if (/^none\b/i.test(rawText.trim())) {
+        return {
+          kind: 'indeterminate',
+          reason:
+            'Table 2-3 reads "None" (no numeric limit), but its footnote (10) is not defined in the saved Article 2 source',
+        };
+      }
       return {
         kind: 'indeterminate',
         reason: 'footnote (10) is not defined in the saved Article 2 source',
