@@ -73,7 +73,7 @@ In file order (`request-p1.json`, `request-p2.json`, `request-p3.json`,
    formula. Neither gate fires in dry-run mode.
 6. Fields no stage covers get a per-field reason: `no producing stage or
 resolver: ...`, with the case note (ownership, general plan, overlays,
-   sphere, controlling entity for Sanger), the GIS coverage gap, or the
+   sphere for Sanger), the GIS coverage gap, or the
    stage's `unavailable`/`not-found` note. `services.*` fields say that this
    case has no PB-027 resolver, so PB-034 cannot run.
 7. `decideFindings` over the store, excluding PB-029 quotation evidence (the
@@ -289,8 +289,8 @@ Williamson Act exports, the two large PDFs):
   `parcel.boundary` need the parcel export. The other seven `standards.*`
   fields are planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
   residential pages so its request fits the payload cap.
-  Ownership, general plan, overlays, sphere, and controlling entity have no
-  producing stage or resolver.
+  Ownership, general plan, overlays, and sphere have no producing stage or
+  resolver.
 - Parcel-identity requests: `parcel.apn`, `parcel.county`, `parcel.state` are
   evidenced; acreage needs the parcel export; ownership, overlays, and sphere
   have no producing stage.

@@ -32,6 +32,7 @@ const LOCATION_FIELDS = [
   'parcel.state',
   'parcel.location',
   'jurisdiction.planning_agency',
+  'jurisdiction.controlling_entity',
 ];
 
 function locationWorkspace(
@@ -122,6 +123,7 @@ describe('PB-024 subject-location normalization', () => {
     expect(values.get('parcel.state')).toBe('CA');
     expect(values.get('parcel.location')).toBe('34.0556,-117.1825');
     expect(values.get('jurisdiction.planning_agency')).toBe('Example');
+    expect(values.get('jurisdiction.controlling_entity')).toBe('Example');
     // Per-aspect provenance: the fixture's county record is a distinct
     // source, and each aspect cites the source that declared support for it.
     const sourceOf = new Map(run.proposals.evidence.map((i) => [i.subjectId, i.fact.sourceId]));
@@ -132,6 +134,7 @@ describe('PB-024 subject-location normalization', () => {
     expect(citations.get(countySourceId)).toContain('county record');
     expect(citations.get(citySourceId)).not.toContain('county record');
     expect(sourceOf.get('jurisdiction.planning_agency')).toBe(citySourceId);
+    expect(sourceOf.get('jurisdiction.controlling_entity')).toBe(citySourceId);
     // Export metadata honors what each adapter source declared.
     const exportById = new Map(run.proposals.exportSources.map((e) => [e.sourceId, e.output]));
     expect(exportById.get(countySourceId)).toMatchObject({
@@ -159,6 +162,7 @@ describe('PB-024 subject-location normalization', () => {
     const subjects = run.proposals.evidence.map((item) => item.subjectId);
     expect(subjects).not.toContain('parcel.city');
     expect(subjects).not.toContain('jurisdiction.planning_agency');
+    expect(subjects).not.toContain('jurisdiction.controlling_entity');
     // Unanchorable remainders are caveated, never guessed into a component.
     const parsed = normalizeAddressLine('100 Main Street, Rear Building');
     expect(parsed.components.city).toBeNull();

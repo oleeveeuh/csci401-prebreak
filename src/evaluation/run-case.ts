@@ -250,8 +250,6 @@ export const SANGER_CASE_CONFIG: EvaluationCaseConfigInput = {
       "the zoning layer's blank ZONE_CONDITION does not prove there are no overlays, so no saved source answers it",
     'jurisdiction.sphere_or_annexation':
       'no stage in this set proposes it; the LAFCo sphere map is a saved PDF a Tier 2 services resolver would read',
-    'jurisdiction.controlling_entity':
-      'PB-024 maps the permitting jurisdiction to jurisdiction.planning_agency only',
   },
   ordinanceSourceId: 'county-zoning-ordinance-article-2',
 };
