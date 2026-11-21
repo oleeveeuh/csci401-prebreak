@@ -142,12 +142,28 @@ export interface SubagentRequest {
   outputSchema?: z.ZodType<unknown>;
 }
 
-/** Per-delegation bounds. */
+/**
+ * Per-delegation bounds.
+ *
+ * A launch with an empty `toolAllowlist` is one text request: only
+ * `maxOutputTokens` and `maxElapsedMs` apply. A launch with tools (PB-062)
+ * is a conversation, and the loop bounds below are REQUIRED on that path —
+ * every one of them stops the loop, with the usage spent so far recorded —
+ * so a spending path never runs on an unset bound.
+ */
 export interface SubagentLimits {
   /** Maximum output tokens for the child run. */
   maxOutputTokens?: number;
-  /** Maximum wall-clock time in milliseconds. */
+  /** Maximum wall-clock time in milliseconds for the whole launch. */
   maxElapsedMs: number;
+  /** Tool loop: maximum HTTP requests (turns) across the conversation. */
+  maxRequests?: number;
+  /** Tool loop: maximum model-requested tool calls processed (executed or denied). */
+  maxToolCalls?: number;
+  /** Tool loop: maximum total tokens across the conversation. */
+  maxTotalTokens?: number;
+  /** Tool loop: maximum estimated cost in USD across the conversation. */
+  maxTotalCostUsd?: number;
 }
 
 /** A schema-validated structured result from a subagent run. */
