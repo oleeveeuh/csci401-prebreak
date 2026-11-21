@@ -96,7 +96,11 @@ and its usage extraction is untested against a model.
   reaching one stops the loop with a `budget-exceeded` failure that carries
   the usage spent so far — the run budget holds every turn's measured usage.
   `maxToolCalls` counts the `tool_use` blocks processed (executed or denied
-  alike), so a denial loop cannot spin either.
+  alike), so a denial loop cannot spin either. A tool call itself runs under
+  the launch's remaining wall clock, so a hung tool stops at the deadline
+  instead of hanging the launch. On the text-only path the loop bounds are
+  accepted but ignored: a text launch makes exactly one request, which the
+  runtime's own caps (one request, $1, $5) already bound.
 - Every turn is reserved against the run budget **over the whole conversation
   so far**, and its measured usage is recorded afterwards; the budget's
   totals are the sum of the turns. A per-launch `maxRequests` does not
@@ -172,7 +176,7 @@ Recorded November 1, 2026. Main carries Olivia's harness Anthropic route
 direct adapter above. Both read the same `ANTHROPIC_API_KEY`. They are kept,
 and they serve different purposes:
 
-|                            | Harness `anthropic` route                                                             | Direct text-only adapter (this doc)                                                           |
+|                            | Harness `anthropic` route                                                             | Direct adapter (this doc)                                                                     |
 | -------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Reaches the model through  | DeepSeek Harness multi-provider adapter                                               | Native `fetch` to the Messages API                                                            |
 | Tools                      | The harness's tools; web tools stay on the DeepSeek route and need `DEEPSEEK_API_KEY` | Registered typed tools via the PB-062 bounded loop; harness-native tools are never advertised |

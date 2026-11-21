@@ -151,6 +151,32 @@ export function claudeToolDefinitions(tools: readonly TypedTool[]): ClaudeToolDe
     });
 }
 
+/** The sentinel a lost deadline race rejects with. */
+const DEADLINE_PASSED = 'the launch deadline passed';
+
+/** Race work against a wall-clock deadline, so a hung tool cannot outwait
+ * the per-launch `maxElapsedMs` (PB-062 review). The losing timer is cleared
+ * and unref'd; the work promise itself keeps running detached. */
+function raceWithDeadline<T>(work: Promise<T>, deadline: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(DEADLINE_PASSED)),
+      Math.max(0, deadline - Date.now()),
+    );
+    (timer as unknown as { unref?: () => void }).unref?.();
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        reject(cause instanceof Error ? cause : new Error(String(cause)));
+      },
+    );
+  });
+}
+
 /** Usage remains available on rejected responses; unknown usage is never zero. */
 export class ClaudeRequestError extends HarnessRuntimeError {
   constructor(
@@ -446,7 +472,19 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
    * per-launch bound stops it with the usage spent so far recorded.
    */
   private async executeToolLoop(request: SubagentRequest): Promise<HarnessRunResult> {
-    const limits = LoopLimits.parse(request.limits);
+    // Fail with the runtime's own taxonomy, not a raw ZodError: callers
+    // classify launch refusals by `kind` (PB-062 review).
+    const parsedLimits = LoopLimits.safeParse(request.limits);
+    if (!parsedLimits.success) {
+      const invalid = [...new Set(parsedLimits.error.issues.map((issue) => issue.path[0]))]
+        .filter((name): name is string => typeof name === 'string')
+        .join(', ');
+      throw new HarnessRuntimeError(
+        `a Claude tool launch requires every loop bound; missing or invalid: ${invalid}`,
+        'validation-failed',
+      );
+    }
+    const limits = parsedLimits.data;
     const model = this.config.roleModels[request.role] ?? this.config.defaultModel;
     const maxTokens = Math.min(
       limits.maxOutputTokens ?? this.config.maxOutputTokens,
@@ -489,14 +527,15 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         usageSoFar(),
         'budget-exceeded',
       );
+    const stopForDeadline = () =>
+      stopForLimit(
+        `wall-clock deadline of ${Math.min(limits.maxElapsedMs, this.config.maxElapsedMs)} ms`,
+      );
 
     for (;;) {
       if (turns >= limits.maxRequests) throw stopForLimit(`request limit of ${limits.maxRequests}`);
       const remainingMs = deadline - Date.now();
-      if (remainingMs <= 0)
-        throw stopForLimit(
-          `wall-clock deadline of ${Math.min(limits.maxElapsedMs, this.config.maxElapsedMs)} ms`,
-        );
+      if (remainingMs <= 0) throw stopForDeadline();
       if (totals.inputTokens + totals.outputTokens >= limits.maxTotalTokens)
         throw stopForLimit(`total-token limit of ${limits.maxTotalTokens}`);
       if (totals.estimatedCostUsd >= limits.maxTotalCostUsd)
@@ -591,7 +630,15 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
           throw stopForLimit(`tool-call limit of ${limits.maxToolCalls}`);
         totals.toolCalls += 1;
         results.push(
-          await this.runModelToolCall({ role: request.role, sessionId, call, byName, allowlisted }),
+          await this.runModelToolCall({
+            role: request.role,
+            sessionId,
+            call,
+            byName,
+            allowlisted,
+            deadline,
+            stopForDeadline,
+          }),
         );
       }
       // The assistant content is kept exactly as sent, thinking blocks and all.
@@ -613,6 +660,10 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     call: z.infer<typeof ToolUseBlock>;
     byName: Map<string, TypedTool>;
     allowlisted: ReadonlySet<string>;
+    /** The launch's absolute wall-clock deadline, for the execution race. */
+    deadline: number;
+    /** Builds the deadline-stop error with the usage spent so far. */
+    stopForDeadline: () => ClaudeRequestError;
   }): Promise<unknown> {
     const { role, sessionId, call } = args;
     const errorResult = (text: string): unknown => ({
@@ -653,8 +704,14 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     }
     let output: unknown;
     try {
-      output = await tool.execute(parsedInput.data);
-    } catch {
+      // Executed under the launch's remaining wall clock: a hung tool stops
+      // the launch at the deadline instead of hanging it forever.
+      output = await raceWithDeadline(
+        Promise.resolve().then(() => tool.execute!(parsedInput.data)),
+        args.deadline,
+      );
+    } catch (cause) {
+      if (cause instanceof Error && cause.message === DEADLINE_PASSED) throw args.stopForDeadline();
       // Fixed text: a tool's error text is not model-facing.
       return errorResult(`tool "${call.name}" execution failed`);
     }
@@ -696,6 +753,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     rawContent: unknown;
     startedAt: number;
   }> {
+    // A close() between turns must not let the loop open a fresh request
+    // nothing will ever abort (PB-062 review).
+    if (this.closed) {
+      throw new HarnessRuntimeError('Claude runtime is closed', 'harness-unavailable');
+    }
     if (
       Buffer.byteLength(args.systemPrompt + args.inputBasis, 'utf8') > this.config.maxInputBytes
     ) {

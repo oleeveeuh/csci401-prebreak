@@ -379,6 +379,47 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('stops at the deadline while a tool call hangs, instead of hanging the launch', async () => {
+    // A tool whose upstream never answers must not defeat the deadline: the
+    // execution races the launch's remaining wall clock (PB-062 review).
+    const lookup = lookupTool('lookup_planning');
+    lookup.execute = vi.fn(() => new Promise<unknown>(() => {}));
+    const fetch = scriptedFetch([turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })])]);
+    const rt = makeRuntime(fetch, [lookup]);
+    await rt.start();
+    const error = await rt
+      .launchSubagent(launch({ limits: { ...LIMITS, maxElapsedMs: 25 } }))
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ClaudeRequestError);
+    expect(error).toMatchObject({
+      kind: 'budget-exceeded',
+      message: expect.stringContaining('wall-clock deadline'),
+      usage: expect.objectContaining({ inputTokens: 100, toolCalls: 1 }),
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open another request after close() stops the loop mid-tool', async () => {
+    let release: () => void = () => {};
+    const lookup = lookupTool('lookup_planning');
+    lookup.execute = vi.fn(
+      () =>
+        new Promise<unknown>((resolve) => {
+          release = () => resolve({ zone: 'R-2' });
+        }),
+    );
+    const fetch = scriptedFetch([turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })])]);
+    const rt = makeRuntime(fetch, [lookup]);
+    await rt.start();
+    const pending = rt.launchSubagent(launch());
+    await vi.waitFor(() => expect(lookup.execute).toHaveBeenCalled());
+    await rt.close();
+    release();
+    await expect(pending).rejects.toThrow(/closed/);
+    // The next turn was never sent: one request, one reservation.
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a conversation that outgrows maxInputBytes instead of truncating', async () => {
     const big = 'x'.repeat(2000);
     const lookup = lookupTool('lookup_planning', { zone: big });
