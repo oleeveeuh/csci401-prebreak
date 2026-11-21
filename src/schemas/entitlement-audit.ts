@@ -30,6 +30,14 @@ const Sha256Hex = z.string().regex(/^[a-f0-9]{64}$/, 'must be a lowercase hex sh
 const Text = (max: number) => z.string().trim().min(1).max(max);
 const sortedUnique = (ids: readonly string[]) => ids.every((id, i) => i === 0 || ids[i - 1]! < id);
 
+/**
+ * Narrative cap shared by a conclusion's statement and each audit limitation
+ * (PB-056). Builders of that narrative must fit it themselves: a verified
+ * adopted reading's evidence is a PB-029 quotation, so joining whole quoted
+ * passages into a statement overflows this cap and stops the audit.
+ */
+export const STATEMENT_MAX = 2048;
+
 // ─── Audit ───────────────────────────────────────────────────────────────────
 
 export const CONCLUSION_BASES = ['deterministic', 'observed', 'flagged-judgment'] as const;
@@ -117,7 +125,7 @@ export type FieldSufficiency = z.infer<typeof FieldSufficiency>;
 const conclusionShape = {
   section: AuditSection,
   basis: ConclusionBasis,
-  statement: Text(2048),
+  statement: Text(STATEMENT_MAX),
   /** The requested fields the conclusion is about. */
   fieldIds: z.array(Id).min(1),
   /** Evidence the conclusion relies on. */
@@ -185,7 +193,7 @@ export const EntitlementAudit = z
     /** One entry per requested field, in request order. */
     fields: z.array(FieldSufficiency),
     conclusions: z.array(AuditConclusion),
-    limitations: z.array(Text(2048)),
+    limitations: z.array(Text(STATEMENT_MAX)),
   })
   .superRefine((audit, ctx) => {
     const fields = new Map(audit.fields.map((f) => [f.fieldId, f]));

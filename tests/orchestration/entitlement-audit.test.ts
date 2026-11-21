@@ -30,6 +30,7 @@ import {
 } from '../../src/schemas/entitlement-audit.js';
 import { documentRef, documentSourceId } from '../../src/schemas/document-research.js';
 import type { SourceRecord } from '../../src/schemas/evidence.js';
+import type { TypedValueMapping } from '../../src/schemas/verification.js';
 import { tempRoots } from '../helpers/lead-fixtures.js';
 // @ts-expect-error The fixture module is plain ESM with no type declarations.
 import { fixtureAuditJudge } from '../../scripts/fixture-audit-judge.mjs';
@@ -52,11 +53,13 @@ interface Task {
   taskId: string;
   ws: string;
   bundle: string;
+  /** The document lines the task was built from, for locator-backed claims. */
+  notes: string[];
 }
 
-function buildTask(taskId: string): Task {
+function buildTask(taskId: string, notes: string[] = NOTES): Task {
   const bundle = roots.newRoot();
-  writeFileSync(join(bundle, 'notes.md'), NOTES.join('\n'), 'utf8');
+  writeFileSync(join(bundle, 'notes.md'), notes.join('\n'), 'utf8');
   const documents = [{ id: 'notes', name: 'zoning notes', path: 'notes.md' }];
   const built = buildDocumentManifestFromDocuments({ taskId, documents }, bundle);
   if (!built.ok) throw new Error(JSON.stringify(built));
@@ -81,7 +84,7 @@ function buildTask(taskId: string): Task {
     roots.newRoot(),
   );
   if (!ws.ok) throw new Error(JSON.stringify(ws));
-  return { taskId, ws: ws.workspacePath, bundle };
+  return { taskId, ws: ws.workspacePath, bundle, notes };
 }
 
 function docSource(task: Task): SourceRecord {
@@ -129,7 +132,8 @@ function store(
       fact: {
         factId: c.id,
         value: c.value,
-        supportingPassage: c.line !== undefined ? NOTES[c.line - 1]! : `${c.value} (lookup record)`,
+        supportingPassage:
+          c.line !== undefined ? task.notes[c.line - 1]! : `${c.value} (lookup record)`,
         ...(c.line !== undefined ? { supportingLocator: `${ref};line:${c.line}` } : {}),
         sourceId: c.source.sourceId,
         claimType: 'document-extract' as const,
@@ -160,6 +164,7 @@ const reviewer = (
 async function verify(
   task: Task,
   outcomes?: Record<string, 'supports' | 'contradicts' | 'insufficient'>,
+  typedValueMappings: TypedValueMapping[] = [],
 ) {
   const extraction = await extractWorkspaceDocuments(task.ws, task.taskId, task.bundle);
   return verifyTaskClaims(task.ws, {
@@ -167,6 +172,7 @@ async function verify(
     extractionPath: extraction.relativePath,
     reviewer: reviewer(outcomes),
     verifiedOn: ON,
+    ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
   }).recordRelativePath;
 }
 
@@ -278,6 +284,113 @@ describe('PB-041: evidence sufficiency for every requested field', () => {
       { id: 'ev-late', fieldId: FLOOD, value: 'Zone X', source: lookupSource('src-late') },
     ]);
     expect(() => audit(task, verificationPath)).toThrow(/verify again/);
+  });
+});
+
+describe('PB-056: statements stay bounded on live-run quotations', () => {
+  // An adopted reading's evidence is a PB-029 quotation, so a live run stores
+  // a whole quoted page as the fact value. A statement quoting it whole
+  // overflows the schema cap and stopped the audit (PB-056). The quoted page
+  // names the district, so a typed reading can be checked against it.
+  const PAGE_UNIT =
+    'the ordinance continues with district regulations, procedures, and conditions ' +
+    'applying to every use allowed in the district. ';
+  const LONG_QUOTE = `Agricultural zone development standards, adopted text for district R-2: ${PAGE_UNIT.repeat(30)}End of adopted text.`;
+  const LONG_QUOTE_2 = `Agricultural zone development standards, amended text for district R-4: ${PAGE_UNIT.repeat(30)}End of amended text.`;
+
+  it('states a verified page-length quotation by its typed value, not the quote', async () => {
+    expect(LONG_QUOTE.length).toBeGreaterThan(2048);
+    const task = buildTask('pb056-long-quote', [...NOTES, LONG_QUOTE]);
+    const doc = docSource(task);
+    store(task, [{ id: 'ev-long', fieldId: ZONING, value: LONG_QUOTE, source: doc, line: 4 }]);
+    const verificationPath = await verify(task, undefined, [
+      { evidenceId: 'ev-long', value: { kind: 'text', value: 'R-2' } },
+    ]);
+    const { audit: a } = audit(task, verificationPath);
+    expect(a.fields[0]).toMatchObject({ fieldId: ZONING, sufficiency: 'sufficient' });
+    const observed = a.conclusions.find((c) => c.section === 'sufficiency')!;
+    expect(observed.statement).toBe('Base zoning code: R-2 (1 verified evidence item(s)).');
+    expect(observed.evidenceIds).toEqual(['ev-long']);
+  });
+
+  it('falls back to a bounded head when no typed value was checked', async () => {
+    const task = buildTask('pb056-long-head', [...NOTES, LONG_QUOTE]);
+    const doc = docSource(task);
+    store(task, [{ id: 'ev-long-head', fieldId: ZONING, value: LONG_QUOTE, source: doc, line: 4 }]);
+    const { audit: a } = audit(task, await verify(task));
+    const observed = a.conclusions.find((c) => c.section === 'sufficiency')!;
+    expect(observed.statement.length).toBeLessThanOrEqual(2048);
+    expect(observed.statement.startsWith(`Base zoning code: ${LONG_QUOTE.slice(0, 159)}`)).toBe(
+      true,
+    );
+    expect(observed.statement.endsWith('… (1 verified evidence item(s)).')).toBe(true);
+    expect(observed.evidenceIds).toEqual(['ev-long-head']);
+  });
+
+  it('fits a conflict warning built from page-length quotations', async () => {
+    expect(LONG_QUOTE_2.length).toBeGreaterThan(2048);
+    const task = buildTask('pb056-long-conflict', [...NOTES, LONG_QUOTE, LONG_QUOTE_2]);
+    const doc = docSource(task);
+    store(
+      task,
+      [
+        { id: 'ev-long-r2', fieldId: ZONING, value: LONG_QUOTE, source: doc, line: 4 },
+        { id: 'ev-long-r4', fieldId: ZONING, value: LONG_QUOTE_2, source: doc, line: 5 },
+      ],
+      [{ id: 'conflict-long', fieldId: ZONING, ids: ['ev-long-r2', 'ev-long-r4'] }],
+    );
+    const { audit: a } = audit(task, await verify(task));
+    expect(a.fields[0]).toMatchObject({ fieldId: ZONING, sufficiency: 'conflicting' });
+    const warning = a.conclusions.find((c) => c.section === 'warning')!;
+    expect(warning.statement.length).toBeLessThanOrEqual(2048);
+    expect(warning.statement).toMatch(/ vs /);
+    expect(warning.statement).toMatch(/Every value is kept; none is chosen\.$/);
+    expect(warning.evidenceIds).toEqual(['ev-long-r2', 'ev-long-r4']);
+  });
+
+  it('counts the values a statement has no room to show', async () => {
+    const task = buildTask('pb056-many-values');
+    const longValues = Array.from(
+      { length: 20 },
+      (_, i) =>
+        `District variant ${String(i + 1).padStart(2, '0')}: ${'a district standard of record '.repeat(12)}${i}`,
+    );
+    store(
+      task,
+      longValues.map((value, i) => ({
+        id: `ev-variant-${String(i + 1).padStart(2, '0')}`,
+        fieldId: ZONING,
+        value,
+        source: lookupSource(`src-variant-${String(i + 1).padStart(2, '0')}`),
+      })),
+      [
+        {
+          id: 'conflict-variants',
+          fieldId: ZONING,
+          ids: longValues.map((_, i) => `ev-variant-${String(i + 1).padStart(2, '0')}`),
+        },
+      ],
+    );
+    const { audit: a } = audit(task, await verify(task));
+    expect(a.fields[0]).toMatchObject({ fieldId: ZONING, sufficiency: 'conflicting' });
+    const warning = a.conclusions.find((c) => c.section === 'warning')!;
+    expect(warning.statement.length).toBeLessThanOrEqual(2048);
+    expect(warning.statement).toContain('more value(s) not shown');
+    expect(warning.statement).toMatch(/Every value is kept; none is chosen\.$/);
+  });
+
+  it('bounds a parcel-mismatch detail that quotes a page-length value', async () => {
+    const task = buildTask('pb056-long-apn', [...NOTES, LONG_QUOTE]);
+    store(task, [
+      { id: 'ev-long-apn', fieldId: APN, value: LONG_QUOTE, source: lookupSource('src-apn') },
+    ]);
+    const { relativePath } = audit(task, await verify(task));
+    const r = review(task, relativePath);
+    expect(r.review.verdict).toBe('escalate');
+    const detail = r.review.findings.find((f) => f.code === 'parcel-identity-mismatch')!.detail;
+    expect(detail.length).toBeLessThanOrEqual(2048);
+    expect(detail).toContain('but the subject is 0123-456-789');
+    expect(detail).toContain('…');
   });
 });
 

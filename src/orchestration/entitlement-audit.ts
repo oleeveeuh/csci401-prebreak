@@ -36,12 +36,14 @@ import {
   ProposedConclusion,
   ReviewFinding,
   reviewVerdictFor,
+  STATEMENT_MAX,
   type AuditReviewer,
   type FieldSufficiency,
   type FieldSufficiencyLevel,
   type ReviewFindingCode,
 } from '../schemas/entitlement-audit.js';
 import type { SourceRecord } from '../schemas/evidence.js';
+import type { FindingValue } from '../schemas/finding.js';
 import { getField } from '../schemas/field-catalog.js';
 import type { IsoDate } from '../schemas/project-input.js';
 import {
@@ -70,7 +72,70 @@ const hashId = (prefix: string, identity: unknown) =>
   `${prefix}-${artifactHash(canonicalJson(identity))}`;
 const sorted = (ids: Iterable<string>) =>
   [...new Set(ids)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
-const labelOf = (fieldId: string) => getField(fieldId)?.label ?? fieldId;
+
+// ─── Bounded narrative (PB-056) ──────────────────────────────────────────────
+//
+// A conclusion statement must fit STATEMENT_MAX, so its builders never quote
+// a stored value whole: an adopted reading's evidence is a PB-029 quotation,
+// and a whole quoted page is far past what a statement may carry. Values
+// render as the typed value PB-038 checked when the item is verified,
+// otherwise as a bounded head of the stored value; the conclusion's
+// `evidenceIds` remain the citation for the full text.
+
+const VALUE_HEAD_MAX = 160;
+const boundText = (text: string): string =>
+  text.length > VALUE_HEAD_MAX ? `${text.slice(0, VALUE_HEAD_MAX - 1)}…` : text;
+
+/** One-line form of a typed finding value (a `text` value stays verbatim). */
+const typedValueText = (value: FindingValue): string => {
+  switch (value.kind) {
+    case 'text':
+      return value.value;
+    case 'number':
+      return String(value.value);
+    case 'boolean':
+      return value.value ? 'true' : 'false';
+    case 'date':
+      return value.value;
+    case 'list':
+      return value.value.join(', ');
+    case 'range':
+      return `${value.value.min}-${value.value.max}`;
+    case 'location':
+      return `${value.value.lat},${value.value.lon}`;
+  }
+};
+
+/**
+ * `prefix` plus bounded pieces plus `suffix`, fitted to `STATEMENT_MAX`:
+ * whole pieces are kept while they fit and the remainder is counted, never
+ * dropped silently. Every piece and the prefix's label are bounded, and the
+ * counting tail itself is reserved before the pieces are fitted, so the fit
+ * only ever summarizes; it cannot overflow.
+ */
+function fittedStatement(
+  prefix: string,
+  pieces: string[],
+  separator: string,
+  suffix: string,
+): string {
+  const tail = (hidden: number) => `${separator}… (${hidden} more value(s) not shown)`;
+  let joined = '';
+  let taken = 0;
+  for (const piece of pieces) {
+    const hidden = pieces.length - taken - 1;
+    const budget =
+      STATEMENT_MAX - prefix.length - suffix.length - (hidden > 0 ? tail(hidden).length : 0);
+    const candidate = taken === 0 ? piece : `${joined}${separator}${piece}`;
+    if (candidate.length > budget) break;
+    joined = candidate;
+    taken += 1;
+  }
+  const hidden = pieces.length - taken;
+  return `${prefix}${joined}${hidden > 0 ? tail(hidden) : ''}${suffix}`;
+}
+
+const labelOf = (fieldId: string) => boundText(getField(fieldId)?.label ?? fieldId);
 
 // ─── Reads ───────────────────────────────────────────────────────────────────
 
@@ -203,11 +268,30 @@ function fieldSufficiency(
 /** The conclusions fixed rules can draw: no inference involved. */
 function deterministicConclusions(
   field: FieldSufficiency,
+  record: ClaimVerificationRecord,
   state: EvidenceState,
 ): ProposedConclusion[] {
   const label = labelOf(field.fieldId);
+  const typed = new Map(record.typedValueMappings.map((m) => [m.evidenceId, m.value]));
+  const verdicts = new Map<string, ClaimVerdict>();
+  for (const subject of record.subjects)
+    for (const c of subject.candidates) if (c.evidenceId) verdicts.set(c.evidenceId, c.verdict);
+  // Sorted like before, over the rendered text, so equal values collapse.
   const valuesOf = (ids: string[]) =>
-    sorted(state.evidence.filter((e) => ids.includes(e.evidenceId)).map((e) => e.fact.value));
+    sorted(
+      state.evidence
+        .filter((e) => ids.includes(e.evidenceId))
+        .map((e) => {
+          // A typed mapping PB-038 checked states the finding itself, and a
+          // verified item passed that check, so it renders as the typed
+          // value; anything else is a quotation, and only its bounded head
+          // belongs in a statement.
+          const typedValue = typed.get(e.evidenceId);
+          return verdicts.get(e.evidenceId) === 'verified' && typedValue !== undefined
+            ? boundText(typedValueText(typedValue))
+            : boundText(e.fact.value);
+        }),
+    );
   const base = { fieldIds: [field.fieldId] };
   switch (field.sufficiency) {
     case 'sufficient':
@@ -216,7 +300,12 @@ function deterministicConclusions(
           ...base,
           section: 'sufficiency',
           basis: 'observed',
-          statement: `${label}: ${valuesOf(field.verifiedEvidenceIds).join('; ')} (${field.verifiedEvidenceIds.length} verified evidence item(s)).`,
+          statement: fittedStatement(
+            `${label}: `,
+            valuesOf(field.verifiedEvidenceIds),
+            '; ',
+            ` (${field.verifiedEvidenceIds.length} verified evidence item(s)).`,
+          ),
           evidenceIds: field.verifiedEvidenceIds,
         },
       ];
@@ -226,7 +315,12 @@ function deterministicConclusions(
           ...base,
           section: 'warning',
           basis: 'deterministic',
-          statement: `Sources disagree on ${label}: ${valuesOf(field.evidenceIds).join(' vs ')}. Every value is kept; none is chosen.`,
+          statement: fittedStatement(
+            `Sources disagree on ${label}: `,
+            valuesOf(field.evidenceIds),
+            ' vs ',
+            '. Every value is kept; none is chosen.',
+          ),
           evidenceIds: field.evidenceIds,
         },
       ];
@@ -290,7 +384,7 @@ export function buildEntitlementAudit(
   });
   const conclusions = new Map<string, AuditConclusion>();
   for (const c of [
-    ...fields.flatMap((f) => deterministicConclusions(f, state).map(withId)),
+    ...fields.flatMap((f) => deterministicConclusions(f, record, state).map(withId)),
     ...proposed,
   ])
     conclusions.set(c.conclusionId, c);
@@ -583,7 +677,10 @@ export function reviewAuditEvidence(
           severity: 'escalate',
           fieldIds: ['parcel.apn'],
           evidenceIds: [e.evidenceId],
-          detail: `evidence names parcel ${e.fact.value}, but the subject is ${subjectApn}`,
+          // Both sides are bounded: a stored value is a quotation and the
+          // request's APN carries no schema cap, and the detail must fit
+          // ReviewFinding's cap (PB-056).
+          detail: `evidence names parcel ${boundText(e.fact.value)}, but the subject is ${boundText(subjectApn)}`,
         });
     }
   }
