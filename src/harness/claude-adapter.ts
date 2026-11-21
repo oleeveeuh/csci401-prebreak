@@ -1,7 +1,29 @@
-/** PB-045 (formerly PB-038): one text-only Messages API turn behind HarnessRuntime.
- * No SDK retry loop, tool execution, web search, filesystem access, or subprocess.
- * Tools requested by a specialist fail before sending; model-driven tool loops
- * must be implemented separately before using PB-035/PB-037 live workflows.
+/** PB-045 (formerly PB-038): one text-only Messages API turn behind HarnessRuntime;
+ * PB-062: the bounded tool-use loop for Claude. Two launch paths on one adapter:
+ *
+ * - Empty `toolAllowlist` (synthesis, review, the audit judge): exactly one
+ *   text call as before — no `tools` in the request body, only `end_turn`
+ *   replies accepted. Nothing about this path changed.
+ * - Nonempty `toolAllowlist`: a conversation under enforced limits. Tools are
+ *   advertised from the registered typed tools narrowed by the launch
+ *   allowlist; a reply asking for a tool is answered from those tools, with
+ *   the role policy AND the launch allowlist re-checked before every call (a
+ *   denied call is recorded and returns an error tool result, never runs);
+ *   and the loop continues until `end_turn` or a limit stops it. The
+ *   per-launch bounds (maxRequests, maxToolCalls, maxTotalTokens,
+ *   maxTotalCostUsd, maxElapsedMs) are required on this path. Every turn is
+ *   reserved against the run budget over the whole conversation so far, and
+ *   its measured usage is recorded afterwards; the budget's totals are the
+ *   sum of the turns.
+ *
+ * The input cap (`maxInputBytes`) applies to every turn of the conversation —
+ * system prompt, tool definitions, and the full message history — and an
+ * overflowing conversation is refused, never truncated.
+ *
+ * No SDK retry loop, web search, filesystem access, or subprocess. Provider
+ * errors are classified by HTTP status without exposing the body: 401/403 is
+ * a rejected credential, 429 a rate limit, 5xx/529 overload. None is
+ * retried, and the reservation is kept in every case.
  *
  * Run budget (PB-014): when the caller passes a `budget`, every request is
  * checked against the budget's remaining cost and tokens before anything is
@@ -10,10 +32,6 @@
  * usage when it reported one, otherwise the conservative reservation. Unknown
  * usage is never recorded as zero. The adapter's own caps (maxRequests,
  * maxRequestCostUsd, maxTotalCostUsd) stay in force beside the run budget.
- *
- * Provider errors are classified by HTTP status without exposing the body:
- * 401/403 is a rejected credential, 429 a rate limit, 5xx/529 overload. None
- * is retried, and the reservation is kept in every case.
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
@@ -29,6 +47,8 @@ import type { ClaudeModel } from './claude-config.js';
 import {
   DelegationError,
   HarnessRuntimeError,
+  PermissionDeniedError,
+  type DenialReason,
   type FailureMetadata,
   type HarnessRuntime,
   type HarnessRunResult,
@@ -36,6 +56,7 @@ import {
   type SubagentRequest,
   type SubagentResult,
   type SubagentLimits,
+  type ToolMutabilityClass,
   type TypedTool,
   type UsageSnapshot,
 } from './types.js';
@@ -64,15 +85,97 @@ const MessageUsage = z.object({
   cache_read_input_tokens: TokenCount.nullish().transform((count) => count ?? 0),
   server_tool_use: z.record(z.string(), TokenCount).nullish(),
 });
+// Content blocks carry their tool-use identity so a tool loop can answer a
+// reply as sent; text-only replies never populate the extra fields.
+const ContentBlock = z.object({
+  type: z.string(),
+  text: z.string().optional(),
+  id: z.string().optional(),
+  name: z.string().optional(),
+  input: z.unknown().optional(),
+});
 const Message = z.object({
   id: z.string().min(1),
   type: z.literal('message'),
   role: z.literal('assistant'),
   model: z.string().min(1),
   stop_reason: z.string(),
-  content: z.array(z.object({ type: z.string(), text: z.string().optional() })),
+  content: z.array(ContentBlock),
   usage: MessageUsage,
 });
+/** One model-requested tool call, as validated before permission is checked. */
+const ToolUseBlock = z.object({
+  type: z.literal('tool_use'),
+  id: z.string().min(1),
+  name: z.string().min(1),
+  input: z.unknown(),
+});
+
+/** The `tools` entries sent to the Messages API (PB-062). */
+export interface ClaudeToolDefinition {
+  name: string;
+  description: string;
+  input_schema: Record<string, unknown>;
+}
+
+/**
+ * The JSON Schema form of a registered typed tool's input, for the Messages
+ * API `tools` array. Sorted by name, so the same registry produces the same
+ * request bytes (and the same reservation hash) every time. Built before
+ * anything is sent: a tool whose schema has no JSON Schema form fails the
+ * launch rather than mid-conversation.
+ */
+export function claudeToolDefinitions(tools: readonly TypedTool[]): ClaudeToolDefinition[] {
+  return [...tools]
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map((tool) => {
+      let schema: unknown;
+      try {
+        schema = tool.inputSchema.toJSONSchema();
+      } catch {
+        throw new HarnessRuntimeError(
+          `tool "${tool.name}" has an input schema with no JSON Schema form`,
+          'validation-failed',
+        );
+      }
+      if (schema === null || typeof schema !== 'object') {
+        throw new HarnessRuntimeError(
+          `tool "${tool.name}" has an input schema that is not a JSON object`,
+          'validation-failed',
+        );
+      }
+      const input_schema = { ...(schema as Record<string, unknown>) };
+      // The JSON Schema meta key is noise in an API request.
+      delete input_schema['$schema'];
+      return { name: tool.name, description: tool.description, input_schema };
+    });
+}
+
+/** The sentinel a lost deadline race rejects with. */
+const DEADLINE_PASSED = 'the launch deadline passed';
+
+/** Race work against a wall-clock deadline, so a hung tool cannot outwait
+ * the per-launch `maxElapsedMs` (PB-062 review). The losing timer is cleared
+ * and unref'd; the work promise itself keeps running detached. */
+function raceWithDeadline<T>(work: Promise<T>, deadline: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(DEADLINE_PASSED)),
+      Math.max(0, deadline - Date.now()),
+    );
+    (timer as unknown as { unref?: () => void }).unref?.();
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (cause: unknown) => {
+        clearTimeout(timer);
+        reject(cause instanceof Error ? cause : new Error(String(cause)));
+      },
+    );
+  });
+}
 
 /** Usage remains available on rejected responses; unknown usage is never zero. */
 export class ClaudeRequestError extends HarnessRuntimeError {
@@ -152,6 +255,29 @@ export interface ClaudeAttempt {
   reservedCostUsd: number;
   maxOutputTokens: number;
 }
+
+/** Limits for a text-only launch: the loop bounds are accepted but ignored,
+ * because a text launch makes exactly one request and has nothing to bound. */
+const TextLimits = z.strictObject({
+  maxOutputTokens: z.number().int().positive().optional(),
+  maxElapsedMs: z.number().int().positive(),
+  maxRequests: z.number().int().positive().optional(),
+  maxToolCalls: z.number().int().nonnegative().optional(),
+  maxTotalTokens: z.number().int().positive().optional(),
+  maxTotalCostUsd: z.number().positive().optional(),
+});
+
+/** Limits for a tool launch (PB-062): every bound is REQUIRED, so a spending
+ * loop never runs on an unset bound; each one stops the loop with the usage
+ * spent so far recorded. */
+const LoopLimits = z.strictObject({
+  maxOutputTokens: z.number().int().positive().optional(),
+  maxElapsedMs: z.number().int().positive(),
+  maxRequests: z.number().int().positive(),
+  maxToolCalls: z.number().int().nonnegative(),
+  maxTotalTokens: z.number().int().positive(),
+  maxTotalCostUsd: z.number().positive(),
+});
 
 /** Opt-in provider selection; existing DeepSeek entry points stay unchanged. */
 export function createClaudeRuntimeFromEnv(
@@ -246,13 +372,13 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     if (request.delegationDepth !== 1)
       throw new DelegationError('Claude subagents must run at depth 1');
     this.permissions.authorizeDelegation(request);
-    if (request.toolAllowlist.length > 0) {
-      throw new HarnessRuntimeError(
-        'Claude text-only adapter requires an empty toolAllowlist',
-        'validation-failed',
-      );
-    }
-    const result = await this.execute(request, 1);
+    // An empty allowlist is the unchanged text-only path; a nonempty one is
+    // the bounded tool loop (PB-062). The delegation gate above has already
+    // checked that the allowlist narrows the role's policy.
+    const result =
+      request.toolAllowlist.length > 0
+        ? await this.executeToolLoop(request)
+        : await this.execute(request, 1);
     let structured: unknown;
     let structuredParseError: string | undefined;
     if (request.outputSchema !== undefined) {
@@ -285,25 +411,365 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     request: { role: string; systemPrompt: string; task: string; limits: SubagentLimits },
     delegationDepth: number,
   ): Promise<HarnessRunResult> {
-    const limits = z
-      .strictObject({
-        maxOutputTokens: z.number().int().positive().optional(),
-        maxElapsedMs: z.number().int().positive(),
-      })
-      .parse(request.limits);
+    const limits = TextLimits.parse(request.limits);
     const model = this.config.roleModels[request.role] ?? this.config.defaultModel;
     const maxTokens = Math.min(
       limits.maxOutputTokens ?? this.config.maxOutputTokens,
       this.config.maxOutputTokens,
     );
-    let elapsedLimit = Math.min(limits.maxElapsedMs, this.config.maxElapsedMs);
+    const { message, usage, startedAt } = await this.requestTurn({
+      model,
+      maxTokens,
+      elapsedLimit: Math.min(limits.maxElapsedMs, this.config.maxElapsedMs),
+      systemPrompt: request.systemPrompt,
+      // The reservation and input cap are sized on the caller's own text,
+      // exactly as the text-only adapter has always sized them (the system
+      // prompt is counted once, by requestTurn).
+      inputBasis: request.task,
+      messages: [{ role: 'user', content: request.task }],
+      accept: (reply, ctx) => {
+        if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
+        if (
+          reply.stop_reason !== 'end_turn' ||
+          reply.content.some(
+            (block) => !['text', 'thinking', 'redacted_thinking'].includes(block.type),
+          )
+        )
+          return 'incomplete-or-unexpected';
+        const finalText = reply.content
+          .filter((block) => block.type === 'text')
+          .map((block) => block.text ?? '')
+          .join('');
+        if (!finalText.trim()) return 'output';
+        return undefined;
+      },
+    });
+    const finalText = message.content
+      .filter((block) => block.type === 'text')
+      .map((block) => block.text ?? '')
+      .join('');
+    const sessionId = `claude-${randomUUID()}`;
+    return {
+      finalText,
+      sessionId,
+      childSessionIds: [],
+      usage: usage!,
+      metadata: {
+        sessionId,
+        role: request.role,
+        delegationDepth,
+        startedAt: new Date(startedAt).toISOString(),
+        finishedAt: new Date().toISOString(),
+      },
+    };
+  }
+
+  /**
+   * PB-062: the bounded tool loop for a launch with a nonempty allowlist.
+   * Every turn is one Messages request carrying the whole conversation and
+   * the tool definitions; a reply that asks for a tool is answered under
+   * both permission layers and the loop continues until `end_turn` or a
+   * per-launch bound stops it with the usage spent so far recorded.
+   */
+  private async executeToolLoop(request: SubagentRequest): Promise<HarnessRunResult> {
+    // Fail with the runtime's own taxonomy, not a raw ZodError: callers
+    // classify launch refusals by `kind` (PB-062 review).
+    const parsedLimits = LoopLimits.safeParse(request.limits);
+    if (!parsedLimits.success) {
+      const invalid = [...new Set(parsedLimits.error.issues.map((issue) => issue.path[0]))]
+        .filter((name): name is string => typeof name === 'string')
+        .join(', ');
+      throw new HarnessRuntimeError(
+        `a Claude tool launch requires every loop bound; missing or invalid: ${invalid}`,
+        'validation-failed',
+      );
+    }
+    const limits = parsedLimits.data;
+    const model = this.config.roleModels[request.role] ?? this.config.defaultModel;
+    const maxTokens = Math.min(
+      limits.maxOutputTokens ?? this.config.maxOutputTokens,
+      this.config.maxOutputTokens,
+    );
+    const startedAt = Date.now();
+    const deadline = startedAt + Math.min(limits.maxElapsedMs, this.config.maxElapsedMs);
+    // The session id exists before the first request so every denial record
+    // names the session that asked for the tool.
+    const sessionId = `claude-${randomUUID()}`;
+    // Advertise exactly the registered typed tools the launch allowlists.
+    // Harness-native names (read, web_search, …) are not executable in this
+    // runtime, are never advertised, and stay denied at the tool-call checks.
+    const tools = claudeToolDefinitions(
+      this.registry.list().filter((tool) => request.toolAllowlist.includes(tool.name)),
+    );
+    if (tools.length === 0) {
+      throw new HarnessRuntimeError(
+        'no registered executable tool matches the launch toolAllowlist; ' +
+          'the Claude runtime advertises application-owned typed tools only',
+        'validation-failed',
+      );
+    }
+    const byName = new Map(this.registry.list().map((tool) => [tool.name, tool]));
+    const allowlisted = new Set(request.toolAllowlist);
+    const messages: unknown[] = [{ role: 'user', content: request.task }];
+    const totals = { inputTokens: 0, outputTokens: 0, toolCalls: 0, estimatedCostUsd: 0 };
+    let turns = 0;
+    const usageSoFar = (): UsageSnapshot => ({
+      inputTokens: totals.inputTokens,
+      outputTokens: totals.outputTokens,
+      toolCalls: totals.toolCalls,
+      elapsedMs: Math.max(0, Date.now() - startedAt),
+      estimatedCostUsd: totals.estimatedCostUsd,
+    });
+    const stopForLimit = (what: string): ClaudeRequestError =>
+      new ClaudeRequestError(
+        `Claude tool loop stopped at its per-launch ${what}; the usage spent so far is recorded; no retry`,
+        0,
+        usageSoFar(),
+        'budget-exceeded',
+      );
+    const stopForDeadline = () =>
+      stopForLimit(
+        `wall-clock deadline of ${Math.min(limits.maxElapsedMs, this.config.maxElapsedMs)} ms`,
+      );
+
+    for (;;) {
+      if (turns >= limits.maxRequests) throw stopForLimit(`request limit of ${limits.maxRequests}`);
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) throw stopForDeadline();
+      if (totals.inputTokens + totals.outputTokens >= limits.maxTotalTokens)
+        throw stopForLimit(`total-token limit of ${limits.maxTotalTokens}`);
+      if (totals.estimatedCostUsd >= limits.maxTotalCostUsd)
+        throw stopForLimit(`cost limit of $${limits.maxTotalCostUsd}`);
+
+      const { message, usage, rawContent } = await this.requestTurn({
+        model,
+        maxTokens,
+        elapsedLimit: remainingMs,
+        systemPrompt: request.systemPrompt,
+        // The input cap is checked before EVERY turn over the whole
+        // conversation (system, tools, and all messages so far); an
+        // overflowing conversation is refused, never truncated (PB-062).
+        // The system prompt itself is counted once, by requestTurn.
+        inputBasis: JSON.stringify(messages) + JSON.stringify(tools),
+        messages,
+        tools,
+        accept: (reply, ctx) => {
+          if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
+          if (
+            !reply.content.every((block) =>
+              ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(block.type),
+            )
+          )
+            return 'incomplete-or-unexpected';
+          if (reply.stop_reason === 'end_turn') {
+            if (reply.content.some((block) => block.type === 'tool_use'))
+              return 'incomplete-or-unexpected';
+            const finalText = reply.content
+              .filter((block) => block.type === 'text')
+              .map((block) => block.text ?? '')
+              .join('');
+            if (!finalText.trim()) return 'output';
+            return undefined;
+          }
+          if (reply.stop_reason === 'tool_use') {
+            if (!reply.content.some((block) => block.type === 'tool_use'))
+              return 'incomplete-or-unexpected';
+            return undefined;
+          }
+          return 'incomplete-or-unexpected';
+        },
+      });
+      turns += 1;
+      // requestTurn only returns a turn whose measured usage is complete, so
+      // the totals are exactly the sum of the turns.
+      totals.inputTokens += usage!.inputTokens ?? 0;
+      totals.outputTokens += usage!.outputTokens ?? 0;
+      totals.estimatedCostUsd += usage!.estimatedCostUsd ?? 0;
+
+      if (message.stop_reason === 'end_turn') {
+        const finalText = message.content
+          .filter((block) => block.type === 'text')
+          .map((block) => block.text ?? '')
+          .join('');
+        return {
+          finalText,
+          sessionId,
+          childSessionIds: [],
+          usage: usageSoFar(),
+          metadata: {
+            sessionId,
+            role: request.role,
+            delegationDepth: 1,
+            startedAt: new Date(startedAt).toISOString(),
+            finishedAt: new Date().toISOString(),
+          },
+        };
+      }
+
+      // stop_reason tool_use: answer every block as sent, then continue.
+      const rawBlocks = Array.isArray(rawContent) ? (rawContent as unknown[]) : [];
+      const toolUses: z.infer<typeof ToolUseBlock>[] = [];
+      for (const block of rawBlocks) {
+        const parsedBlock = ToolUseBlock.safeParse(block);
+        if (parsedBlock.success) {
+          toolUses.push(parsedBlock.data);
+        } else if ((block as { type?: unknown } | null)?.type === 'tool_use') {
+          // Without a usable id the block cannot be answered, so the
+          // conversation cannot continue validly; nothing further is sent.
+          throw new ClaudeRequestError(
+            'Claude reply carried a tool_use block without an id, name, or input; no retry',
+            0,
+            usageSoFar(),
+            'subagent-failed',
+          );
+        }
+      }
+      const results: unknown[] = [];
+      for (const call of toolUses) {
+        if (totals.toolCalls >= limits.maxToolCalls)
+          throw stopForLimit(`tool-call limit of ${limits.maxToolCalls}`);
+        totals.toolCalls += 1;
+        results.push(
+          await this.runModelToolCall({
+            role: request.role,
+            sessionId,
+            call,
+            byName,
+            allowlisted,
+            deadline,
+            stopForDeadline,
+          }),
+        );
+      }
+      // The assistant content is kept exactly as sent, thinking blocks and all.
+      messages.push({ role: 'assistant', content: rawBlocks });
+      messages.push({ role: 'user', content: results });
+    }
+  }
+
+  /**
+   * Answer ONE model-requested tool call: the role policy AND the launch
+   * allowlist are re-checked before anything runs, and a denied call is
+   * recorded and returns an error tool result — it is never executed. Model
+   * input is validated against the tool's schema first; an unexecutable or
+   * invalid call is an error result, not a denial (permission allowed it).
+   */
+  private async runModelToolCall(args: {
+    role: string;
+    sessionId: string;
+    call: z.infer<typeof ToolUseBlock>;
+    byName: Map<string, TypedTool>;
+    allowlisted: ReadonlySet<string>;
+    /** The launch's absolute wall-clock deadline, for the execution race. */
+    deadline: number;
+    /** Builds the deadline-stop error with the usage spent so far. */
+    stopForDeadline: () => ClaudeRequestError;
+  }): Promise<unknown> {
+    const { role, sessionId, call } = args;
+    const errorResult = (text: string): unknown => ({
+      type: 'tool_result',
+      tool_use_id: call.id,
+      content: text,
+      is_error: true,
+    });
+    /** Record the denial and report it to the model; a denial that cannot be
+     * recorded (recorder failure) aborts the launch, fail closed. */
+    const deniedOrThrow = (
+      reason: DenialReason,
+      category: ToolMutabilityClass | 'unknown',
+    ): string => {
+      try {
+        this.permissions.deny(role, call.name, reason, category, sessionId);
+      } catch (error) {
+        if (error instanceof PermissionDeniedError && error.reason !== 'recorder-unavailable') {
+          return `denied: ${error.reason}`;
+        }
+        throw error;
+      }
+      return `denied: ${reason}`;
+    };
+    const decision = this.permissions.activePolicy.check(role, call.name);
+    if (!decision.allowed) return errorResult(deniedOrThrow(decision.reason, decision.category));
+    if (!args.allowlisted.has(call.name)) {
+      const category = this.permissions.activePolicy.classify(call.name) ?? 'unknown';
+      return errorResult(deniedOrThrow('tool-not-allowlisted', category));
+    }
+    const tool = args.byName.get(call.name);
+    if (tool?.execute === undefined) {
+      return errorResult(`tool "${call.name}" is not executable in this runtime`);
+    }
+    const parsedInput = tool.inputSchema.safeParse(call.input);
+    if (!parsedInput.success) {
+      return errorResult(`tool "${call.name}" input failed schema validation`);
+    }
+    let output: unknown;
+    try {
+      // Executed under the launch's remaining wall clock: a hung tool stops
+      // the launch at the deadline instead of hanging it forever.
+      output = await raceWithDeadline(
+        Promise.resolve().then(() => tool.execute!(parsedInput.data)),
+        args.deadline,
+      );
+    } catch (cause) {
+      if (cause instanceof Error && cause.message === DEADLINE_PASSED) throw args.stopForDeadline();
+      // Fixed text: a tool's error text is not model-facing.
+      return errorResult(`tool "${call.name}" execution failed`);
+    }
+    let content: string;
+    try {
+      content = JSON.stringify(output ?? null);
+    } catch {
+      return errorResult(`tool "${call.name}" returned a result that cannot be serialized`);
+    }
+    return { type: 'tool_result', tool_use_id: call.id, content };
+  }
+
+  /**
+   * One Messages API request and its whole cost lifecycle: input cap,
+   * reservation against the runtime caps and the run budget (PB-014), the
+   * synchronous reservation, the bounded fetch, measured usage, and the
+   * budget record. Shared by the text-only path and the tool loop.
+   */
+  private async requestTurn(args: {
+    model: ClaudeModel;
+    systemPrompt: string;
+    /** The rest of the caller-visible input text (task, or the conversation
+     * and tools); the cap and reservation are sized on systemPrompt plus this. */
+    inputBasis: string;
+    messages: unknown[];
+    maxTokens: number;
+    /** Per-request ceiling before the runtime config and run budget clamp it. */
+    elapsedLimit: number;
+    /** Tool definitions; omitted on the text-only path (no `tools` key is sent). */
+    tools?: ClaudeToolDefinition[];
+    /** Post-envelope acceptance; a returned string is the fixed failure reason. */
+    accept: (
+      reply: z.infer<typeof Message>,
+      ctx: { aborted: boolean; overTime: boolean },
+    ) => string | undefined;
+  }): Promise<{
+    message: z.infer<typeof Message>;
+    usage: UsageSnapshot | undefined;
+    rawContent: unknown;
+    startedAt: number;
+  }> {
+    // A close() between turns must not let the loop open a fresh request
+    // nothing will ever abort (PB-062 review).
+    if (this.closed) {
+      throw new HarnessRuntimeError('Claude runtime is closed', 'harness-unavailable');
+    }
     if (
-      Buffer.byteLength(request.systemPrompt + request.task, 'utf8') > this.config.maxInputBytes
+      Buffer.byteLength(args.systemPrompt + args.inputBasis, 'utf8') > this.config.maxInputBytes
     ) {
       throw new HarnessRuntimeError('Claude input exceeds maxInputBytes', 'budget-exceeded');
     }
-    const reserved = claudeReservedTokens(request.systemPrompt, request.task, maxTokens);
-    const reserve = claudeRequestEstimate(model, request.systemPrompt, request.task, maxTokens);
+    const reserved = claudeReservedTokens(args.systemPrompt, args.inputBasis, args.maxTokens);
+    const reserve = claudeRequestEstimate(
+      args.model,
+      args.systemPrompt,
+      args.inputBasis,
+      args.maxTokens,
+    );
     if (
       this.requests >= this.config.maxRequests ||
       reserve > this.config.maxRequestCostUsd ||
@@ -317,6 +783,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     // The run budget (PB-014) is checked before anything is sent: the reservation
     // must fit its remaining cost and tokens, and the timeout is clamped to its
     // remaining time so one request cannot overrun the run.
+    let elapsedLimit = Math.min(args.elapsedLimit, this.config.maxElapsedMs);
     if (this.options.budget !== undefined) {
       const remaining = this.options.budget.remaining();
       elapsedLimit = Math.min(elapsedLimit, Math.floor(remaining.maxElapsedMs));
@@ -332,21 +799,22 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       }
     }
     const body = JSON.stringify({
-      model,
-      max_tokens: maxTokens,
-      system: request.systemPrompt,
-      messages: [{ role: 'user', content: request.task }],
+      model: args.model,
+      max_tokens: args.maxTokens,
+      system: args.systemPrompt,
+      messages: args.messages,
       // Omitted, the model thinks at effort high, and thinking tokens count toward
       // max_tokens, so a reply could be cut off after it is paid for.
       output_config: { effort: 'low' },
       stream: false,
+      ...(args.tools !== undefined ? { tools: args.tools } : {}),
     });
     // Synchronous reservation prevents concurrent callers spending the same allowance.
     this.options.beforeRequest?.({
-      model,
+      model: args.model,
       requestSha256: createHash('sha256').update(body).digest('hex'),
       reservedCostUsd: reserve,
-      maxOutputTokens: maxTokens,
+      maxOutputTokens: args.maxTokens,
     });
     this.requests += 1;
     this.reservedUsd += reserve;
@@ -356,7 +824,14 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     const timeout = setTimeout(() => controller.abort(), elapsedLimit);
     let usage: UsageSnapshot | undefined;
     let httpStatus: number | undefined;
-    let outcome: HarnessRunResult | undefined;
+    let outcome:
+      | {
+          message: z.infer<typeof Message>;
+          usage: UsageSnapshot;
+          rawContent: unknown;
+          startedAt: number;
+        }
+      | undefined;
     let failure: ClaudeRequestError | undefined;
     try {
       const response = await (this.options.fetch ?? globalThis.fetch)(
@@ -386,14 +861,22 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
           measured.input_tokens +
           measured.cache_creation_input_tokens +
           measured.cache_read_input_tokens;
+        // Tool calls are counted from the reply: every tool_use block is one
+        // call the loop must answer (a text-only reply has none). Read from
+        // the raw envelope so an unusable content shape still records usage.
+        const rawBlocks = (raw as { content?: unknown } | null)?.content;
+        const toolCalls = Array.isArray(rawBlocks)
+          ? rawBlocks.filter((block) => (block as { type?: unknown } | null)?.type === 'tool_use')
+              .length
+          : 0;
         usage = {
           inputTokens,
           outputTokens: measured.output_tokens,
-          toolCalls: 0,
+          toolCalls,
           elapsedMs: Math.max(0, Date.now() - startedAt),
           // Conservatively cost unexpected cache writes at the 1h rate, reads at base rate.
           estimatedCostUsd: claudeCostUsd(
-            model,
+            args.model,
             inputTokens + measured.cache_creation_input_tokens,
             measured.output_tokens,
           ),
@@ -405,37 +888,23 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       if (!parsed.success) throw new Error('envelope');
       const message = parsed.data;
       if (
-        message.model !== model ||
-        message.stop_reason !== 'end_turn' ||
-        controller.signal.aborted ||
-        Date.now() - startedAt > elapsedLimit ||
-        message.usage.output_tokens > maxTokens ||
-        Object.values(message.usage.server_tool_use ?? {}).some((count) => count !== 0) ||
-        message.content.some(
-          (block) => !['text', 'thinking', 'redacted_thinking'].includes(block.type),
-        )
+        message.model !== args.model ||
+        message.usage.output_tokens > args.maxTokens ||
+        Object.values(message.usage.server_tool_use ?? {}).some((count) => count !== 0)
       ) {
         throw new Error('incomplete-or-unexpected');
       }
-      const finalText = message.content
-        .filter((block) => block.type === 'text')
-        .map((block) => block.text ?? '')
-        .join('');
-      if (!finalText.trim() || usage === undefined || usage.estimatedCostUsd! > reserve)
-        throw new Error('output');
-      const sessionId = `claude-${randomUUID()}`;
+      if (usage === undefined || usage.estimatedCostUsd! > reserve) throw new Error('output');
+      const acceptReason = args.accept(message, {
+        aborted: controller.signal.aborted,
+        overTime: Date.now() - startedAt > elapsedLimit,
+      });
+      if (acceptReason !== undefined) throw new Error(acceptReason);
       outcome = {
-        finalText,
-        sessionId,
-        childSessionIds: [],
-        usage,
-        metadata: {
-          sessionId,
-          role: request.role,
-          delegationDepth,
-          startedAt: new Date(startedAt).toISOString(),
-          finishedAt: new Date().toISOString(),
-        },
+        message,
+        usage: usage!,
+        rawContent: (raw as { content?: unknown } | null)?.content,
+        startedAt,
       };
     } catch {
       // No retry, no refund of an uncertain reservation, no credentials/body in errors.
@@ -483,7 +952,9 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         ? {
             inputTokens: usage.inputTokens ?? reserved.inputTokens,
             outputTokens: usage.outputTokens ?? reserved.outputTokens,
-            toolCalls: 0,
+            // The reply's tool_use blocks, counted by requestTurn; a
+            // text-only reply carries none.
+            toolCalls: usage.toolCalls ?? 0,
             elapsedMs: usage.elapsedMs,
             estimatedCostUsd: usage.estimatedCostUsd ?? reserve,
           }

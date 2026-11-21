@@ -1,11 +1,13 @@
 # PB-045 (formerly PB-038): Claude integration and a bounded connection test
 
 `ClaudeHarnessRuntime` implements the existing `HarnessRuntime` interface for
-one text-only Claude Messages request per call. It adds no dependency and does
-not replace the existing DeepSeek adapter. `createClaudeRuntimeFromEnv(root)`
-selects it explicitly, reads `ANTHROPIC_API_KEY`, and parses `CLAUDE_MODEL` and
-`CLAUDE_ROLE_MODELS`. The calling entry point loads its local `.env`; the runtime
-itself does not search the filesystem for credentials.
+Claude over the Messages API: one text-only request per call (PB-045), and —
+since PB-062 — a bounded tool-use loop for launches with a nonempty
+`toolAllowlist`. It adds no dependency and does not replace the existing
+DeepSeek adapter. `createClaudeRuntimeFromEnv(root)` selects it explicitly,
+reads `ANTHROPIC_API_KEY`, and parses `CLAUDE_MODEL` and
+`CLAUDE_ROLE_MODELS`. The calling entry point loads its local `.env`; the
+runtime itself does not search the filesystem for credentials.
 
 ## Model decision
 
@@ -17,8 +19,10 @@ cheaper model meets the task's accuracy requirements. Extraction, validation,
 evidence storage, and result export remain deterministic code.
 
 For example, `CLAUDE_ROLE_MODELS={"document-scout":"claude-haiku-5-5"}` selects
-Haiku for that role's **text-only** calls. It does not make the scout's web/file
-workflow executable. Only the two explicitly priced model IDs are accepted.
+Haiku for that role's calls. It does not make the scout's web/file workflow
+executable on its own: those tools must exist as registered typed tools
+(PB-063) and the launch must carry the loop bounds. Only the two explicitly
+priced model IDs are accepted.
 
 The pricing table was checked on October 26, 2026: Sonnet input/output is
 $2/$10 per million tokens; Haiku is $0.10/$0.50 for inputs below 100,000 tokens.
@@ -35,11 +39,12 @@ Sources: [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
   provider error bodies. `.env` stays ignored by Git.
 - `run()` authorizes a known role; `launchSubagent()` also requires depth 1,
   rejects a lead-as-child, and checks the requested allowlist against policy.
-- This first adapter supports **no model tools**. A nonempty subagent tool list
-  fails before HTTP. No shell, file reader, web tools, automatic delegation,
-  prompt caching, retry loop, or provider fallback is enabled.
+- An empty subagent `toolAllowlist` is the text-only path of PB-045, unchanged:
+  no `tools` key is sent, and only a completed `end_turn` text reply is
+  accepted. A nonempty allowlist is the PB-062 tool loop, described below.
 - Explicit application `callTool()` still uses the existing permission gate;
-  model-generated text never triggers it. The model cannot access the workspace.
+  model-generated text never triggers it. The model can reach a workspace
+  tool only through the bounded loop below.
 - `max_tokens` is sent to the API, bounded by both role request and runtime
   configuration. A deadline aborts the request locally. Aborting is not a
   guarantee that the provider stops billing immediately.
@@ -55,14 +60,62 @@ Sources: [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
   is retried and every one keeps its reservation. A request aborted by
   `close()` says so, distinct from a timeout.
 - Usage is taken from the provider response, never from model-written JSON.
-  Input, output, elapsed time, zero tool calls, and estimated USD are returned.
+  Input, output, elapsed time, and estimated USD are returned; tool calls are
+  counted from the reply's `tool_use` blocks (none on the text-only path).
   Unexpected cache-write tokens are conservatively priced at the 1-hour rate;
   cache reads at base input price. No cache discount is assumed in preflight.
 
+### The tool loop (PB-062)
+
+A launch with a nonempty `toolAllowlist` runs a bounded conversation instead
+of one text call. **Decision recorded (PB-062): the tool loop lives on the
+direct Messages adapter, not on the DeepSeek Harness anthropic route** — the
+direct adapter already carries the synchronous reservation, measured usage,
+run-budget checks, live-run guards, and error classification the loop needs,
+while the harness route's launch options are neither enforced nor forwarded
+and its usage extraction is untested against a model.
+
+- Tools are advertised from the **registered typed tools narrowed by the
+  launch allowlist** (`zod` input schemas become JSON Schema before the first
+  request; a schema with no JSON Schema form fails the launch). Harness-native
+  names (`read`, `web_search`, …) are not executable in this runtime and are
+  never advertised; if the model calls one anyway, the reply is an error tool
+  result, not a denial. The tools themselves (fetch, search, read) are
+  PB-063's; this card is the loop.
+- Before every tool call the runtime re-checks **the role policy and the
+  launch allowlist** (in that order). A denied call is recorded
+  (`runtime.denials` and the mirror recorder) and returns an error tool
+  result, so the conversation continues honestly — the tool never ran. Model
+  input is validated against the tool's schema before execution; a failing or
+  unserializable tool result comes back as a fixed-text error result, with no
+  tool internals or error text exposed to the model. A denial that cannot be
+  recorded (recorder failure) aborts the launch, fail closed.
+- Every loop bound is REQUIRED on this path: `maxRequests`, `maxToolCalls`,
+  `maxTotalTokens`, `maxTotalCostUsd`, and `maxElapsedMs` (the wall-clock
+  deadline). Each is checked before the turn or tool call it would allow, and
+  reaching one stops the loop with a `budget-exceeded` failure that carries
+  the usage spent so far — the run budget holds every turn's measured usage.
+  `maxToolCalls` counts the `tool_use` blocks processed (executed or denied
+  alike), so a denial loop cannot spin either. A tool call itself runs under
+  the launch's remaining wall clock, so a hung tool stops at the deadline
+  instead of hanging the launch. On the text-only path the loop bounds are
+  accepted but ignored: a text launch makes exactly one request, which the
+  runtime's own caps (one request, $1, $5) already bound.
+- Every turn is reserved against the run budget **over the whole conversation
+  so far**, and its measured usage is recorded afterwards; the budget's
+  totals are the sum of the turns. A per-launch `maxRequests` does not
+  replace the runtime's own request and cost caps — both apply, and the
+  default configuration still allows one request per runtime, so a tool loop
+  must be raised deliberately.
+- The `maxInputBytes` cap applies before every turn to the system prompt, the
+  tool definitions, and the whole message history. **Decision recorded
+  (PB-062): an overflowing conversation is refused (`budget-exceeded`),
+  never truncated.** Tool results are serialized JSON; a tool that returns
+  megabytes ends the conversation at the cap rather than being clipped.
+
 PB-035 document research and PB-037 scouts currently request file/web tools.
-They cannot run against this adapter yet. A permission-controlled tool loop and
-their Lead integration remain separate work. This is a provider connection
-foundation, not completed live property research or the entire PB-045 card.
+The loop above is the path they will run on once their tools are registered
+typed tools (PB-063) and their Lead integration lands.
 
 ## Cost control and durable smoke-test guard
 
@@ -123,27 +176,29 @@ Recorded November 1, 2026. Main carries Olivia's harness Anthropic route
 direct adapter above. Both read the same `ANTHROPIC_API_KEY`. They are kept,
 and they serve different purposes:
 
-|                            | Harness `anthropic` route                                                             | Direct text-only adapter (this doc)                                       |
-| -------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| Reaches the model through  | DeepSeek Harness multi-provider adapter                                               | Native `fetch` to the Messages API                                        |
-| Tools                      | The harness's tools; web tools stay on the DeepSeek route and need `DEEPSEEK_API_KEY` | None; a nonempty tool list fails before HTTP                              |
-| Per-delegation limits      | Accepted by the interface, not forwarded                                              | Enforced: output tokens, elapsed time, input bytes                        |
-| Usage and cost             | Best-effort from harness events; cost not computed                                    | Provider-reported usage; estimated cost reserved before and charged after |
-| Run budget (PB-014)        | Not connected                                                                         | Connected through `budget` (above)                                        |
-| Retries, caching, fallback | Harness behaviour                                                                     | None                                                                      |
-| Used by                    | `workspace:example --live` (demonstration skeleton)                                   | The first real run's synthesis calls (PB-032 packets, PB-043 driver)      |
+|                            | Harness `anthropic` route                                                             | Direct adapter (this doc)                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Reaches the model through  | DeepSeek Harness multi-provider adapter                                               | Native `fetch` to the Messages API                                                            |
+| Tools                      | The harness's tools; web tools stay on the DeepSeek route and need `DEEPSEEK_API_KEY` | Registered typed tools via the PB-062 bounded loop; harness-native tools are never advertised |
+| Per-delegation limits      | Accepted by the interface, not forwarded                                              | Enforced: output tokens, elapsed time, input bytes                                            |
+| Usage and cost             | Best-effort from harness events; cost not computed                                    | Provider-reported usage; estimated cost reserved before and charged after                     |
+| Run budget (PB-014)        | Not connected                                                                         | Connected through `budget` (above)                                                            |
+| Retries, caching, fallback | Harness behaviour                                                                     | None                                                                                          |
+| Used by                    | `workspace:example --live` (demonstration skeleton)                                   | The first real run's synthesis calls (PB-032 packets, PB-043 driver)                          |
 
 **Decision.** The first real run (Deliverable 6) uses the direct adapter for
 its few text-only synthesis calls, because the sources are saved and need no
 tools, the per-request and per-run ceilings are enforced locally, and the run
-record needs provider-reported usage with an estimated cost. The harness route
-remains the path for giving agents the harness's tools (PB-035 document
-research, PB-037 scouts) once a permission-controlled tool loop exists, and
-for autonomous source discovery after that. Neither path is merged into the
-other; reconciling them is a per-purpose choice, revisited when the tool loop
-lands. One open item on the harness side: its README example still names a
-dated Haiku id (`claude-haiku-4-5-20251001`); the direct adapter pins
-`claude-sonnet-5-5` and `claude-haiku-5-5`.
+record needs provider-reported usage with an estimated cost. Tool use now
+also lives on the direct adapter (PB-062's bounded loop, above), recorded as
+the route decision on that card: the reservation, measured usage, budget, and
+live-run guards already existed here, while the harness route would have
+needed all of them rebuilt. The harness route remains the path for DeepSeek
+models and for autonomous source discovery after that. Neither path is
+merged into the other; reconciling them is a per-purpose choice. One open
+item on the harness side: its README example still names a dated Haiku id
+(`claude-haiku-4-5-20251001`); the direct adapter pins `claude-sonnet-5-5`
+and `claude-haiku-5-5`.
 
 ## Commands
 

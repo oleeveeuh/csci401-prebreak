@@ -144,13 +144,18 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     expect(rt.denials).toHaveLength(3);
     expect(fetch).not.toHaveBeenCalled();
   });
-  it('rejects even permitted tools because text-only runs cannot execute them', async () => {
+  it('refuses a tool launch whose limits carry no loop bounds, before HTTP', async () => {
+    // PB-062: a nonempty allowlist is the bounded tool loop, and every loop
+    // bound is required — the old unconditional refusal is gone. The refusal
+    // uses the runtime's own taxonomy, not a raw ZodError, so callers that
+    // classify by `kind` bucket it correctly.
     const fetch = fakeFetch();
     const rt = runtime(fetch);
     await rt.start();
-    await expect(rt.launchSubagent({ ...request, toolAllowlist: ['read'] })).rejects.toThrow(
-      'empty toolAllowlist',
-    );
+    await expect(rt.launchSubagent({ ...request, toolAllowlist: ['read'] })).rejects.toMatchObject({
+      kind: 'validation-failed',
+      message: expect.stringContaining('maxRequests'),
+    });
     expect(fetch).not.toHaveBeenCalled();
   });
   it('does not execute a denied application tool', async () => {
