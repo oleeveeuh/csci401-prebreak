@@ -64,11 +64,13 @@ The audit itself draws only rule-based conclusions:
 - a limitation for unverified evidence;
 - an open question for each unverified or missing field.
 
-Statements fit the schema cap (`STATEMENT_MAX`, 2,048 characters). A value
-shows as the typed value PB-038 checked when that item is verified,
-otherwise as a bounded head of the stored value — an adopted reading's
-evidence is a PB-029 quotation, and a whole quoted page never fits (PB-056).
-The conclusion's `evidenceIds` remain the citation for the full text, and
+Statements fit the schema cap (`STATEMENT_MAX`, 2,048 characters). A
+sufficiency statement shows each distinct stored value as the typed reading
+PB-038 checked when every verified item carrying it agrees on that reading;
+a conflict warning shows its sides as bounded heads of the stored values,
+since the sides are the sources themselves — an adopted reading's evidence
+is a PB-029 quotation, and a whole quoted page never fits (PB-056). The
+conclusion's `evidenceIds` remain the citation for the full text, and
 values with no room are counted, never dropped silently: "… (N more
 value(s) not shown)".
 

@@ -77,10 +77,11 @@ const sorted = (ids: Iterable<string>) =>
 //
 // A conclusion statement must fit STATEMENT_MAX, so its builders never quote
 // a stored value whole: an adopted reading's evidence is a PB-029 quotation,
-// and a whole quoted page is far past what a statement may carry. Values
-// render as the typed value PB-038 checked when the item is verified,
-// otherwise as a bounded head of the stored value; the conclusion's
-// `evidenceIds` remain the citation for the full text.
+// and a whole quoted page is far past what a statement may carry. A value
+// renders as the typed reading PB-038 checked when the statement asserts
+// agreement and the verified items agree on that reading, otherwise as a
+// bounded head of the stored value; the conclusion's `evidenceIds` remain
+// the citation for the full text.
 
 const VALUE_HEAD_MAX = 160;
 const boundText = (text: string): string =>
@@ -119,7 +120,8 @@ function fittedStatement(
   separator: string,
   suffix: string,
 ): string {
-  const tail = (hidden: number) => `${separator}… (${hidden} more value(s) not shown)`;
+  const count = (hidden: number) => `… (${hidden} more value(s) not shown)`;
+  const tail = (hidden: number) => `${separator}${count(hidden)}`;
   let joined = '';
   let taken = 0;
   for (const piece of pieces) {
@@ -132,7 +134,10 @@ function fittedStatement(
     taken += 1;
   }
   const hidden = pieces.length - taken;
-  return `${prefix}${joined}${hidden > 0 ? tail(hidden) : ''}${suffix}`;
+  // With no piece taken the tail must not start with the separator: that
+  // would read as a dangling list item after the prefix.
+  const tailText = hidden > 0 ? (taken === 0 ? count(hidden) : tail(hidden)) : '';
+  return `${prefix}${joined}${tailText}${suffix}`;
 }
 
 const labelOf = (fieldId: string) => boundText(getField(fieldId)?.label ?? fieldId);
@@ -276,22 +281,33 @@ function deterministicConclusions(
   const verdicts = new Map<string, ClaimVerdict>();
   for (const subject of record.subjects)
     for (const c of subject.candidates) if (c.evidenceId) verdicts.set(c.evidenceId, c.verdict);
-  // Sorted like before, over the rendered text, so equal values collapse.
-  const valuesOf = (ids: string[]) =>
-    sorted(
-      state.evidence
-        .filter((e) => ids.includes(e.evidenceId))
-        .map((e) => {
-          // A typed mapping PB-038 checked states the finding itself, and a
-          // verified item passed that check, so it renders as the typed
-          // value; anything else is a quotation, and only its bounded head
-          // belongs in a statement.
-          const typedValue = typed.get(e.evidenceId);
-          return verdicts.get(e.evidenceId) === 'verified' && typedValue !== undefined
-            ? boundText(typedValueText(typedValue))
-            : boundText(e.fact.value);
-        }),
-    );
+  // One piece per DISTINCT STORED VALUE, sorted like before (over the raw
+  // text). Deduplicating over the raw value, never over the rendering, keeps
+  // the sides of a disagreement distinct even when their renderings collide.
+  // A value renders as the typed reading PB-038 checked only when every
+  // verified item carrying it agrees on that reading; anything else is a
+  // quotation, and only its bounded head belongs in a statement.
+  const valuesOf = (ids: string[], useTypedReading: boolean) => {
+    const items = new Map(state.evidence.map((e) => [e.evidenceId, e]));
+    const carriers = new Map<string, string[]>();
+    for (const id of ids) {
+      const item = items.get(id);
+      if (item === undefined) continue;
+      const group = carriers.get(item.fact.value) ?? [];
+      group.push(id);
+      carriers.set(item.fact.value, group);
+    }
+    return sorted([...carriers.keys()]).map((raw) => {
+      const group = carriers.get(raw)!;
+      const checked = group.map((id) => typed.get(id));
+      const agrees =
+        useTypedReading &&
+        group.every((id) => verdicts.get(id) === 'verified') &&
+        checked[0] !== undefined &&
+        checked.every((value) => canonicalJson(value) === canonicalJson(checked[0]));
+      return agrees ? boundText(typedValueText(checked[0]!)) : boundText(raw);
+    });
+  };
   const base = { fieldIds: [field.fieldId] };
   switch (field.sufficiency) {
     case 'sufficient':
@@ -302,7 +318,7 @@ function deterministicConclusions(
           basis: 'observed',
           statement: fittedStatement(
             `${label}: `,
-            valuesOf(field.verifiedEvidenceIds),
+            valuesOf(field.verifiedEvidenceIds, true),
             '; ',
             ` (${field.verifiedEvidenceIds.length} verified evidence item(s)).`,
           ),
@@ -310,6 +326,8 @@ function deterministicConclusions(
         },
       ];
     case 'conflicting':
+      // A dispute shows its sides as stored — bounded heads of the raw
+      // values — never as readings that may agree where the sources do not.
       return [
         {
           ...base,
@@ -317,7 +335,7 @@ function deterministicConclusions(
           basis: 'deterministic',
           statement: fittedStatement(
             `Sources disagree on ${label}: `,
-            valuesOf(field.evidenceIds),
+            valuesOf(field.evidenceIds, false),
             ' vs ',
             '. Every value is kept; none is chosen.',
           ),

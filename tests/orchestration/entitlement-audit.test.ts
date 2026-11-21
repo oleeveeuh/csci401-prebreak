@@ -348,6 +348,35 @@ describe('PB-056: statements stay bounded on live-run quotations', () => {
     expect(warning.evidenceIds).toEqual(['ev-long-r2', 'ev-long-r4']);
   });
 
+  it('keeps both sides of a conflict distinct when their readings render the same', async () => {
+    // Two different pages, both verified with the same adopted reading R-2:
+    // the sides are the stored values, so the warning must show both even
+    // though their readings agree (PB-056 review).
+    const amendedR2 = `Agricultural zone development standards, amended text for district R-2: ${PAGE_UNIT.repeat(30)}End of amended text.`;
+    const task = buildTask('pb056-same-reading', [...NOTES, LONG_QUOTE, amendedR2]);
+    const doc = docSource(task);
+    store(
+      task,
+      [
+        { id: 'ev-r2-adopted', fieldId: ZONING, value: LONG_QUOTE, source: doc, line: 4 },
+        { id: 'ev-r2-amended', fieldId: ZONING, value: amendedR2, source: doc, line: 5 },
+      ],
+      [{ id: 'conflict-r2', fieldId: ZONING, ids: ['ev-r2-adopted', 'ev-r2-amended'] }],
+    );
+    const verificationPath = await verify(task, undefined, [
+      { evidenceId: 'ev-r2-adopted', value: { kind: 'text', value: 'R-2' } },
+      { evidenceId: 'ev-r2-amended', value: { kind: 'text', value: 'R-2' } },
+    ]);
+    const { audit: a } = audit(task, verificationPath);
+    expect(a.fields[0]).toMatchObject({ fieldId: ZONING, sufficiency: 'conflicting' });
+    const warning = a.conclusions.find((c) => c.section === 'warning')!;
+    expect(warning.statement.length).toBeLessThanOrEqual(2048);
+    expect(warning.statement).toMatch(/ vs /);
+    expect(warning.statement).toContain('adopted text');
+    expect(warning.statement).toContain('amended text');
+    expect(warning.statement).toMatch(/Every value is kept; none is chosen\.$/);
+  });
+
   it('counts the values a statement has no room to show', async () => {
     const task = buildTask('pb056-many-values');
     const longValues = Array.from(
