@@ -214,21 +214,72 @@ reason `recorder-unavailable`; nothing proceeds unrecorded.
 | Target area outside the role's ownership     | the typed writers refuse it (`invalid-filename` / `exists` / `io`); the gate adds `tool-not-allowlisted` for tools the role does not hold |
 | Denial recording fails                       | the call stays denied; `recorder-unavailable` is raised                                                                                   |
 
+## The research tools (PB-063)
+
+Three policy-listed read-only tools are implemented in application code
+(`src/tools/`) and are model-callable through PB-062's bounded Claude tool
+loop, under every gate above:
+
+- **`read`** — one text file from the task's own workspace
+  ([read-workspace.ts](../src/tools/read-workspace.ts)). Workspace-relative
+  paths only: absolute paths, `..` segments, and symlinks that escape the
+  workspace are refused, as are directories and binary content, and a file
+  over the size cap is refused rather than truncated.
+- **`web_search`** — one public search endpoint
+  ([web-search.ts](../src/tools/web-search.ts)). Decision recorded on
+  PB-063: application-owned, NOT the provider's server-side web_search
+  (evaluated 2026-11-21 at $10 per 1,000 searches plus tokens for
+  search-generated content — fees that are not token-priced would need new
+  price-table entries and cost accounting, and a server-side reply's content
+  never passes through this process, so it could not be captured for
+  PB-064). The endpoint is injectable; the default needs no key.
+- **`web_fetch`** — one public HTTP(S) page or file
+  ([web-fetch.ts](../src/tools/web-fetch.ts)), through the shared guard in
+  [guarded-fetch.ts](../src/tools/guarded-fetch.ts): public addresses only
+  (DNS-resolved hops included), no URL credentials, manual redirects
+  re-checked per hop (limit, no https→http downgrade), a closed
+  content-type allowlist with PDF as bytes, and a hard byte limit an
+  oversized reply cannot pass.
+
+Every fetched byte goes to the injected capture sink **before** any content
+is returned, so the model never sees content that was not captured for
+PB-064's source capture; a capture-sink failure fails the request. Refusals
+are returned to the model as data with a reason from a closed list, and a
+call the role's policy (or the launch allowlist) does not grant is denied
+and recorded exactly like any other tool call.
+
+Decision recorded on PB-063: the typed WRITER tools stay orchestration-
+owned and are not advertised to the model. Agents keep returning a
+structured session reply and orchestration writes through the typed
+writers, so every write stays deterministic, schema-pinned, and reviewable;
+the model-callable research set is read-only.
+
 ## Residual risks
 
-1. **Harness-native tools inside a live model session** (`read`, `bash`, …)
+1. **Harness-native tools inside a live model session** (`bash`, `write`, …)
    cannot be intercepted per-call by application code on `0.1.5-rc.2`: the
-   SDK surface the adapter embeds has no per-session tool-filter API. What
-   the application enforces today is the session gate (role must have a
-   policy), the allowlist carried on every delegation, and the workspace-wide
-   sandbox. Deep per-call enforcement of harness-native tools needs a harness
-   plugin row (future work). The default-deny exposure is bounded: no default
-   policy grants any mutating harness-native tool, so a compliant session has
-   `read` (and web tools, for scouts) only.
+   SDK surface the adapter embeds has no per-session tool-filter API. Since
+   PB-062/PB-063 this is moot for `read`, `web_search`, and `web_fetch`:
+   those names are application-owned typed tools, and the Claude loop
+   re-checks policy and allowlist per call and never advertises harness-
+   native tools. What remains harness-side is enforced at the session gate
+   (role must have a policy), by the allowlist carried on every delegation,
+   and by the workspace-wide sandbox. Deep per-call enforcement of the
+   remaining harness-native tools still needs a harness plugin row (future
+   work). The default-deny exposure is bounded: no default policy grants any
+   mutating harness-native tool.
 2. **Role is caller-supplied metadata.** The runtime enforces role → tools;
    verifying _which orchestration component_ claims a role is orchestration's
    responsibility (budget controller + run records today).
-3. **`write`/`edit`/`bash` remain available** to explicitly constructed
+3. **DNS rebinding between check and connect (PB-063).** The guard resolves
+   every hostname and refuses any private address, but the connection itself
+   is opened by `fetch` using the hostname, so a hostile DNS server could in
+   principle re-resolve to a private address between the check and the
+   connection. Redirect hops are re-checked, and the default endpoint is a
+   fixed public host; pinning connections to the validated address (connect
+   -level) is the follow-up if research ever targets user-influenced
+   hostnames.
+4. **`write`/`edit`/`bash` remain available** to explicitly constructed
    custom policies (e.g. a future Lead-side plan writer that needs shell
    backing). Any such policy must re-justify them in review; the default
    table grants none.

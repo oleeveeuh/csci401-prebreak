@@ -5,15 +5,14 @@ validators, extractors. This guide walks through adding one.
 
 ## 1. Decide which kind of tool you are adding
 
-| Kind                  | Runs where                          | Model-visible? (0.1.5-rc.2)                           |
-| --------------------- | ----------------------------------- | ----------------------------------------------------- |
-| In-process typed tool | In this process via `execute`       | Not directly; called by pipeline code                 |
-| Shell-backed script   | Harness sandbox via the `bash` tool | Yes — the supported path for new agent-callable tools |
+| Kind                  | Runs where                          | Model-visible?                                                                                                                                                                          |
+| --------------------- | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| In-process typed tool | In this process via `execute`       | On the Claude route, yes: PB-062's bounded loop advertises registered typed tools narrowed by the launch allowlist, re-checking permission per call. Otherwise called by pipeline code. |
+| Shell-backed script   | Harness sandbox via the `bash` tool | Yes on the DeepSeek route — the supported path for new agent-callable tools there                                                                                                       |
 
-Making a brand-new tool **directly model-callable** requires a harness
-plugin row (a Cordis plugin package mounted into the profile). That is a
-deliberate composition change — prefer the shell-backed path unless you have
-a harness plugin reviewed and pinned.
+On the Claude route, making a tool model-callable is now registration plus an
+allowlist entry: the loop never advertises harness-native tools, so an
+application typed tool is the only way a model reaches a tool there.
 
 ## 2. Define the tool
 
@@ -55,8 +54,16 @@ Rules:
   `control`, `administrative`). A tool without a valid class fails
   registration, and a `canonical-write` tool is grantable to no role —
   canonical writes belong to deterministic services.
-- Deterministic only: no clock, no network, no model.
+- Deterministic only: no clock, no network, no model. The one exception is
+  the PB-063 network read tools (`web_fetch`, `web_search`), which exist to
+  cross the network and must go through the shared guard in
+  [src/tools/guarded-fetch.ts](../src/tools/guarded-fetch.ts) — public
+  addresses only, re-checked redirects, a content-type allowlist, and a byte
+  cap; never open your own connection in a tool. Fetched bytes go to the
+  injected capture sink before any content is returned (PB-064's seam).
 - Always `Output.parse` the return value so the pinned shape is enforced.
+  Model-facing refusals are returned as data with a reason from a closed
+  enum — never throw provider or site text at the model.
 - New tools are denied for every role until a role's allowlist in
   `src/harness/tool-permissions.ts` grants them (default deny).
 
