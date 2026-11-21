@@ -12,7 +12,7 @@
  */
 import { z } from 'zod';
 import { CORRECTION_LOOP_OUTCOMES } from './release-review.js';
-import { ProposedConclusion, ReviewVerdict } from './entitlement-audit.js';
+import { ProposedConclusion, ReviewVerdict, STATEMENT_MAX } from './entitlement-audit.js';
 import { Id, IsoDate } from './project-input.js';
 import { RequestId } from './research-request.js';
 
@@ -145,7 +145,7 @@ export const CorrectionLoopRecord = z
     rounds: z.array(CorrectionRound).min(1),
     outcome: CorrectionLoopOutcome,
     stopReason: LoopStopReason,
-    limitations: z.array(Text(2048)),
+    limitations: z.array(Text(STATEMENT_MAX)),
   })
   .superRefine((loop, ctx) => {
     loop.rounds.forEach((round, i) => {
