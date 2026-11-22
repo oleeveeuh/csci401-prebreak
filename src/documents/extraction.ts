@@ -298,6 +298,9 @@ export async function extractWorkspaceDocuments(
     );
     if (capturedManifest.taskId !== taskId)
       throw new Error('captured manifest belongs to another task');
+    // The per-invocation bound covers intake AND captured documents.
+    if (manifest.entries.length + capturedManifest.entries.length > 100)
+      throw new Error('initial extractor supports at most 100 documents per invocation');
     for (const record of capturedManifest.entries) {
       const entry = capturedManifestEntry(record);
       captured.push(

@@ -241,8 +241,10 @@ export const TaskRecord = z.strictObject({
     .array(
       z.strictObject({
         documentId: Id,
-        url: Text(512),
-        retrievedAt: Text(32),
+        // The captured record's final URL may run to 2048 characters
+        // (signed or tracking URLs); the listing carries it verbatim.
+        url: Text(2048),
+        retrievedAt: Text(64),
         sha256: Sha256Hex,
         sizeBytes: z.number().int().positive(),
       }),

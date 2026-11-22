@@ -1166,9 +1166,10 @@ export async function runEvaluationCase(
 
     // PB-020 runs for every request so PB-038 has an extraction snapshot to bind to.
     checkInterrupt();
-    // Sources the task's agents captured during the run (PB-064) are
-    // extracted beside the caller-supplied documents, and the run record
-    // lists each one with its URL, retrieval time, and hash.
+    // Sources already captured in this workspace (PB-064 — a resumed task's
+    // earlier attempt may have captured) are extracted beside the
+    // caller-supplied documents so PB-038 can bind to them. Sources captured
+    // later, during this run's stages, are listed after the stages finish.
     const hasCaptured = existsSync(join(ws, CAPTURED_MANIFEST_PATH));
     const extractOptions = {
       maxPages: extraction.maxPages,
@@ -1183,9 +1184,6 @@ export async function runEvaluationCase(
         status: result.status,
       })),
     };
-    task.capturedSources = hasCaptured
-      ? capturedSourcesForRecord(readCapturedManifest(ws, taskId))
-      : [];
     stagesRun.add('PB-020');
     emit('extraction-completed', taskId, {
       relativePath: extracted.relativePath,
@@ -1745,6 +1743,11 @@ export async function runEvaluationCase(
           ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
           : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`,
     };
+    // The run record lists every source captured during the run (PB-064):
+    // read now, after the stages, so mid-run captures are included.
+    task.capturedSources = existsSync(join(ws, CAPTURED_MANIFEST_PATH))
+      ? capturedSourcesForRecord(readCapturedManifest(ws, taskId))
+      : [];
     save();
   }
 

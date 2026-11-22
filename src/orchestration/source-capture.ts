@@ -17,7 +17,17 @@
  * flushed; a failed write fails the capture, so the sink's contract —
  * nothing is returned unsaved — holds.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeSync,
+} from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
@@ -92,8 +102,22 @@ function writeManifest(workspacePath: string, manifest: CapturedDocumentManifest
   mkdirSync(dirname(target), { recursive: true });
   const bytes = `${JSON.stringify(manifest, null, 2)}\n`;
   const temp = `${target}.${randomUUID()}.tmp`;
-  writeFileSync(temp, bytes, { flag: 'wx' });
+  writeFileSyncFsynced(temp, bytes);
   renameSync(temp, target);
+}
+
+/** Write privately and fsync before the caller renames: the module's
+ * comment promises durable captures, and a rename without fsync does not
+ * deliver that after power loss (PB-064 review). */
+function writeFileSyncFsynced(tempPath: string, data: string | Uint8Array): void {
+  const buffer = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data);
+  const fd = openSync(tempPath, 'wx');
+  try {
+    writeSync(fd, buffer);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /** Save one fetched payload and record it in the run-time manifest. */
@@ -114,6 +138,16 @@ export function captureSource(
   const existing = manifest.entries.find((entry) => entry.documentId === documentId);
   if (existing !== undefined) {
     // Content-addressed: identical bytes are already stored and recorded.
+    // The document ID carries the hash's first 16 hex only, so a distinct
+    // payload sharing the prefix is a collision, never an alias — refuse
+    // rather than hand back content the store never saved (PB-064 review).
+    if (existing.sha256 !== sha256) {
+      return {
+        ok: false,
+        reason:
+          'captured document ID collision: distinct content shares this sha256 prefix; nothing was saved',
+      };
+    }
     return { ok: true, record: existing, manifestPath: CAPTURED_MANIFEST_PATH, repeated: true };
   }
   if (manifest.entries.length >= limits.maxSources) {
@@ -137,16 +171,11 @@ export function captureSource(
   }
   const extension = format === 'markdown' ? 'md' : format === 'text' ? 'txt' : format;
   const storedPath = `${CAPTURED_DIR}/${sha256}.${extension}`;
-  const target = join(resolve(workspacePath), storedPath);
-  mkdirSync(dirname(target), { recursive: true });
-  if (!existsSync(target)) {
-    // Write privately, then rename: a reader never sees a partial file, and
-    // the content address makes a concurrent duplicate harmless.
-    const temp = `${target}.${randomUUID()}.tmp`;
-    writeFileSync(temp, input.bytes, { flag: 'wx' });
-    renameSync(temp, target);
-  }
-  const record = CapturedSourceRecord.parse({
+  // A record that cannot validate (a URL over the cap, a blank display
+  // name) is a refusal like any other, not a thrown error — and it is
+  // checked BEFORE any byte is written, so a refusal leaves no orphaned
+  // file (PB-064 review).
+  const parsedRecord = CapturedSourceRecord.safeParse({
     documentId,
     displayName: input.displayName ?? input.finalUrl.slice(0, 256),
     url: input.url,
@@ -160,6 +189,23 @@ export function captureSource(
     sha256,
     storedPath,
   });
+  if (!parsedRecord.success) {
+    const issue = parsedRecord.error.issues[0];
+    return {
+      ok: false,
+      reason: `the captured record failed validation (${issue?.path.join('.') ?? 'record'}): nothing was saved`,
+    };
+  }
+  const record = parsedRecord.data;
+  const target = join(resolve(workspacePath), storedPath);
+  mkdirSync(dirname(target), { recursive: true });
+  if (!existsSync(target)) {
+    // Write privately, then rename: a reader never sees a partial file, and
+    // the content address makes a concurrent duplicate harmless.
+    const temp = `${target}.${randomUUID()}.tmp`;
+    writeFileSyncFsynced(temp, input.bytes);
+    renameSync(temp, target);
+  }
   const entries = [...manifest.entries, record].sort((a, b) =>
     a.documentId < b.documentId ? -1 : a.documentId > b.documentId ? 1 : 0,
   );

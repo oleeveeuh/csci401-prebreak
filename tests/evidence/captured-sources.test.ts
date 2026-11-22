@@ -363,6 +363,77 @@ describe('PB-064: a captured source becomes a verified, citable document', () =>
     expect(outcome.reason).toContain('another task');
   });
 
+  it('refuses to return a manifest entry whose full hash differs from the payload', async () => {
+    // The document ID carries the hash's first 16 hex only, so the
+    // idempotence check must compare FULL hashes: a manifest entry whose
+    // full hash differs from the bytes at hand (a tampered or forged
+    // manifest) is a collision, never a repeated capture (PB-064 review).
+    const taskId = 'pb064-collision';
+    const { ws } = buildWorkspace(taskId);
+    const bytes = new TextEncoder().encode('payload A');
+    const realSha = await import('node:crypto').then(({ createHash }) =>
+      createHash('sha256').update(bytes).digest('hex'),
+    );
+    const target = join(ws, CAPTURED_MANIFEST_PATH);
+    await import('node:fs').then((fs) => {
+      fs.mkdirSync(join(target, '..'), { recursive: true });
+      fs.writeFileSync(
+        target,
+        JSON.stringify({
+          formatVersion: 'captured-document-manifest-1',
+          taskId,
+          capturedAt: '2026-11-21T00:00:00.000Z',
+          entries: [
+            {
+              documentId: `captured-${realSha.slice(0, 16)}`,
+              displayName: 'forged',
+              url: 'https://example.com/a.txt',
+              finalUrl: 'https://example.com/a.txt',
+              publisher: 'forged',
+              asOf: null,
+              licence: 'forged',
+              retrievedAt: '2026-11-21T00:00:00.000Z',
+              contentType: 'text/plain',
+              sizeBytes: bytes.byteLength,
+              // Same ID prefix, different full hash: the forged record.
+              sha256: `${realSha.slice(0, 16)}${'0'.repeat(48)}`,
+              storedPath: 'research/captured/forged.txt',
+            },
+          ],
+        }),
+      );
+    });
+    const outcome = captureSource(ws, taskId, {
+      bytes,
+      url: 'https://example.com/a.txt',
+      finalUrl: 'https://example.com/a.txt',
+      contentType: 'text/plain',
+      fetchedAt: '2026-11-21T10:00:00.000Z',
+    });
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.reason).toContain('collision');
+  });
+
+  it('returns a refusal, not a thrown error, when the record cannot validate', async () => {
+    const taskId = 'pb064-record-validation';
+    const { ws } = buildWorkspace(taskId);
+    const longUrl = `https://example.com/${'x'.repeat(3000)}`;
+    const outcome = captureSource(ws, taskId, {
+      bytes: new TextEncoder().encode('content'),
+      url: longUrl,
+      finalUrl: longUrl,
+      contentType: 'text/plain',
+      fetchedAt: '2026-11-21T10:00:00.000Z',
+    });
+    expect(outcome.ok).toBe(false);
+    if (outcome.ok) return;
+    expect(outcome.reason).toContain('failed validation');
+    // Nothing was written: no bytes, no manifest.
+    const manifest = readCapturedManifest(ws, taskId);
+    expect(manifest.entries).toHaveLength(0);
+  });
+
   it('carries the captured provenance in the run record schema', async () => {
     const { TaskRecord } = await import('../../src/schemas/evaluation-run.js');
     const base = {
@@ -404,5 +475,21 @@ describe('PB-064: a captured source becomes a verified, citable document', () =>
       retrievedAt: '2026-11-21T10:00:00.000Z',
       sha256: 'a'.repeat(64),
     });
+    // A captured final URL longer than the old 512-character listing cap
+    // parses (PB-064 review): signed or tracking URLs run long.
+    const longUrl = `https://example.com/ordinance?${'q'.repeat(600)}`;
+    const long = TaskRecord.parse({
+      ...base,
+      capturedSources: [
+        {
+          documentId: 'captured-0123456789abcdef',
+          url: longUrl,
+          retrievedAt: '2026-11-21T10:00:00.000Z',
+          sha256: 'b'.repeat(64),
+          sizeBytes: 1,
+        },
+      ],
+    });
+    expect(long.capturedSources[0]?.url).toBe(longUrl);
   });
 });
