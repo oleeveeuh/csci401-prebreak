@@ -59,6 +59,8 @@ import {
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents/extraction.js';
+import { readCapturedManifest } from '../orchestration/source-capture.js';
+import { CAPTURED_MANIFEST_PATH, capturedSourcesForRecord } from '../schemas/source-capture.js';
 import {
   decideAdoptedPackets,
   decideFindings,
@@ -889,6 +891,7 @@ export async function runEvaluationCase(
     resultPath: null,
     verificationPath: null,
     verification: null,
+    capturedSources: [],
     error: null,
   }));
 
@@ -1163,10 +1166,16 @@ export async function runEvaluationCase(
 
     // PB-020 runs for every request so PB-038 has an extraction snapshot to bind to.
     checkInterrupt();
-    const extracted = await extractWorkspaceDocuments(ws, taskId, loaded.caseDir, {
+    // Sources the task's agents captured during the run (PB-064) are
+    // extracted beside the caller-supplied documents, and the run record
+    // lists each one with its URL, retrieval time, and hash.
+    const hasCaptured = existsSync(join(ws, CAPTURED_MANIFEST_PATH));
+    const extractOptions = {
       maxPages: extraction.maxPages,
       timeoutMs: extractionTimeoutMs,
-    });
+      ...(hasCaptured ? { capturedManifestPath: CAPTURED_MANIFEST_PATH } : {}),
+    };
+    const extracted = await extractWorkspaceDocuments(ws, taskId, loaded.caseDir, extractOptions);
     task.extraction = {
       relativePath: extracted.relativePath,
       documents: extracted.results.map((result) => ({
@@ -1174,6 +1183,9 @@ export async function runEvaluationCase(
         status: result.status,
       })),
     };
+    task.capturedSources = hasCaptured
+      ? capturedSourcesForRecord(readCapturedManifest(ws, taskId))
+      : [];
     stagesRun.add('PB-020');
     emit('extraction-completed', taskId, {
       relativePath: extracted.relativePath,

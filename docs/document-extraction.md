@@ -131,3 +131,26 @@ can now be traced back to the exact document bytes and page/line, while missing,
 changed or unreadable material remains visible. Hours are Ian's estimate. Sponsor
 questions remain open about unsupported formats, downstream interpretation and
 non-text finding values; this feature does not settle them.
+
+## Captured sources (PB-064)
+
+Sources an agent fetches during a run join the same provenance chain. The
+run-time store (`src/orchestration/source-capture.ts`) saves the bytes at
+`research/captured/<sha256>.<ext>` and records them in the appended
+run-time manifest `research/captured/manifest.json` — URL, retrieval
+timestamp, publisher, as-of date, and licence note — under per-task limits
+(count and per-source bytes). Decision recorded on PB-064: an appended
+run-time manifest, not a new intake baseline; the intake manifest stays
+pinned to the saved request, and captured identity is content-addressed.
+
+`extractWorkspaceDocuments` accepts `capturedManifestPath` and extracts the
+captured sources beside the caller-supplied documents under the same
+limits; the snapshot carries a `captured` section bound by its own
+manifest hash, and `readDocumentExtractionsFromContext` re-checks that
+binding against the workspace's current captured manifest. Captured
+extractions therefore cite and verify exactly like caller-supplied ones
+(page locators for PDFs, line locators for text); a payload whose bytes
+drift after capture fails extraction as `source-changed`, and claims
+citing it no longer verify. No OCR engine ships: an image-only PDF
+captures and stores but extracts as `ocr-needed`, so nothing can cite it
+until PB-023 gains an engine.
