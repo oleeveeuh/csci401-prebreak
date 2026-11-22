@@ -59,6 +59,8 @@ import {
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
 import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents/extraction.js';
+import { readCapturedManifest } from '../orchestration/source-capture.js';
+import { CAPTURED_MANIFEST_PATH, capturedSourcesForRecord } from '../schemas/source-capture.js';
 import {
   decideAdoptedPackets,
   decideFindings,
@@ -889,6 +891,7 @@ export async function runEvaluationCase(
     resultPath: null,
     verificationPath: null,
     verification: null,
+    capturedSources: [],
     error: null,
   }));
 
@@ -1163,10 +1166,17 @@ export async function runEvaluationCase(
 
     // PB-020 runs for every request so PB-038 has an extraction snapshot to bind to.
     checkInterrupt();
-    const extracted = await extractWorkspaceDocuments(ws, taskId, loaded.caseDir, {
+    // Sources already captured in this workspace (PB-064 — a resumed task's
+    // earlier attempt may have captured) are extracted beside the
+    // caller-supplied documents so PB-038 can bind to them. Sources captured
+    // later, during this run's stages, are listed after the stages finish.
+    const hasCaptured = existsSync(join(ws, CAPTURED_MANIFEST_PATH));
+    const extractOptions = {
       maxPages: extraction.maxPages,
       timeoutMs: extractionTimeoutMs,
-    });
+      ...(hasCaptured ? { capturedManifestPath: CAPTURED_MANIFEST_PATH } : {}),
+    };
+    const extracted = await extractWorkspaceDocuments(ws, taskId, loaded.caseDir, extractOptions);
     task.extraction = {
       relativePath: extracted.relativePath,
       documents: extracted.results.map((result) => ({
@@ -1733,6 +1743,11 @@ export async function runEvaluationCase(
           ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
           : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`,
     };
+    // The run record lists every source captured during the run (PB-064):
+    // read now, after the stages, so mid-run captures are included.
+    task.capturedSources = existsSync(join(ws, CAPTURED_MANIFEST_PATH))
+      ? capturedSourcesForRecord(readCapturedManifest(ws, taskId))
+      : [];
     save();
   }
 

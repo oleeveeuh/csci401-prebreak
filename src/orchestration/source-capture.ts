@@ -1,0 +1,255 @@
+/**
+ * PB-064: the run-time source store behind PB-063's capture sink.
+ *
+ * `captureSource` saves one fetched payload into the task workspace at
+ * `research/captured/<sha256>.<ext>` (content-addressed: identical bytes
+ * are stored once), and records it in the appended run-time manifest
+ * `research/captured/manifest.json` with URL, retrieval timestamp,
+ * publisher, as-of date, and licence note. Limits are enforced before
+ * anything is written: a per-source byte cap and a per-task source count.
+ *
+ * `captureSink` adapts this store to the sink PB-063's tools already call,
+ * so a fetched page is on disk (hashable, extractable, citable) before any
+ * of its content is returned to a model.
+ *
+ * The manifest is rewritten on each capture; the BYTES are never rewritten
+ * (the path is the hash), so re-capture is idempotent. Every write is
+ * flushed; a failed write fails the capture, so the sink's contract —
+ * nothing is returned unsaved — holds.
+ */
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  writeSync,
+} from 'node:fs';
+import { Buffer } from 'node:buffer';
+import { createHash, randomUUID } from 'node:crypto';
+import { dirname, join, resolve } from 'node:path';
+import { z } from 'zod';
+import {
+  CAPTURED_DIR,
+  CAPTURED_MANIFEST_PATH,
+  CapturedDocumentManifest,
+  CapturedSourceRecord,
+  contentTypeToFormat,
+  type CapturedSourceRecord as CapturedSourceRecordType,
+} from '../schemas/source-capture.js';
+import type { IsoDate } from '../schemas/project-input.js';
+import type { GuardedCapture } from '../tools/guarded-fetch.js';
+
+export const CaptureLimits = z.strictObject({
+  /** Most sources one task may capture (default 10, hard cap 100). */
+  maxSources: z.number().int().min(1).max(100).default(10),
+  /** Most bytes one captured source may hold (default 16 MiB, hard cap 64 MiB
+   * — extraction's own per-document bound). */
+  maxBytesPerSource: z
+    .number()
+    .int()
+    .min(1)
+    .max(64 * 1024 * 1024)
+    .default(16 * 1024 * 1024),
+});
+export type CaptureLimits = z.input<typeof CaptureLimits>;
+
+/** The fetch facts PB-063's sink hands over, plus the capture-time metadata
+ * the agent (or caller) knows: display name, publisher, as-of, licence. */
+export interface CaptureInput {
+  bytes: Uint8Array;
+  url: string;
+  finalUrl: string;
+  contentType: string;
+  fetchedAt: string;
+  displayName?: string;
+  publisher?: string;
+  asOf?: IsoDate;
+  licence?: string;
+}
+
+export interface CaptureOptions {
+  limits?: CaptureLimits;
+  /** Injectable clock for deterministic tests. */
+  now?: () => Date;
+}
+
+export type CaptureOutcome =
+  | { ok: true; record: CapturedSourceRecordType; manifestPath: string; repeated: boolean }
+  | { ok: false; reason: string };
+
+/** Read the task's current captured-source manifest, or an empty one. */
+export function readCapturedManifest(
+  workspacePath: string,
+  taskId: string,
+): CapturedDocumentManifest {
+  const path = join(resolve(workspacePath), CAPTURED_MANIFEST_PATH);
+  if (!existsSync(path)) {
+    return CapturedDocumentManifest.parse({
+      formatVersion: 'captured-document-manifest-1',
+      taskId,
+      capturedAt: new Date().toISOString(),
+      entries: [],
+    });
+  }
+  return CapturedDocumentManifest.parse(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+function writeManifest(workspacePath: string, manifest: CapturedDocumentManifest): void {
+  const target = join(resolve(workspacePath), CAPTURED_MANIFEST_PATH);
+  mkdirSync(dirname(target), { recursive: true });
+  const bytes = `${JSON.stringify(manifest, null, 2)}\n`;
+  const temp = `${target}.${randomUUID()}.tmp`;
+  writeFileSyncFsynced(temp, bytes);
+  renameSync(temp, target);
+}
+
+/** Write privately and fsync before the caller renames: the module's
+ * comment promises durable captures, and a rename without fsync does not
+ * deliver that after power loss (PB-064 review). */
+function writeFileSyncFsynced(tempPath: string, data: string | Uint8Array): void {
+  const buffer = typeof data === 'string' ? Buffer.from(data, 'utf8') : Buffer.from(data);
+  const fd = openSync(tempPath, 'wx');
+  try {
+    writeSync(fd, buffer);
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Save one fetched payload and record it in the run-time manifest. */
+export function captureSource(
+  workspacePath: string,
+  taskId: string,
+  input: CaptureInput,
+  options: CaptureOptions = {},
+): CaptureOutcome {
+  const limits = CaptureLimits.parse(options.limits ?? {});
+  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  const documentId = `captured-${sha256.slice(0, 16)}`;
+  const manifest = readCapturedManifest(workspacePath, taskId);
+  if (manifest.taskId !== taskId) {
+    // Never append one task's captures to another task's manifest.
+    return { ok: false, reason: 'the existing captured manifest belongs to another task' };
+  }
+  const existing = manifest.entries.find((entry) => entry.documentId === documentId);
+  if (existing !== undefined) {
+    // Content-addressed: identical bytes are already stored and recorded.
+    // The document ID carries the hash's first 16 hex only, so a distinct
+    // payload sharing the prefix is a collision, never an alias — refuse
+    // rather than hand back content the store never saved (PB-064 review).
+    if (existing.sha256 !== sha256) {
+      return {
+        ok: false,
+        reason:
+          'captured document ID collision: distinct content shares this sha256 prefix; nothing was saved',
+      };
+    }
+    return { ok: true, record: existing, manifestPath: CAPTURED_MANIFEST_PATH, repeated: true };
+  }
+  if (manifest.entries.length >= limits.maxSources) {
+    return {
+      ok: false,
+      reason: `capturing would exceed the per-task limit of ${limits.maxSources} sources; nothing was saved`,
+    };
+  }
+  if (input.bytes.byteLength > limits.maxBytesPerSource) {
+    return {
+      ok: false,
+      reason: `the payload exceeds the ${limits.maxBytesPerSource}-byte capture limit; nothing was saved`,
+    };
+  }
+  const format = contentTypeToFormat(input.contentType);
+  if (format === null) {
+    return {
+      ok: false,
+      reason: `content type ${input.contentType} is not extractable; nothing was saved`,
+    };
+  }
+  const extension = format === 'markdown' ? 'md' : format === 'text' ? 'txt' : format;
+  const storedPath = `${CAPTURED_DIR}/${sha256}.${extension}`;
+  // A record that cannot validate (a URL over the cap, a blank display
+  // name) is a refusal like any other, not a thrown error — and it is
+  // checked BEFORE any byte is written, so a refusal leaves no orphaned
+  // file (PB-064 review).
+  const parsedRecord = CapturedSourceRecord.safeParse({
+    documentId,
+    displayName: input.displayName ?? input.finalUrl.slice(0, 256),
+    url: input.url,
+    finalUrl: input.finalUrl,
+    publisher: input.publisher ?? 'not recorded at capture time',
+    asOf: input.asOf ?? null,
+    licence: input.licence ?? 'not recorded at capture time',
+    retrievedAt: input.fetchedAt,
+    contentType: input.contentType,
+    sizeBytes: input.bytes.byteLength,
+    sha256,
+    storedPath,
+  });
+  if (!parsedRecord.success) {
+    const issue = parsedRecord.error.issues[0];
+    return {
+      ok: false,
+      reason: `the captured record failed validation (${issue?.path.join('.') ?? 'record'}): nothing was saved`,
+    };
+  }
+  const record = parsedRecord.data;
+  const target = join(resolve(workspacePath), storedPath);
+  mkdirSync(dirname(target), { recursive: true });
+  if (!existsSync(target)) {
+    // Write privately, then rename: a reader never sees a partial file, and
+    // the content address makes a concurrent duplicate harmless.
+    const temp = `${target}.${randomUUID()}.tmp`;
+    writeFileSyncFsynced(temp, input.bytes);
+    renameSync(temp, target);
+  }
+  const entries = [...manifest.entries, record].sort((a, b) =>
+    a.documentId < b.documentId ? -1 : a.documentId > b.documentId ? 1 : 0,
+  );
+  const capturedAt = (options.now ?? (() => new Date()))().toISOString();
+  writeManifest(
+    workspacePath,
+    CapturedDocumentManifest.parse({
+      ...manifest,
+      capturedAt,
+      entries,
+    }),
+  );
+  return { ok: true, record, manifestPath: CAPTURED_MANIFEST_PATH, repeated: false };
+}
+
+/** The PB-063 capture sink backed by this store: it returns void only after
+ * the bytes are on disk and recorded, so tools never return unsaved content. */
+export function captureSink(
+  workspacePath: string,
+  taskId: string,
+  meta: {
+    displayName?: (capture: GuardedCapture) => string | undefined;
+    publisher?: string;
+    asOf?: IsoDate;
+    licence?: string;
+  } = {},
+  options: CaptureOptions = {},
+): (capture: GuardedCapture) => Promise<void> {
+  return async (capture: GuardedCapture) => {
+    // The guard only delivers fetched captures, whose content type is
+    // known; a null here fails capture honestly as unextractable.
+    const input: CaptureInput = {
+      bytes: capture.bytes,
+      url: capture.requestedUrl,
+      finalUrl: capture.finalUrl,
+      contentType: capture.contentType ?? 'unknown',
+      fetchedAt: capture.fetchedAt,
+    };
+    const displayName = meta.displayName?.(capture);
+    if (displayName !== undefined) input.displayName = displayName;
+    if (meta.publisher !== undefined) input.publisher = meta.publisher;
+    if (meta.asOf !== undefined) input.asOf = meta.asOf;
+    if (meta.licence !== undefined) input.licence = meta.licence;
+    const outcome = captureSource(workspacePath, taskId, input, options);
+    if (!outcome.ok) throw new Error(outcome.reason);
+  };
+}

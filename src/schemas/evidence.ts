@@ -78,6 +78,19 @@ export const SourceRecord = z.strictObject({
   retrievedOn: IsoDate,
   /** The as-of date of the value the source supports (may differ from retrieval). */
   asOf: IsoDate.optional(),
+  /**
+   * SHA-256 of the source's content bytes, when the source was captured
+   * during the run (PB-064): the hash the run-time store recorded. Absent
+   * for caller-supplied sources whose provenance is the input bundle.
+   */
+  contentSha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/, 'must be a lowercase hex sha256')
+    .optional(),
+  /** Byte size of the captured content, when known (PB-064). */
+  sizeBytes: z.number().int().positive().optional(),
+  /** A licence note for the captured content, when recorded (PB-064). */
+  licence: z.string().trim().min(1).max(1024).optional(),
 });
 export type SourceRecord = z.infer<typeof SourceRecord>;
 

@@ -6,6 +6,11 @@ import { z } from 'zod';
 import { DocumentManifestEntry, type DocumentManifest } from '../schemas/document-manifest.js';
 import { RequestId } from '../schemas/research-request.js';
 import {
+  CAPTURED_MANIFEST_PATH,
+  CapturedDocumentManifest,
+  capturedManifestEntry,
+} from '../schemas/source-capture.js';
+import {
   DEFAULT_MAX_DOCUMENT_BYTES,
   readReferencedDocument,
 } from '../orchestration/document-manifest.js';
@@ -13,6 +18,7 @@ import {
   artifactHash,
   canonicalJson,
   publishArtifact,
+  readArtifactJson,
   readHashBoundArtifact,
   readTaskContext,
 } from '../orchestration/task-artifacts.js';
@@ -84,6 +90,20 @@ const ExtractionSnapshot = z.strictObject({
   manifestSha256: z.string().regex(/^[a-f0-9]{64}$/),
   limits: ExtractionLimits,
   results: z.array(DocumentExtraction),
+  /**
+   * PB-064: when the run captured sources, their run-time manifest binds
+   * the snapshot's `captured` results (every baseline equals its record and
+   * the hash covers it exactly as `manifestSha256` covers `results`).
+   * Absent for a pre-run-only extraction.
+   */
+  capturedManifestSha256: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  /** Present exactly when `capturedManifestSha256` is; omitted (never an
+   * empty array) so a run that captured nothing reproduces byte-for-byte
+   * the snapshots published before PB-064. */
+  captured: z.array(DocumentExtraction).optional(),
 });
 
 async function parsePdf(
@@ -249,25 +269,59 @@ export async function extractWorkspaceDocuments(
   workspacePath: string,
   taskId: string,
   inputBundleRoot: string,
-  options: ExtractionOptions = {},
+  options: ExtractionOptions & {
+    /**
+     * PB-064: also extract the task's captured sources, binding them to the
+     * run-time manifest at `research/captured/manifest.json`. The snapshot
+     * then carries a `captured` section whose entries verify the same way
+     * as caller-supplied documents.
+     */
+    capturedManifestPath?: string;
+  } = {},
 ) {
   const { root, manifest } = readTaskContext(workspacePath, taskId);
-  const limits = ExtractionLimits.parse(options);
+  const { capturedManifestPath, ...limitOptions } = options;
+  const limits = ExtractionLimits.parse(limitOptions);
   if (manifest.entries.length > 100)
     throw new Error('initial extractor supports at most 100 documents per invocation');
   const results: DocumentExtraction[] = [];
   for (const entry of manifest.entries)
     results.push(await extractDocument(entry, inputBundleRoot, limits));
+  // Captured sources are read from the WORKSPACE root (their storedPath is
+  // workspace-relative), under the same limits; a payload whose bytes no
+  // longer match its recorded hash fails here as `source-changed`.
+  const captured: DocumentExtraction[] = [];
+  let capturedManifestSha256: string | undefined;
+  if (capturedManifestPath !== undefined) {
+    const capturedManifest = CapturedDocumentManifest.parse(
+      readArtifactJson(root, capturedManifestPath),
+    );
+    if (capturedManifest.taskId !== taskId)
+      throw new Error('captured manifest belongs to another task');
+    // The per-invocation bound covers intake AND captured documents.
+    if (manifest.entries.length + capturedManifest.entries.length > 100)
+      throw new Error('initial extractor supports at most 100 documents per invocation');
+    for (const record of capturedManifest.entries) {
+      const entry = capturedManifestEntry(record);
+      captured.push(
+        await extractDocument({ ...entry, originalPath: record.storedPath }, root, limits),
+      );
+    }
+    capturedManifestSha256 = artifactHash(canonicalJson(capturedManifest));
+  }
+  // A run that captured nothing omits both fields, so its snapshot bytes
+  // are exactly what pre-PB-064 runs published.
   const snapshot = ExtractionSnapshot.parse({
     formatVersion: 'document-extraction-1',
     taskId,
     manifestSha256: artifactHash(canonicalJson(manifest)),
     limits,
     results,
+    ...(capturedManifestSha256 !== undefined ? { capturedManifestSha256, captured } : {}),
   });
   const bytes = canonicalJson(snapshot);
   const relativePath = `research/extractions/extraction-${artifactHash(bytes)}.json`;
-  return { path: publishArtifact(root, relativePath, bytes), relativePath, results };
+  return { path: publishArtifact(root, relativePath, bytes), relativePath, results, captured };
 }
 
 export function readDocumentExtractions(
@@ -282,6 +336,9 @@ export function readDocumentExtractions(
 /**
  * Same read against an already-validated task context, so chained stages
  * (PB-023) do not re-read and re-validate the whole workspace per artifact.
+ * Intake and captured extractions come back as ONE array, so every
+ * consumer (claim verification included) indexes captured passages the
+ * same way as caller-supplied ones.
  */
 export function readDocumentExtractionsFromContext(
   context: { root: string; manifest: DocumentManifest },
@@ -301,5 +358,20 @@ export function readDocumentExtractionsFromContext(
     canonicalJson(snapshot.results.map((r) => r.baseline)) !== canonicalJson(manifest.entries)
   )
     throw new Error('extraction baseline mismatch');
-  return snapshot.results;
+  let captured: DocumentExtraction[] = [];
+  if (snapshot.capturedManifestSha256 !== undefined) {
+    // The schema pairs the hash with the section, so both are present.
+    const capturedManifest = CapturedDocumentManifest.parse(
+      readArtifactJson(root, CAPTURED_MANIFEST_PATH),
+    );
+    if (
+      snapshot.capturedManifestSha256 !== artifactHash(canonicalJson(capturedManifest)) ||
+      capturedManifest.taskId !== taskId ||
+      canonicalJson((snapshot.captured ?? []).map((r) => r.baseline)) !==
+        canonicalJson(capturedManifest.entries.map(capturedManifestEntry))
+    )
+      throw new Error('extraction baseline mismatch');
+    captured = snapshot.captured ?? [];
+  }
+  return [...snapshot.results, ...captured];
 }

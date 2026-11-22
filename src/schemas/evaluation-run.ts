@@ -231,6 +231,25 @@ export const TaskRecord = z.strictObject({
   /** `verification/claim-<sha256>.json`, relative to the workspace. */
   verificationPath: Text(512).nullable(),
   verification: VerificationSummary.nullable(),
+  /**
+   * Sources the task captured during the run (PB-064): URL, retrieval
+   * timestamp, and content hash for each, matching the task's run-time
+   * manifest. Empty for runs that captured nothing; defaulted so older
+   * run records still parse.
+   */
+  capturedSources: z
+    .array(
+      z.strictObject({
+        documentId: Id,
+        // The captured record's final URL may run to 2048 characters
+        // (signed or tracking URLs); the listing carries it verbatim.
+        url: Text(2048),
+        retrievedAt: Text(64),
+        sha256: Sha256Hex,
+        sizeBytes: z.number().int().positive(),
+      }),
+    )
+    .default([]),
   error: Text(4096).nullable(),
 });
 
