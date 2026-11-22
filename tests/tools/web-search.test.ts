@@ -24,7 +24,7 @@ const RESULT_PAGE = `<html><body>
 </div>
 </body></html>`;
 
-function tool(endpointPrefix: string, options: { maxBytes?: number } = {}) {
+function tool(endpointPrefix: string, options: { maxBytes?: number; maxResults?: number } = {}) {
   const captured: GuardedCapture[] = [];
   const impl = makeWebSearchTool({
     capture: (capture) => {
@@ -113,5 +113,58 @@ describe('PB-063: web_search (loopback only)', () => {
 
   it('keeps the shipped default endpoint definition honest', () => {
     expect(DEFAULT_SEARCH_ENDPOINT).toBe('https://html.duckduckgo.com/html/?q=');
+  });
+
+  it('pairs each snippet with its own result even when one result lacks its snippet', async () => {
+    // The first result has no snippet anchor; pairing by position would
+    // shift every later snippet onto the wrong result (PB-063 review).
+    const gapped = `<html><body>
+      <a class="result__a" href="https://one.example/a">First</a>
+      <a class="result__a" href="https://two.example/b">Second</a>
+      <a class="result__snippet">the second result's own snippet</a>
+    </body></html>`;
+    const server = await startLoopback({
+      '/search?q=gap': { headers: { 'content-type': 'text/html' }, body: gapped },
+    });
+    servers.push(server);
+    const { run } = tool(`${server.url}/search?q=`);
+    const result = (await run({ query: 'gap' })) as {
+      results: { url: string; snippet: string }[];
+    };
+    expect(result.results).toEqual([
+      { title: 'First', url: 'https://one.example/a', snippet: '' },
+      {
+        title: 'Second',
+        url: 'https://two.example/b',
+        snippet: "the second result's own snippet",
+      },
+    ]);
+  });
+
+  it('decodes escaped entities once, not twice', async () => {
+    // On the wire the title reads "Tom &amp;amp; Jerry": one decode pass
+    // must yield "Tom &amp; Jerry", not "Tom & Jerry" (PB-063 review).
+    const escaped = `<html><body><a class="result__a" href="https://x.example/t">Tom &amp;amp; Jerry</a></body></html>`;
+    const server = await startLoopback({
+      '/search?q=tom': { headers: { 'content-type': 'text/html' }, body: escaped },
+    });
+    servers.push(server);
+    const { run } = tool(`${server.url}/search?q=`);
+    const result = (await run({ query: 'tom' })) as { results: { title: string }[] };
+    expect(result.results[0]?.title).toBe('Tom &amp; Jerry');
+  });
+
+  it('clamps a configured maxResults above the schema cap instead of throwing', async () => {
+    const many = Array.from(
+      { length: 25 },
+      (_, i) => `<a class="result__a" href="https://e.example/${i}">r${i}</a>`,
+    ).join('');
+    const server = await startLoopback({
+      '/search?q=many': { headers: { 'content-type': 'text/html' }, body: many },
+    });
+    servers.push(server);
+    const { run } = tool(`${server.url}/search?q=`, { maxResults: 50 });
+    const result = (await run({ query: 'many' })) as { resultCount: number };
+    expect(result.resultCount).toBe(20);
   });
 });

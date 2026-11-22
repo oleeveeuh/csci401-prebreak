@@ -4,7 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeWebFetchTool, type WebFetchToolOptions } from '../../src/tools/web-fetch.js';
-import { type GuardedCapture } from '../../src/tools/guarded-fetch.js';
+import { isPublicAddress, type GuardedCapture } from '../../src/tools/guarded-fetch.js';
 import { startLoopback, type LoopbackServer } from '../helpers/loopback-server.js';
 
 const servers: LoopbackServer[] = [];
@@ -137,6 +137,15 @@ describe('PB-063: web_fetch (loopback only)', () => {
     'http://100.64.1.1/x',
     'https://[fe80::1]/x',
     'https://[fd00::1]/x',
+    // URL normalization writes IPv4-mapped IPv6 tails in HEX, so the hex
+    // forms must be judged exactly like their dotted spellings (PB-063
+    // review): both of these are loopback and 10.0.0.1 in disguise.
+    'https://[::ffff:127.0.0.1]/x',
+    'https://[::ffff:a00:1]/x',
+    'https://[0:0:0:0:0:ffff:7f00:1]/x',
+    // The deprecated IPv4-compatible form carries loopback too.
+    'https://[::7f00:1]/x',
+    'https://[::127.0.0.1]/x',
   ])('refuses the private address %s before any connection', async (url) => {
     const fetch = vi.fn();
     const { run, captured } = tool({ fetchImpl: fetch as unknown as typeof globalThis.fetch });
@@ -144,6 +153,59 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(result.outcome).toBe('refused');
     expect(result.reason).toBe('private-address');
     expect(fetch).not.toHaveBeenCalled();
+    expect(captured).toHaveLength(0);
+  });
+
+  it('judges IPv4-mapped public IPv6 literals public, and refuses garbage literals', () => {
+    expect(isPublicAddress('::ffff:8.8.8.8')).toBe(true);
+    expect(isPublicAddress('::ffff:808:808')).toBe(true); // 8.8.8.8 in hex
+    expect(isPublicAddress('::ffff:7f00:1')).toBe(false); // 127.0.0.1 in hex
+    expect(isPublicAddress('::ffff:a00:1')).toBe(false); // 10.0.0.1 in hex
+    expect(isPublicAddress('::7f00:1')).toBe(false); // IPv4-compatible form
+    expect(isPublicAddress('2001:db8::1')).toBe(false);
+    expect(isPublicAddress('2606:4700::1111')).toBe(true);
+    expect(isPublicAddress('not-an-address')).toBe(false);
+  });
+
+  it('refuses a refusal detail the schemas could not carry, as a bounded refusal', async () => {
+    // A hostile server sends a Content-Type header longer than the output
+    // schema's detail cap; the refusal must stay a refusal (PB-063 review).
+    const { run, captured } = tool({
+      fetchImpl: (async () =>
+        new Response('x', {
+          status: 200,
+          headers: { 'content-type': `boundary=${'z'.repeat(2000)}` },
+        })) as unknown as typeof globalThis.fetch,
+    });
+    const result = (await run({ url: 'https://9.9.9.9/x' })) as {
+      outcome: string;
+      reason: string;
+      detail: string;
+    };
+    expect(result.outcome).toBe('refused');
+    expect(result.detail.length).toBeLessThanOrEqual(512);
+    expect(captured).toHaveLength(0);
+  });
+
+  it('refuses a mid-body connection failure instead of throwing', async () => {
+    const { run, captured } = tool({
+      fetchImpl: (async () =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(new TextEncoder().encode('half '));
+              controller.error(new Error('connection reset'));
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'text/plain' } },
+        )) as unknown as typeof globalThis.fetch,
+    });
+    const result = (await run({ url: 'https://9.9.9.9/x' })) as {
+      outcome: string;
+      reason: string;
+    };
+    expect(result.outcome).toBe('refused');
+    expect(result.reason).toBe('network-error');
     expect(captured).toHaveLength(0);
   });
 

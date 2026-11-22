@@ -68,7 +68,10 @@ export interface WebSearchToolOptions {
 
 /** Best-effort extraction of the DuckDuckGo HTML results format. Each
  * result anchors with class "result__a" and its snippet with
- * "result__snippet"; a page in any other format parses as zero results. */
+ * "result__snippet"; a page in any other format parses as zero results. An
+ * anchor pairs with the first snippet anchor that FOLLOWS it (and sits
+ * before the next result anchor), so a result missing its snippet cannot
+ * shift later snippets onto the wrong result (PB-063 review). */
 function parseResults(
   html: string,
   maxResults: number,
@@ -76,17 +79,26 @@ function parseResults(
   const results: { title: string; url: string; snippet: string }[] = [];
   const anchor = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
   const snippets = /<a[^>]*class="[^"]*result__snippet[^"]*"[^>]*>([\s\S]*?)<\/a>/g;
-  const snippetList: string[] = [];
-  for (const match of html.matchAll(snippets)) snippetList.push(stripTags(match[1] ?? ''));
-  for (const match of html.matchAll(anchor)) {
-    const url = decodeEntities((match[1] ?? '').trim());
-    const title = stripTags(match[2] ?? '');
-    if (title === '' || url === '') continue;
-    const index = results.length;
+  const snippetSpans = [...html.matchAll(snippets)].map((match) => ({
+    index: match.index ?? 0,
+    text: stripTags(match[1] ?? ''),
+  }));
+  const anchorSpans = [...html.matchAll(anchor)].map((match) => ({
+    index: match.index ?? 0,
+    end: (match.index ?? 0) + match[0].length,
+    url: decodeEntities((match[1] ?? '').trim()),
+    title: stripTags(match[2] ?? ''),
+  }));
+  for (const [position, span] of anchorSpans.entries()) {
+    if (span.title === '' || span.url === '') continue;
+    const limit = anchorSpans[position + 1]?.index ?? Number.POSITIVE_INFINITY;
+    const snippet = snippetSpans.find(
+      (candidate) => candidate.index >= span.end && candidate.index < limit,
+    );
     results.push({
-      title: title.slice(0, 512),
-      url: url.slice(0, 2048),
-      snippet: (snippetList[index] ?? '').slice(0, 1024),
+      title: span.title.slice(0, 512),
+      url: span.url.slice(0, 2048),
+      snippet: (snippet?.text ?? '').slice(0, 1024),
     });
     if (results.length >= maxResults) break;
   }
@@ -100,19 +112,23 @@ const stripTags = (html: string) =>
       .replace(/\s+/g, ' ')
       .trim(),
   );
+// &amp; is replaced LAST, so a page's escaped entities (&amp;lt;) are not
+// decoded twice (PB-063 review).
 const decodeEntities = (text: string) =>
   text
-    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&#x27;|&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&');
 
 /** Build the tool. Register per run; the capture sink comes from PB-064. */
 export function makeWebSearchTool(options: WebSearchToolOptions): TypedTool {
   const endpointPrefix = options.endpointPrefix ?? DEFAULT_SEARCH_ENDPOINT;
-  const maxResults = options.maxResults ?? 8;
+  // The output schema caps the results array; a configured value beyond the
+  // cap would turn a successful search into a validation error.
+  const maxResults = Math.min(options.maxResults ?? 8, 20);
   const guardOptions = {
     kind: 'web-search' as const,
     maxBytes: options.maxBytes ?? 512_000,

@@ -47,9 +47,10 @@ export interface ReadWorkspaceToolOptions {
 }
 
 const looksBinary = (bytes: Uint8Array): boolean => {
-  const head = bytes.subarray(0, 8192);
-  // A NUL byte in the head is the classic binary tell; UTF-8 text has none.
-  return head.includes(0);
+  // A NUL byte anywhere is the classic binary tell; UTF-8 text has none.
+  // The whole buffer is scanned (files are already size-capped), so a text
+  // head over a binary tail cannot be handed to the model (PB-063 review).
+  return bytes.includes(0);
 };
 
 /** Build the tool bound to one workspace root. Register per run. */

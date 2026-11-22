@@ -72,6 +72,22 @@ describe('PB-063: read (workspace-limited)', () => {
     expect(result).toMatchObject({ outcome: 'refused', reason: 'outside-workspace' });
   });
 
+  it('refuses a file whose binary tail sits beyond the head scan', async () => {
+    const head = 'Plaintext preamble. '.repeat(600); // ~12 KB of clean text
+    const bytes = new TextEncoder().encode(head);
+    const withNul = new Uint8Array(bytes.length + 3);
+    withNul.set(bytes, 0);
+    withNul.set([0x00, 0x01, 0x00], bytes.length);
+    const root = workspace({});
+    writeFileSync(join(root, 'research', 'tail.bin'), withNul);
+    const run = (input: unknown) => makeReadWorkspaceTool(root).execute!(input);
+    const result = (await run({ path: 'research/tail.bin' })) as {
+      outcome: string;
+      reason: string;
+    };
+    expect(result).toMatchObject({ outcome: 'refused', reason: 'binary-content' });
+  });
+
   it('refuses missing files, directories, oversized files, and binary content', async () => {
     const root = workspace({
       'research/notes.md': 'x'.repeat(3000),
