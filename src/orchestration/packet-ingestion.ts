@@ -20,6 +20,7 @@ import {
   type SourceRecord,
 } from '../schemas/evidence.js';
 import { appendEvidence, evidenceRecordId, readEvidenceStore } from '../evidence/store.js';
+import type { SourceExportMetadata } from '../evidence/store.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
 import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import { adoptLandUseResult, type AdoptLandUseOptions } from './land-use-adopt.js';
@@ -297,55 +298,103 @@ export function ingestResearchBatch(
     const allEvidence: EvidenceItem[] = [];
     const allConflicts: ConflictRecord[] = [];
 
+    const allPackets: ResearchPacket[] = [];
+    const allExportSources: ReturnType<typeof SourceExportMetadata.parse>[] = [];
     for (const packet of input.packets) {
-      for (const src of packet.sources) allSources.push(src);
-      for (const fact of packet.proposedFacts) allFacts.push(fact);
+      // Evidence identity is derived from the fact id, and models reuse
+      // deterministic fact ids across attempts ('fact-1'): a retried field's
+      // second packet must not collide with the first attempt's stored
+      // evidence. Fact ids are scoped to their packet before anything is
+      // derived from them, and the stored packet record carries the scoped
+      // ids so its passages still match its facts (PB-066 review).
+      const scope = (factId: string): string =>
+        factId.includes('@') ? factId : `${factId}@${packet.packetId.slice(0, 64)}`;
+      const scopedFacts = packet.proposedFacts.map((fact) => ({
+        ...fact,
+        factId: scope(fact.factId),
+      }));
+      const scopedPassages = packet.supportingPassages.map((passage) => ({
+        ...passage,
+        factId: scope(passage.factId),
+      }));
+      for (const src of packet.sources) {
+        allSources.push(src);
+        // Explicit public-source metadata: the sponsor output's provenance
+        // for every source a finding may cite (PB-066). Derived from the
+        // source record itself — never inferred authority.
+        allExportSources.push({
+          sourceId: src.sourceId,
+          output: {
+            id: src.sourceId,
+            sourceType: src.authority,
+            publisher: src.publisher,
+            title: src.citation,
+            locator: src.url ?? src.citation,
+            primary: src.authority === 'primary-document',
+          },
+        });
+      }
+      for (const fact of scopedFacts) allFacts.push(fact);
 
-      if (!packet.catalogRowId) continue;
-
-      const confidence = confidenceFromStatus(packet.resolutionStatus);
-      const confidenceRationale = `Packet ${packet.packetId}, status ${packet.resolutionStatus}`;
       const factToEvidenceId = new Map<string, string>();
+      if (packet.catalogRowId) {
+        const confidence = confidenceFromStatus(packet.resolutionStatus);
+        const confidenceRationale = `Packet ${packet.packetId}, status ${packet.resolutionStatus}`;
 
-      for (const fact of packet.proposedFacts) {
-        const evId = evidenceRecordId('evidence', taskId, { factId: fact.factId });
-        factToEvidenceId.set(fact.factId, evId);
-        allEvidence.push({
-          evidenceId: evId,
-          subjectId: packet.catalogRowId,
-          fact,
-          confidence,
-          confidenceRationale,
-          recordedAt: packet.producedAt,
-        });
-      }
-
-      for (const conflict of packet.conflicts) {
-        const mappedIds: string[] = [];
-        for (const fid of conflict.evidenceIds) {
-          const evId = factToEvidenceId.get(fid);
-          if (evId === undefined) {
-            throw new Error(
-              `saved-packets: conflict ${conflict.conflictId} references unknown fact id: ${fid}`,
-            );
-          }
-          mappedIds.push(evId);
+        for (const fact of scopedFacts) {
+          const evId = evidenceRecordId('evidence', taskId, { factId: fact.factId });
+          factToEvidenceId.set(fact.factId, evId);
+          allEvidence.push({
+            evidenceId: evId,
+            subjectId: packet.catalogRowId,
+            fact,
+            confidence,
+            confidenceRationale,
+            recordedAt: packet.producedAt,
+          });
         }
-        const newConflictId = evidenceRecordId('conflict', taskId, {
-          origin: conflict.conflictId,
-          packet: packet.packetId,
-        });
-        allConflicts.push({
-          conflictId: newConflictId,
-          subjectId: conflict.subjectId,
-          evidenceIds: mappedIds,
-          description: conflict.description,
-          ...(conflict.suggestedResolution !== undefined
-            ? { suggestedResolution: conflict.suggestedResolution }
-            : {}),
-          recordedAt: conflict.recordedAt,
-        });
+
+        for (const conflict of packet.conflicts) {
+          const mappedIds: string[] = [];
+          for (const fid of conflict.evidenceIds) {
+            const evId = factToEvidenceId.get(scope(fid));
+            if (evId === undefined) {
+              throw new Error(
+                `saved-packets: conflict ${conflict.conflictId} references unknown fact id: ${fid}`,
+              );
+            }
+            mappedIds.push(evId);
+          }
+          const newConflictId = evidenceRecordId('conflict', taskId, {
+            origin: conflict.conflictId,
+            packet: packet.packetId,
+          });
+          allConflicts.push({
+            conflictId: newConflictId,
+            subjectId: conflict.subjectId,
+            evidenceIds: mappedIds,
+            description: conflict.description,
+            ...(conflict.suggestedResolution !== undefined
+              ? { suggestedResolution: conflict.suggestedResolution }
+              : {}),
+            recordedAt: conflict.recordedAt,
+          });
+        }
       }
+      // The stored packet record carries its conflicts with the MAPPED
+      // evidence ids (the store's packet-record invariant), so downstream
+      // compilation can cite the packet by id (PB-066).
+      allPackets.push({
+        ...packet,
+        proposedFacts: scopedFacts,
+        supportingPassages: scopedPassages,
+        conflicts: packet.conflicts.map((conflict) => ({
+          ...conflict,
+          evidenceIds: conflict.evidenceIds.map(
+            (fid) => factToEvidenceId.get(scope(fid)) ?? factToEvidenceId.get(fid) ?? scope(fid),
+          ),
+        })),
+      });
     }
 
     // Sort for a deterministic batchId regardless of packet iteration order.
@@ -360,6 +409,17 @@ export function ingestResearchBatch(
       facts: allFacts,
       evidence: allEvidence,
       conflicts: allConflicts,
+      // The packet records themselves, conflicts mapped, with their task
+      // assignments: downstream compilation cites packets by id, so the
+      // Lead's packets must reach the evidence store (PB-066). Only
+      // field-bound packets are records — the store requires an assignment
+      // naming a requested field, and the Lead's acceptance guarantees the
+      // field; anonymous packets ingest as evidence only.
+      packets: allPackets.filter((packet) => packet.task.catalogRowId !== undefined),
+      assignments: allPackets
+        .filter((packet) => packet.task.catalogRowId !== undefined)
+        .map((packet) => packet.task),
+      exportSources: allExportSources,
     });
     return {
       kind: 'saved-packets',
