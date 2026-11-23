@@ -33,6 +33,7 @@
     "evaluation:run": "node scripts/run-evaluation-case.mjs",
     "verified-release:example": "node scripts/demo-verified-release.mjs",
     "audit:run": "node scripts/audit-evaluation-run.mjs",
+    "lead:run": "node scripts/run-lead-research.mjs",
     "observability:example": "node scripts/demo-observability.mjs"
   },
   "dependencies": {

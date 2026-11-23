@@ -113,6 +113,19 @@ export interface LeadStepOptions {
   diagnostics?: DiagnosticRecorder;
   /** Run identity carried on events and checkpoints for correlation. */
   runId?: string;
+  /**
+   * PB-066: the launch to run for the delegated field. The default is the
+   * historical demonstration launch; the Lead driver passes the real
+   * dispatcher so each field runs its own agent (prompt, tools) under the
+   * delegation guard.
+   */
+  dispatch?: (input: {
+    runtime: HarnessRuntime;
+    state: LeadState;
+    plan: LeadPlan;
+    step: LeadStep;
+    maxElapsedMs: number;
+  }) => Promise<SubagentResult>;
 }
 
 const describeCause = (cause: unknown): string =>
@@ -698,14 +711,31 @@ async function runLocked(
   let reply: SubagentResult;
   try {
     // PB-017: every launch goes through the guard, as the Workspace Lead.
-    reply = await launchSpecialist(runtime, LEAD_ROLE, {
-      role: step.role,
-      systemPrompt:
-        'You are a Prebreak specialist. This is a demonstration step of the Workspace Lead, not production research.',
-      task: specialistTask(state, plan, step),
-      delegationDepth: 1,
-      toolAllowlist: SPECIALIST_TOOLS,
-      limits: { maxElapsedMs: Math.max(1, budget.remaining().maxElapsedMs) },
+    // The dispatch is injectable: the default is the demonstration launch;
+    // the Lead driver passes the field's real agent (PB-066).
+    const dispatchLaunch = (input: {
+      runtime: HarnessRuntime;
+      state: LeadState;
+      plan: LeadPlan;
+      step: LeadStep;
+      maxElapsedMs: number;
+    }): Promise<SubagentResult> =>
+      launchSpecialist(runtime, LEAD_ROLE, {
+        role: input.step.role,
+        systemPrompt:
+          'You are a Prebreak specialist. This is a demonstration step of the Workspace Lead, not production research.',
+        task: specialistTask(input.state, input.plan, input.step),
+        delegationDepth: 1,
+        toolAllowlist: SPECIALIST_TOOLS,
+        limits: { maxElapsedMs: Math.max(1, input.maxElapsedMs) },
+      });
+    const launch = options.dispatch ?? dispatchLaunch;
+    reply = await launch({
+      runtime,
+      state,
+      plan,
+      step,
+      maxElapsedMs: budget.remaining().maxElapsedMs,
     });
   } catch (cause) {
     coverage = transitionField(coverage, fieldId, 'pending');
