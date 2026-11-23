@@ -37,6 +37,7 @@ import type {
   ZoningSourceSpec,
 } from '../orchestration/zoning-planning.js';
 import { documentRef } from '../schemas/document-research.js';
+import type { SavedRecordDerivation, SavedRecordReader } from '../evidence/verify-claims.js';
 
 export const SANGER_APNS = ['332-080-39', '332-100-04', '332-100-22', '332-100-23'] as const;
 
@@ -143,6 +144,20 @@ export function acresFromSquareFeet(squareFeet: number): number {
   return Math.round((squareFeet / SQUARE_FEET_PER_ACRE) * 100) / 100;
 }
 
+// ─── Value rules ─────────────────────────────────────────────────────────────
+// Each lookup value is built by one of these, both when a resolver proposes it
+// and when the saved-record reader re-derives it for verification (PB-058).
+
+const boundaryValue = (objectId: number, apn: string): string =>
+  `County parcel layer REGIONAL_PARCELS_VW, OBJECTID ${objectId}, APN ${apn}`;
+
+const floodZoneValue = (zone: { FLD_ZONE: string; ZONE_SUBTY: string | null }): string =>
+  `Zone ${zone.FLD_ZONE}${zone.ZONE_SUBTY ? ` (${zone.ZONE_SUBTY})` : ''}`;
+
+/** The County is the permitting jurisdiction when the export carries its own (CY) polygon. */
+const hasCountyArea = (agencies: readonly { AGENCY_CODE: string }[]): boolean =>
+  agencies.some((agency) => agency.AGENCY_CODE === 'CY');
+
 // ─── Layer shapes ────────────────────────────────────────────────────────────
 
 const ParcelExport = z.looseObject({
@@ -194,7 +209,7 @@ export function sangerJurisdictionResolver(bundleDir: string): JurisdictionResol
             (feature) => feature.attributes,
           );
           const cities = agencies.filter((agency) => agency.AGENCY_CODE !== 'CY');
-          if (cities.length === agencies.length) return notFound;
+          if (!hasCountyArea(agencies)) return notFound;
           const source: ResolverSource = {
             citation: entry.title,
             publisher: entry.publisher,
@@ -321,7 +336,7 @@ function parcelLayer(
       const values: GisLayerResult['values'] = {};
       if (fieldIds.includes('parcel.boundary')) {
         values['parcel.boundary'] = {
-          value: `County parcel layer REGIONAL_PARCELS_VW, ${locator}, APN ${APN}`,
+          value: boundaryValue(OBJECTID, APN),
           supportingPassage: `Polygon feature ${locator} with APN ${APN}`,
           supportingLocator: locator,
         };
@@ -379,14 +394,13 @@ function floodLayer(bundleDir: string, apn: string, sourceIndex: number): GisLay
           note: `Zones ${distinct.join(', ')} intersect the site bounding box; the export cannot place this parcel in one.`,
         };
       }
-      const subtype = zone.ZONE_SUBTY ? ` (${zone.ZONE_SUBTY})` : '';
       return {
         ...base,
         coverage: 'covered',
         parcelMatch: { basis: 'boundary', apn },
         values: {
           [FLOOD_FIELD]: {
-            value: `Zone ${zone.FLD_ZONE}${subtype}`,
+            value: floodZoneValue(zone),
             supportingPassage:
               `FLD_ZONE: ${zone.FLD_ZONE}; ZONE_SUBTY: ${zone.ZONE_SUBTY ?? ''}; ` +
               `SFHA_TF: ${zone.SFHA_TF ?? ''}. The only zone intersecting the site bounding box.`,
@@ -465,6 +479,148 @@ export function sangerGisResolver(bundleDir: string): GisResolver {
         },
         (reason) => ({ kind: 'unavailable', reason }),
       );
+    },
+  };
+}
+
+// ─── PB-058: saved-record reader ─────────────────────────────────────────────
+
+const JURISDICTION_FIELDS = [
+  'parcel.county',
+  'jurisdiction.planning_agency',
+  'jurisdiction.controlling_entity',
+];
+const JURISDICTION_LOCATOR = 'resolver:sanger-saved-jurisdiction';
+const OBJECTID_LOCATOR = /^OBJECTID (\d+)$/;
+
+/**
+ * Re-derives a lookup value from the bundle record its source and locator name,
+ * through the same hash-checked read and value rule the resolver used. A source
+ * is the bundle's when its citation and URL are a manifest entry's title and URL.
+ */
+export function sangerSavedRecordReader(bundleDir: string): SavedRecordReader {
+  return {
+    name: 'sanger-saved-records',
+    version: '1',
+    rederive({ fieldId, source, locator, subject }): SavedRecordDerivation {
+      let entries: ManifestEntry[];
+      try {
+        entries = Manifest.parse(
+          JSON.parse(readFileSync(join(bundleDir, 'sources.manifest.json'), 'utf8')),
+        ).sources;
+      } catch {
+        return { outcome: 'not-mine' };
+      }
+      const entry = entries.find(
+        (candidate) => candidate.title === source.citation && candidate.url === source.url,
+      );
+      if (entry === undefined) return { outcome: 'not-mine' };
+      const notDerivable = (reason: string): SavedRecordDerivation => ({
+        outcome: 'not-derivable',
+        reason,
+      });
+      const derived = (value: string, rule: string): SavedRecordDerivation => ({
+        outcome: 'derived',
+        value,
+        recordId: entry.id,
+        sha256: entry.sha256,
+        rule,
+      });
+      const subjectDigits = subject.apn ? digitsOf(subject.apn) : '';
+      const trimmed = locator.trim();
+      try {
+        if (entry.id === 'county-parcels') {
+          const objectId = OBJECTID_LOCATOR.exec(trimmed)?.[1];
+          if (objectId === undefined) return notDerivable(`${locator} is not an OBJECTID locator`);
+          const parcel = readSavedJson(bundleDir, entry.id, ParcelExport).features.find(
+            (feature) => feature.properties.OBJECTID === Number(objectId),
+          );
+          if (parcel === undefined) return notDerivable(`no feature has ${locator}`);
+          const { OBJECTID, APN, Shape__Area: area } = parcel.properties;
+          if (APN !== subjectDigits) {
+            return notDerivable(`${locator} is APN ${APN}, not the subject parcel`);
+          }
+          if (fieldId === 'parcel.apn') {
+            const dashed = siteApn(APN);
+            if (dashed === undefined) return notDerivable(`APN ${APN} is not a site APN`);
+            return derived(dashed, `APN ${APN}, dashed`);
+          }
+          if (fieldId === 'parcel.gross_acres') {
+            return derived(
+              String(acresFromSquareFeet(area)),
+              `Shape__Area ${area} square feet / ${SQUARE_FEET_PER_ACRE}, to two decimals`,
+            );
+          }
+          if (fieldId === 'parcel.boundary') {
+            return derived(boundaryValue(OBJECTID, APN), `polygon feature ${locator}`);
+          }
+          return notDerivable(`the parcel layer does not answer ${fieldId}`);
+        }
+        if (entry.id === 'county-zoning-site') {
+          if (fieldId !== 'land_use.base_zoning_code') {
+            return notDerivable(`the zoning layer does not answer ${fieldId}`);
+          }
+          const objectId = OBJECTID_LOCATOR.exec(trimmed)?.[1];
+          if (objectId === undefined) return notDerivable(`${locator} is not an OBJECTID locator`);
+          const zones = readSavedJson(bundleDir, entry.id, ZoningExport).features.map(
+            (feature) => feature.attributes,
+          );
+          const distinct = new Set(zones.map((zone) => zone.ZONE_BASE));
+          if (distinct.size !== 1) {
+            return notDerivable(
+              `${distinct.size} zones intersect the site, so none is the parcel's`,
+            );
+          }
+          const zone = zones.find((candidate) => candidate.OBJECTID === Number(objectId));
+          if (zone === undefined) return notDerivable(`no feature has ${locator}`);
+          return derived(zone.ZONE_BASE, 'ZONE_BASE of the only zone intersecting the site');
+        }
+        if (entry.id === 'fema-nfhl-flood-zones-site') {
+          if (fieldId !== FLOOD_FIELD) {
+            return notDerivable(`the flood layer does not answer ${fieldId}`);
+          }
+          const floodId = /^FLD_AR_ID (\S+)$/.exec(trimmed)?.[1];
+          if (floodId === undefined) return notDerivable(`${locator} is not a FLD_AR_ID locator`);
+          const zones = readSavedJson(bundleDir, entry.id, FloodExport).features.map(
+            (feature) => feature.attributes,
+          );
+          const distinct = new Set(zones.map((zone) => zone.FLD_ZONE));
+          if (distinct.size !== 1) {
+            return notDerivable(
+              `${distinct.size} flood zones intersect the site, so none is the parcel's`,
+            );
+          }
+          const zone = zones.find((candidate) => candidate.FLD_AR_ID === floodId);
+          if (zone === undefined) return notDerivable(`no feature has ${locator}`);
+          return derived(
+            floodZoneValue(zone),
+            'FLD_ZONE and ZONE_SUBTY of the only zone intersecting the site',
+          );
+        }
+        const cityLimits = /^county-city-limits-(\d+)$/.exec(entry.id)?.[1];
+        if (cityLimits !== undefined) {
+          if (!JURISDICTION_FIELDS.includes(fieldId)) {
+            return notDerivable(`the city-limit export does not answer ${fieldId}`);
+          }
+          if (trimmed !== JURISDICTION_LOCATOR) {
+            return notDerivable(`${locator} is not the jurisdiction resolver's locator`);
+          }
+          if (cityLimits !== subjectDigits) {
+            return notDerivable(`${entry.id} is not the subject parcel's export`);
+          }
+          const agencies = readSavedJson(bundleDir, entry.id, CityLimitsExport).features.map(
+            (feature) => feature.attributes,
+          );
+          if (!hasCountyArea(agencies)) return notDerivable('the export has no County (CY) area');
+          return derived(COUNTY, 'the export carries the County (CY) area');
+        }
+        return notDerivable(`${entry.id} has no re-derivation rule`);
+      } catch (error) {
+        if (error instanceof SavedSourceError) {
+          return { outcome: 'unreadable', reason: error.message };
+        }
+        throw error;
+      }
     },
   };
 }

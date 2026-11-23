@@ -122,7 +122,9 @@ export function parseVerificationAssessment(input: unknown): VerificationAssessm
  *
  * - `verified` — every required support is present: identities, hash-bound
  *   artifact retrieval, verbatim quotation, typed-value rules, and an
- *   explicit support review that asserts the passage supports the field.
+ *   explicit support review that asserts the passage supports the field —
+ *   or, for a saved lookup record (PB-058), a re-derivation of the value
+ *   from the hash-checked record by an injected record reader.
  * - `unsupported` — the evidence was retrieved but does not carry the claim:
  *   the passage is not a verbatim quote of the cited locator, the value is
  *   not in the passage, a typed mapping disagrees, or the support review
@@ -160,6 +162,21 @@ export const SupportReviewerIdentity = z.strictObject({
 });
 export type SupportReviewerIdentity = z.infer<typeof SupportReviewerIdentity>;
 
+/**
+ * What a candidate's verdict rests on (PB-058):
+ *
+ * - `document-passage` — a verbatim passage of a manifest-confirmed document,
+ *   whose support for the field an injected reviewer judged.
+ * - `saved-record` — a hash-checked lookup record saved before the run
+ *   (a County or FEMA layer export). An injected record reader re-derived the
+ *   value from that record; no reviewer judged it.
+ * - `request` — the value was supplied by the request itself. It is checked
+ *   against the request and is never verified by that alone.
+ */
+export const CLAIM_BASES = ['document-passage', 'saved-record', 'request'] as const;
+export const ClaimBasis = z.enum(CLAIM_BASES);
+export type ClaimBasis = z.infer<typeof ClaimBasis>;
+
 /** The service's verdict for one proposed fact (one evidence item). */
 export const CandidateVerification = z.strictObject({
   /** The evidence item carrying the fact, when one was stored. */
@@ -170,6 +187,8 @@ export const CandidateVerification = z.strictObject({
   locator: z.string().trim().max(512).optional(),
   /** True when the passage comes from a PB-023 page flagged low-confidence. */
   lowConfidenceOcr: z.boolean(),
+  /** What the verdict rests on; absent on records written before PB-058. */
+  basis: ClaimBasis.optional(),
   verdict: ClaimVerdict,
   checks: z.array(VerificationCheck).min(1),
 });
@@ -239,6 +258,11 @@ export const ClaimVerificationRecord = z.strictObject({
   typedValueMappings: z.array(TypedValueMapping).default([]),
   /** The injected support reviewer, or null: support is never asserted without one. */
   reviewer: SupportReviewerIdentity.nullable(),
+  /**
+   * The injected saved-record reader (PB-058), when one was configured. Without one, a claim
+   * citing a lookup record stays unverifiable.
+   */
+  recordReader: SupportReviewerIdentity.optional(),
   /** The run's date, caller-supplied; never defaulted from the wall clock. */
   verifiedOn: IsoDate,
   subjects: z.array(SubjectVerification).default([]),
@@ -272,6 +296,7 @@ export function claimVerificationId(inputs: {
   ocrPath: string | null;
   typedValueMappings: TypedValueMapping[];
   reviewer: SupportReviewerIdentity | null;
+  recordReader?: SupportReviewerIdentity | null;
   verifiedOn: string;
 }): string {
   const digest = createHash('sha256')
@@ -283,6 +308,8 @@ export function claimVerificationId(inputs: {
         ocrPath: inputs.ocrPath,
         typedValueMappings: inputs.typedValueMappings,
         reviewer: inputs.reviewer,
+        // Only present when injected, so records without a reader keep their IDs.
+        ...(inputs.recordReader ? { recordReader: inputs.recordReader } : {}),
         verifiedOn: inputs.verifiedOn,
       }),
     )
@@ -326,7 +353,16 @@ export function validateClaimVerificationRecord(
       }
       checkIds.add(check.checkId);
     }
-    const failed = checks.filter((check) => !check.passed);
+    // A request value restating a verified value is set aside (PB-058): its
+    // own failed check does not stop the field from verifying.
+    const setAside = setAsideRequestCandidates(subject);
+    const failed = [
+      ...subject.checks,
+      ...subject.candidates
+        .filter((candidate_) => !setAside.has(candidate_))
+        .flatMap((candidate_) => candidate_.checks),
+      ...subject.conflicts.flatMap((conflict) => conflict.checks),
+    ].filter((check) => !check.passed);
     if (subject.verdict === 'verified' && failed.length > 0) {
       issues.push(`subject ${subject.subjectId} is verified but ${failed.length} check(s) failed`);
     }
@@ -386,6 +422,23 @@ export function validateClaimVerificationRecord(
   return candidate;
 }
 
+/**
+ * The request-basis candidates of a verified subject whose value another,
+ * non-request candidate verified. Empty unless the subject is verified.
+ */
+export function setAsideRequestCandidates(
+  subject: SubjectVerification,
+): ReadonlySet<CandidateVerification> {
+  if (subject.verdict !== 'verified') return new Set();
+  const verifiedFacts = subject.candidates.filter(
+    (entry) => entry.verdict === 'verified' && entry.basis !== 'request',
+  );
+  if (verifiedFacts.length === 0) return new Set();
+  return new Set(
+    subject.candidates.filter((entry) => entry.basis === 'request' && entry.verdict !== 'verified'),
+  );
+}
+
 /** Parse and validate a claim verification record from unknown JSON. */
 export function parseClaimVerificationRecord(input: unknown): ClaimVerificationRecord {
   return validateClaimVerificationRecord(ClaimVerificationRecord.parse(input));
@@ -420,14 +473,17 @@ export function assessmentForSubject(
 ): VerificationAssessment | undefined {
   const packetId = subject.packetIds[0];
   if (packetId === undefined) return undefined;
+  const setAside = setAsideRequestCandidates(subject);
   const checks: VerificationCheck[] = [
     ...subject.checks,
-    ...subject.candidates.flatMap((candidateVerdict) =>
-      candidateVerdict.checks.map((check) => ({
-        ...check,
-        subjectFactId: candidateVerdict.factId,
-      })),
-    ),
+    ...subject.candidates
+      .filter((entry) => !setAside.has(entry))
+      .flatMap((candidateVerdict) =>
+        candidateVerdict.checks.map((check) => ({
+          ...check,
+          subjectFactId: candidateVerdict.factId,
+        })),
+      ),
     ...subject.conflicts.flatMap((conflict) => conflict.checks),
   ];
   return validateVerificationAssessment({

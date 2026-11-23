@@ -27,10 +27,16 @@
  *   `unverifiable`. No model provider is coupled to the core service, and
  *   the reviewer sees only the passage, the field metadata, and the proposed
  *   value — never tools, the filesystem, or the network.
- * - Source retrieval and authority validation for sources OUTSIDE the saved
- *   manifest (agency databases, commercial lookups, scout-proposed URLs)
- *   belong to PB-039. Claims citing such sources are `unverifiable` here,
- *   with the source named in the record.
+ * - A lookup record saved and hash-checked before the run (a County or FEMA
+ *   layer export) is confirmed through an injected saved-record reader
+ *   (PB-058): the reader re-derives the field's value from the record and the
+ *   claim verifies only when it matches. Without a reader those claims stay
+ *   `unverifiable`. A value the request itself supplied is checked against
+ *   the request and never verifies on that alone.
+ * - Source retrieval and authority validation for other sources outside the
+ *   saved manifest (live agency queries, commercial lookups, scout-proposed
+ *   URLs) belong to PB-039. Claims citing such sources are `unverifiable`
+ *   here, with the source named in the record.
  * - Negative statuses (`not-found`, `unavailable`, `not-applicable`,
  *   `requires-document`) are never converted into verified absences. Their
  *   required support form is checked; the substantive claim itself stays
@@ -73,6 +79,7 @@ import {
   type ClaimVerificationCounts,
   type ClaimVerificationRecord,
   type CandidateVerification,
+  type ClaimBasis,
   type ConflictVerification,
   type SubjectVerification,
   type SupportReviewerIdentity,
@@ -135,6 +142,55 @@ export interface PassageSupportReviewer {
   version: string;
   reviewSupport(request: PassageSupportRequest): PassageSupportReview;
 }
+
+/** What verification asks a saved-record reader about one claim (PB-058). */
+export interface SavedRecordRequest {
+  fieldId: string;
+  /** The stored source the fact cites. */
+  source: SourceRecord;
+  /** The fact's locator, e.g. `OBJECTID 90979` or `FLD_AR_ID 06019C_1414`. */
+  locator: string;
+  /** The task's validated subject, so a record can be tied to the subject parcel. */
+  subject: ResearchRequest['subject'];
+}
+
+/**
+ * The reader's answer. `not-mine` means the reader holds no saved record for
+ * this source, and verification goes on as if no reader were configured.
+ */
+export type SavedRecordDerivation =
+  | { outcome: 'not-mine' }
+  /** The reader holds the source but cannot read it as saved (missing, changed bytes, bad shape). */
+  | { outcome: 'unreadable'; reason: string }
+  /** The record was read, but it does not yield a value for this field and locator. */
+  | { outcome: 'not-derivable'; reason: string }
+  | {
+      outcome: 'derived';
+      /** The value the record yields for the field, by the rule that produced the fact. */
+      value: string;
+      /** The saved record's identity: its manifest entry and confirmed SHA-256. */
+      recordId: string;
+      sha256: string;
+      /** Which attributes the value came from, at summary level. */
+      rule: string;
+    };
+
+/**
+ * The injected saved-record boundary (PB-058). A reader re-derives a field's
+ * value from a lookup record saved and hash-checked before the run, so a
+ * claim citing that record can be confirmed without a support reviewer. Like
+ * the reviewer, no reader is coupled to this module; each evaluation case
+ * injects one over its own saved sources.
+ */
+export interface SavedRecordReader {
+  name: string;
+  version: string;
+  rederive(request: SavedRecordRequest): SavedRecordDerivation;
+}
+
+/** The request source a stage records for customer-supplied values. */
+const isRequestSource = (source: SourceRecord): boolean =>
+  source.citation.startsWith('inputs/research-request.json');
 
 /**
  * A review call that returned no verdict (PB-051). A reviewer reports one by
@@ -223,6 +279,8 @@ export interface ClaimVerificationOptions {
   typedValueMappings?: TypedValueMapping[];
   /** Injected support reviewer; without one, support is never asserted. */
   reviewer?: PassageSupportReviewer;
+  /** Injected saved-record reader (PB-058); without one, lookup claims stay unverifiable. */
+  recordReader?: SavedRecordReader;
   /**
    * Required run date hashed into the verification identity — never defaulted
    * to the wall clock, so identical inputs reproduce identical artifacts.
@@ -402,8 +460,10 @@ export function verifySubjectClaims(
   options: {
     typedValueMappings: TypedValueMapping[];
     reviewer: PassageSupportReviewer | null;
+    recordReader?: SavedRecordReader | null;
   },
 ): SubjectVerification {
+  const recordReader = options.recordReader ?? null;
   const { state } = support;
   const checks: VerificationCheck[] = [];
   const notes: string[] = [];
@@ -480,6 +540,7 @@ export function verifySubjectClaims(
         support,
         packet,
         options.reviewer,
+        recordReader,
       ),
     );
   }
@@ -494,6 +555,7 @@ export function verifySubjectClaims(
         support,
         packet,
         options.reviewer,
+        recordReader,
       ),
     );
   }
@@ -526,14 +588,38 @@ export function verifySubjectClaims(
     })
     .map((conflict) => verifyConflict(conflict, candidateByEvidence));
 
+  // A value supplied by the request is never verified by itself, but it does
+  // not hold back a field whose other evidence verified that same value.
+  const verifiedValues = new Set(
+    candidates
+      .filter((entry) => entry.result.verdict === 'verified' && entry.result.basis !== 'request')
+      .map((entry) => normalizeQuoted(entry.fact.value)),
+  );
+  const setAside = (entry: CandidateOutcome): boolean =>
+    entry.result.basis === 'request' &&
+    entry.result.verdict !== 'verified' &&
+    verifiedValues.has(normalizeQuoted(entry.fact.value));
+  for (const entry of candidates.filter(setAside)) {
+    notes.push(
+      `Fact ${entry.fact.factId} restates the request's own value, which other evidence verified; it is kept as ${entry.result.verdict} and does not set the field's verdict.`,
+    );
+  }
+
   // Packet-level claims: status form, the substantive limit of negative
   // statuses, and — for value-bearing statuses — that the packet value is
   // anchored in a VERIFIED candidate carrying that exact value.
-  const signals: ClaimVerdict[] = candidates.map((entry) => entry.result.verdict);
+  const signals: ClaimVerdict[] = candidates
+    .filter((entry) => !setAside(entry))
+    .map((entry) => entry.result.verdict);
   signals.push(...earlySignals);
   signals.push(...conflicts.map((conflict) => conflict.verdict));
   if (packet !== undefined) {
-    const packetOutcome = verifyPacketClaims(packet, field, candidates, state);
+    const packetOutcome = verifyPacketClaims(
+      packet,
+      field,
+      candidates.filter((entry) => !setAside(entry)),
+      state,
+    );
     checks.push(...packetOutcome.checks);
     // Failed packet checks carry their own verdicts, as do the anchored facts
     // of a value-bearing packet.
@@ -765,11 +851,13 @@ function verifyCandidate(
   support: ClaimVerificationSupport,
   packet: ResearchPacket | undefined,
   reviewer: PassageSupportReviewer | null,
+  recordReader: SavedRecordReader | null,
 ): CandidateOutcome {
   const checks: VerificationCheck[] = [];
   const add = (suffix: string, method: VerificationMethod, passed: boolean, note: string): void => {
     checks.push(makeCheck(checkId(fact.factId, suffix), method, passed, note));
   };
+  let basis: ClaimBasis | undefined;
   const candidate = (verdict: ClaimVerdict, lowConfidenceOcr: boolean): CandidateOutcome => ({
     ...(evidenceId !== undefined ? { evidenceId } : {}),
     fact,
@@ -779,10 +867,58 @@ function verifyCandidate(
       sourceId: fact.sourceId,
       ...(fact.supportingLocator !== undefined ? { locator: fact.supportingLocator } : {}),
       lowConfidenceOcr,
+      ...(basis !== undefined ? { basis } : {}),
       verdict,
       checks,
     },
   });
+
+  // A saved lookup record (PB-058): the value is re-derived from the
+  // hash-checked record by the rule that produced it, and no reviewer is asked.
+  const fromSavedRecord = (
+    derived: Exclude<SavedRecordDerivation, { outcome: 'not-mine' }>,
+  ): CandidateOutcome => {
+    if (derived.outcome === 'unreadable') {
+      add(
+        'record',
+        'source-consistency',
+        false,
+        `the saved record cannot be read: ${trimNote(derived.reason)}`,
+      );
+      return candidate('unverifiable', false);
+    }
+    if (derived.outcome === 'not-derivable') {
+      add(
+        'record',
+        'derivation-recomputed',
+        false,
+        `the saved record does not yield this field: ${trimNote(derived.reason)}`,
+      );
+      return candidate('unsupported', false);
+    }
+    add(
+      'record',
+      'source-consistency',
+      true,
+      `${fact.supportingLocator} resolves to saved record ${derived.recordId} (sha256 ${derived.sha256}), re-read and hash-checked by ${recordReader!.name} ${recordReader!.version}.`,
+    );
+    const matches = normalizeQuoted(derived.value) === normalizeQuoted(fact.value);
+    add(
+      'rederived',
+      'derivation-recomputed',
+      matches,
+      matches
+        ? `re-derived from the record (${trimNote(derived.rule)}): the value matches.`
+        : `re-derived from the record (${trimNote(derived.rule)}): the record gives "${trimNote(derived.value)}", not the claimed value.`,
+    );
+    if (!matches) return candidate('contradicted', false);
+    if (typedValue !== undefined) {
+      const typed = checkTypedValue(typedValue, field, normalizeQuoted(derived.value), false);
+      add('typed', 'catalog-rule', typed.passed, typed.note);
+      if (!typed.passed) return candidate(typed.verdictIfFailed, false);
+    }
+    return candidate('verified', false);
+  };
 
   // Scope: the subject must be a requested field of this task (the store
   // enforces this on write; verification re-proves it on read).
@@ -815,6 +951,30 @@ function verifyCandidate(
     );
     return candidate('unverifiable', false);
   }
+  if (isRequestSource(source)) {
+    basis = 'request';
+    const supplied = requestValueAt(support.request, locator);
+    const matches =
+      supplied !== undefined && normalizeQuoted(supplied) === normalizeQuoted(fact.value);
+    add(
+      'request',
+      'source-consistency',
+      matches,
+      matches
+        ? `the value is the request's own ${locator}.`
+        : supplied === undefined
+          ? `the request has no value at ${locator ?? '(no locator)'}, so the claimed request value cannot be found`
+          : `the request's ${locator} is not the claimed value`,
+    );
+    if (!matches) return candidate('unsupported', false);
+    add(
+      'request-only',
+      'source-consistency',
+      false,
+      'a value the request supplied is not evidence of itself; it stays unverifiable unless other evidence confirms it',
+    );
+    return candidate('unverifiable', false);
+  }
   if (locator === undefined || locator.trim() === '') {
     add(
       'locator',
@@ -824,6 +984,19 @@ function verifyCandidate(
     );
     return candidate('unverifiable', false);
   }
+  if (assigned === undefined && recordReader !== null) {
+    const derived = recordReader.rederive({
+      fieldId: subjectId,
+      source,
+      locator,
+      subject: support.request.subject,
+    });
+    if (derived.outcome !== 'not-mine') {
+      basis = 'saved-record';
+      return fromSavedRecord(derived);
+    }
+  }
+  basis = 'document-passage';
   const resolvedRef = assigned !== undefined ? documentRef(assigned) : undefined;
   if (assigned === undefined || resolvedRef === undefined || source.citation !== resolvedRef) {
     add(
@@ -968,6 +1141,14 @@ function verifyCandidate(
   return candidate('unsupported', false);
 }
 
+/** The request's own value at a `subject.<key>` locator, when it holds a plain one. */
+function requestValueAt(request: ResearchRequest, locator: string | undefined): string | undefined {
+  const match = locator === undefined ? null : /^subject\.([A-Za-z]+)$/.exec(locator.trim());
+  if (match === null) return undefined;
+  const value: unknown = (request.subject as Record<string, unknown>)[match[1]!];
+  return typeof value === 'string' || typeof value === 'number' ? String(value) : undefined;
+}
+
 const trimNote = (text: string): string => {
   const trimmed = text.trim();
   if (trimmed === '') return '(no rationale given)';
@@ -1034,8 +1215,22 @@ function checkTypedValue(
   };
 }
 
-/** Stored source IDs that no confirmed workspace document backs. */
-function unresolvedSourceRecords(support: ClaimVerificationSupport): Set<string> {
+/**
+ * Stored source IDs that no confirmed workspace document backs and no saved
+ * lookup record resolved for any claim. The request itself is not one: it is
+ * checked directly, not retrieved.
+ */
+function unresolvedSourceRecords(
+  support: ClaimVerificationSupport,
+  subjects: readonly SubjectVerification[],
+): Set<string> {
+  const fromRecords = new Set(
+    subjects.flatMap((subject) =>
+      subject.candidates
+        .filter((entry) => entry.basis === 'saved-record')
+        .map((entry) => entry.sourceId),
+    ),
+  );
   const unresolved = new Set<string>();
   const isDocumentSource = (source: SourceRecord): boolean => {
     for (const document of support.documents.values()) {
@@ -1044,7 +1239,13 @@ function unresolvedSourceRecords(support: ClaimVerificationSupport): Set<string>
     return false;
   };
   for (const source of support.state.sources) {
-    if (!isDocumentSource(source)) unresolved.add(source.sourceId);
+    if (
+      !isDocumentSource(source) &&
+      !fromRecords.has(source.sourceId) &&
+      !isRequestSource(source)
+    ) {
+      unresolved.add(source.sourceId);
+    }
   }
   return unresolved;
 }
@@ -1171,7 +1372,11 @@ function verifyTaskClaimsChecked(
             }
           },
         };
-  const verifierOptions = { typedValueMappings, reviewer };
+  const recordReader = options.recordReader ?? null;
+  const recordReaderIdentity: SupportReviewerIdentity | null = recordReader
+    ? { name: recordReader.name, version: recordReader.version }
+    : null;
+  const verifierOptions = { typedValueMappings, reviewer, recordReader };
   const subjects = [...subjectIds]
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((subjectId) => verifySubjectClaims(subjectId, support, verifierOptions));
@@ -1188,11 +1393,20 @@ function verifyTaskClaimsChecked(
   const limitations: string[] = [];
   if (options.reviewer === undefined) {
     limitations.push(
-      'No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.',
+      recordReader === null
+        ? 'No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.'
+        : 'No support reviewer was configured: no document passage could be verified, only checked for retrieval, quotation, and form.',
+    );
+  }
+  if (recordReader !== null) {
+    limitations.push(
+      `Saved-record reader ${recordReader.name} ${recordReader.version}: a claim with basis saved-record is verified when the value re-derived from its hash-checked lookup record matches. No reviewer judged it, and the record is only as current as its saved copy.`,
     );
   }
   limitations.push(
-    'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.',
+    recordReader === null
+      ? 'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.'
+      : 'Source retrieval and authority validation outside the saved manifest and the saved lookup records belong to PB-039; claims citing such sources are unverifiable here.',
   );
   // Failed calls first, then skipped ones, each by category: a stable order.
   const reviewFailures = [...failedReviews.values()].sort((a, b) =>
@@ -1211,6 +1425,7 @@ function verifyTaskClaimsChecked(
       ocrPath: options.ocrPath ?? null,
       typedValueMappings,
       reviewer: reviewerIdentity,
+      recordReader: recordReaderIdentity,
       verifiedOn: options.verifiedOn,
     }),
     taskId: options.taskId,
@@ -1219,10 +1434,11 @@ function verifyTaskClaimsChecked(
     ocrPath: options.ocrPath ?? null,
     typedValueMappings,
     reviewer: reviewerIdentity,
+    ...(recordReaderIdentity !== null ? { recordReader: recordReaderIdentity } : {}),
     verifiedOn: options.verifiedOn,
     subjects,
     counts,
-    unresolvedSourceIds: [...unresolvedSourceRecords(support)].sort(),
+    unresolvedSourceIds: [...unresolvedSourceRecords(support, subjects)].sort(),
     limitations,
   });
   const bytes = canonicalJson(record);
