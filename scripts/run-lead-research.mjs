@@ -15,6 +15,7 @@
  * saved plan and coverage are the resume point — the next drive of a
  * RESUMED workspace is a new authorization's business.
  */
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { loadEnvFile } from 'node:process';
@@ -33,6 +34,7 @@ import { realAgentDispatch } from '../dist/orchestration/lead-dispatch.js';
 import { ClaudeSupportReviewer } from '../dist/harness/claude-support-reviewer.js';
 import { createClaudeRuntimeFromEnv } from '../dist/harness/claude-adapter.js';
 import { parseResearchRequest } from '../dist/schemas/research-request.js';
+import { pacificDate } from '../dist/evaluation/run-case.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -74,7 +76,9 @@ try {
     `the authorization does not parse: ${error instanceof Error ? error.message : String(error)}`,
   );
 }
-const runDate = flag('--decided-on') ?? new Date().toISOString().slice(0, 10);
+// The default run date follows the runner's convention (Pacific-local calendar),
+// so a same-day authorization is valid through its own local day.
+const runDate = flag('--decided-on') ?? pacificDate(new Date());
 if (authorization.date !== runDate) {
   fail(
     `the authorization is dated ${authorization.date} but the run date is ${runDate}; ` +
@@ -104,7 +108,13 @@ const elapsedMs =
   flag('--elapsed-minutes') !== undefined
     ? Number(flag('--elapsed-minutes')) * 60_000
     : 30 * 60_000;
-const budgetLimits = budgetLimitsFromAuthorization(authorization, elapsedMs);
+const { limits: budgetLimits, maxRequests } = budgetLimitsFromAuthorization(
+  authorization,
+  elapsedMs,
+);
+const authorizationSha256 = createHash('sha256')
+  .update(readFileSync(authorizationPath))
+  .digest('hex');
 
 let supportReviewer;
 try {
@@ -118,12 +128,13 @@ try {
   // refuses a second drive of the same workspace.
   writeAttemptMarker(workspace, {
     taskId: request.taskId,
-    authorizationSha256: `${authorization.ceilingUsd}:${authorization.maxRequests}:${authorization.date}`,
+    authorizationSha256,
     startedAt: new Date().toISOString(),
   });
   console.log(
     `PB-066 Lead run: task ${request.taskId}, ceiling $${authorization.ceilingUsd}, ` +
-      `${authorization.maxRequests} requests, by ${authorization.authorizedBy}`,
+      `${maxRequests} requests, by ${authorization.authorizedBy} ` +
+      `(authorization sha256 ${authorizationSha256.slice(0, 16)}…)`,
   );
   try {
     const result = await runLeadResearch(workspace, {
@@ -131,6 +142,7 @@ try {
       taskId: request.taskId,
       inputBundleRoot: resolve(bundleRoot),
       budgetLimits,
+      maxRequests,
       dispatch: realAgentDispatch,
       supportReviewer,
       verifiedOn: runDate,
@@ -143,6 +155,9 @@ try {
       steps: result.steps,
       rounds: result.rounds,
       coverage: result.coverage,
+      ...(result.compilationLimitations !== undefined
+        ? { compilationLimitations: result.compilationLimitations }
+        : {}),
       ...(result.researchResultPath !== undefined
         ? { researchResultPath: result.researchResultPath }
         : {}),

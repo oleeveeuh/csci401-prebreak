@@ -143,19 +143,25 @@ export function writeReceipt(workspacePath: string, receipt: Record<string, unkn
   return LEAD_RECEIPT_FILE;
 }
 
-/** The budget limits ONE authorization pays for: its ceiling and request
- * cap become the run's own hard bounds. */
+/** The budget ONE authorization pays for: its ceiling becomes the run's
+ * cost bound, and its request cap is returned for the driver to enforce —
+ * BudgetLimits has no request dimension, so the driver counts launches
+ * against `maxRequests` itself (PB-066 review). */
 export function budgetLimitsFromAuthorization(
   authorization: LeadAuthorization,
   elapsedMs: number,
-): BudgetLimits {
+): { limits: BudgetLimits; maxRequests: number } {
   return {
-    maxResearchRounds: 10,
-    maxDelegationDepth: 1,
-    maxTokens: 4_000_000,
-    maxToolCalls: 2_000,
-    maxElapsedMs: elapsedMs,
-    maxEstimatedCostUsd: authorization.ceilingUsd,
+    limits: {
+      // Rounds are bounded by requests, and the plan caps rounds at 64.
+      maxResearchRounds: Math.min(64, Math.max(1, authorization.maxRequests)),
+      maxDelegationDepth: 1,
+      maxTokens: 4_000_000,
+      maxToolCalls: 2_000,
+      maxElapsedMs: elapsedMs,
+      maxEstimatedCostUsd: authorization.ceilingUsd,
+    },
+    maxRequests: authorization.maxRequests,
   };
 }
 
@@ -170,6 +176,9 @@ export interface LeadResearchOptions {
   budgetLimits: BudgetLimits;
   /** The real-agent dispatcher; the default step launch when omitted. */
   dispatch?: LeadDispatch;
+  /** The authorization's request cap; the driver stops the loop when the
+   * launches spent reach it (BudgetLimits has no request dimension). */
+  maxRequests?: number;
   /** Optional support reviewer; verification runs either way. */
   supportReviewer?: PassageSupportReviewer;
   verifiedOn: IsoDate;
@@ -192,6 +201,8 @@ export interface LeadResearchResult {
   /** The last verification record, when verification ran. */
   verificationPath?: string;
   ingestionBatchId?: string;
+  /** Why fields were not compiled into the result (declared, never silent). */
+  compilationLimitations?: string[];
 }
 
 /** Compile the prepared research result from what ingestion adopted.
@@ -209,6 +220,15 @@ function compilePreparedInput(
   const decisions: unknown[] = [];
   const limitations: string[] = [];
   for (const fieldId of request.requestedFieldIds) {
+    // Stored conflicts cannot be silently resolved by export: a field with
+    // recorded disagreement is a declared limitation, not an evidenced
+    // finding (PB-066 review).
+    if (state.conflicts.some((conflict) => conflict.subjectId === fieldId)) {
+      limitations.push(
+        `${fieldId}: stored conflicts are not compiled by the deterministic builder`,
+      );
+      continue;
+    }
     // The packets live as files (sha256(fieldId)-attempt.json); the latest
     // attempt per field is what ingestion adopted.
     const fieldHash = createHash('sha256').update(fieldId).digest('hex');
@@ -245,11 +265,25 @@ function compilePreparedInput(
       limitations.push(`${fieldId}: no ingested evidence carries the packet's value`);
       continue;
     }
+    // The finding must match the coverage status the Lead recorded from the
+    // packet, and the export refuses findings whose evidence values
+    // disagree with the claimed value: when a packet claims "evidenced"
+    // while its ingested evidence carries a second, different value, the
+    // field is a declared limitation (the disagreement goes to a person or
+    // a synthesis pass), never silently converted (PB-066 review).
+    const distinctValues = new Set(items.map((item) => item.fact.value));
+    if (distinctValues.size > 1) {
+      limitations.push(
+        `${fieldId}: the packet claims ${packet.resolutionStatus} but the ingested evidence ` +
+          `carries ${distinctValues.size} different values; the disagreement is not compiled`,
+      );
+      continue;
+    }
     decisions.push({
       finding: {
         status: 'evidenced',
         fieldId,
-        value: { kind: 'text', value: packet.value },
+        value: { kind: 'text', value: items[0]!.fact.value },
         sourceIds: [...new Set(items.map((item) => item.fact.sourceId))],
         inputFactIds: [],
         candidates: [],
@@ -274,15 +308,30 @@ export async function runLeadResearch(
   options: LeadResearchOptions,
 ): Promise<LeadResearchResult> {
   assertLeadOwnsCoverage(workspacePath);
-  // A resumed drive continues the SAME budget — and when the caller's
-  // limits are a raise (a new authorization paying for the continuation),
-  // the persisted exhaustion from the old ceiling is cleared and the new
-  // limits take over; the raise is recorded in the plan's history.
+  // A resumed drive continues the SAME budget. Persisted exhaustion is
+  // cleared ONLY when the caller's new limits differ AND the spent totals
+  // fit within them — the new authorization actually pays for the
+  // continuation. Resuming with identical limits keeps the exhaustion (the
+  // run stops cleanly again); limits that do not cover the totals refuse.
   const existing = loadLeadState(workspacePath);
   if (existing.ok && existing.state.plan !== undefined) {
     const plan = existing.state.plan;
     const limitsChanged = JSON.stringify(plan.limits) !== JSON.stringify(options.budgetLimits);
-    if (limitsChanged || plan.budget.exhaustion !== undefined) {
+    if (limitsChanged) {
+      const totals = plan.budget.totals;
+      const fits =
+        totals.researchRounds <= options.budgetLimits.maxResearchRounds &&
+        totals.inputTokens <= options.budgetLimits.maxTokens &&
+        totals.outputTokens <= options.budgetLimits.maxTokens &&
+        totals.toolCalls <= options.budgetLimits.maxToolCalls &&
+        totals.elapsedMs <= options.budgetLimits.maxElapsedMs &&
+        totals.estimatedCostUsd <= options.budgetLimits.maxEstimatedCostUsd;
+      if (!fits) {
+        throw new LeadRunError(
+          "the caller's run budget does not cover the totals already spent; " +
+            'nothing was run — raise the limits above the spent totals to continue',
+        );
+      }
       const next = {
         ...plan,
         limits: options.budgetLimits,
@@ -294,11 +343,7 @@ export async function runLeadResearch(
             revision: plan.revision + 1,
             at: (options.now ?? (() => new Date()))().toISOString(),
             reason: 'the caller set the run budget for this drive',
-            changes: [
-              limitsChanged
-                ? "limits replaced with the caller's run budget"
-                : 'persisted exhaustion cleared by the raised run budget',
-            ],
+            changes: ['limits replaced; persisted exhaustion cleared by the raised run budget'],
           },
         ],
       };
@@ -364,11 +409,29 @@ export async function runLeadResearch(
       finalizeFieldCoverage(workspacePath);
       break;
     }
+    // The authorization's request cap: each step is one launch, and the
+    // driver refuses to spend beyond it (PB-066 review).
+    if (options.maxRequests !== undefined && steps >= options.maxRequests) {
+      outcome = 'budget-exhausted';
+      const before = lastSummary?.coverage;
+      finalizeFieldCoverage(workspacePath);
+      void before;
+      break;
+    }
   }
   let researchResultPath: string | undefined;
+  let compilationLimitations: string[] | undefined;
   if (outcome === 'finished') {
     const preparedInput = compilePreparedInput(workspacePath, options.taskId);
-    if (preparedInput !== undefined) {
+    // The result saves only when EVERY completed field compiled consistently
+    // (the export requires it): any declared limitation means no artifact —
+    // a partial result would misrepresent the run. The limitations ride on
+    // the result object and the CLI's receipt, so nothing is silent.
+    if (
+      preparedInput !== undefined &&
+      preparedInput.decisions.length > 0 &&
+      preparedInput.limitations.length === 0
+    ) {
       const prepared = prepareEvidenceOutput(workspacePath, options.taskId, {
         patchId: preparedInput.patchId,
         decisions: preparedInput.decisions,
@@ -383,6 +446,13 @@ export async function runLeadResearch(
         supportingPaths: [...new Set([...prepared.supportingPaths, extracted.relativePath])],
       });
       researchResultPath = saved.relativePath;
+    }
+    // Why the deliverable is smaller than the request — recorded, never
+    // dropped silently (PB-066 review).
+    if (preparedInput !== undefined && preparedInput.limitations.length > 0) {
+      compilationLimitations = preparedInput.limitations;
+    } else if (preparedInput === undefined) {
+      compilationLimitations = ['no packet compiled into a finding; no research result was saved'];
     }
   }
   return {
@@ -399,5 +469,6 @@ export async function runLeadResearch(
     ...(researchResultPath !== undefined ? { researchResultPath } : {}),
     ...(verificationPath !== undefined ? { verificationPath } : {}),
     ...(ingestionBatchId !== undefined ? { ingestionBatchId } : {}),
+    ...(compilationLimitations !== undefined ? { compilationLimitations } : {}),
   };
 }

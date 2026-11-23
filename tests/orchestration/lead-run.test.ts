@@ -5,7 +5,7 @@
  * does not relaunch finished fields. Nothing here spends anything.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   HarnessRunResult,
@@ -143,7 +143,7 @@ let currentWorkspace: string | null = null;
 /** A hand-rolled scripted runtime: one valid packet per launch, counted. */
 function scriptedRuntime(
   taskId: string,
-  options: { failFirst?: boolean } = {},
+  options: { failFirst?: boolean; valueOverrides?: Record<string, string> } = {},
 ): {
   runtime: HarnessRuntime;
   launches: { role: string; tools: readonly string[]; task: string }[];
@@ -176,7 +176,46 @@ function scriptedRuntime(
         throw new HarnessRuntimeError('scripted launch failure', 'subagent-failed');
       }
       const fieldId = request.task.match(/Field: (\S+)\./)?.[1] ?? 'unknown';
-      const packet = packetFor(taskId, fieldId, 1);
+      const packet = packetFor(taskId, fieldId, 1) as {
+        value?: string;
+        proposedFacts: {
+          factId: string;
+          value: string;
+          supportingPassage: string;
+          supportingLocator: string | undefined;
+          sourceId: string;
+          claimType: string;
+          derivation: string;
+        }[];
+        supportingPassages: {
+          factId: string;
+          sourceId: string;
+          passage: string;
+          locator: string | undefined;
+        }[];
+      };
+      // An override adds a SECOND, disagreeing fact to the packet while the
+      // packet still claims "evidenced": the deterministic builder must
+      // compile that as conflicting, never crash the export (PB-066 review).
+      const override = options.valueOverrides?.[fieldId];
+      if (override !== undefined) {
+        const primary = packet.proposedFacts[0]!;
+        packet.proposedFacts.push({
+          factId: `${primary.factId}-b`,
+          value: override,
+          supportingPassage: override,
+          supportingLocator: primary.supportingLocator,
+          sourceId: primary.sourceId,
+          claimType: primary.claimType,
+          derivation: primary.derivation,
+        });
+        packet.supportingPassages.push({
+          factId: `${primary.factId}-b`,
+          sourceId: primary.sourceId,
+          passage: override,
+          locator: primary.supportingLocator,
+        });
+      }
       return {
         finalText: JSON.stringify(packet),
         structured: undefined,
@@ -201,8 +240,9 @@ const reviewer = {
   reviewSupport: () => ({ outcome: 'supports' as const, rationale: 'stub' }),
 };
 
-const LIMITS = budgetLimitsFromAuthorization(
-  { ceilingUsd: 25, maxRequests: 100, authorizedBy: 'test', date: ON },
+const AUTHORIZATION = { ceilingUsd: 25, maxRequests: 100, authorizedBy: 'test', date: ON };
+const { limits: LIMITS, maxRequests: UNLIMITED_REQUESTS } = budgetLimitsFromAuthorization(
+  AUTHORIZATION,
   30 * 60_000,
 );
 
@@ -217,6 +257,7 @@ describe('PB-066: the Lead loop driver', () => {
       taskId,
       inputBundleRoot: bundle,
       budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
       dispatch: realAgentDispatch,
       supportReviewer: reviewer,
       verifiedOn: ON,
@@ -245,12 +286,14 @@ describe('PB-066: the Lead loop driver', () => {
     const first = scriptedRuntime(taskId);
     // A ceiling the first delegation's measured usage crosses, so the run
     // stops (budget-exhausted) after one finished field.
-    const tight = { ...LIMITS, maxEstimatedCostUsd: 0.0003 };
+    // An authorization paying for ONE request stops the run deterministically
+    // after one launch (the budget's request dimension, PB-066 review).
     const stopped = await runLeadResearch(ws, {
       runtime: first.runtime,
       taskId,
       inputBundleRoot: bundle,
-      budgetLimits: tight,
+      budgetLimits: LIMITS,
+      maxRequests: 1,
       dispatch: realAgentDispatch,
       supportReviewer: reviewer,
       verifiedOn: ON,
@@ -267,6 +310,7 @@ describe('PB-066: the Lead loop driver', () => {
       taskId,
       inputBundleRoot: bundle,
       budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
       dispatch: realAgentDispatch,
       supportReviewer: reviewer,
       verifiedOn: ON,
@@ -292,6 +336,7 @@ describe('PB-066: the Lead loop driver', () => {
       taskId,
       inputBundleRoot: bundle,
       budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
       dispatch: realAgentDispatch,
       supportReviewer: reviewer,
       verifiedOn: ON,
@@ -306,12 +351,50 @@ describe('PB-066: the Lead loop driver', () => {
       taskId,
       inputBundleRoot: bundle,
       budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
       dispatch: realAgentDispatch,
       supportReviewer: reviewer,
       verifiedOn: ON,
     });
     expect(resumed.outcome).toBe('finished');
     expect(resumed.researchResultPath).toBeDefined();
+  });
+
+  it('declares an evidenced packet whose evidence disagrees as a limitation, not a crash', async () => {
+    // A packet claims "evidenced" while its own facts carry a second,
+    // different value: the export would refuse that finding, so the
+    // deterministic builder declares the disagreement as a limitation and
+    // saves the result for the fields that do compile (PB-066 review).
+    const taskId = 'pb066-conflicting';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const { runtime } = scriptedRuntime(taskId, {
+      valueOverrides: { [ZONING_NAME]: 'A different recorded value.' },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    // No result artifact: a partial result would misrepresent the run. The
+    // disagreement is declared on the result object, never silent.
+    expect(result.researchResultPath).toBeUndefined();
+    expect(result.compilationLimitations).toHaveLength(1);
+    expect(result.compilationLimitations![0]).toContain(
+      'carries 2 different values; the disagreement is not compiled',
+    );
+    // The workspace skeleton ships an output/ directory; the assertion is
+    // that no research-result artifact was published into it.
+    const outputs = existsSync(join(ws, 'output'))
+      ? (await import('node:fs')).readdirSync(join(ws, 'output'))
+      : [];
+    expect(outputs).toEqual([]);
   });
 
   it('refuses a workspace whose coverage was advanced outside the Lead', async () => {

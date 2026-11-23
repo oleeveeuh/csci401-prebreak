@@ -14,6 +14,7 @@
  * One budget note: the dispatcher never sizes limits — the driver passes
  * the remaining wall clock of the ONE run budget.
  */
+import { createHash } from 'node:crypto';
 import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
 import { launchSpecialist } from './delegation-guard.js';
@@ -70,6 +71,16 @@ export type LeadDispatch = (input: LeadDispatchInput) => Promise<SubagentResult>
 
 /** The per-field task text: the field, the jurisdictions, the readable
  * documents, and the exact reply contract. */
+/** The packet's task identity: one assignment per field delegation. Ids
+ * cap at 128 characters, so a long composite falls back to a hash suffix —
+ * deterministic, and still unique per task/field pair (PB-066 review). */
+export function packetTaskId(taskId: string, fieldId: string): string {
+  const composite = `${taskId}:${fieldId}`;
+  if (composite.length <= 128) return composite;
+  const digest = createHash('sha256').update(composite).digest('hex').slice(0, 16);
+  return `${taskId.slice(0, 128 - digest.length - 1)}:${digest}`;
+}
+
 export function realAgentTask(state: LeadState, plan: LeadPlan, step: LeadStep): string {
   const field = step.fieldId;
   return [
@@ -78,7 +89,7 @@ export function realAgentTask(state: LeadState, plan: LeadPlan, step: LeadStep):
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
     `Readable documents: ${plan.availableDocumentIds.length > 0 ? plan.availableDocumentIds.join(', ') : 'none'}.`,
     'Reply with exactly one JSON Research Packet (packetVersion 1) whose catalogRowId is ' +
-      `"${field}" and whose task.taskId is "${state.taskId}:${field}" — one assignment per ` +
+      `"${field}" and whose task.taskId is "${packetTaskId(state.taskId, field)}" — one assignment per ` +
       'field delegation. Use resolutionStatus "not-researched" if you did no research, and the ' +
       'honest status otherwise. Do not invent sources or values.',
   ].join('\n');
@@ -101,7 +112,9 @@ export function realAgentDispatch(input: LeadDispatchInput): Promise<SubagentRes
     toolAllowlist: tools,
     limits: {
       maxElapsedMs: Math.max(1, maxElapsedMs),
-      maxOutputTokens: 4096,
+      // A complete packet with long cited passages is large; the runtime's
+      // own ceiling still bounds it, and the run budget bounds the cost.
+      maxOutputTokens: 16_384,
     },
   });
 }
