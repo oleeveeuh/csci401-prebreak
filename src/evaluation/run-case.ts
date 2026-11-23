@@ -78,6 +78,7 @@ import {
   describeSupportReviewFailures,
   verifyTaskClaims,
   type PassageSupportReviewer,
+  type SavedRecordReader,
 } from '../evidence/verify-claims.js';
 import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
 import {
@@ -146,6 +147,7 @@ import {
   sangerCodeStatuteResolver,
   sangerGisResolver,
   sangerJurisdictionResolver,
+  sangerSavedRecordReader,
   sangerZoningResolver,
 } from './sanger-resolvers.js';
 
@@ -227,6 +229,12 @@ export interface CaseResolvers {
   gis(context: CaseResolverContext): GisResolver;
   zoning(context: CaseResolverContext): ZoningPlanningResolver;
   law(context: CaseResolverContext): CodeStatuteResolver;
+  /**
+   * PB-058: re-derives lookup values from the case's saved, hash-checked
+   * records during claim verification. A case without one leaves those
+   * claims unverifiable.
+   */
+  savedRecords?(context: CaseResolverContext): SavedRecordReader;
 }
 
 export const SANGER_CASE_ID = 'sanger-run-01';
@@ -272,6 +280,7 @@ export function sangerCaseResolvers(): CaseResolvers {
     gis: ({ caseDir }) => sangerGisResolver(caseDir),
     zoning: (context) => sangerZoningResolver(context.caseDir, ordinance(context)),
     law: (context) => sangerCodeStatuteResolver(context.caseDir, ordinance(context)),
+    savedRecords: ({ caseDir }) => sangerSavedRecordReader(caseDir),
   };
 }
 
@@ -833,9 +842,16 @@ export async function runEvaluationCase(
   const reviewerInLive = (): PassageSupportReviewer | undefined => liveReviewer;
   const verificationLimitation = (): string => {
     const reviewer = reviewerInLive();
-    return reviewer === undefined
-      ? 'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.'
-      : `Claim verification used support reviewer ${reviewer.name} ${reviewer.version}: a 'verified' verdict rests on its structured review of one bounded model call per claim, not on deterministic proof.`;
+    const records =
+      options.resolvers.savedRecords === undefined
+        ? ''
+        : " A value read from a saved lookup record is 'verified' when the case's saved-record reader re-derives the same value from the hash-checked record; no reviewer judges it.";
+    if (reviewer === undefined) {
+      return records === ''
+        ? 'Claim verification ran without a support reviewer, so no claim is verified; verdicts are unverifiable, unsupported, or contradicted.'
+        : `Claim verification ran without a support reviewer, so no document passage is verified.${records}`;
+    }
+    return `Claim verification used support reviewer ${reviewer.name} ${reviewer.version}: a 'verified' verdict on a document passage rests on its structured review of one bounded model call per claim, not on deterministic proof.${records}`;
   };
   /**
    * A reviewer that itemizes its own spend (the PB-049 Claude adapter does;
@@ -1689,6 +1705,7 @@ export async function runEvaluationCase(
     // An adopted reading's evidence is a quotation; the typed reading is what
     // the claim asserts, so verification checks and reviews that value.
     const typedValueMappings = adopted.decisions.flatMap((decision) => decision.valueMappings);
+    const recordReader = options.resolvers.savedRecords?.(context);
     const verification = verifyTaskClaims(ws, {
       taskId,
       extractionPath: extracted.relativePath,
@@ -1697,6 +1714,7 @@ export async function runEvaluationCase(
       ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
       ...(options.diagnostics !== undefined ? { runId } : {}),
       ...(supportReviewer !== undefined ? { reviewer: supportReviewer } : {}),
+      ...(recordReader !== undefined ? { recordReader } : {}),
     });
     const spendingAfter = reviewerSpending(supportReviewer);
     if (spendingBefore !== null && spendingAfter !== null) {
@@ -1739,9 +1757,14 @@ export async function runEvaluationCase(
           : { name: supportReviewer.name, version: supportReviewer.version },
       counts: verification.record.counts,
       note:
-        supportReviewer === undefined
-          ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
-          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`,
+        (supportReviewer === undefined
+          ? recordReader === undefined
+            ? 'no support reviewer was configured, so no claim is verified; verdicts are retrieval, quotation, and form checks only'
+            : 'no support reviewer was configured, so no document passage is verified; its verdicts are retrieval, quotation, and form checks only'
+          : `support reviewer ${supportReviewer.name} ${supportReviewer.version}: one bounded model call per claim decided the semantic-support question; its name and version hash into the verification identity${reviewFailures === null ? '' : `. ${reviewFailures}`}`) +
+        (recordReader === undefined
+          ? ''
+          : `. Saved-record reader ${recordReader.name} ${recordReader.version} re-derived each lookup value from its hash-checked record; a match is verified without a reviewer`),
     };
     // The run record lists every source captured during the run (PB-064):
     // read now, after the stages, so mid-run captures are included.

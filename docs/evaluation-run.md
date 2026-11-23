@@ -80,9 +80,13 @@ resolver: ...`, with the case note (ownership, general plan, overlays,
    rule Jin's fixture driver applies; PB-040 may replace it), then
    `prepareEvidenceOutput`, PB-011 coverage transitions, `saveResearchResult`,
    and `readResearchResult` to prove the snapshot reads back.
-8. `verifyTaskClaims` with `verifiedOn` = the run date and no reviewer. Nothing
-   is `verified`; verdicts are `unverifiable`, `unsupported`, or
-   `contradicted`, and the record says so.
+8. `verifyTaskClaims` with `verifiedOn` = the run date, no reviewer, and the
+   case's saved-record reader (PB-058; `sangerSavedRecordReader` for Sanger).
+   No document passage is `verified`. A value read from a saved lookup record
+   (parcels, zoning, city limits, FEMA) is `verified` when the reader
+   re-derives the same value from the hash-checked record, with basis
+   `saved-record`. A value only the request supplied (`parcel.state`) stays
+   `unverifiable` with basis `request`. The record says all of this.
 9. `assemblage.json` links the task IDs with roles `anchor` (the configured
    anchor request file, `request-site.json`) and `identity`.
 

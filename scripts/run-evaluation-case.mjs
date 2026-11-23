@@ -387,7 +387,7 @@ for (const task of record.tasks) {
     console.log(`  verification: ${task.workspacePath}/${task.verificationPath}`);
     if (task.verification)
       console.log(
-        `    reviewer: ${task.verification.reviewer ? `${task.verification.reviewer.name} ${task.verification.reviewer.version}` : 'none (claims not verified)'}; ` +
+        `    reviewer: ${task.verification.reviewer ? `${task.verification.reviewer.name} ${task.verification.reviewer.version}` : 'none (no document passage verified)'}; ` +
           `counts ${JSON.stringify(task.verification.counts)}`,
       );
   }

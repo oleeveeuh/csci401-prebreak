@@ -1,5 +1,5 @@
 {
-  "auditId": "audit-6270b25bf29902e99afd2d1ac9ad0c69fd2240c359d6574670741059f163ac8c",
+  "auditId": "audit-6a74280cd6c8626f9e9e84534bc9e76a519cb11117ecc377165ea9ca3997da75",
   "auditedOn": "2026-11-15",
   "conclusions": [
     {
@@ -112,6 +112,6 @@
   ],
   "taskId": "pb049-reader-task",
   "verificationId": "claim-verify-451aaaa3ba696542",
-  "verificationPath": "verification/claim-62d9ac50d41b0defe6954f30e9602ed1a9f9278ff35629864edcfaa299b019d2.json",
-  "verificationSha256": "62d9ac50d41b0defe6954f30e9602ed1a9f9278ff35629864edcfaa299b019d2"
+  "verificationPath": "verification/claim-41aa1b91d1569bf72237b39dc52d928d5e753b4e25a159c24a1fd80985a41b06.json",
+  "verificationSha256": "41aa1b91d1569bf72237b39dc52d928d5e753b4e25a159c24a1fd80985a41b06"
 }

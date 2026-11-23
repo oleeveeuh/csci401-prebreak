@@ -23,6 +23,7 @@ Reads (through the existing verified readers, never raw file access):
 | OCR snapshot, exactly when OCR ran (the only place `ocr-page:N` comes from) | `readDocumentOcrFromContext` (PB-023)         |
 | Optional typed values to check                                              | caller-supplied `{ evidenceId, value }[]`     |
 | Optional support reviewer                                                   | caller-injected `PassageSupportReviewer`      |
+| Optional saved-record reader (PB-058)                                       | caller-injected `SavedRecordReader`           |
 
 Writes exactly one thing: the record,
 `verification/claim-<sha256>.json`, content-addressed and published once
@@ -37,6 +38,7 @@ const run = verifyTaskClaims(workspacePath, {
   ocrPath, // published PB-023 snapshot; omit exactly when OCR did not run
   typedValueMappings, // optional explicit typed values to check
   reviewer, // optional injected support reviewer (see below)
+  recordReader, // optional injected saved-record reader (PB-058, see below)
   verifiedOn: '2026-11-01', // REQUIRED — never defaulted to the wall clock
 });
 // run.record: ClaimVerificationRecord
@@ -58,7 +60,7 @@ boundary; the stakeholder finding-status enum is deliberately untouched.
 
 | Internal verdict | Meaning                                                                                                                                                                                                                                                                                                    | Advisory bridge |
 | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field.                                                                                                                             | `verified`      |
+| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field; or, for a saved lookup record (PB-058), the value re-derived from the hash-checked record matches.                          | `verified`      |
 | `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                                                                                 | `rejected`      |
 | `contradicted`   | The evidence supports an incompatible value (per the support review). Always preserved, never resolved into a winner.                                                                                                                                                                                      | `rejected`      |
 | `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, the support review call failed or was not attempted, or the claim's derivation cannot be re-run. | `needs-review`  |
@@ -79,9 +81,16 @@ The record's subjects are **requested catalog fields**. Each
 - packet-level checks (task identity, status form, value anchoring) and
   notes.
 
+Each candidate also records its **basis** (PB-058), the kind of evidence
+its verdict rests on: `document-passage` (a quoted document passage, judged
+by the reviewer), `saved-record` (a hash-checked lookup record, re-derived by
+the record reader), or `request` (a value the request itself supplied).
+
 Pre-PB-038 records — evidence items citing non-document sources, packets
 from any stage — parse and verify unchanged; their claims are honestly
-`unverifiable` here and their sources are listed in `unresolvedSourceIds`.
+`unverifiable` here and their sources are listed in `unresolvedSourceIds`,
+unless a saved-record reader resolves them (below). Records written before
+PB-058 carry no `basis`.
 
 ## Per-candidate checks, in order
 
@@ -138,6 +147,64 @@ interface PassageSupportReviewer {
 }
 ```
 
+### Saved lookup records (PB-058)
+
+Many site values are not quoted from a document. They are read from a
+lookup record saved before the run, such as a County parcel or zoning layer
+export or a FEMA flood-zone export, whose bytes are checked against the
+case's source manifest. A fact citing one has a locator such as
+`OBJECTID 90979` or `FLD_AR_ID 06019C_1414`, which no document resolves.
+
+When the caller injects a `SavedRecordReader`, a candidate whose locator
+resolves to no document is offered to it:
+
+```ts
+interface SavedRecordReader {
+  name: string;
+  version: string;
+  rederive(request: SavedRecordRequest): SavedRecordDerivation;
+}
+```
+
+The reader re-reads the saved record (hash-checked on every read) and
+re-derives the field's value by the same rule that produced the fact:
+
+| Reader outcome   | Checks                                                       | Verdict        |
+| ---------------- | ------------------------------------------------------------ | -------------- |
+| `not-mine`       | none; the candidate continues as if no reader were present   | (unchanged)    |
+| `unreadable`     | `record` failed: file missing, changed bytes, or bad shape   | `unverifiable` |
+| `not-derivable`  | `record` failed: no such feature, wrong parcel, split zone   | `unsupported`  |
+| `derived`, same  | `record` passed, `rederived` passed                          | `verified`     |
+| `derived`, other | `record` passed, `rederived` failed, naming the record value | `contradicted` |
+
+The `record` check names the manifest entry and its SHA-256. The
+`rederived` check (`derivation-recomputed`) names the attributes the value
+came from. No reviewer is asked, so the record's limitations say that a
+`saved-record` verdict rests on the re-derivation, and on a saved copy that
+is only as current as the day it was saved. The reader's `name`/`version`
+are hashed into the verification identity when one is injected.
+
+The Sanger case's reader is `sangerSavedRecordReader` in
+`src/evaluation/sanger-resolvers.ts`; it shares its value rules with the
+resolvers that propose those values. Sources fetched during a run are not
+saved records and are out of scope here.
+
+### Values the request supplied (PB-058)
+
+A fact whose source is the request itself (`inputs/research-request.json`)
+gets basis `request`. Its `request` check confirms the value is the
+request's own value at the cited `subject.<key>`; if it is not, the claim is
+`unsupported`. If it is, a failing `request-only` check keeps it
+`unverifiable`: a supplied value is not evidence of itself.
+
+When another, non-request candidate for the same field verified the same
+value, the request candidate is set aside: it keeps its own verdict, a note
+says so, and it does not set the field's verdict. If the request and the
+record disagree, nothing is set aside and the field stays `unverifiable`.
+The request's source is not listed in `unresolvedSourceIds`.
+
+### What the support reviewer receives
+
 The reviewer receives the field metadata (id, label, value kind), the
 packet's question and status, the cited passage, the proposed value, the
 typed value, and the OCR flag — never a runtime, tools, the filesystem, or
@@ -145,7 +212,8 @@ the network. The core service is coupled to no model provider; tests and
 demos inject deterministic reviewers, and a future model-backed adapter
 implements the same interface. The reviewer's `name`/`version` are hashed
 into the verification identity and every verdict cites its rationale. With
-no reviewer, nothing is ever `verified` — the run's limitations say so.
+no reviewer, no document passage is ever `verified` — the run's limitations
+say so.
 
 #### When a review call fails
 
@@ -272,13 +340,13 @@ duration, token usage, and cost appear nowhere in a record. Consequences:
 
 ## Boundaries
 
-| Stage           | Boundary                                                                                                                                                                                                                                                                   |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| PB-021          | Verification only READS the store. It never calls `appendEvidence`, never rewrites transactions, never upgrades evidence confidence, and leaves conflicts stored. `stateSha256` binds each record to the exact state it judged.                                            |
-| PB-019          | Export stays an explicit `prepareEvidenceOutput` decision. Verification writes nothing under `output/` and consumes nothing from it. Preparation without verification is exactly what the PB-021 docs warned: "schema validation is not independent factual verification." |
-| PB-035 / PB-037 | Valid PB-035 packets (and PB-037 scout sources, through the PB-021 handoff) enter the service as ordinary stored proposals. Scout-proposed sources carry no claims to verify; they are listed in `unresolvedSourceIds` for the next stage.                                 |
-| PB-039          | Source retrieval and authority validation OUTSIDE the saved manifest — agency databases, commercial lookups, scout URLs — belong to PB-039. Claims citing such sources are `unverifiable` here, never invented into findings, and the sources are named in the record.     |
-| PB-048          | Verification records are verdicts, not adopted facts. Output compilation (PB-048) is a future consumer that should treat `verified` as the only claim worth carrying into a dossier patch, with the record as its provenance.                                              |
+| Stage           | Boundary                                                                                                                                                                                                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| PB-021          | Verification only READS the store. It never calls `appendEvidence`, never rewrites transactions, never upgrades evidence confidence, and leaves conflicts stored. `stateSha256` binds each record to the exact state it judged.                                                                        |
+| PB-019          | Export stays an explicit `prepareEvidenceOutput` decision. Verification writes nothing under `output/` and consumes nothing from it. Preparation without verification is exactly what the PB-021 docs warned: "schema validation is not independent factual verification."                             |
+| PB-035 / PB-037 | Valid PB-035 packets (and PB-037 scout sources, through the PB-021 handoff) enter the service as ordinary stored proposals. Scout-proposed sources carry no claims to verify; they are listed in `unresolvedSourceIds` for the next stage.                                                             |
+| PB-039          | Source retrieval and authority validation OUTSIDE the saved manifest and the saved lookup records — live agency queries, commercial lookups, scout URLs — belong to PB-039. Claims citing such sources are `unverifiable` here, never invented into findings, and the sources are named in the record. |
+| PB-048          | Verification records are verdicts, not adopted facts. Output compilation (PB-048) is a future consumer that should treat `verified` as the only claim worth carrying into a dossier patch, with the record as its provenance.                                                                          |
 
 The advisory bridge (`assessmentForSubject`) also emits one existing-shape
 `VerificationAssessment` per packet-backed subject, so the Workspace Lead can
