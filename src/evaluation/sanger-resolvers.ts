@@ -38,6 +38,14 @@ import type {
 } from '../orchestration/zoning-planning.js';
 import { documentRef } from '../schemas/document-research.js';
 import type { SavedRecordDerivation, SavedRecordReader } from '../evidence/verify-claims.js';
+import {
+  loadUseTable,
+  parseUseTableLocator,
+  useTableItem,
+  type LoadedUseTable,
+  type UseTableSpec,
+} from '../documents/use-table.js';
+import { ALLOWED_USES_FIELD } from '../orchestration/allowed-uses.js';
 
 export const SANGER_APNS = ['332-080-39', '332-100-04', '332-100-22', '332-100-23'] as const;
 
@@ -77,6 +85,15 @@ function manifestEntry(bundleDir: string, id: string): ManifestEntry {
 
 /** Parse a saved file, refusing bytes that differ from what the manifest recorded. */
 function readSavedJson<T>(bundleDir: string, id: string, schema: z.ZodType<T>): T {
+  const { entry, bytes } = readSavedBytes(bundleDir, id);
+  try {
+    return schema.parse(JSON.parse(bytes.toString('utf8')));
+  } catch (error) {
+    throw new SavedSourceError(`${entry.file} is not in the expected shape: ${String(error)}`);
+  }
+}
+
+function readSavedBytes(bundleDir: string, id: string): { entry: ManifestEntry; bytes: Buffer } {
   const entry = manifestEntry(bundleDir, id);
   let bytes: Buffer;
   try {
@@ -90,11 +107,7 @@ function readSavedJson<T>(bundleDir: string, id: string, schema: z.ZodType<T>): 
   if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
     throw new SavedSourceError(`${entry.file} no longer matches its recorded SHA-256`);
   }
-  try {
-    return schema.parse(JSON.parse(bytes.toString('utf8')));
-  } catch (error) {
-    throw new SavedSourceError(`${entry.file} is not in the expected shape: ${String(error)}`);
-  }
+  return { entry, bytes };
 }
 
 function orUnavailable<T>(work: () => T, unavailable: (reason: string) => T): T {
@@ -497,12 +510,20 @@ const OBJECTID_LOCATOR = /^OBJECTID (\d+)$/;
  * Re-derives a lookup value from the bundle record its source and locator name,
  * through the same hash-checked read and value rule the resolver used. A source
  * is the bundle's when its citation and URL are a manifest entry's title and URL.
+ * PB-059: a Table 2-2 locator on the saved ordinance is re-derived from the
+ * table read by position this run, after the PDF's bytes are re-hashed.
  */
-export function sangerSavedRecordReader(bundleDir: string): SavedRecordReader {
+export function sangerSavedRecordReader(
+  bundleDir: string,
+  useTable?: LoadedUseTable,
+): SavedRecordReader {
   return {
     name: 'sanger-saved-records',
-    version: '1',
+    version: '2',
     rederive({ fieldId, source, locator, subject }): SavedRecordDerivation {
+      const tableCell = parseUseTableLocator(locator);
+      if (tableCell !== undefined)
+        return useTableCell(bundleDir, useTable, fieldId, source, tableCell);
       let entries: ManifestEntry[];
       try {
         entries = Manifest.parse(
@@ -622,6 +643,86 @@ export function sangerSavedRecordReader(bundleDir: string): SavedRecordReader {
         throw error;
       }
     },
+  };
+}
+
+// ─── Table 2-2 by position (PB-059) ──────────────────────────────────────────
+
+export const SANGER_USE_TABLE_SPEC: UseTableSpec = {
+  title: 'TABLE 2-2',
+  columns: ['AE', 'AL', 'A-1', 'A-2'],
+  // The table's own "Key to Permit Requirements".
+  codes: {
+    P: 'permitted use',
+    C: 'conditional use permit required',
+    D: "director's review and approval required",
+    TUP: 'temporary use permit required',
+  },
+  keyHeading: 'Key to Permit Requirements',
+};
+
+/** Table 2-2 of the saved Article 2 PDF, read by text position after a hash check. */
+export async function sangerUseTable(bundleDir: string): Promise<LoadedUseTable> {
+  const { entry, bytes } = readSavedBytes(bundleDir, ORDINANCE_ID);
+  return loadUseTable(
+    new Uint8Array(bytes),
+    { recordId: entry.id, sha256: entry.sha256 },
+    SANGER_USE_TABLE_SPEC,
+  );
+}
+
+function useTableCell(
+  bundleDir: string,
+  table: LoadedUseTable | undefined,
+  fieldId: string,
+  source: { citation: string },
+  cell: NonNullable<ReturnType<typeof parseUseTableLocator>>,
+): SavedRecordDerivation {
+  let entry: ManifestEntry;
+  try {
+    entry = manifestEntry(bundleDir, ORDINANCE_ID);
+  } catch {
+    return { outcome: 'not-mine' };
+  }
+  if (!source.citation.includes(`sha256:${entry.sha256}`)) return { outcome: 'not-mine' };
+  const notDerivable = (reason: string): SavedRecordDerivation => ({
+    outcome: 'not-derivable',
+    reason,
+  });
+  if (table === undefined) {
+    return { outcome: 'unreadable', reason: `${cell.title} was not read by position in this run` };
+  }
+  try {
+    readSavedBytes(bundleDir, ORDINANCE_ID);
+  } catch (error) {
+    if (error instanceof SavedSourceError) return { outcome: 'unreadable', reason: error.message };
+    throw error;
+  }
+  if (table.sha256 !== entry.sha256) {
+    return { outcome: 'unreadable', reason: `${cell.title} was read from other bytes` };
+  }
+  if (fieldId !== ALLOWED_USES_FIELD)
+    return notDerivable(`${cell.title} does not answer ${fieldId}`);
+  if (cell.title !== table.spec.title)
+    return notDerivable(`${cell.title} is not ${table.spec.title}`);
+  if (table.reading.refusals.length > 0) {
+    return notDerivable(`${cell.title} could not be read in full`);
+  }
+  const values = new Set(
+    table.reading.rows
+      .filter((row) => row.page === cell.page && row.use === cell.use)
+      .map((row) => useTableItem(row, cell.column, table.spec) ?? ''),
+  );
+  if (values.size === 0) return notDerivable(`page ${cell.page} has no row "${cell.use}"`);
+  if (values.size > 1) return notDerivable(`page ${cell.page} has rows "${cell.use}" that differ`);
+  const [value] = values;
+  if (value === '') return notDerivable(`"${cell.use}" is blank under ${cell.column}`);
+  return {
+    outcome: 'derived',
+    value: value!,
+    recordId: entry.id,
+    sha256: entry.sha256,
+    rule: `the ${cell.column} cell of row "${cell.use}" on page ${cell.page}, read by text position`,
   };
 }
 

@@ -148,8 +148,11 @@ import {
   sangerGisResolver,
   sangerJurisdictionResolver,
   sangerSavedRecordReader,
+  sangerUseTable,
   sangerZoningResolver,
 } from './sanger-resolvers.js';
+import { ALLOWED_USES_FIELD, ingestUseTable } from '../orchestration/allowed-uses.js';
+import type { LoadedUseTable } from '../documents/use-table.js';
 
 // ─── Errors ──────────────────────────────────────────────────────────────────
 
@@ -215,6 +218,8 @@ export interface CaseResolverContext {
   extractions: readonly DocumentExtraction[];
   sources: readonly CaseSourceStatus[];
   config: EvaluationCaseConfig;
+  /** PB-059: set once the case's use table has been read for this request. */
+  useTable?: LoadedUseTable;
 }
 
 /**
@@ -235,6 +240,11 @@ export interface CaseResolvers {
    * claims unverifiable.
    */
   savedRecords?(context: CaseResolverContext): SavedRecordReader;
+  /**
+   * PB-059: reads the land-use table standards.allowed_uses comes from, by text
+   * position. A case without one leaves the field to PB-033.
+   */
+  useTable?(context: CaseResolverContext): Promise<LoadedUseTable>;
 }
 
 export const SANGER_CASE_ID = 'sanger-run-01';
@@ -280,7 +290,8 @@ export function sangerCaseResolvers(): CaseResolvers {
     gis: ({ caseDir }) => sangerGisResolver(caseDir),
     zoning: (context) => sangerZoningResolver(context.caseDir, ordinance(context)),
     law: (context) => sangerCodeStatuteResolver(context.caseDir, ordinance(context)),
-    savedRecords: ({ caseDir }) => sangerSavedRecordReader(caseDir),
+    savedRecords: ({ caseDir, useTable }) => sangerSavedRecordReader(caseDir, useTable),
+    useTable: ({ caseDir }) => sangerUseTable(caseDir),
   };
 }
 
@@ -1389,6 +1400,26 @@ export async function runEvaluationCase(
       if (law !== undefined) {
         lawEvidenceIds = new Set(law.proposals.evidence.map((item) => item.evidenceId));
         ingestDeterministicDensity(ws, taskId, zoningDistricts[0]);
+        if (requested.includes(ALLOWED_USES_FIELD) && options.resolvers.useTable !== undefined) {
+          let note: string;
+          try {
+            const table = await options.resolvers.useTable(context);
+            context.useTable = table;
+            const result = ingestUseTable(ws, taskId, table, zoningDistricts);
+            if (result.kind === 'skipped') {
+              note = `PB-059 ${ALLOWED_USES_FIELD} not read from the use table: ${result.reason}`;
+            } else {
+              note = `PB-059 ${ALLOWED_USES_FIELD}: ${result.evidenceIds.length} uses read from ${table.spec.title}, column ${result.column}`;
+              const set = producers.get(ALLOWED_USES_FIELD) ?? new Set<string>();
+              set.add('PB-059');
+              producers.set(ALLOWED_USES_FIELD, set);
+            }
+          } catch (error) {
+            if (isInterrupt(error)) throw error;
+            note = `PB-059 ${ALLOWED_USES_FIELD} not read from the use table: ${describe(error)}`;
+          }
+          lawStage.note = [lawStage.note, note].filter((part) => part !== null).join('; ');
+        }
       }
     } else {
       task.stages.push({
