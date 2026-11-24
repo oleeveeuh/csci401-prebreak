@@ -189,6 +189,13 @@ The Sanger case's reader is `sangerSavedRecordReader` in
 resolvers that propose those values. Sources fetched during a run are not
 saved records and are out of scope here.
 
+PB-059 uses the same path for a use-table cell. A `standards.allowed_uses`
+item has a locator such as `TABLE 2-2, page 15, column AE, row "Single-Family
+Dwelling"`, which no document resolves. The Sanger reader (version 2) takes
+it when the fact's source cites the saved ordinance's SHA-256: it re-hashes
+the PDF and re-reads that cell from the table read by text position this run.
+Each list item is its own candidate, so the record names any item that fails.
+
 ### Values the request supplied (PB-058)
 
 A fact whose source is the request itself (`inputs/research-request.json`)

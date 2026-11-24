@@ -512,7 +512,7 @@ describe('PB-058: the Sanger dry run', () => {
         readFileSync(join(runDir, anchor.workspacePath!, anchor.verificationPath!), 'utf8'),
       ),
     );
-    expect(verification.recordReader).toEqual({ name: 'sanger-saved-records', version: '1' });
+    expect(verification.recordReader).toEqual({ name: 'sanger-saved-records', version: '2' });
     const byField = new Map(verification.subjects.map((subject) => [subject.subjectId, subject]));
     const fromRecords = [
       'land_use.base_zoning_code',
@@ -543,6 +543,6 @@ describe('PB-058: the Sanger dry run', () => {
         );
       }
     }
-    expect(anchor.verification!.note).toContain('Saved-record reader sanger-saved-records 1');
+    expect(anchor.verification!.note).toContain('Saved-record reader sanger-saved-records 2');
   }, 180_000);
 });

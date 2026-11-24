@@ -70,7 +70,8 @@ In file order (`request-p1.json`, `request-p2.json`, `request-p3.json`,
    normalization is always `indeterminate`; and
    (b) `standards.max_density` is skipped when `ingestDeterministicDensity`
    has already written arithmetic evidence into the store from the AE-zone
-   formula. Neither gate fires in dry-run mode.
+   formula, and `standards.allowed_uses` when `ingestUseTable` (PB-059) has
+   written its list. Neither gate fires in dry-run mode.
 6. Fields no stage covers get a per-field reason: `no producing stage or
 resolver: ...`, with the case note (ownership, general plan, overlays,
    sphere for Sanger), the GIS coverage gap, or the
@@ -86,7 +87,9 @@ resolver: ...`, with the case note (ownership, general plan, overlays,
    (parcels, zoning, city limits, FEMA) is `verified` when the reader
    re-derives the same value from the hash-checked record, with basis
    `saved-record`. A value only the request supplied (`parcel.state`) stays
-   `unverifiable` with basis `request`. The record says all of this.
+   `unverifiable` with basis `request`. The record says all of this. Each
+   `standards.allowed_uses` item is checked the same way, against its
+   Table 2-2 cell (see below).
 9. `assemblage.json` links the task IDs with roles `anchor` (the configured
    anchor request file, `request-site.json`) and `identity`.
 
@@ -193,6 +196,23 @@ that cannot be typed, is not `evidenced`, shares its field with another packet
 or a stored conflict stays remaining, and the field's reason says why. PB-040
 field discipline may replace these rules.
 
+`standards.allowed_uses` no longer depends on a model reading (PB-059). PB-020's
+text keeps reading order only, so a Table 2-2 row's permit codes lose their zone
+columns, and neither code nor a model can tell which zone a lone `P` is under.
+After PB-029, when the request asks for the field and the case has a
+`useTable` resolver, `sangerUseTable` re-reads the hash-checked Article 2 PDF
+with text positions and drawn row lines (`src/documents/use-table.ts`), and
+`ingestUseTable` (`src/orchestration/allowed-uses.ts`) writes one evidence item
+per use the site's column allows, such as `Single-Family Dwelling: P (permitted
+use)`, citing the ordinance source PB-029 recorded and the locator `TABLE 2-2,
+page 15, column AE, row "Single-Family Dwelling"`. `decideFindings` merges the
+items into one list. Any part of the table the reader cannot place refuses the
+whole list, since a list missing a row would still read as complete; so do a
+split-zoned site and a district with no column. The PB-029 stage note says how
+many uses were read, or why none were. In verification, the saved-record reader
+re-hashes the PDF and re-reads each item's cell, so every item gets its own
+verdict and the record names any item that fails.
+
 ## How PB-044 consumes a run
 
 `scoreSavedRun(workspacePath, taskId, { resultPath, verificationPath, reference })`
@@ -292,7 +312,11 @@ Williamson Act exports, the two large PDFs):
   record and the scorecard. `parcel.gross_acres` and
   `parcel.boundary` need the parcel export. The other seven `standards.*`
   fields are planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
-  residential pages so its request fits the payload cap.
+  residential pages so its request fits the payload cap. `standards.allowed_uses`
+  is also evidenced from the table read by position: 100 AE uses, each verified
+  against its cell (PB-059). Its subject verdict stays `unverifiable` while
+  the three Table 2-2 quotations PB-029 records for the same field have no
+  reviewer (PB-057).
   Ownership, general plan, overlays, and sphere have no producing stage or
   resolver.
 - Parcel-identity requests: `parcel.apn`, `parcel.county`, `parcel.state` are

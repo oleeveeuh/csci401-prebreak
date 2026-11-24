@@ -15,6 +15,7 @@ conflict handling, not whether the engine can find sources on its own.
 | PB-026 | `sangerGisResolver`          | County parcel export, FEMA      | `parcel.boundary`, `parcel.gross_acres`, `physical.flood_zone`                              |
 | PB-028 | `sangerZoningResolver`       | County zoning export, Article 2 | `land_use.base_zoning_code`, `land_use.base_zoning_name`                                    |
 | PB-029 | `sangerCodeStatuteResolver`  | Article 2, through PB-020       | Verbatim AE zone provisions for `land_use.base_zoning_name` and the requested `standards.*` |
+| PB-059 | `sangerUseTable`             | Article 2 PDF, by text position | `standards.allowed_uses`: the AE column of Table 2-2                                        |
 
 ## Running them
 
@@ -92,6 +93,34 @@ them unavailable.
 
 The `standards.*` fields stay remaining in a fixed-rule run, because PB-029 quotes
 and does not interpret. PB-032 and PB-033 turn the quotations into values.
+
+## Table 2-2 (PB-059)
+
+Table 2-2 lists each agricultural land use with a permit code under each zone
+column (AE, AL, A-1, A-2). PB-020's extracted text drops the columns: a row
+such as "Plant Nurseries D" does not say which zone the D is under. So
+`sangerUseTable` reads the saved Article 2 PDF again, after checking its
+SHA-256 against the manifest, and keeps each word's position:
+
+- The pages are those carrying the "TABLE 2-2" title: 10, 11, 13, 15, and 16.
+- Rows are the bands between the table's drawn row lines. A band in the title's
+  bold font is a heading, and a band with no code is a use no listed zone allows
+  ("Low Barrier Navigation Center").
+- A code is placed under the column heading nearest its centre, within 12
+  points. The "See Section" column and the key below the table are not rows.
+- Anything in the zone columns that is not a code, a code under no column, or a
+  page without row lines is a refusal, and one refusal withholds the whole list.
+
+The AE column allows 100 uses, from "Agricultural Accessory Storage,
+Structures, and Uses: P (permitted use)" to "Temporary Mill/Chipping
+Facilities: P (permitted use)", including "Single-Family Dwelling: P
+(permitted use)". Each list item names its code's meaning from the table's
+key.
+
+`sangerSavedRecordReader` (version 2) verifies each item by re-hashing the PDF
+and re-reading the item's cell. An item whose value differs from the cell is
+`contradicted`, a use left blank under the column is `unsupported`, and changed
+bytes leave it `unverifiable`.
 
 ## Known limits
 

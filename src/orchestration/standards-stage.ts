@@ -178,6 +178,18 @@ export function ingestDeterministicDensity(
   return { kind: 'derived', evidenceId };
 }
 
+/** Fields code answers before synthesis, and the evidence that shows it did. */
+const DETERMINISTIC_EVIDENCE = new Map<
+  string,
+  { derivation: 'arithmetic-from-cited-inputs' | 'source-extracted-value'; writer: string }
+>([
+  [
+    'standards.max_density',
+    { derivation: 'arithmetic-from-cited-inputs', writer: 'ingestDeterministicDensity' },
+  ],
+  ['standards.allowed_uses', { derivation: 'source-extracted-value', writer: 'ingestUseTable' }],
+]);
+
 export const STANDARDS_DOMAIN = 'standards' as const;
 
 export type StandardsRuntime = Pick<
@@ -256,7 +268,7 @@ export type StandardsFieldOutcome =
     }
   | {
       fieldId: string;
-      /** Scope 3: standards.max_density skipped because deterministic evidence is already in store. */
+      /** Scope 3: max_density or allowed_uses skipped because deterministic evidence is already in store. */
       kind: 'deterministic-skipped';
       reason: string;
       /** The existing evidence ID from ingestDeterministicDensity. */
@@ -361,13 +373,13 @@ export async function runStandardsSynthesis(
         continue;
       }
 
-      // Scope 3: skip paid launch for standards.max_density when ingestDeterministicDensity
-      // already wrote a derived evidence item.  The store was just read; reuse it.
-      if (fieldId === 'standards.max_density') {
+      // Scope 3: skip paid launch when code already wrote the field's evidence:
+      // standards.max_density from ingestDeterministicDensity, and (PB-059)
+      // standards.allowed_uses from ingestUseTable.  The store was just read; reuse it.
+      const deterministic = DETERMINISTIC_EVIDENCE.get(fieldId);
+      if (deterministic !== undefined) {
         const derivedItem = store.evidence.find(
-          (item) =>
-            item.subjectId === 'standards.max_density' &&
-            item.fact.derivation === 'arithmetic-from-cited-inputs',
+          (item) => item.subjectId === fieldId && item.fact.derivation === deterministic.derivation,
         );
         if (derivedItem !== undefined) {
           outcomes.push({
@@ -375,7 +387,7 @@ export async function runStandardsSynthesis(
             kind: 'deterministic-skipped',
             reason:
               `deterministic evidence ${derivedItem.evidenceId} is already in the store ` +
-              'from ingestDeterministicDensity; paid launch skipped',
+              `from ${deterministic.writer}; paid launch skipped`,
             existingEvidenceId: derivedItem.evidenceId,
           });
           attemptedFieldIds.push(fieldId);
