@@ -179,4 +179,7 @@ if (live) {
   );
   console.log(`  receipt: ${receiptPath}`);
 }
-process.exit(exitCode);
+// PB-061: a live judge sends requests with fetch; exiting through
+// process.exit() after fetch can abort on Windows with a libuv assertion
+// (see the end of run-evaluation-case.mjs). Let the process end on its own.
+process.exitCode = exitCode;
