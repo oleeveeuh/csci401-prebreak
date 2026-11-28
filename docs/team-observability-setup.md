@@ -106,7 +106,10 @@ Expected results:
 - with both Langfuse keys configured, the command prints a summary such as
   `langfuse: 48 events accepted, 48 sent, 0 rejected, 0 dropped`;
 - the shared or independent Langfuse project shows one trace tagged
-  `evaluation` and `dry-run`, without model generations.
+  `evaluation` and `dry-run`, without model generations;
+- the command exits with code 0. Before PB-061, Windows could instead report
+  a libuv `UV_HANDLE_CLOSING` assertion and exit code 127 after printing the
+  summary; the run record was complete either way.
 
 This dry run verifies Langfuse connectivity but does not validate the
 Anthropic key. Testing the Anthropic key requires an explicitly authorized

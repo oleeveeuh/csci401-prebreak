@@ -296,6 +296,25 @@ Tests drive live mode with a scripted runtime that returns synthetic results
 and usage, exactly as the PB-032 and PB-045 tests do; no test reaches a
 network. The live step itself has not been run as of this card.
 
+### Exit codes
+
+| Code | When                                                                    |
+| ---- | ----------------------------------------------------------------------- |
+| 0    | the run finished and its record is `completed`                          |
+| 1    | the run finished with any other status, or it threw before a record     |
+| 2    | a usage or configuration error; nothing was run                         |
+| 130  | Ctrl+C: the run was interrupted (first Ctrl+C), or a second Ctrl+C exit |
+
+After a run, the runner sets `process.exitCode` and lets Node end on its own
+instead of calling `process.exit()` (PB-061). On Windows, calling
+`process.exit()` after `fetch` activity (the Langfuse export, or a live model
+request) could abort the process with `Assertion failed: !(handle->flags &
+UV_HANDLE_CLOSING), file src\win\async.c` and exit code 127, after everything
+had been written. Usage errors still exit at once, before any request. A
+second Ctrl+C still exits at once, so on Windows it can end in that assertion
+rather than 130 when a request is in flight. The console's metrics list
+`failedFieldIds` as the field IDs it holds, or `none`.
+
 ## What the Sanger dry run shows
 
 On a checkout without the files kept out of git (`county-parcels.geojson`, the
