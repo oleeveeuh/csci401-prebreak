@@ -59,7 +59,8 @@ import type {
 
 /** Identity hashed into every verification record this reviewer touches. */
 export const CLAUDE_SUPPORT_REVIEWER_NAME = 'claude-support-reviewer';
-export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-18';
+/** PB-057 (2026-11-27): the claim is sent as `claimedValue`, never as a null `typedValue`. */
+export const CLAUDE_SUPPORT_REVIEWER_VERSION = '2026-11-27';
 
 /** Strict bounds for one review call. The defaults mirror the PB-045 runtime. */
 export const ClaudeSupportReviewerConfig = z.strictObject({
@@ -253,24 +254,33 @@ const CHILD_BRIDGE = [
 /** The fixed reviewer role: judge the passage, answer with JSON only. */
 const SYSTEM_PROMPT = [
   'You are a passage-support reviewer for municipal entitlement research.',
-  'You receive one catalog field, one verbatim passage quoted from a public record, and one proposed value for that field.',
+  'You receive one catalog field, one verbatim passage quoted from a public record, and one claimed value for that field.',
   'Decide exactly one outcome:',
-  '- "supports": the passage itself states enough to establish the proposed value as this field\'s answer.',
-  '- "contradicts": the passage states something incompatible with the proposed value.',
+  '- "supports": the passage itself states enough to establish the claimed value as this field\'s answer.',
+  '- "contradicts": the passage states something incompatible with the claimed value.',
   '- "insufficient": the passage does not settle the question either way (too vague, about something else, or answerable only with outside knowledge).',
-  'When typedValue is not null, it is the value claimed for this field, read from the passage, and proposedValue is only the quoted text it was read from: decide whether the passage establishes typedValue as the answer.',
+  'claimedValue is the value claimed for this field; it is never null. Decide whether the passage establishes claimedValue as the answer.',
+  '- When claimedValue.form is "typed", code typed claimedValue.value (of kind claimedValue.kind) from proposedValue, the stored text it was read from (for a quotation, the whole quoted passage).',
+  '- When claimedValue.form is "as-proposed", claimedValue.value is proposedValue itself, exactly as stored.',
   'Judge only what the passage says. Do not use outside knowledge or plausibility; a value merely appearing in the passage is not support unless the passage asserts it for this field.',
   'Reply with ONLY a JSON object and no other text:',
   '{"outcome":"supports|contradicts|insufficient","rationale":"<one or two sentences quoting the decisive words>"}',
 ].join('\n');
 
-/** One review request, rendered as compact JSON so the boundary is unambiguous. */
+/**
+ * One review request, rendered as compact JSON so the boundary is
+ * unambiguous. PB-057: the claim is always stated as `claimedValue`, never
+ * as a null the reviewer could read as "nothing is claimed".
+ */
 function buildReviewTask(request: PassageSupportRequest): string {
   return JSON.stringify({
     field: { id: request.fieldId, label: request.fieldLabel, valueKind: request.valueKind },
     question: request.question,
     resolutionStatus: request.resolutionStatus,
-    typedValue: request.typedValue,
+    claimedValue:
+      request.typedValue === null
+        ? { form: 'as-proposed', value: request.proposedValue }
+        : { form: 'typed', kind: request.typedValue.kind, value: request.typedValue.value },
     passage: request.passage,
     proposedValue: request.proposedValue,
   });

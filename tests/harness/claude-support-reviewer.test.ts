@@ -13,6 +13,7 @@ import {
   ClaudeSupportReviewer,
   ClaudeSupportReviewError,
   CLAUDE_SUPPORT_REVIEWER_NAME,
+  CLAUDE_SUPPORT_REVIEWER_VERSION,
   SupportReviewTransportError,
   supportReviewChildBridgeTransport,
   type SupportReviewTransport,
@@ -138,6 +139,60 @@ describe('PB-049 support reviewer: one bounded call, structured verdict', () => 
     expect(makeReviewer({ transport: transport(rawEnvelope()) }).version).toMatch(
       /^\d{4}-\d{2}-\d{2}$/,
     );
+  });
+});
+
+describe('PB-057 support reviewer: the claimed value is never an ambiguous null', () => {
+  const sent = (input: PassageSupportRequest) => {
+    const fake = transport(rawEnvelope());
+    makeReviewer({ transport: fake }).reviewSupport(input);
+    const body = JSON.parse(fake.calls[0]!.body) as {
+      system: string;
+      messages: { content: string }[];
+    };
+    return { system: body.system, task: JSON.parse(body.messages[0]!.content) as object };
+  };
+
+  it('states a plain value as the claim itself', () => {
+    const { task } = sent(request);
+    expect(task).toMatchObject({
+      claimedValue: { form: 'as-proposed', value: 'R-1' },
+      proposedValue: 'R-1',
+    });
+    // No null field is left for the reviewer to read as "nothing is claimed".
+    expect(task).not.toHaveProperty('typedValue');
+    expect(JSON.stringify(task)).not.toContain('null,"passage"');
+  });
+
+  it('states a typed value with its kind, beside the text it was read from', () => {
+    const passage = 'Front   35 ft.   35 ft.   Side (each)   20 ft.';
+    const { task } = sent({
+      ...request,
+      fieldId: 'standards.front_setback',
+      valueKind: 'number',
+      passage,
+      proposedValue: passage,
+      typedValue: { kind: 'number', value: 35 },
+    });
+    expect(task).toMatchObject({
+      claimedValue: { form: 'typed', kind: 'number', value: 35 },
+      proposedValue: passage,
+    });
+    expect(task).not.toHaveProperty('typedValue');
+  });
+
+  it('tells the reviewer what each form means, and no longer keys on a null typedValue', () => {
+    const { system } = sent(request);
+    expect(system).toContain('claimedValue is the value claimed for this field; it is never null.');
+    expect(system).toContain('When claimedValue.form is "as-proposed"');
+    expect(system).toContain('When claimedValue.form is "typed"');
+    expect(system).not.toContain('typedValue');
+  });
+
+  it('carries a new version, so records made under the new request are distinguishable', () => {
+    // 2026-11-18 was the version of run 2's request shape (typedValue: null).
+    expect(CLAUDE_SUPPORT_REVIEWER_VERSION).toBe('2026-11-27');
+    expect(makeReviewer({ transport: transport(rawEnvelope()) }).version).toBe('2026-11-27');
   });
 });
 
