@@ -71,6 +71,7 @@ import {
 } from '../dist/orchestration/model-call-observer.js';
 import { runEventToDiagnostic } from '../dist/orchestration/run-event-bridge.js';
 import { BudgetController, defaultBudgetLimits } from '../dist/orchestration/budget-controller.js';
+import { formatMetric } from './evaluation-console.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 const args = process.argv.slice(2);
@@ -100,6 +101,8 @@ function gitHead() {
   }
 }
 
+// Usage and configuration errors exit at once. Every caller runs before the
+// first network request, so this process.exit() is safe (see PB-061 below).
 const fail = (message) => {
   console.error(message);
   process.exit(2);
@@ -291,6 +294,9 @@ const abort = new globalThis.AbortController();
 const onInterrupt = () => {
   if (abort.signal.aborted) {
     console.error('second interrupt: exiting now; the run record and receipt were not finalized');
+    // Exiting at once is the point of a second Ctrl+C, so this one stays
+    // process.exit(). On Windows, with a request in flight, it can end in the
+    // libuv assertion described at the end of this file instead of 130.
     process.exit(130);
   }
   console.error(
@@ -357,49 +363,61 @@ try {
     }
   }
 }
-if (result === undefined) process.exit(exitCode);
 
 // ─── Report ──────────────────────────────────────────────────────────────────
-const { record } = result;
-console.log(`\nRun ${record.runId} over ${record.caseId}: ${record.status} (${record.mode})`);
-console.log(`Record: ${result.recordPath}`);
-if (record.priorRunIds.length) console.log(`Prior runs: ${record.priorRunIds.join(', ')}`);
-for (const task of record.tasks) {
-  const counts = { evidenced: 0, conflicting: 0, remaining: 0 };
-  for (const field of task.fields) counts[field.outcome] += 1;
-  console.log(
-    `\n${task.role.padEnd(8)} ${task.requestFile} (APN ${task.apn ?? 'none'}): ${task.status}; ` +
-      `${counts.evidenced} evidenced, ${counts.conflicting} conflicting, ${counts.remaining} remaining`,
-  );
-  if (task.error) console.log(`  error: ${task.error}`);
-  for (const stage of task.stages) {
+function printReport({ record, recordPath }) {
+  console.log(`\nRun ${record.runId} over ${record.caseId}: ${record.status} (${record.mode})`);
+  console.log(`Record: ${recordPath}`);
+  if (record.priorRunIds.length) console.log(`Prior runs: ${record.priorRunIds.join(', ')}`);
+  for (const task of record.tasks) {
+    const counts = { evidenced: 0, conflicting: 0, remaining: 0 };
+    for (const field of task.fields) counts[field.outcome] += 1;
     console.log(
-      `  ${stage.card} ${stage.name.padEnd(24)} ${(stage.status === 'completed' ? stage.outcome : stage.status).padEnd(32)} ${stage.stored} stored`,
+      `\n${task.role.padEnd(8)} ${task.requestFile} (APN ${task.apn ?? 'none'}): ${task.status}; ` +
+        `${counts.evidenced} evidenced, ${counts.conflicting} conflicting, ${counts.remaining} remaining`,
     );
-  }
-  const remaining = task.fields.filter((field) => field.outcome === 'remaining');
-  if (remaining.length) {
-    console.log('  remaining:');
-    for (const field of remaining) console.log(`    ${field.fieldId}: ${field.reason}`);
-  }
-  if (task.resultPath) console.log(`  result: ${task.workspacePath}/${task.resultPath}`);
-  if (task.verificationPath) {
-    console.log(`  verification: ${task.workspacePath}/${task.verificationPath}`);
-    if (task.verification)
+    if (task.error) console.log(`  error: ${task.error}`);
+    for (const stage of task.stages) {
       console.log(
-        `    reviewer: ${task.verification.reviewer ? `${task.verification.reviewer.name} ${task.verification.reviewer.version}` : 'none (no document passage verified)'}; ` +
-          `counts ${JSON.stringify(task.verification.counts)}`,
+        `  ${stage.card} ${stage.name.padEnd(24)} ${(stage.status === 'completed' ? stage.outcome : stage.status).padEnd(32)} ${stage.stored} stored`,
       );
+    }
+    const remaining = task.fields.filter((field) => field.outcome === 'remaining');
+    if (remaining.length) {
+      console.log('  remaining:');
+      for (const field of remaining) console.log(`    ${field.fieldId}: ${field.reason}`);
+    }
+    if (task.resultPath) console.log(`  result: ${task.workspacePath}/${task.resultPath}`);
+    if (task.verificationPath) {
+      console.log(`  verification: ${task.workspacePath}/${task.verificationPath}`);
+      if (task.verification)
+        console.log(
+          `    reviewer: ${task.verification.reviewer ? `${task.verification.reviewer.name} ${task.verification.reviewer.version}` : 'none (no document passage verified)'}; ` +
+            `counts ${JSON.stringify(task.verification.counts)}`,
+        );
+    }
   }
+  console.log('\nMetrics:');
+  for (const [name, value] of Object.entries(record.metrics))
+    console.log(`  ${name}: ${formatMetric(value)}`);
+  console.log(
+    `Comparison: ${record.comparison.status}; reference ${typeof record.comparison.reference === 'string' ? record.comparison.reference : `${record.comparison.reference.path} (sha256 ${record.comparison.reference.sha256})`}`,
+  );
 }
-const metric = (m) =>
-  m.value === 'unavailable'
-    ? `unavailable (${m.reason})`
-    : `${m.value}${m.floor ? ' (floor)' : ''}`;
-console.log('\nMetrics:');
-for (const [name, value] of Object.entries(record.metrics))
-  console.log(`  ${name}: ${metric(value)}`);
-console.log(
-  `Comparison: ${record.comparison.status}; reference ${typeof record.comparison.reference === 'string' ? record.comparison.reference : `${record.comparison.reference.path} (sha256 ${record.comparison.reference.sha256})`}`,
-);
-process.exit(record.status === 'completed' ? 0 : 1);
+
+// ─── Exit ────────────────────────────────────────────────────────────────────
+// PB-061: set process.exitCode and let the process end on its own; do not
+// call process.exit() here. Once fetch has run (the Langfuse flush, or a live
+// model request), V8 may still be optimizing undici's WebAssembly HTTP parser
+// on a background thread. process.exit() tears down Node's task handle while
+// that thread can still post to it, and on Windows libuv then aborts with
+// "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING), file src\win\async.c"
+// (exit code 127 in a shell). A natural exit waits for those background tasks.
+// Nothing the run leaves behind keeps the event loop alive: the runtime is
+// closed above and undici's idle keep-alive socket does not hold the loop.
+if (result === undefined) {
+  process.exitCode = exitCode;
+} else {
+  printReport(result);
+  process.exitCode = result.record.status === 'completed' ? 0 : 1;
+}
