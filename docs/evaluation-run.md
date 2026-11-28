@@ -89,7 +89,12 @@ resolver: ...`, with the case note (ownership, general plan, overlays,
    `saved-record`. A value only the request supplied (`parcel.state`) stays
    `unverifiable` with basis `request`. The record says all of this. Each
    `standards.allowed_uses` item is checked the same way, against its
-   Table 2-2 cell (see below).
+   Table 2-2 cell (see below). The runner also injects PB-033's density
+   re-deriver (PB-057, `deterministicDensityRederiver`): the computed
+   `standards.max_density` is `verified` with basis `derivation` when the
+   density rule, re-run from the stored quotation and zone code, gives the
+   same value. A quotation with no typed value is checked for source and
+   wording only and does not set its field's verdict.
 9. `assemblage.json` links the task IDs with roles `anchor` (the configured
    anchor request file, `request-site.json`) and `identity`.
 
@@ -191,7 +196,9 @@ sentence is refused rather than wrapped as a one-item list, which the second
 live Sanger run showed would export the sentence introducing Table 2-2 as the
 allowed use. Every evidence item the packet
 rests on maps to that typed value, and the same mappings go to PB-038, so the
-support reviewer judges the typed value, not the whole quotation. A packet
+support reviewer judges the typed value, not the whole quotation. A quotation
+with no typed value claims nothing: PB-038 checks its source and wording but
+does not review it or let it set the field's verdict (PB-057). A packet
 that cannot be typed, is not `evidenced`, shares its field with another packet
 or a stored conflict stays remaining, and the field's reason says why. PB-040
 field discipline may replace these rules.
@@ -255,11 +262,14 @@ Live mode spends shared credits and is gated:
    to about 6,900 tokens (`standards.allowed_uses`); the earlier 2,048-token
    cap paid for replies that were then rejected as truncated. The most the
    code reserves for the 10 Sanger launches is $2.17 ($0.53 input, $1.64
-   output; $0.25 for the largest single launch), about $2.68 with the 12
-   support-review calls at PB-051's 2,048-token reviewer cap. Two of the 10
-   are never sent (`max_density` is computed in code, and `max_lot_coverage`
-   is refused before launch), so a live Sanger run sends 8 and reserves at
-   most about $1.73, or about $2.24 with the support reviewer (D6 §12).
+   output; $0.25 for the largest single launch), about $2.43 with the 6
+   support-review calls at PB-051's 2,048-token reviewer cap ($0.26 reserved
+   for them). Before PB-057 the site task made 12 review calls ($0.51); the
+   six dropped were all on quotations that claim no value.
+   Two of the 10 launches are never sent (`max_density` is computed in code,
+   and `max_lot_coverage` is refused before launch), so a live Sanger run
+   sends 8 and reserves at most about $1.73, or about $1.99 with the support
+   reviewer (D6 §12 gave $2.24 for the 12 calls).
 3. A second live run of a case stops before anything is sent (PB-053). The
    runner reads every earlier run of the case under the same `--out` root; one
    whose `live-attempt.json` exists sent at least one request. If any did, a
@@ -305,18 +315,20 @@ Williamson Act exports, the two large PDFs):
   `jurisdiction.planning_agency`, `land_use.base_zoning_code` (AE20),
   `land_use.base_zoning_name` (Exclusive Agricultural),
   `standards.max_density` (computed in code from the ordinance, PB-052), and
-  `physical.flood_zone` are evidenced: eight fields. PB-038 marks the
-  `max_density` claim `unsupported`, because its passage is a derived
-  statement rather than a verbatim quote of the ordinance, so the one
-  deterministic standards value carries that verdict in the verification
-  record and the scorecard. `parcel.gross_acres` and
+  `physical.flood_zone` are evidenced: eight fields. PB-038 verifies the
+  `max_density` value by re-running the density rule from the stored
+  quotation and zone code (`derivation-recomputed`, PB-057); it is judged
+  as a derivation, not as a quotation. `parcel.gross_acres` and
   `parcel.boundary` need the parcel export. The other seven `standards.*`
   fields are planned for PB-033; `standards.allowed_uses` quotes only Table 2-2's
   residential pages so its request fits the payload cap. `standards.allowed_uses`
   is also evidenced from the table read by position: 100 AE uses, each verified
-  against its cell (PB-059). Its subject verdict stays `unverifiable` while
-  the three Table 2-2 quotations PB-029 records for the same field have no
-  reviewer (PB-057).
+  against its cell (PB-059). Its subject verdict follows those values and is
+  `verified`: the three Table 2-2 quotations PB-029 records for the same field
+  claim no value, so they are checked for source and wording but do not set
+  the verdict (PB-057). Standards fields that have only quotations and no
+  reading (in a dry run, every planned one) are `unverifiable` with a
+  "no value is claimed" note, and no review call is made for them.
   Ownership, general plan, overlays, and sphere have no producing stage or
   resolver.
 - Parcel-identity requests: `parcel.apn`, `parcel.county`, `parcel.state` are

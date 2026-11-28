@@ -24,6 +24,7 @@ Reads (through the existing verified readers, never raw file access):
 | Optional typed values to check                                              | caller-supplied `{ evidenceId, value }[]`     |
 | Optional support reviewer                                                   | caller-injected `PassageSupportReviewer`      |
 | Optional saved-record reader (PB-058)                                       | caller-injected `SavedRecordReader`           |
+| Optional derivation re-deriver (PB-057)                                     | caller-injected `DerivationRederiver`         |
 
 Writes exactly one thing: the record,
 `verification/claim-<sha256>.json`, content-addressed and published once
@@ -39,6 +40,7 @@ const run = verifyTaskClaims(workspacePath, {
   typedValueMappings, // optional explicit typed values to check
   reviewer, // optional injected support reviewer (see below)
   recordReader, // optional injected saved-record reader (PB-058, see below)
+  rederiver, // optional injected derivation re-deriver (PB-057, see below)
   verifiedOn: '2026-11-01', // REQUIRED — never defaulted to the wall clock
 });
 // run.record: ClaimVerificationRecord
@@ -58,12 +60,12 @@ existing advisory contract (`VerificationAssessment`,
 internal vocabulary is finer-grained and bridges onto the advisory one at the
 boundary; the stakeholder finding-status enum is deliberately untouched.
 
-| Internal verdict | Meaning                                                                                                                                                                                                                                                                                                    | Advisory bridge |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field; or, for a saved lookup record (PB-058), the value re-derived from the hash-checked record matches.                          | `verified`      |
-| `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                                                                                 | `rejected`      |
-| `contradicted`   | The evidence supports an incompatible value (per the support review). Always preserved, never resolved into a winner.                                                                                                                                                                                      | `rejected`      |
-| `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, the support review call failed or was not attempted, or the claim's derivation cannot be re-run. | `needs-review`  |
+| Internal verdict | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                  | Advisory bridge |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| `verified`       | Every required support is present: identities, hash-bound retrieval, verbatim quotation, typed rules, and an explicit support review asserting the passage supports the field; or, for a saved lookup record (PB-058), the value re-derived from the hash-checked record matches; or, for a value computed in code (PB-057), its rule re-run from confirmed inputs gives the same value.                                                 | `verified`      |
+| `unsupported`    | The evidence was retrieved but does not carry the claim: passage not verbatim at the locator, value not inside the passage, typed mapping disagrees, or the support review found the passage insufficient.                                                                                                                                                                                                                               | `rejected`      |
+| `contradicted`   | The evidence supports an incompatible value (per the support review), or a re-run derivation gives a different value. Always preserved, never resolved into a winner.                                                                                                                                                                                                                                                                    | `rejected`      |
+| `unverifiable`   | Support could not be established: the source/locator could not be retrieved reliably, the text is a low-confidence OCR page, the claim is outside the requested scope, no support reviewer is configured, the support review call failed or was not attempted, the claim's derivation cannot be re-run or its inputs confirmed, or (PB-057) the candidate is a quotation that claims no value, or the field has no claimed value at all. | `needs-review`  |
 
 A claim is never verified merely because it has a source ID, because its
 value appears somewhere in a document, because it passed a schema, because
@@ -84,7 +86,40 @@ The record's subjects are **requested catalog fields**. Each
 Each candidate also records its **basis** (PB-058), the kind of evidence
 its verdict rests on: `document-passage` (a quoted document passage, judged
 by the reviewer), `saved-record` (a hash-checked lookup record, re-derived by
-the record reader), or `request` (a value the request itself supplied).
+the record reader), `request` (a value the request itself supplied), or
+`derivation` (PB-057: a value computed in code, judged by re-running its
+rule).
+
+### Three kinds of document candidate (PB-057)
+
+Evidence that cites a document comes in three kinds, told apart by the
+fact's `derivation`:
+
+| Kind      | `derivation`                                         | Its `value`                                                        | How it is judged                                            |
+| --------- | ---------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Quotation | `direct-source-quotation`                            | the whole quoted passage (`value` equals `supportingPassage`)      | a claim only when a typed value is mapped to it (see below) |
+| Value     | `source-extracted-value`                             | a short value read from the passage, e.g. `Exclusive Agricultural` | deterministic checks, then the support review               |
+| Computed  | `arithmetic-from-cited-inputs` or `computed-by-tool` | a value code computed, e.g. `0.05 du/acre`                         | as a derivation, by an injected re-deriver; never verbatim  |
+
+**A quotation that claims no value is not a claim.** A quotation with no
+typed value mapped to it states no value for the field. It still runs the
+scope, source, locator, OCR, verbatim, and containment checks, and they are
+recorded. If they all pass, it gets a failing `claim` check that says so,
+the verdict `unverifiable`, and `claimsValue: false`; it is **not sent to the
+reviewer**, and it does not set the field's verdict (a subject note names
+it). If a deterministic check fails, for example the passage is not a
+verbatim quote, the quotation keeps that check's verdict and counts as
+before: nothing gets a better verdict by being broken. A quotation that does
+have a typed value mapped to it, such as an adopted synthesis reading
+(PB-032/PB-033), is a claim and is checked and reviewed with that typed
+value, unchanged.
+
+**A field with no claim.** When every candidate for a field is a quotation
+with no typed value, and no packet carries a value for it (`evidenced` or
+`derived` with a `value`), the subject gets a failing `no-claim` check
+(`catalog-rule`) and the verdict `unverifiable`: "no value is claimed for
+`<field>`: N quotations were checked for source and wording only". No review
+call is made for it.
 
 Pre-PB-038 records — evidence items citing non-document sources, packets
 from any stage — parse and verify unchanged; their claims are honestly
@@ -112,24 +147,29 @@ checks do not run.
 4. **OCR confidence** (`passage-support`): text from a page PB-023 flagged
    low-confidence cannot be retrieved reliably → `unverifiable`
    (`lowConfidenceOcr: true` is recorded). The flag decides, not the text.
-5. **Verbatim quotation** (`passage-support`): the fact's
+5. **Derivation** (`derivation-recomputed`, PB-057): an
+   `arithmetic-from-cited-inputs` or `computed-by-tool` value is judged here
+   and goes no further: its passage states the arithmetic and is not a
+   quotation, so the verbatim check does not apply. See
+   [Computed values](#computed-values-pb-057).
+6. **Verbatim quotation** (`passage-support`): the fact's
    `supportingPassage` must be a verbatim quote of the text stored at the
    locator (whitespace-normalized, the same `normalizeQuoted` rule PB-035
    uses). Failure → `unsupported`.
-6. **Value containment** (`passage-support`): the proposed value must appear
+7. **Value containment** (`passage-support`): the proposed value must appear
    INSIDE the cited passage. Appearing elsewhere in the document does not
    support the claim → `unsupported`.
-7. **Derivation** (`derivation-recomputed`): `arithmetic-from-cited-inputs`
-   and `computed-by-tool` derivations are not re-runnable by this service →
-   `unverifiable` (a named limitation; recomputation is future work).
-8. **Typed value** (`catalog-rule`): when a mapping is supplied — see the
+8. **Claim** (`catalog-rule`, PB-057): a quotation with no typed value stops
+   here, `unverifiable`, marked `claimsValue: false`, and is set aside from
+   the field's verdict (see above). It is never reviewed.
+9. **Typed value** (`catalog-rule`): when a mapping is supplied — see the
    rules below.
-9. **Support review** (`passage-support`): the semantic question goes to the
-   injected reviewer. `supports` → `verified`; `contradicts` →
-   `contradicted`; `insufficient` → `unsupported`; no reviewer configured →
-   `unverifiable`; a review call that failed or was not attempted →
-   `unverifiable`, with the failure category in the note. **Containment
-   alone never verifies.**
+10. **Support review** (`passage-support`): the semantic question goes to the
+    injected reviewer. `supports` → `verified`; `contradicts` →
+    `contradicted`; `insufficient` → `unsupported`; no reviewer configured →
+    `unverifiable`; a review call that failed or was not attempted →
+    `unverifiable`, with the failure category in the note. **Containment
+    alone never verifies.**
 
 ### Support reviewer (the injected semantic boundary)
 
@@ -196,6 +236,46 @@ it when the fact's source cites the saved ordinance's SHA-256: it re-hashes
 the PDF and re-reads that cell from the table read by text position this run.
 Each list item is its own candidate, so the record names any item that fails.
 
+### Computed values (PB-057)
+
+A value computed in code, such as the `standards.max_density` that PB-033's
+`ingestDeterministicDensity` writes ("0.05 du/acre", from Table 2-3's
+"1 DU/based on zone designation number" and zone AE20), is judged as a
+derivation. When the caller injects a `DerivationRederiver`, the candidate
+is offered to it:
+
+```ts
+interface DerivationRederiver {
+  name: string;
+  version: string;
+  recompute(request: DerivationRequest): DerivationRecomputation;
+}
+// DerivationRequest: { fieldId, fact, evidence } — the task's stored evidence, read-only
+```
+
+| Re-deriver outcome   | `derivation` check                                                  | Verdict        |
+| -------------------- | ------------------------------------------------------------------- | -------------- |
+| none, or `not-mine`  | failed: "not re-runnable by this service"                           | `unverifiable` |
+| `inputs-unconfirmed` | failed: names the input that stored evidence does not confirm       | `unverifiable` |
+| `recomputed`, same   | passed: names the rule and the stored evidence its inputs came from | `verified`     |
+| `recomputed`, other  | failed: names the value the rule gives                              | `contradicted` |
+
+A computed candidate has basis `derivation`. Its source and locator are
+still checked; the verbatim and containment checks are not run, so it is
+never `unsupported` for not being a quotation. No reviewer is asked; the
+record's limitations name the re-deriver, and its `name`/`version` are
+hashed into the verification identity when one is injected. This module
+imports nothing about any rule: the re-deriver is injected.
+
+The evaluation runner injects `deterministicDensityRederiver()` from
+`src/orchestration/standards-stage.ts`. It runs `densityFromQuotation`, the
+same function `ingestDeterministicDensity` uses, and confirms both inputs
+from stored evidence: the one stored `standards.max_density` quotation, which
+the computed fact must name and cite (same source and page), and the one
+stored `land_use.base_zoning_code` value. No stored zone code, two different
+ones, or no single quotation → `inputs-unconfirmed`. It never falls back to
+a case's configured zoning district.
+
 ### Values the request supplied (PB-058)
 
 A fact whose source is the request itself (`inputs/research-request.json`)
@@ -213,9 +293,12 @@ The request's source is not listed in `unresolvedSourceIds`.
 ### What the support reviewer receives
 
 The reviewer receives the field metadata (id, label, value kind), the
-packet's question and status, the cited passage, the proposed value, the
-typed value, and the OCR flag — never a runtime, tools, the filesystem, or
-the network. The core service is coupled to no model provider; tests and
+packet's question and status, the cited passage, the proposed value, and
+the typed value when one is mapped — never a runtime, tools, the filesystem,
+or the network. A `typedValue` of `null` means `proposedValue` itself is the
+claim; a quotation that claims no value never reaches the reviewer
+(PB-057). The Claude reviewer states the claim explicitly as `claimedValue`
+(see `docs/pb-049.md`). The core service is coupled to no model provider; tests and
 demos inject deterministic reviewers, and a future model-backed adapter
 implements the same interface. The reviewer's `name`/`version` are hashed
 into the verification identity and every verdict cites its rationale. With
@@ -302,12 +385,18 @@ provisional value shapes are honored exactly.
 - **Value anchor** (`catalog-rule`): an `evidenced`/`derived` packet's value
   must restate one of its own proposed facts (else `unsupported`); the
   subject's verdict then follows THAT fact's verification outcome — never
-  ahead of it, never upgraded by anchoring alone.
+  ahead of it, never upgraded by anchoring alone. Quotations set aside as
+  claiming no value are not anchors (PB-057): when a packet value is carried
+  only by them, the check fails with `unverifiable`, so such a value is never
+  `verified`.
 
-The subject verdict is the **worst** outcome among its candidates, its
-conflicts, and its packet's anchored facts (severity: `verified` <
+The subject verdict is the **worst** outcome among its counted candidates,
+its conflicts, and its packet's anchored facts (severity: `verified` <
 `unverifiable` < `unsupported` < `contradicted`), so one bad claim on a
-field can never be papered over by a verified sibling.
+field can never be papered over by a verified sibling. Two kinds of
+candidate are not counted and keep their own verdicts: a request value that
+another candidate verified (PB-058), and a quotation that claims no value
+(PB-057). The record validator applies the same rule (`setAsideCandidates`).
 
 ## Conflicts
 
@@ -333,7 +422,8 @@ downgrades, or resolves another's.
 
 `verificationId` is `claim-verify-<16 hex>` derived only from: task, store
 state hash, extraction path, OCR path, sorted typed mappings, reviewer
-identity, and `verifiedOn` (a required caller date — the PB-024 rule). The
+identity, the saved-record reader and re-deriver identities when injected,
+and `verifiedOn` (a required caller date — the PB-024 rule). The
 artifact path is the SHA-256 of the record bytes themselves. Wall-clock
 duration, token usage, and cost appear nowhere in a record. Consequences:
 
@@ -370,9 +460,16 @@ consume PB-038 output through the contract it already reads.
   judgment. A fact whose value appears in a passage that asserts something
   else comes back `unverifiable` without a reviewer and `contradicted` only
   under one.
-- **Derivations are not recomputed.** `arithmetic-from-cited-inputs` and
-  `computed-by-tool` claims are `unverifiable` with a named limitation;
-  `derivation-recomputed` is reserved for that future work.
+- **Derivations are recomputed only by an injected re-deriver.** Without
+  one, or for a rule it does not know, `arithmetic-from-cited-inputs` and
+  `computed-by-tool` claims are `unverifiable` with a named limitation. The
+  only re-deriver in the repository is PB-033's density rule. It confirms
+  that its inputs are stored; it does not wait on their own verdicts (the
+  zone code and the quotation are verified as their own candidates).
+- **An untyped quotation is not reviewed.** A field answered only by
+  quotations, with no typed reading, stays `unverifiable` however clearly a
+  quotation states the answer; a typed reading (PB-032/PB-033) is what makes
+  it a claim.
 - **Absence is never verified.** Negative statuses keep their substantive
   `unverifiable` verdict even with perfect form: the pipeline cannot prove
   that the world lacks something the supplied records lack.
@@ -392,5 +489,8 @@ consume PB-038 output through the contract it already reads.
   `ClaimVerificationRecord`, validation, advisory bridge).
 - Service: `src/evidence/verify-claims.ts` (pure verifier + `verifyTaskClaims`).
 - Tests: `tests/evidence/verify-claims.test.ts` (service),
-  `tests/schemas/verification-records.test.ts` (contracts).
+  `tests/evidence/review-verdicts.test.ts` (PB-057 rules and the density
+  re-deriver), `tests/evaluation/review-verdicts.test.ts` (the Sanger site
+  task under a counting reviewer), `tests/schemas/verification-records.test.ts`
+  (contracts).
 - Demonstration: `pnpm claim-verification:example` (after `pnpm build`).
