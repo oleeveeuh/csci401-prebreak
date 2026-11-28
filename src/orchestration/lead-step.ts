@@ -30,6 +30,7 @@ import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
+import { LeadConfigurationError } from './lead-dispatch.js';
 import {
   emitEvent,
   normalizeFailure,
@@ -93,7 +94,8 @@ export interface LeadStepSummary {
 }
 
 export type LeadStepIssue =
-  LeadStateIssue | { code: 'locked' | 'write-failed'; path: string[]; message: string };
+  | LeadStateIssue
+  | { code: 'locked' | 'write-failed' | 'configuration'; path: string[]; message: string };
 
 export type LeadStepResult =
   { ok: true; summary: LeadStepSummary } | { ok: false; errors: LeadStepIssue[] };
@@ -126,6 +128,14 @@ export interface LeadStepOptions {
     step: LeadStep;
     maxElapsedMs: number;
   }) => Promise<SubagentResult>;
+  /**
+   * PB-069: the run's ONE budget controller, shared with the Claude runtime
+   * that records every turn into it. When given, the step plans and stops on
+   * it instead of building one from the saved plan, and does NOT record a
+   * launch's usage again — only the launch's wall-clock time no turn covered
+   * (tool execution between turns). The saved plan still carries its state.
+   */
+  sharedBudget?: BudgetController;
 }
 
 const describeCause = (cause: unknown): string =>
@@ -471,10 +481,12 @@ async function runLocked(
   });
 
   const { totals, exhaustion } = plan.budget;
-  const budget = new BudgetController(plan.limits, {
-    now,
-    resumeFrom: exhaustion === undefined ? { totals } : { totals, exhaustion },
-  });
+  const budget =
+    options.sharedBudget ??
+    new BudgetController(plan.limits, {
+      now,
+      resumeFrom: exhaustion === undefined ? { totals } : { totals, exhaustion },
+    });
   let round = plan.round;
 
   /**
@@ -680,9 +692,17 @@ async function runLocked(
     });
   }
 
+  // With a shared budget the runtime recorded every turn already; the step
+  // adds only the launch time between turns (PB-069).
+  const elapsedBeforeLaunch = budget.snapshot().elapsedMs;
   /** Count a child's usage; returns true when that crossed a budget limit. */
   const recordUsage = (result: SubagentResult): boolean => {
     try {
+      if (options.sharedBudget !== undefined) {
+        const covered = budget.snapshot().elapsedMs - elapsedBeforeLaunch;
+        budget.record({ elapsedMs: Math.max(0, result.usage.elapsedMs - covered) });
+        return budget.exhaustion !== undefined;
+      }
       budget.record({
         toolCalls: result.usage.toolCalls,
         elapsedMs: result.usage.elapsedMs,
@@ -739,6 +759,34 @@ async function runLocked(
     });
   } catch (cause) {
     coverage = transitionField(coverage, fieldId, 'pending');
+    if (cause instanceof LeadConfigurationError) {
+      // Refused before anything was sent, because of how the run is wired
+      // (PB-069): the attempt is undone, the state saved, and the driver
+      // stops the run with the reason. Not a spent attempt or budget.
+      step.attempts -= 1;
+      step.status = 'planned';
+      changes.push(`${fieldId}: launch refused as a configuration error; the attempt is undone`);
+      save('delegation-failed', `configuration error launching ${fieldId}`, fieldId);
+      emit({
+        severity: 'error',
+        category: 'delegation',
+        code: 'lead.step.delegation-failed',
+        status: 'refused',
+        taskId: state.taskId,
+        ...(options.runId !== undefined ? { runId: options.runId } : {}),
+        executionId,
+        role: step.role,
+        delegationDepth: 1,
+        attempt,
+        stage: 'lead-step',
+        operation: 'launchSpecialist',
+        detail: { fieldId, configuration: true, attemptUndone: true },
+      });
+      return {
+        ok: false,
+        errors: [{ code: 'configuration', path: ['dispatch', fieldId], message: cause.message }],
+      };
+    }
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     if (cause instanceof DelegationRejectedError) {
       if (cause.result !== undefined) recordUsage(cause.result);

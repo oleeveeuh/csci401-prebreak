@@ -23,6 +23,16 @@
  * into the evidence store (`readSavedPacketsAndIngest` — its first driver),
  * field coverage is finalized, claims are verified against the run's
  * extraction, and a finished run compiles and saves the research result.
+ *
+ * PB-069: with a `runBudget` (the Lead command's wiring,
+ * src/orchestration/lead-command.ts) the Lead step, the runtime, and the
+ * reviewer draw on one allowance, each turn counted once, and the
+ * authorization's maxRequests counts MODEL requests. A source captured in a
+ * round is extracted before that round's claims are verified. Verification
+ * after each round runs without the support reviewer; the final
+ * verification, for every way a run ends except an interrupt, runs with it,
+ * so no claim's review is paid for twice. A launch refused before sending
+ * because of the run's wiring stops the run with a `configuration` error.
  */
 import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
@@ -44,6 +54,7 @@ import type { CoverageState } from '../schemas/field-coverage.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
 import { finalizeFieldCoverage } from './field-completion.js';
+import { readFieldCoverage } from './field-coverage.js';
 import { readSavedPacketsAndIngest } from './packet-ingestion.js';
 import { extractWorkspaceDocuments } from '../documents/extraction.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
@@ -59,6 +70,8 @@ import { runLeadStep, type LeadStepSummary } from './lead-step.js';
 import type { LeadDispatch } from './lead-dispatch.js';
 import { readTaskContext } from './task-artifacts.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
+import { ClaudeModel } from '../harness/claude-config.js';
+import { readLeadRunLedger, saveLeadRunLedger, type LeadRunBudget } from './lead-run-budget.js';
 
 /** Where the CLI's run guards live, relative to the workspace. */
 export const LEAD_ATTEMPT_FILE = 'research/lead-attempt.json';
@@ -67,7 +80,7 @@ export const LEAD_RECEIPT_FILE = 'research/lead-receipt.json';
 export class LeadRunError extends Error {
   constructor(
     message: string,
-    readonly code: 'coverage-owner' | 'workspace' = 'workspace',
+    readonly code: 'coverage-owner' | 'workspace' | 'configuration' = 'workspace',
   ) {
     super(message);
     this.name = 'LeadRunError';
@@ -104,6 +117,9 @@ export const LeadAuthorization = z.strictObject({
   maxRequests: z.number().int().positive(),
   authorizedBy: z.string().trim().min(1).max(128),
   date: IsoDate,
+  /** The model every launch and review uses (PB-069); Sonnet 5.5 when
+   * omitted. The cost arithmetic is priced on it. */
+  model: ClaudeModel.optional(),
 });
 export type LeadAuthorization = z.infer<typeof LeadAuthorization>;
 
@@ -179,8 +195,16 @@ export interface LeadResearchOptions {
   /** The authorization's request cap; the driver stops the loop when the
    * launches spent reach it (BudgetLimits has no request dimension). */
   maxRequests?: number;
-  /** Optional support reviewer; verification runs either way. */
+  /** Optional support reviewer; verification runs either way. It is used
+   * only by the final verification (PB-069). */
   supportReviewer?: PassageSupportReviewer;
+  /** PB-069: the run's ONE budget, shared with the runtime and reviewer
+   * that record every turn into it. When given, `maxRequests` is ignored:
+   * the budget counts model requests itself. */
+  runBudget?: LeadRunBudget;
+  /** PB-069: checked before every step; false stops the run as
+   * budget-exhausted instead of launching what it cannot pay for. */
+  canAffordLaunch?: () => boolean;
   verifiedOn: IsoDate;
   maxRounds?: number;
   signal?: AbortSignal;
@@ -203,6 +227,12 @@ export interface LeadResearchResult {
   ingestionBatchId?: string;
   /** Why fields were not compiled into the result (declared, never silent). */
   compilationLimitations?: string[];
+  /** Why the run stopped, in words (PB-069). */
+  stopReason?: string;
+  /** True when the final verification ran with the support reviewer. */
+  finalVerificationReviewed: boolean;
+  /** The extraction snapshot the final verification used. */
+  extractionPath: string;
 }
 
 /** Compile the prepared research result from what ingestion adopted.
@@ -302,12 +332,29 @@ function compilePreparedInput(
   return { patchId: `patch-${taskId}`, decisions, limitations };
 }
 
+/** The sha256 of the captured-source manifest's bytes, or undefined when the
+ * task has captured nothing. Extraction is re-run when it changes. */
+function capturedManifestHash(workspacePath: string): string | undefined {
+  const path = join(resolve(workspacePath), CAPTURED_MANIFEST_PATH);
+  if (!existsSync(path)) return undefined;
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
 /** Drive Lead steps until the plan is done or the one run budget is spent. */
 export async function runLeadResearch(
   workspacePath: string,
   options: LeadResearchOptions,
 ): Promise<LeadResearchResult> {
   assertLeadOwnsCoverage(workspacePath);
+  if (
+    options.runBudget !== undefined &&
+    JSON.stringify(options.runBudget.limits) !== JSON.stringify(options.budgetLimits)
+  ) {
+    throw new LeadRunError(
+      'the run budget was built from different limits than budgetLimits; nothing was run',
+      'configuration',
+    );
+  }
   // A resumed drive continues the SAME budget. Persisted exhaustion is
   // cleared ONLY when the caller's new limits differ AND the spent totals
   // fit within them — the new authorization actually pays for the
@@ -350,24 +397,87 @@ export async function runLeadResearch(
       saveLeadPlan(workspacePath, LeadPlan.parse(next));
     }
   }
-  // Extraction once, up front (with captured sources when the task has
-  // them), so every round's verification binds to the same snapshot.
-  const hasCaptured = existsSync(join(resolve(workspacePath), CAPTURED_MANIFEST_PATH));
-  const extracted = await extractWorkspaceDocuments(
-    workspacePath,
-    options.taskId,
-    options.inputBundleRoot,
-    hasCaptured ? { capturedManifestPath: CAPTURED_MANIFEST_PATH } : {},
-  );
+  // PB-069: the one run budget continues the plan's totals and the ledger's
+  // request counters, so a resumed run spends from the same allowance.
+  const runBudget = options.runBudget;
+  if (runBudget !== undefined) {
+    const reloaded = loadLeadState(workspacePath);
+    const saved = reloaded.ok ? reloaded.state.plan?.budget : undefined;
+    runBudget.resume(
+      saved === undefined
+        ? undefined
+        : saved.exhaustion === undefined
+          ? { totals: saved.totals }
+          : { totals: saved.totals, exhaustion: saved.exhaustion },
+      readLeadRunLedger(workspacePath, options.taskId),
+    );
+  }
+  const saveLedger = (): void => {
+    if (runBudget !== undefined) {
+      saveLeadRunLedger(workspacePath, options.taskId, runBudget.snapshot().counters);
+    }
+  };
+
+  // Extraction up front (with captured sources when the task has them), and
+  // again whenever a round captured something new (PB-069), so a source an
+  // agent saved is extracted before that round's claims are verified.
+  let extractedFor = capturedManifestHash(workspacePath);
+  let extractionPath = (
+    await extractWorkspaceDocuments(
+      workspacePath,
+      options.taskId,
+      options.inputBundleRoot,
+      extractedFor !== undefined ? { capturedManifestPath: CAPTURED_MANIFEST_PATH } : {},
+    )
+  ).relativePath;
+  const reextractIfCaptured = async (): Promise<void> => {
+    const now = capturedManifestHash(workspacePath);
+    if (now === undefined || now === extractedFor) return;
+    extractionPath = (
+      await extractWorkspaceDocuments(workspacePath, options.taskId, options.inputBundleRoot, {
+        capturedManifestPath: CAPTURED_MANIFEST_PATH,
+      })
+    ).relativePath;
+    extractedFor = now;
+  };
+  /** Ingest the saved packets and verify against the current extraction.
+   * Rounds verify without the reviewer; only the final verification uses
+   * it (PB-069), so no claim's review is paid for twice. */
+  const ingestAndVerify = async (withReviewer: boolean): Promise<void> => {
+    await reextractIfCaptured();
+    const ingested = readSavedPacketsAndIngest(workspacePath, options.taskId);
+    if (ingested.batchId !== '') ingestionBatchId = ingested.batchId;
+    const reviewer = withReviewer ? options.supportReviewer : undefined;
+    const verification = verifyTaskClaims(workspacePath, {
+      taskId: options.taskId,
+      extractionPath,
+      ...(reviewer !== undefined ? { reviewer } : {}),
+      verifiedOn: options.verifiedOn,
+    });
+    verificationPath = verification.recordRelativePath;
+    if (withReviewer) finalVerificationReviewed = reviewer !== undefined;
+  };
+
   let steps = 0;
   let lastRound = 0;
   let lastSummary: LeadStepSummary | undefined;
   let ingestionBatchId: string | undefined;
   let verificationPath: string | undefined;
+  let finalVerificationReviewed = false;
+  let stopReason: string | undefined;
   let outcome: LeadResearchOutcome;
   for (;;) {
     if (options.signal?.aborted) {
       outcome = 'interrupted';
+      stopReason = 'interrupted between steps';
+      break;
+    }
+    // PB-069: stop before a launch the run cannot pay for (the review
+    // holdback stays for the final verification).
+    if (options.canAffordLaunch !== undefined && !options.canAffordLaunch()) {
+      outcome = 'budget-exhausted';
+      stopReason = 'the run budget cannot pay for another launch';
+      finalizeFieldCoverage(workspacePath);
       break;
     }
     const step = await runLeadStep(workspacePath, options.runtime, {
@@ -376,48 +486,72 @@ export async function runLeadResearch(
       ...(options.now !== undefined ? { now: options.now } : {}),
       ...(options.runId !== undefined ? { runId: options.runId } : {}),
       ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
+      ...(runBudget !== undefined ? { sharedBudget: runBudget.budget } : {}),
     });
+    saveLedger();
     if (!step.ok) {
+      const configuration = step.errors.filter((issue) => issue.code === 'configuration');
+      if (configuration.length > 0) {
+        // A wiring error is not a spent budget (PB-069): no step is counted
+        // and the run stops naming the reason.
+        throw new LeadRunError(
+          `the run is mis-configured; nothing was sent for this launch and the run stopped: ${configuration
+            .map((issue) => issue.message)
+            .join('; ')}`,
+          'configuration',
+        );
+      }
       throw new LeadRunError(
         `the Lead step failed: ${step.errors.map((issue) => `${issue.code}: ${issue.message}`).join('; ')}`,
       );
     }
     steps += 1;
     lastSummary = step.summary;
-    // After each round — and after the final step — the run's own
-    // post-round work: ingestion, findings (coverage finalized), and
-    // verification against this run's extraction.
-    if (step.summary.round !== lastRound || step.summary.done) {
-      lastRound = step.summary.round;
-      // Ingestion and verification after every round; coverage FINALIZATION
-      // belongs only to the end of the run — finalizing mid-run would mark
-      // not-yet-delegated fields remaining and stop the research.
-      const ingested = readSavedPacketsAndIngest(workspacePath, options.taskId);
-      if (ingested.batchId !== '') ingestionBatchId = ingested.batchId;
-      const verification = verifyTaskClaims(workspacePath, {
-        taskId: options.taskId,
-        extractionPath: extracted.relativePath,
-        ...(options.supportReviewer !== undefined ? { reviewer: options.supportReviewer } : {}),
-        verifiedOn: options.verifiedOn,
-      });
-      verificationPath = verification.recordRelativePath;
-    }
     if (step.summary.done) {
       outcome = step.summary.outcome === 'finished' ? 'finished' : 'budget-exhausted';
-      // End of the run: unfinished fields become remaining (the run's own
-      // finality), and the findings are checked against the request.
-      finalizeFieldCoverage(workspacePath);
+      stopReason =
+        step.summary.outcome === 'finished'
+          ? 'every step is done or dropped'
+          : 'a budget limit stopped the run';
       break;
     }
-    // The authorization's request cap: each step is one launch, and the
-    // driver refuses to spend beyond it (PB-066 review).
-    if (options.maxRequests !== undefined && steps >= options.maxRequests) {
+    // After each round: ingestion and verification against this run's
+    // extraction, without the reviewer. Coverage FINALIZATION belongs only
+    // to the end of the run — finalizing mid-run would mark
+    // not-yet-delegated fields remaining and stop the research.
+    if (step.summary.round !== lastRound) {
+      lastRound = step.summary.round;
+      await ingestAndVerify(false);
+    }
+    // The launch-count cap (callers without a run budget): each step is one
+    // launch, and the driver refuses to spend beyond it (PB-066 review).
+    if (
+      runBudget === undefined &&
+      options.maxRequests !== undefined &&
+      steps >= options.maxRequests
+    ) {
       outcome = 'budget-exhausted';
-      const before = lastSummary?.coverage;
+      stopReason = `the request cap of ${options.maxRequests} launches was reached`;
       finalizeFieldCoverage(workspacePath);
-      void before;
       break;
     }
+    // The run's request cap (model requests, PB-069).
+    if (runBudget !== undefined && runBudget.requestsLeft() < 1) {
+      outcome = 'budget-exhausted';
+      stopReason = `the authorization's ${runBudget.maxRequests} model requests are spent`;
+      finalizeFieldCoverage(workspacePath);
+      break;
+    }
+  }
+  lastRound = lastSummary?.round ?? lastRound;
+  // The final verification, for every way a run ends: with the reviewer,
+  // except after an interrupt (Ctrl+C means stop spending).
+  await ingestAndVerify(outcome !== 'interrupted');
+  saveLedger();
+  if (lastSummary?.done === true) {
+    // End of the run: unfinished fields become remaining (the run's own
+    // finality), and the findings are checked against the request.
+    finalizeFieldCoverage(workspacePath);
   }
   let researchResultPath: string | undefined;
   let compilationLimitations: string[] | undefined;
@@ -443,7 +577,7 @@ export async function runLeadResearch(
           'field(s) compiled from the packets the Workspace Lead accepted and ingested; ' +
           'values are evidence-backed and verified claims where the reviewer confirmed support.',
         dossierPatches: prepared.dossierPatches,
-        supportingPaths: [...new Set([...prepared.supportingPaths, extracted.relativePath])],
+        supportingPaths: [...new Set([...prepared.supportingPaths, extractionPath])],
       });
       researchResultPath = saved.relativePath;
     }
@@ -455,17 +589,26 @@ export async function runLeadResearch(
       compilationLimitations = ['no packet compiled into a finding; no research result was saved'];
     }
   }
+  // Coverage as it stands on disk at the end, after any finalization
+  // (PB-069: the receipt reported the last step's count, before it).
+  const coverage: Record<CoverageState, number> = {
+    pending: 0,
+    assigned: 0,
+    attempted: 0,
+    completed: 0,
+    remaining: 0,
+  };
+  if (lastSummary !== undefined) {
+    for (const record of readFieldCoverage(workspacePath).records) coverage[record.state] += 1;
+  }
   return {
     outcome,
     steps,
     rounds: lastRound,
-    coverage: lastSummary?.coverage ?? {
-      pending: 0,
-      assigned: 0,
-      attempted: 0,
-      completed: 0,
-      remaining: 0,
-    },
+    coverage,
+    stopReason,
+    finalVerificationReviewed,
+    extractionPath,
     ...(researchResultPath !== undefined ? { researchResultPath } : {}),
     ...(verificationPath !== undefined ? { verificationPath } : {}),
     ...(ingestionBatchId !== undefined ? { ingestionBatchId } : {}),

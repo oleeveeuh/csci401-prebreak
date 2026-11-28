@@ -11,18 +11,43 @@
  * launch role; the tools must be within the role's policy or the
  * delegation guard refuses the launch.
  *
- * One budget note: the dispatcher never sizes limits — the driver passes
- * the remaining wall clock of the ONE run budget.
+ * PB-069: every launch carries all six loop bounds (lead-launch-limits.ts),
+ * each lowered to what the ONE run budget has left, so a launch's cost
+ * bound fits inside the run ceiling. `makeAgentDispatch` binds the run's
+ * budget, the review holdback, and the tools' reply allowance; a launch the
+ * runtime refuses before sending anything because of how the run is wired
+ * (a missing bound, no registered tool, a role-policy mismatch) is thrown
+ * as a LeadConfigurationError, which stops the run instead of reading as a
+ * spent budget.
  */
+import { Buffer } from 'node:buffer';
 import { createHash } from 'node:crypto';
-import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
+import {
+  DelegationError,
+  HarnessRuntimeError,
+  PermissionDeniedError,
+  type HarnessRuntime,
+  type SubagentLimits,
+  type SubagentResult,
+} from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
-import { launchSpecialist } from './delegation-guard.js';
+import { ClaudeRequestError, claudeToolDefinitions } from '../harness/claude-adapter.js';
+import type { ClaudeModel } from '../harness/claude-config.js';
+import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
 import type { LeadState } from './lead-state.js';
+import type { ReplyAllowance } from '../tools/text-window.js';
+import {
+  LEAD_DEFAULT_MODEL,
+  LEAD_LAUNCH,
+  LEAD_RUNTIME,
+  launchLimits,
+  turnReserveUsd,
+} from './lead-launch-limits.js';
+import type { LeadRunBudget } from './lead-run-budget.js';
 
 /** The real tools each specialist role may use, within its policy. */
-const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = {
+export const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = {
   // Scouts research the public web and read the workspace's own documents.
   'zoning-scout': ['read', 'web_search', 'web_fetch'],
   'document-scout': ['read', 'web_search', 'web_fetch'],
@@ -32,7 +57,7 @@ const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = {
 
 /** The system prompt per specialist role: the agent's own instructions,
  * not a demonstration placeholder. */
-const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
+export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
   'zoning-scout':
     'You are the zoning research scout. You research zoning, land-use, ' +
     'development-standards, and physical-condition questions for one parcel: ' +
@@ -81,7 +106,11 @@ export function packetTaskId(taskId: string, fieldId: string): string {
   return `${taskId.slice(0, 128 - digest.length - 1)}:${digest}`;
 }
 
-export function realAgentTask(state: LeadState, plan: LeadPlan, step: LeadStep): string {
+export function realAgentTask(
+  state: Pick<LeadState, 'taskId'>,
+  plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
+  step: Pick<LeadStep, 'fieldId'>,
+): string {
   const field = step.fieldId;
   return [
     `Research one site-dossier field for task ${state.taskId}.`,
@@ -92,29 +121,175 @@ export function realAgentTask(state: LeadState, plan: LeadPlan, step: LeadStep):
       `"${field}" and whose task.taskId is "${packetTaskId(state.taskId, field)}" — one assignment per ` +
       'field delegation. Use resolutionStatus "not-researched" if you did no research, and the ' +
       'honest status otherwise. Do not invent sources or values.',
+    CITATION_INSTRUCTIONS,
   ].join('\n');
 }
 
-/** The real agent for one step's role: its own prompt, its own tools —
- * each within the role's policy allowlist — and the Lead's typed packet
- * acceptance. This is what replaces the demonstration launch (PB-066). */
-export function realAgentDispatch(input: LeadDispatchInput): Promise<SubagentResult> {
-  const { runtime, state, plan, step, maxElapsedMs } = input;
+/**
+ * How to cite a page fetched with web_fetch so that the Lead accepts the
+ * packet and claim verification confirms it (PB-069). The tool reply's
+ * `captured.cite` carries the exact source record and locator prefix.
+ */
+export const CITATION_INSTRUCTIONS =
+  'To cite a page you fetched: copy captured.cite.source from the web_fetch reply into the ' +
+  "packet's sources unchanged. For each fact: sourceId is that source's sourceId; " +
+  'supportingLocator is captured.cite.locatorPrefix followed by "line:<n>", where <n> is the ' +
+  'line number shown before the TAB in the tool text; supportingPassage is words copied exactly ' +
+  'from that one line, without the number and TAB; value appears inside supportingPassage; ' +
+  'claimType "document-extract"; derivation "source-extracted-value". Repeat the passage in ' +
+  'supportingPassages with the same factId, sourceId, and locator. Never cite a page you did not fetch.';
+
+/**
+ * A launch the runtime refused before anything was sent, because of how the
+ * run is wired rather than what it spent: a missing loop bound, no
+ * registered tool for the allowlist, a role-policy mismatch, or a delegation
+ * rule the dispatcher itself broke. The Lead step undoes the attempt and the
+ * driver stops the run with this reason (PB-069).
+ */
+export class LeadConfigurationError extends Error {
+  constructor(
+    message: string,
+    readonly role: string,
+    readonly fieldId: string,
+    readonly reason?: unknown,
+  ) {
+    super(message);
+    this.name = 'LeadConfigurationError';
+  }
+}
+
+/** True for a refusal that names the run's wiring, not its spending. */
+export function isConfigurationRefusal(cause: unknown): boolean {
+  if (cause instanceof ClaudeRequestError) return false;
+  if (cause instanceof HarnessRuntimeError) return cause.kind === 'validation-failed';
+  if (cause instanceof PermissionDeniedError || cause instanceof DelegationError) return true;
+  // The guard's own pre-launch refusals carry no result; a child that ran
+  // and launched agents of its own carries one and is not a wiring error.
+  return cause instanceof DelegationRejectedError && cause.result === undefined;
+}
+
+/** Bytes a turn adds beyond the tool replies themselves: the assistant's
+ * tool_use and thinking blocks and the tool_result wrappers. An estimate;
+ * the adapter still refuses a conversation that overflows. */
+export const TURN_OVERHEAD_BYTES = 1_500;
+
+export interface AgentDispatchOptions {
+  /** The run's one budget: launch bounds are sized from what it has left,
+   * and each launch is counted on it. */
+  runBudget?: LeadRunBudget;
+  /** The model the runtime uses (for the first-turn reservation). */
+  model?: ClaudeModel;
+  /** Kept back from research for the final support review. */
+  holdback?: { requests: number; costUsd: number };
+  /** The tools' shared reply allowance, reset before every launch. */
+  replyAllowance?: ReplyAllowance;
+  /** Override the per-launch bounds (tests of a mis-wired run only). */
+  limitsOverride?: (limits: SubagentLimits) => SubagentLimits;
+}
+
+/** The launch request one step makes (also printed by the dry run). */
+export function agentLaunchRequest(
+  state: Pick<LeadState, 'taskId'>,
+  plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
+  step: Pick<LeadStep, 'fieldId' | 'role'>,
+  limits: SubagentLimits,
+) {
   const role = step.role;
-  // The delegation guard re-checks every tool against the role's policy at
-  // launch; the dispatcher proposes the agent's own toolset.
-  const tools = AGENT_TOOLS[role];
-  return launchSpecialist(runtime, LEAD_ROLE, {
+  return {
     role,
     systemPrompt: AGENT_PROMPTS[role],
     task: realAgentTask(state, plan, step),
     delegationDepth: 1,
-    toolAllowlist: tools,
-    limits: {
-      maxElapsedMs: Math.max(1, maxElapsedMs),
-      // A complete packet with long cited passages is large; the runtime's
-      // own ceiling still bounds it, and the run budget bounds the cost.
-      maxOutputTokens: 16_384,
-    },
-  });
+    toolAllowlist: AGENT_TOOLS[role],
+    limits,
+  };
 }
+
+/** The UTF-8 bytes of a launch's first turn, as the adapter measures it. */
+export function firstTurnBytes(
+  runtime: Pick<HarnessRuntime, 'tools'>,
+  request: { systemPrompt: string; task: string; toolAllowlist: readonly string[] },
+): number {
+  let tools: unknown[] = [];
+  try {
+    tools = claudeToolDefinitions(
+      runtime.tools.filter((tool) => request.toolAllowlist.includes(tool.name)),
+    );
+  } catch {
+    // An unrepresentable schema fails the launch itself, as configuration.
+  }
+  return Buffer.byteLength(
+    request.systemPrompt +
+      JSON.stringify([{ role: 'user', content: request.task }]) +
+      JSON.stringify(tools),
+    'utf8',
+  );
+}
+
+/**
+ * The real agent for one step's role, bound to the run: its own prompt and
+ * tools — each within the role's policy allowlist, which the delegation
+ * guard re-checks — every loop bound (sized from the run budget when one is
+ * bound), and configuration refusals classified (PB-069).
+ */
+export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispatch {
+  return async (input) => {
+    const { runtime, state, plan, step, maxElapsedMs } = input;
+    const model = options.model ?? LEAD_DEFAULT_MODEL;
+    const draft = agentLaunchRequest(state, plan, step, { ...LEAD_LAUNCH });
+    const baseBytes = firstTurnBytes(runtime, draft);
+    let limits: SubagentLimits = {
+      ...LEAD_LAUNCH,
+      maxElapsedMs: Math.max(1, Math.min(LEAD_LAUNCH.maxElapsedMs, Math.floor(maxElapsedMs))),
+    };
+    const budget = options.runBudget;
+    if (budget !== undefined) {
+      const remaining = budget.remaining();
+      const holdback = options.holdback ?? { requests: 0, costUsd: 0 };
+      const sized = launchLimits({
+        costUsd: remaining.maxEstimatedCostUsd - holdback.costUsd,
+        requests: budget.requestsLeft() - holdback.requests,
+        elapsedMs: Math.min(maxElapsedMs, remaining.maxElapsedMs),
+        firstTurnUsd: turnReserveUsd(model, baseBytes, LEAD_LAUNCH.maxOutputTokens),
+      });
+      if (sized === undefined) {
+        // Nothing was sent and nothing is mis-wired: the run cannot pay for
+        // one more turn. The driver checks this before each step; reaching
+        // it here reads as exhaustion, never as configuration.
+        throw new HarnessRuntimeError(
+          'the run budget cannot pay for another launch; nothing was sent',
+          'budget-exceeded',
+        );
+      }
+      limits = sized;
+    }
+    if (options.limitsOverride !== undefined) limits = options.limitsOverride(limits);
+    options.replyAllowance?.reset(
+      LEAD_RUNTIME.maxInputBytes - baseBytes - TURN_OVERHEAD_BYTES * (limits.maxRequests ?? 1),
+    );
+    const before = budget?.requests ?? 0;
+    try {
+      const result = await launchSpecialist(runtime, LEAD_ROLE, { ...draft, limits });
+      budget?.noteLaunch(budget.requests > before);
+      return result;
+    } catch (cause) {
+      const sent = budget !== undefined && budget.requests > before;
+      budget?.noteLaunch(sent);
+      if (!sent && isConfigurationRefusal(cause)) {
+        const detail = cause instanceof Error ? cause.message : String(cause);
+        throw new LeadConfigurationError(
+          `the ${step.role} launch for ${step.fieldId} was refused before anything was sent: ${detail}`,
+          step.role,
+          step.fieldId,
+          cause,
+        );
+      }
+      throw cause;
+    }
+  };
+}
+
+/** The real agent for one step's role with every loop bound and no run
+ * budget bound (tests, and callers that size nothing). This is what
+ * replaces the demonstration launch (PB-066). */
+export const realAgentDispatch: LeadDispatch = makeAgentDispatch();
