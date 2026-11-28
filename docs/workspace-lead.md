@@ -165,6 +165,138 @@ The attempt limit defaults to 2 per field. Unfinished fields become
 `remaining` only when the run stops (budget exhausted or every step done or
 dropped).
 
+## The research command: `npm run lead:run` (PB-066, PB-069)
+
+> Code: `scripts/run-lead-research.mjs` (arguments, key, authorization file,
+> attempt marker, receipt, Ctrl+C), `src/orchestration/lead-command.ts` (the
+> wiring), `lead-run.ts` (the loop driver), `lead-dispatch.ts` (one launch per
+> field), `lead-launch-limits.ts` (every per-launch number and the cost
+> arithmetic), `lead-run-budget.ts` (the one run budget).
+
+As merged in PB-066 the command could not send a request: launches carried
+two of the six loop bounds, no tool was registered, and the runtime was
+built with the adapter's one-request default. PB-069 wired it; it has been
+run offline only (stub transport, loopback pages). No paid run has used it.
+
+```
+npm run build
+npm run lead:run -- <workspace> --bundle <dir> --dry-run [--authorization <file>]
+npm run lead:run -- <workspace> --bundle <dir> --authorization <file> \
+  [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
+```
+
+### The authorization
+
+`{ ceilingUsd, maxRequests, authorizedBy, date, model? }` pays for ONE drive
+of one workspace:
+
+| Field          | What it bounds                                                                                                                                                                                                                                     |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ceilingUsd`   | Everything the run spends: every turn of every launch and every support review, measured, on one budget. Also the runtime's and the reviewer's own reservation caps. At most $5 (the adapter's maximum; above it the run is refused, not lowered). |
+| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 100. It also sets the research-round cap (at most 64).                                                                                       |
+| `authorizedBy` | Recorded in the attempt marker and the receipt.                                                                                                                                                                                                    |
+| `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
+| `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
+
+`--elapsed-minutes` (default 30) is the run's wall-clock budget.
+
+### Per launch
+
+Every launch carries all six loop bounds (`LEAD_LAUNCH`), each lowered to
+what the run has left:
+
+| Bound             | Value        | Why                                                                                   |
+| ----------------- | ------------ | ------------------------------------------------------------------------------------- |
+| `maxRequests`     | 5 turns      | search, fetch, two more windows of the saved page, and the reply                      |
+| `maxToolCalls`    | 8            | a turn may ask for several tools at once                                              |
+| `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                    |
+| `maxTotalTokens`  | 100,000      | 5 × (about 16,000 input tokens at the 32,768-byte cap + 4,096 output)                 |
+| `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback |
+| `maxElapsedMs`    | 120 s        | the adapter's maximum; lowered to the run's remaining wall clock                      |
+
+Every turn's input (system prompt, tool definitions, and the whole
+conversation) stays under 32,768 bytes. What one turn, one launch, and one
+review can reserve with Sonnet 5.5: $0.176128, $0.88064 (5 turns), and
+$0.155648. A reservation is checked against the run's remaining ceiling
+before it is sent, so a run never spends past `ceilingUsd`.
+
+### One budget
+
+The Lead's plan-backed budget, the Claude runtime, and the support reviewer
+draw on one allowance (`LeadRunBudget`). The runtime and the reviewer record
+each turn into it — that record is the one place a turn is counted — and the
+Lead step does not count a launch again (it adds only the time between turns
+spent running tools). The totals live in the plan, the request counters in
+`research/lead-run-ledger.json`; a resumed drive continues both, and its
+authorization bounds the totals so far, not only the new spending.
+
+The research phase keeps back room for the final review: one request per
+requested field (at most a quarter of `maxRequests`) and $0.073728 each.
+
+### Tools, capture, and citing
+
+The command registers `read`, `web_search`, and `web_fetch` on the runtime,
+with the PB-064 capture store for the task's workspace as their sink. A
+fetched page is saved under `research/captured/` before the agent sees any of
+it. `read` and `web_fetch` reply with one window of the text at a time (see
+[tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
+saved copy and how to cite it, and the task text tells the agent the form:
+the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
+passage copied from that one line. A source captured in a round is extracted
+before that round's claims are verified.
+
+### Verification and the reviewer
+
+Verification after each round runs without the support reviewer. The final
+verification — for a finished or budget-exhausted run, not an interrupted or
+failed one — runs with it, on the run's budget, with a 2,048-token cap: each
+claim is reviewed once.
+
+### What stops a run
+
+| Outcome            | When                                                                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `finished`         | every step is done or dropped                                                                                                              |
+| `budget-exhausted` | the request cap is spent, the ceiling (less the holdback) cannot pay for another first turn, or a BudgetLimits bound (rounds, time) is hit |
+| `interrupted`      | Ctrl+C, between steps (a launch in flight finishes first); a second Ctrl+C exits without a receipt                                         |
+| `failed`           | the driver refused or broke: a coverage owner conflict, a write failure, or a **configuration** error                                      |
+
+A configuration error — a launch missing a bound, a role with no registered
+tool, a role policy that does not permit a tool — is found by a preflight
+before the attempt marker is written. If a launch is refused for such a
+reason anyway, the step undoes its attempt and the run stops as `failed`
+with `errorCode: "configuration"`. It is never counted as a step or read as
+a spent budget.
+
+### The receipt
+
+`research/lead-receipt.json` records the outcome (and why it stopped), the
+authorization's figures, the budget limits and per-launch bounds, the review
+holdback, and `spent`, taken from the budget: launches, launches that sent,
+model requests (and review requests), tool calls, input and output tokens,
+estimated cost, elapsed time, and rounds. A failed run's receipt carries the
+same figures.
+
+### The dry run
+
+`--dry-run` needs no key, sends nothing, writes no attempt marker, and
+leaves the workspace unchanged. It prints each planned launch (field, role,
+tools, attempts left, first-turn bytes), the per-launch bounds, and the
+most the run can reserve: under the authorization when one is given (the
+ceiling, against every planned launch and review at its maximum), or under
+the per-launch bounds alone.
+
+### Known limits
+
+- A finished run saves no research result when any field fails to compile,
+  and only text fields compile today (`compilePreparedInput` in
+  `lead-run.ts`). Number and list fields are declared limitations.
+- A PDF fetched during a launch is captured, and extracted at the end of the
+  round, but its text is not readable in the launch that fetched it.
+- `TURN_OVERHEAD_BYTES` (1,500 per turn) is an estimate of what the
+  assistant's own blocks add to the conversation; a turn that still
+  overflows the cap is refused and the launch fails.
+
 ## Verification
 
 | PB-016 checklist item                                   | Where it is tested                                                                                                                                                                           |

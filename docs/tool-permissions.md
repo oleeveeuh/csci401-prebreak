@@ -243,7 +243,24 @@ loop, under every gate above:
 
 Every fetched byte goes to the injected capture sink **before** any content
 is returned, so the model never sees content that was not captured for
-PB-064's source capture; a capture-sink failure fails the request. Refusals
+PB-064's source capture; a capture-sink failure fails the request.
+
+PB-069: `read` and `web_fetch` reply with **one bounded window** of the text
+([text-window.ts](../src/tools/text-window.ts)), never the whole file or
+page, because every reply stays in a conversation capped at 32,768 bytes.
+The window's lines are numbered as extraction numbers them (`<n>` then a
+TAB), so a line shown is the `line:<n>` locator claim verification resolves.
+The reply's `window` gives the total lines and bytes and `next` (the
+`startLine`/`startChar` for the next window, or null at the end); `read`
+takes `startLine`, `startChar`, and `find` (jump to the first line containing
+a phrase, with `matchLines` listing others). Files up to 8 MB can be read,
+one window at a time. When the sink saves the bytes (the PB-064 store,
+`captureSink`), the `web_fetch` reply carries `captured`: the saved copy's
+workspace path — read it with `read` for later windows instead of fetching
+again — and `cite`, the exact source record and locator prefix a Research
+Packet must use for verification to confirm the page. A launch's tools share
+a reply allowance, reset before each launch to what its conversation can
+still hold; once it is spent a reply carries no text and says so. Refusals
 are returned to the model as data with a reason from a closed list, and a
 call the role's policy (or the launch allowlist) does not grant is denied
 and recorded exactly like any other tool call.

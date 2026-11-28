@@ -76,6 +76,16 @@ runtime.registerTool(setbackCheck);
 Registration rejects duplicate names and checks the schemas are parseable;
 a bad tool fails at registration, never mid-run.
 
+The research tools are registered per run by the run code: for the Lead
+command that is `prepareLeadRun` in `src/orchestration/lead-command.ts`
+(PB-069), which binds the PB-064 capture store as the sink and one reply
+allowance per launch, then checks before anything is sent that every role's
+allowlisted tool is registered and permitted. A tool whose reply can be
+long must reply in bounded windows (`fitWindowedReply` in
+`src/tools/text-window.ts`): a Claude tool launch holds every reply in a
+conversation capped at 32,768 bytes, and an overflowing conversation is
+refused, not clipped.
+
 ## 4. Test it
 
 Add `tests/tools/<name>.test.ts` pinning at least: one accepted input, one

@@ -106,16 +106,38 @@ and its usage extraction is untested against a model.
   totals are the sum of the turns. A per-launch `maxRequests` does not
   replace the runtime's own request and cost caps — both apply, and the
   default configuration still allows one request per runtime, so a tool loop
-  must be raised deliberately.
+  must be raised deliberately. The Lead command (PB-069,
+  `src/orchestration/lead-command.ts`) raises them the way the evaluation
+  runner does: request cap and cost ceiling from the authorization, 4,096
+  output tokens per turn, 120 seconds, and 32,768 input bytes from
+  `LEAD_RUNTIME` in `src/orchestration/lead-launch-limits.ts`, and its
+  launches carry every loop bound from `LEAD_LAUNCH` there.
+- The run budget the adapter records into is the caller's. In the Lead
+  command it is `LeadRunBudget` (`src/orchestration/lead-run-budget.ts`): the
+  Lead's plan-backed budget and the support reviewer use the same object, so
+  each turn is recorded once, there, and its `remaining()` reports no room
+  once the authorization's `maxRequests` model requests are spent, which
+  makes the adapter refuse the next request before sending it. The runtime's
+  own `reservedCostUsd` keeps summing reservations (never refunded) against
+  `maxTotalCostUsd`; with tool loops that sum, not the measured spend, is
+  what usually ends a run first (see PB-069's cost arithmetic in
+  `lead-launch-limits.ts`).
 - The `maxInputBytes` cap applies before every turn to the system prompt, the
   tool definitions, and the whole message history. **Decision recorded
   (PB-062): an overflowing conversation is refused (`budget-exceeded`),
   never truncated.** Tool results are serialized JSON; a tool that returns
   megabytes ends the conversation at the cap rather than being clipped.
+  PB-069 keeps the cap at 32,768 for the first research run and makes the
+  research tools fit it instead: `read` and `web_fetch` reply with one
+  bounded window of the text (about 4,000 bytes) and say where the next
+  window starts, and a per-launch reply allowance shrinks replies to what
+  the conversation can still hold (`src/tools/text-window.ts`).
 
 PB-035 document research and PB-037 scouts currently request file/web tools.
 The loop above is the path they will run on once their tools are registered
-typed tools (PB-063) and their Lead integration lands.
+typed tools (PB-063) and their Lead integration lands. The Workspace Lead's
+own research command (`npm run lead:run`) runs on it since PB-069; see
+[workspace-lead.md](workspace-lead.md).
 
 ## Cost control and durable smoke-test guard
 
