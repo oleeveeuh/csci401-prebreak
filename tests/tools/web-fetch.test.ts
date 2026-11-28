@@ -49,7 +49,8 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(result.finalUrl).toBe(`${server.url}/page`);
     expect(result.status).toBe(200);
     expect(result.contentType).toBe('text/html');
-    expect(result.text).toBe('<html>zoning</html>');
+    // PB-069: one window of numbered lines (`<line>	<text>`).
+    expect(result.text).toBe('1\t<html>zoning</html>');
     expect(result.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // Capture happened first and holds the same bytes as a PB-064 record.
     expect(captured).toHaveLength(1);
@@ -72,7 +73,7 @@ describe('PB-063: web_fetch (loopback only)', () => {
       outcome: string;
       text: string | null;
     };
-    expect(result).toMatchObject({ outcome: 'fetched', text: '{"a":1}' });
+    expect(result).toMatchObject({ outcome: 'fetched', text: '1\t{"a":1}' });
     expect(captured[0]?.contentType).toBe('application/json');
   });
 
@@ -264,7 +265,7 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(result).toMatchObject({
       outcome: 'fetched',
       finalUrl: `${server.url}/final`,
-      text: 'landed',
+      text: '1\tlanded',
     });
     expect(captured[0]?.finalUrl).toBe(`${server.url}/final`);
   });

@@ -9,10 +9,24 @@
  * captured for PB-064's source capture. Refusals are returned as data with a
  * reason from a closed list, so the model can adapt; only an unexpected
  * internal error throws.
+ *
+ * PB-069: the reply carries one bounded window of the decoded text (see
+ * text-window.ts), never the whole page, because every tool reply stays in
+ * the conversation and the conversation is capped at 32,768 bytes. When the
+ * sink saved the bytes it hands back a receipt, and the reply names the
+ * saved copy (`captured.storedPath`, readable with `read` for later windows)
+ * and how to cite it (`captured.cite`). The full bytes are on disk either way.
  */
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
 import { GUARD_REFUSAL_REASONS, guardedFetch, type CaptureSink } from './guarded-fetch.js';
+import {
+  conversationBytesOf,
+  DEFAULT_WINDOW_BYTES,
+  fitWindowedReply,
+  type ReplyAllowance,
+  TextWindowSchema,
+} from './text-window.js';
 
 export const WebFetchInput = z.strictObject({
   /** An absolute http(s) URL. */
@@ -33,8 +47,20 @@ const WebFetchOutput = z.discriminatedUnion('outcome', [
     /** Captured payload size; the capture sink holds the bytes themselves. */
     byteLength: z.number().int().nonnegative(),
     fetchedAt: z.string().min(1),
-    /** Decoded text for text types; null for PDFs (extraction is PB-023's). */
+    /** One window of the decoded text (`<line>	<text>` per line); null for
+     * PDFs (extraction is PB-023's). */
     text: z.string().nullable(),
+    /** Where the window sits in the whole text; null for PDFs (PB-069). */
+    window: TextWindowSchema.nullable(),
+    /** The saved copy and how to cite it, when the sink returned a receipt. */
+    captured: z
+      .strictObject({
+        storedPath: z.string().min(1),
+        documentId: z.string().min(1),
+        sha256: z.string().min(1),
+        cite: z.record(z.string(), z.unknown()).optional(),
+      })
+      .nullable(),
   }),
   Refusal,
 ]);
@@ -51,10 +77,15 @@ export interface WebFetchToolOptions {
   allowLoopback?: boolean;
   /** Injectable transport for tests; production uses globalThis.fetch. */
   fetchImpl?: typeof globalThis.fetch;
+  /** Text bytes in the reply's window (default 4,000). */
+  windowBytes?: number;
+  /** The launch's shared reply allowance (PB-069); unbounded when absent. */
+  allowance?: ReplyAllowance;
 }
 
 /** Build the tool. Register per run; the capture sink comes from PB-064. */
 export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
+  const windowBytes = options.windowBytes ?? DEFAULT_WINDOW_BYTES;
   const guardOptions = {
     kind: 'web-fetch' as const,
     maxBytes: options.maxBytes ?? 2_000_000,
@@ -68,8 +99,13 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
     name: 'web_fetch',
     description:
       'Fetch one public http(s) page or file. Returns { outcome: "fetched", ' +
-      'requestedUrl, finalUrl, status, contentType, byteLength, fetchedAt, text } ' +
-      'where text is the decoded page text (null for PDF bytes), or ' +
+      'requestedUrl, finalUrl, status, contentType, byteLength, fetchedAt, text, ' +
+      'window, captured } where text is the FIRST window of the decoded page, each ' +
+      'line written as "<line number><TAB><line>" (null for PDF bytes); window gives ' +
+      'totalLines, totalBytes, and next. The whole page is saved at ' +
+      'captured.storedPath: call read with that path and startLine (or find) for ' +
+      'later windows instead of fetching again. captured.cite says how to cite the ' +
+      'page. Or ' +
       '{ outcome: "refused", reason, detail } for private/local addresses, ' +
       'non-http(s) schemes, disallowed content types, oversized replies, or ' +
       'redirect problems. Every fetch is captured for provenance; never cite ' +
@@ -80,19 +116,46 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
     async execute(raw) {
       const input = WebFetchInput.parse(raw);
       const result = await guardedFetch(guardOptions.kind, input.url, guardOptions);
-      return WebFetchOutput.parse(
-        result.outcome === 'fetched'
-          ? {
-              outcome: 'fetched',
-              requestedUrl: result.requestedUrl,
-              finalUrl: result.finalUrl,
-              status: result.status,
-              contentType: result.contentType,
-              byteLength: result.byteLength,
-              fetchedAt: result.fetchedAt,
-              text: result.text,
-            }
-          : { outcome: 'refused', reason: result.reason, detail: result.detail },
+      if (result.outcome === 'refused') {
+        const refusal = WebFetchOutput.parse({
+          outcome: 'refused',
+          reason: result.reason,
+          detail: result.detail,
+        });
+        options.allowance?.spend(conversationBytesOf(refusal));
+        return refusal;
+      }
+      const base = {
+        outcome: 'fetched' as const,
+        requestedUrl: result.requestedUrl,
+        finalUrl: result.finalUrl,
+        status: result.status,
+        contentType: result.contentType,
+        byteLength: result.byteLength,
+        fetchedAt: result.fetchedAt,
+        captured:
+          result.captured === null
+            ? null
+            : {
+                storedPath: result.captured.storedPath,
+                documentId: result.captured.documentId,
+                sha256: result.captured.sha256,
+                ...(result.captured.cite !== undefined ? { cite: result.captured.cite } : {}),
+              },
+      };
+      if (result.text === null) {
+        const reply = WebFetchOutput.parse({ ...base, text: null, window: null });
+        options.allowance?.spend(conversationBytesOf(reply));
+        return reply;
+      }
+      return fitWindowedReply(
+        result.text,
+        {},
+        {
+          windowBytes,
+          ...(options.allowance !== undefined ? { allowance: options.allowance } : {}),
+        },
+        (part) => WebFetchOutput.parse({ ...base, text: part.text, window: part.window }),
       );
     },
   };

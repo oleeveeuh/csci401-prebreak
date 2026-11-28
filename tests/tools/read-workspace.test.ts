@@ -43,7 +43,8 @@ describe('PB-063: read (workspace-limited)', () => {
     };
     expect(result.outcome).toBe('read');
     expect(result.path).toBe('research/notes.md');
-    expect(result.text).toBe('The parcel is 0.5 acres.');
+    // PB-069: one window of numbered lines (`<line>	<text>`).
+    expect(result.text).toBe('1\tThe parcel is 0.5 acres.');
     expect(result.byteLength).toBe(24);
   });
 

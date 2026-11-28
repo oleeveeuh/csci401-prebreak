@@ -10,7 +10,10 @@
  *
  * `captureSink` adapts this store to the sink PB-063's tools already call,
  * so a fetched page is on disk (hashable, extractable, citable) before any
- * of its content is returned to a model.
+ * of its content is returned to a model. PB-069: it returns a receipt —
+ * the stored path and the exact source record and locator prefix a Research
+ * Packet must carry for claim verification to confirm the captured source —
+ * which `web_fetch` hands to the model.
  *
  * The manifest is rewritten on each capture; the BYTES are never rewritten
  * (the path is the hash), so re-capture is idempotent. Every write is
@@ -36,11 +39,13 @@ import {
   CAPTURED_MANIFEST_PATH,
   CapturedDocumentManifest,
   CapturedSourceRecord,
+  capturedSourceRecord,
   contentTypeToFormat,
   type CapturedSourceRecord as CapturedSourceRecordType,
 } from '../schemas/source-capture.js';
 import type { IsoDate } from '../schemas/project-input.js';
-import type { GuardedCapture } from '../tools/guarded-fetch.js';
+import type { CaptureReceipt, GuardedCapture } from '../tools/guarded-fetch.js';
+import { documentRef } from '../schemas/document-research.js';
 
 export const CaptureLimits = z.strictObject({
   /** Most sources one task may capture (default 10, hard cap 100). */
@@ -221,8 +226,28 @@ export function captureSource(
   return { ok: true, record, manifestPath: CAPTURED_MANIFEST_PATH, repeated: false };
 }
 
-/** The PB-063 capture sink backed by this store: it returns void only after
- * the bytes are on disk and recorded, so tools never return unsaved content. */
+/**
+ * How a packet cites one captured source so that the Lead accepts the packet
+ * and claim verification confirms it (PB-069): the source record to embed
+ * unchanged, and the locator prefix to which `line:<n>` (text) or
+ * `page:<n>` (PDF) is appended. The same form tests/evidence/
+ * captured-sources.test.ts verifies.
+ */
+export function captureCitation(
+  record: CapturedSourceRecordType,
+  taskId: string,
+): Record<string, unknown> {
+  const source = capturedSourceRecord(record, taskId);
+  return {
+    source,
+    locatorPrefix: `${documentRef({ documentId: record.documentId, sha256: record.sha256 })};`,
+    locatorForm: contentTypeToFormat(record.contentType) === 'pdf' ? 'page:<n>' : 'line:<n>',
+  };
+}
+
+/** The PB-063 capture sink backed by this store: it returns only after the
+ * bytes are on disk and recorded, so tools never return unsaved content.
+ * The receipt names the saved copy and how to cite it (PB-069). */
 export function captureSink(
   workspacePath: string,
   taskId: string,
@@ -233,7 +258,7 @@ export function captureSink(
     licence?: string;
   } = {},
   options: CaptureOptions = {},
-): (capture: GuardedCapture) => Promise<void> {
+): (capture: GuardedCapture) => Promise<CaptureReceipt> {
   return async (capture: GuardedCapture) => {
     // The guard only delivers fetched captures, whose content type is
     // known; a null here fails capture honestly as unextractable.
@@ -251,5 +276,11 @@ export function captureSink(
     if (meta.licence !== undefined) input.licence = meta.licence;
     const outcome = captureSource(workspacePath, taskId, input, options);
     if (!outcome.ok) throw new Error(outcome.reason);
+    return {
+      storedPath: outcome.record.storedPath,
+      documentId: outcome.record.documentId,
+      sha256: outcome.record.sha256,
+      cite: captureCitation(outcome.record, taskId),
+    };
   };
 }

@@ -15,11 +15,15 @@
  *
  * Registration stays explicit per run (see docs/adding-a-tool.md): the run
  * code registers these tools on the runtime and launches specialists with
- * the allowlist the role's policy permits.
+ * the allowlist the role's policy permits. PB-069: the Lead command
+ * (src/orchestration/lead-command.ts) is that run code; it binds the PB-064
+ * capture store as the sink and one reply allowance per launch, so `read`
+ * and `web_fetch` reply in bounded windows that fit the conversation cap.
  */
 import type { TypedTool } from '../harness/types.js';
 import { type CaptureSink } from './guarded-fetch.js';
 import { makeReadWorkspaceTool } from './read-workspace.js';
+import { conversationBytesOf, type ReplyAllowance } from './text-window.js';
 import { makeWebFetchTool, type WebFetchToolOptions } from './web-fetch.js';
 import { makeWebSearchTool, type WebSearchToolOptions } from './web-search.js';
 
@@ -31,6 +35,11 @@ export interface ResearchToolsetOptions {
   webFetch?: Omit<WebFetchToolOptions, 'capture' | 'allowLoopback'>;
   webSearch?: Omit<WebSearchToolOptions, 'capture' | 'allowLoopback'>;
   read?: { maxBytes?: number };
+  /** Text bytes in one `read` / `web_fetch` window (default 4,000). */
+  windowBytes?: number;
+  /** One launch's room for tool replies, shared by the three tools; the
+   * dispatcher resets it before each launch (PB-069). */
+  allowance?: ReplyAllowance;
   /** Tests only: allow the network tools to reach the loopback addresses. */
   allowLoopback?: boolean;
 }
@@ -38,9 +47,35 @@ export interface ResearchToolsetOptions {
 /** Build the three research tools. Register each on the runtime per run. */
 export function makeResearchTools(options: ResearchToolsetOptions): TypedTool[] {
   const allowLoopback = options.allowLoopback ?? false;
+  const shared = {
+    ...(options.windowBytes !== undefined ? { windowBytes: options.windowBytes } : {}),
+    ...(options.allowance !== undefined ? { allowance: options.allowance } : {}),
+  };
+  const search = makeWebSearchTool({
+    capture: options.capture,
+    allowLoopback,
+    ...(options.webSearch ?? {}),
+  });
+  const allowance = options.allowance;
   return [
-    makeReadWorkspaceTool(options.workspaceRoot, options.read),
-    makeWebSearchTool({ capture: options.capture, allowLoopback, ...(options.webSearch ?? {}) }),
-    makeWebFetchTool({ capture: options.capture, allowLoopback, ...(options.webFetch ?? {}) }),
+    makeReadWorkspaceTool(options.workspaceRoot, { ...(options.read ?? {}), ...shared }),
+    allowance === undefined
+      ? search
+      : {
+          ...search,
+          // Search results are already bounded (20 results); they still
+          // count against the launch's reply room.
+          async execute(raw: unknown) {
+            const output = await search.execute!(raw);
+            allowance.spend(conversationBytesOf(output));
+            return output;
+          },
+        },
+    makeWebFetchTool({
+      capture: options.capture,
+      allowLoopback,
+      ...(options.webFetch ?? {}),
+      ...shared,
+    }),
   ];
 }

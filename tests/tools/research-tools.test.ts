@@ -59,7 +59,8 @@ describe('PB-063: research tools behind the permission gate', () => {
       text: string;
     };
     expect(reading.outcome).toBe('read');
-    expect(reading.text).toBe('The parcel is 0.5 acres.');
+    // PB-069: one window of numbered lines (`<line>	<text>`).
+    expect(reading.text).toBe('1\tThe parcel is 0.5 acres.');
     for (const denied of ['web_search', 'web_fetch']) {
       await expect(
         rt.callTool({ role: 'analyst', tool: denied, input: { url: 'https://example.com/' } }),

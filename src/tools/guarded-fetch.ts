@@ -45,9 +45,26 @@ export interface GuardedCapture {
   fetchedAt: string;
 }
 
+/**
+ * What a persisting sink saved, handed back so a tool can tell the model how
+ * to cite and re-read the saved copy (PB-069). `cite` is model-facing data
+ * the sink builds (the citation token and the source record a packet
+ * embeds); the guard only carries it through.
+ */
+export interface CaptureReceipt {
+  /** Workspace-relative path of the saved bytes. */
+  storedPath: string;
+  documentId: string;
+  sha256: string;
+  cite?: Record<string, unknown>;
+}
+
 /** Where fetched bytes go before any content is returned. PB-064 implements
- * persistence; tests capture in memory. A failing sink fails the request. */
-export type CaptureSink = (capture: GuardedCapture) => void | Promise<void>;
+ * persistence; tests capture in memory. A failing sink fails the request.
+ * A sink may return a receipt for what it saved (PB-069). */
+export type CaptureSink = (
+  capture: GuardedCapture,
+) => void | CaptureReceipt | Promise<void | CaptureReceipt>;
 
 export interface GuardedFetchOptions {
   maxBytes: number;
@@ -217,6 +234,8 @@ export type GuardedResponse =
       bytes: Uint8Array;
       fetchedAt: string;
       text: string | null;
+      /** The sink's receipt, when it returned one (PB-069). */
+      captured: CaptureReceipt | null;
     }
   | { outcome: 'refused'; reason: GuardRefusalReason; detail: string };
 
@@ -354,7 +373,7 @@ export async function guardedFetch(
   const fetchedAt = new Date().toISOString();
   // Capture before anything is returned: the sink's failure fails the whole
   // request, so no content ever reaches a model unsaved (PB-063, PB-064 seam).
-  await options.capture({
+  const receipt = await options.capture({
     kind,
     requestedUrl,
     finalUrl: currentUrl.toString(),
@@ -374,5 +393,6 @@ export async function guardedFetch(
     bytes,
     fetchedAt,
     text: textable ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : null,
+    captured: receipt ?? null,
   };
 }

@@ -8,16 +8,30 @@
  * content is refused, not mangled. Read results are already on disk, so
  * nothing here goes through the capture sink — capture is for what the
  * network tools fetch (PB-064's seam).
+ *
+ * PB-069: a reply carries one bounded window of the file (see
+ * text-window.ts) — numbered lines, the file's total size, and where the
+ * next window starts — never the whole file, because every tool reply stays
+ * in the conversation and the conversation is capped at 32,768 bytes. The
+ * agent pages with `startLine`/`startChar` or jumps with `find`.
  */
 import { realpath } from 'node:fs/promises';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
+import {
+  DEFAULT_WINDOW_BYTES,
+  fitWindowedReply,
+  type ReplyAllowance,
+  TextWindowSchema,
+  WindowRequest,
+} from './text-window.js';
 
 export const ReadInput = z.strictObject({
   /** Workspace-relative path of a text file (documents, snapshots, notes). */
   path: z.string().trim().min(1).max(512),
+  ...WindowRequest.shape,
 });
 const ReadOutput = z.discriminatedUnion('outcome', [
   z.strictObject({
@@ -25,7 +39,9 @@ const ReadOutput = z.discriminatedUnion('outcome', [
     /** The path as requested (never user content: the workspace's own). */
     path: z.string().min(1),
     byteLength: z.number().int().nonnegative(),
+    /** One window of the file: `<line>	<text>` per line (PB-069). */
     text: z.string().min(0),
+    window: TextWindowSchema,
   }),
   z.strictObject({
     outcome: z.literal('refused'),
@@ -42,8 +58,12 @@ const ReadOutput = z.discriminatedUnion('outcome', [
 ]);
 
 export interface ReadWorkspaceToolOptions {
-  /** Hard cap on one file (default 512 KiB). */
+  /** Hard cap on one file (default 8 MB; only one window is ever returned). */
   maxBytes?: number;
+  /** Text bytes in one window (default 4,000). */
+  windowBytes?: number;
+  /** The launch's shared reply allowance (PB-069); unbounded when absent. */
+  allowance?: ReplyAllowance;
 }
 
 const looksBinary = (bytes: Uint8Array): boolean => {
@@ -58,7 +78,8 @@ export function makeReadWorkspaceTool(
   workspaceRoot: string,
   options: ReadWorkspaceToolOptions = {},
 ): TypedTool {
-  const maxBytes = options.maxBytes ?? 512_000;
+  const maxBytes = options.maxBytes ?? 8_000_000;
+  const windowBytes = options.windowBytes ?? DEFAULT_WINDOW_BYTES;
   // The root is compared in its REAL form: temp roots (and mounts) are often
   // reached through a symlink, and a realpath check against a symlinked root
   // would refuse every file (PB-063).
@@ -72,7 +93,12 @@ export function makeReadWorkspaceTool(
       'text, snapshots, notes). path is workspace-relative; absolute paths, ' +
       '`..` segments, and paths that escape the workspace are refused, as are ' +
       'binary files and files over the size limit. Returns { outcome: "read", ' +
-      'path, byteLength, text } or { outcome: "refused", reason, detail }.',
+      'path, byteLength, text, window } or { outcome: "refused", reason, detail }. ' +
+      'text is ONE window of the file, each line written as "<line number><TAB><line>"; ' +
+      'window gives totalLines, totalBytes, and next (the startLine/startChar to ' +
+      'pass for the next window, null at the end). Pass find to jump to the first ' +
+      'line containing a phrase (window.matchLines lists lines that contain it). ' +
+      'Quote a line without its number and tab.',
     mutability: 'read-only',
     inputSchema: ReadInput,
     outputSchema: ReadOutput,
@@ -143,12 +169,24 @@ export function makeReadWorkspaceTool(
           detail: requested,
         });
       }
-      return ReadOutput.parse({
-        outcome: 'read',
-        path: requested,
-        byteLength: bytes.byteLength,
-        text: bytes.toString('utf-8'),
-      });
+      const { path: _path, ...windowRequest } = input;
+      void _path;
+      return fitWindowedReply(
+        new TextDecoder('utf-8').decode(bytes),
+        windowRequest,
+        {
+          windowBytes,
+          ...(options.allowance !== undefined ? { allowance: options.allowance } : {}),
+        },
+        (part) =>
+          ReadOutput.parse({
+            outcome: 'read',
+            path: requested,
+            byteLength: bytes.byteLength,
+            text: part.text,
+            window: part.window,
+          }),
+      );
     },
   };
 }
