@@ -1146,6 +1146,7 @@ function verifyCandidate(
     fact.derivation === 'arithmetic-from-cited-inputs' ||
     fact.derivation === 'computed-by-tool'
   ) {
+    basis = 'derivation';
     const recomputed =
       rederiver === null
         ? undefined

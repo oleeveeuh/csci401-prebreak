@@ -174,8 +174,11 @@ export type SupportReviewerIdentity = z.infer<typeof SupportReviewerIdentity>;
  *   value from that record; no reviewer judged it.
  * - `request` — the value was supplied by the request itself. It is checked
  *   against the request and is never verified by that alone.
+ * - `derivation` (PB-057) — a value computed in code from cited inputs. An
+ *   injected re-deriver re-ran its rule from inputs confirmed in stored
+ *   evidence; no reviewer judged it, and no verbatim check applies.
  */
-export const CLAIM_BASES = ['document-passage', 'saved-record', 'request'] as const;
+export const CLAIM_BASES = ['document-passage', 'saved-record', 'request', 'derivation'] as const;
 export const ClaimBasis = z.enum(CLAIM_BASES);
 export type ClaimBasis = z.infer<typeof ClaimBasis>;
 

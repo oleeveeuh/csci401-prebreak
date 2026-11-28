@@ -37,6 +37,7 @@ import {
   parseClaimVerificationRecord,
   type SubjectVerification,
   type TypedValueMapping,
+  type VerificationCheck,
 } from '../../src/schemas/verification.js';
 
 const AT = '2026-11-27T00:00:00.000Z';
@@ -227,7 +228,7 @@ function asRecord(subject: SubjectVerification) {
   });
 }
 
-const checkOf = (entry: { checks: { checkId: string }[] }, suffix: string) =>
+const checkOf = (entry: { checks: VerificationCheck[] }, suffix: string) =>
   entry.checks.find((check) => check.checkId.endsWith(`#${suffix}`));
 
 describe('PB-057: a quotation that claims no value is not a claim', () => {
@@ -460,7 +461,7 @@ describe('PB-057: a value computed in code is judged as a derivation', () => {
       rederiver: deterministicDensityRederiver(),
     });
     const derived = derivedOf(subject);
-    expect(derived.verdict).toBe('verified');
+    expect(derived).toMatchObject({ verdict: 'verified', basis: 'derivation' });
     expect(checkOf(derived, 'derivation')).toMatchObject({
       method: 'derivation-recomputed',
       passed: true,

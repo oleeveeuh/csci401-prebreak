@@ -276,7 +276,7 @@ describe('PB-057: the Sanger site task under a stub reviewer', () => {
     // max_density: the computed value is re-derived, not read as a quotation.
     const density = byField.get('standards.max_density')!;
     const computed = density.candidates.find((entry) => entry.claimsValue !== false)!;
-    expect(computed.verdict).toBe('verified');
+    expect(computed).toMatchObject({ verdict: 'verified', basis: 'derivation' });
     expect(computed.checks.map((check) => check.checkId.split('#')[1])).toEqual([
       'source',
       'derivation',
