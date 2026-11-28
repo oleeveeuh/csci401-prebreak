@@ -1008,15 +1008,18 @@ describe('PB-048 diagnostics threading (evaluation runner)', () => {
 describe('PB-049 live support reviewer (explicit injection)', () => {
   const PASSAGE =
     'No main building in the R-1 district shall exceed thirty-five (35) feet (synthetic).';
+  /** PB-057: line 2 states values, so a stage can store a value claim that reaches the reviewer. */
+  const VALUE_LINE =
+    'The subject parcel is zoned R-1 and has its situs at 100 N Main St (synthetic).';
 
   /**
-   * A case whose requests carry a real document, so the custom law resolver
+   * A case whose requests carry a real document, so the custom resolvers
    * below can store claims whose hash-bound locators survive PB-038's
    * retrieval, quotation, and containment checks and reach the reviewer.
    */
   function documentedCase(name = 'documented-case'): string {
     const dir = syntheticCase(name);
-    const policy = `${PASSAGE}\n`;
+    const policy = `${PASSAGE}\n${VALUE_LINE}\n`;
     writeFileSync(join(dir, 'sources/policy.txt'), policy);
     for (const file of ['request-a.json', 'request-b.json']) {
       const request = JSON.parse(readFileSync(join(dir, 'requests', file), 'utf8')) as {
@@ -1034,13 +1037,72 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
   const policySha = (dir: string): string => sha256(readFileSync(join(dir, 'sources/policy.txt')));
 
   /**
-   * A law resolver whose one current provision quotes the case's real
-   * document with a hash-bound line locator — the only resolver output whose
-   * claims pass PB-038's deterministic checks and reach the reviewer.
+   * A resolver whose `found` result also carries one value read from line 2
+   * of the case's real document, with a hash-bound locator: a value claim
+   * that passes PB-038's deterministic checks and reaches the reviewer.
+   */
+  function withDocumentValue<
+    R extends {
+      resolve(query: never): Promise<unknown>;
+    },
+  >(resolver: R, dir: string, source: Record<string, unknown>, fieldId: string, value: string): R {
+    const docRef = `document:policy;sha256:${policySha(dir)}`;
+    return {
+      ...resolver,
+      async resolve(query: never) {
+        const result = (await resolver.resolve(query)) as {
+          kind: string;
+          sources: unknown[];
+          fields: Record<string, unknown[]>;
+        };
+        if (result.kind !== 'found') return result;
+        return {
+          ...result,
+          sources: [...result.sources, { ...source, citation: docRef }],
+          fields: {
+            ...result.fields,
+            [fieldId]: [
+              {
+                value,
+                sourceIndex: result.sources.length,
+                supportingPassage: VALUE_LINE,
+                supportingLocator: `${docRef};line:2`,
+              },
+            ],
+          },
+        };
+      },
+    };
+  }
+
+  /**
+   * The case's resolvers with document-backed claims: a law provision quoting
+   * line 1, and the zoning record's base_zoning_code read from line 2. Since
+   * PB-057 a quotation with no typed value is not a claim and is not
+   * reviewed, so the zoning value is the claim each task sends for review.
    */
   function documentBackedLaw(dir: string, fieldId = 'standards.max_height'): CaseResolvers {
     const docRef = `document:policy;sha256:${policySha(dir)}`;
     return fixtureResolvers({
+      zoning: () =>
+        withDocumentValue(
+          fixtureZoningResolver(),
+          dir,
+          {
+            publisher: 'Example City Planning Department',
+            authority: 'municipal-code',
+            jurisdiction: { name: 'Example', level: 'city' },
+            asOf: '2026-01-01',
+            outputSource: {
+              sourceType: 'municipal-zoning',
+              title: 'Synthetic policy excerpt (fixture)',
+              locator: `${docRef};line:2`,
+              primary: false,
+            },
+          },
+          'land_use.base_zoning_code',
+          'R-1',
+        ),
       law: () => ({
         name: 'document-backed-law',
         version: '1',
@@ -1166,14 +1228,16 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
       mode: 'live',
       live: liveOptions(runtime, reviewer),
     });
-    // One review call per task: the provision claim passes retrieval,
-    // quotation, containment, and form, and only then reaches the reviewer.
+    // One review call per task: the zoning value passes retrieval, quotation,
+    // containment, and form, and only then reaches the reviewer. The
+    // provision is a quotation with no typed value: it claims no value, so
+    // it is not reviewed (PB-057).
     expect(reviewer.calls).toHaveLength(2);
     for (const request of reviewer.calls) {
       expect(request).toMatchObject({
-        fieldId: 'standards.max_height',
-        passage: PASSAGE,
-        proposedValue: PASSAGE,
+        fieldId: 'land_use.base_zoning_code',
+        passage: VALUE_LINE,
+        proposedValue: 'R-1',
       });
     }
     for (const task of record.tasks) {
@@ -1204,11 +1268,17 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
     const out = roots.newRoot();
     const caseDir = documentedCase();
     // max_lot_coverage is refused before launch (PB-052), so no synthesis
-    // request is sent and the review is the run's first request.
+    // request is sent and the review is the run's first request. The claim
+    // reviewed is the assessor's situs address, read from the document: no
+    // synthesis step reads assessor values.
     for (const file of ['request-a.json', 'request-b.json']) {
       const path = join(caseDir, 'requests', file);
       const request = JSON.parse(readFileSync(path, 'utf8')) as { requestedFieldIds: string[] };
-      request.requestedFieldIds = ['parcel.apn', 'standards.max_lot_coverage'];
+      request.requestedFieldIds = [
+        'parcel.apn',
+        'parcel.situs_address',
+        'standards.max_lot_coverage',
+      ];
       writeFileSync(path, JSON.stringify(request));
     }
     const runtime = scriptedRuntime();
@@ -1223,7 +1293,25 @@ describe('PB-049 live support reviewer (explicit injection)', () => {
     });
     const { runDir } = await runEvaluationCase({
       ...baseOptions(caseDir, out),
-      resolvers: documentBackedLaw(caseDir, 'standards.max_lot_coverage'),
+      resolvers: {
+        ...documentBackedLaw(caseDir, 'standards.max_lot_coverage'),
+        assessor: () =>
+          withDocumentValue(
+            fixtureAssessorResolver('found'),
+            caseDir,
+            {
+              publisher: 'Example County Assessor',
+              outputSource: {
+                sourceType: 'county-assessor',
+                title: 'Synthetic policy excerpt (fixture)',
+                locator: 'fixture://assessor/example/policy-line-2',
+                primary: false,
+              },
+            },
+            'parcel.situs_address',
+            '100 N Main St',
+          ),
+      },
       mode: 'live',
       live: liveOptions(runtime, watched),
     });

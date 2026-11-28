@@ -33,6 +33,13 @@
  *   claim verifies only when it matches. Without a reader those claims stay
  *   `unverifiable`. A value the request itself supplied is checked against
  *   the request and never verifies on that alone.
+ * - A quotation that states no value for its field (its value is the whole
+ *   passage and no typed value is mapped to it) is not a claim (PB-057): it
+ *   is checked for source and wording,
+ *   never sent for review, and does not set the field's verdict. A value
+ *   computed in code is judged as a derivation: an injected re-deriver re-runs
+ *   its rule from inputs confirmed in stored evidence. Without one it stays
+ *   `unverifiable`.
  * - Source retrieval and authority validation for other sources outside the
  *   saved manifest (live agency queries, commercial lookups, scout-proposed
  *   URLs) belong to PB-039. Claims citing such sources are `unverifiable`
@@ -121,7 +128,12 @@ export interface PassageSupportRequest {
   passage: string;
   /** The proposed fact's exact value. */
   proposedValue: string;
-  /** The caller's typed value for this evidence, when one was supplied. */
+  /**
+   * The caller's typed value for this evidence, when one was supplied; it is
+   * then the claim, read from `proposedValue`. Null means no typed form was
+   * supplied and `proposedValue` itself is the claim: a quotation that claims
+   * no value is never sent for review (PB-057).
+   */
   typedValue: FindingValue | null;
 }
 
@@ -187,6 +199,56 @@ export interface SavedRecordReader {
   version: string;
   rederive(request: SavedRecordRequest): SavedRecordDerivation;
 }
+
+/** What verification asks a re-deriver about one value computed in code (PB-057). */
+export interface DerivationRequest {
+  fieldId: string;
+  /** The computed fact, derivation `arithmetic-from-cited-inputs` or `computed-by-tool`. */
+  fact: ProposedFact;
+  /** The task's stored evidence, read-only: where the re-deriver confirms its inputs. */
+  evidence: EvidenceState['evidence'];
+}
+
+/**
+ * The re-deriver's answer. `not-mine` means it does not know the rule that
+ * produced this fact, and verification goes on as if none were configured.
+ */
+export type DerivationRecomputation =
+  | { outcome: 'not-mine' }
+  /** An input the rule relies on cannot be confirmed from stored evidence. */
+  | { outcome: 'inputs-unconfirmed'; reason: string }
+  | {
+      outcome: 'recomputed';
+      /** The value the rule gives from the confirmed inputs. */
+      value: string;
+      /** The rule and its inputs, at summary level. */
+      rule: string;
+      /** The stored evidence items the inputs were confirmed from. */
+      inputEvidenceIds: string[];
+    };
+
+/**
+ * The injected derivation boundary (PB-057). A re-deriver re-runs the rule
+ * that computed a value from inputs it confirms in stored evidence, so the
+ * value is judged as a derivation rather than as a quotation. Like the
+ * reviewer and the saved-record reader, none is coupled to this module.
+ */
+export interface DerivationRederiver {
+  name: string;
+  version: string;
+  recompute(request: DerivationRequest): DerivationRecomputation;
+}
+
+/**
+ * PB-057: a quotation states no value for its field when its value is the
+ * whole quoted passage and no typed value is mapped to it. A fact with the
+ * quotation derivation whose value is a shorter span (as a document
+ * researcher may propose) still claims that span and is reviewed.
+ */
+const statesNoValue = (fact: ProposedFact, typedValue: FindingValue | undefined): boolean =>
+  fact.derivation === 'direct-source-quotation' &&
+  typedValue === undefined &&
+  normalizeQuoted(fact.value) === normalizeQuoted(fact.supportingPassage);
 
 /** The request source a stage records for customer-supplied values. */
 const isRequestSource = (source: SourceRecord): boolean =>
@@ -281,6 +343,8 @@ export interface ClaimVerificationOptions {
   reviewer?: PassageSupportReviewer;
   /** Injected saved-record reader (PB-058); without one, lookup claims stay unverifiable. */
   recordReader?: SavedRecordReader;
+  /** Injected derivation re-deriver (PB-057); without one, computed values stay unverifiable. */
+  rederiver?: DerivationRederiver;
   /**
    * Required run date hashed into the verification identity — never defaulted
    * to the wall clock, so identical inputs reproduce identical artifacts.
@@ -461,9 +525,11 @@ export function verifySubjectClaims(
     typedValueMappings: TypedValueMapping[];
     reviewer: PassageSupportReviewer | null;
     recordReader?: SavedRecordReader | null;
+    rederiver?: DerivationRederiver | null;
   },
 ): SubjectVerification {
   const recordReader = options.recordReader ?? null;
+  const rederiver = options.rederiver ?? null;
   const { state } = support;
   const checks: VerificationCheck[] = [];
   const notes: string[] = [];
@@ -541,6 +607,7 @@ export function verifySubjectClaims(
         packet,
         options.reviewer,
         recordReader,
+        rederiver,
       ),
     );
   }
@@ -556,6 +623,7 @@ export function verifySubjectClaims(
         packet,
         options.reviewer,
         recordReader,
+        rederiver,
       ),
     );
   }
@@ -604,27 +672,53 @@ export function verifySubjectClaims(
       `Fact ${entry.fact.factId} restates the request's own value, which other evidence verified; it is kept as ${entry.result.verdict} and does not set the field's verdict.`,
     );
   }
+  // PB-057: a quotation with no typed value states no value for the field.
+  // One that passed its deterministic checks was not reviewed and does not
+  // set the field's verdict; one that failed a check still counts.
+  const unreviewed = candidates.filter((entry) => entry.result.claimsValue === false);
+  if (unreviewed.length > 0) {
+    notes.push(
+      `${unreviewed.length === 1 ? 'Quotation' : 'Quotations'} ${unreviewed.map((entry) => entry.fact.factId).join(', ')} ${unreviewed.length === 1 ? 'states' : 'state'} no value for ${subjectId}: checked for source and wording only, not sent for support review, and ${unreviewed.length === 1 ? 'it does' : 'they do'} not set the field's verdict.`,
+    );
+  }
+  const counted = candidates.filter(
+    (entry) => !setAside(entry) && entry.result.claimsValue !== false,
+  );
 
   // Packet-level claims: status form, the substantive limit of negative
   // statuses, and — for value-bearing statuses — that the packet value is
   // anchored in a VERIFIED candidate carrying that exact value.
-  const signals: ClaimVerdict[] = candidates
-    .filter((entry) => !setAside(entry))
-    .map((entry) => entry.result.verdict);
+  const signals: ClaimVerdict[] = counted.map((entry) => entry.result.verdict);
   signals.push(...earlySignals);
   signals.push(...conflicts.map((conflict) => conflict.verdict));
   if (packet !== undefined) {
-    const packetOutcome = verifyPacketClaims(
-      packet,
-      field,
-      candidates.filter((entry) => !setAside(entry)),
-      state,
-    );
+    const packetOutcome = verifyPacketClaims(packet, field, counted, unreviewed, state);
     checks.push(...packetOutcome.checks);
     // Failed packet checks carry their own verdicts, as do the anchored facts
     // of a value-bearing packet.
     signals.push(...packetOutcome.failureSignals);
     signals.push(...packetOutcome.anchorSignals);
+  }
+  // PB-057: a field whose every candidate is a quotation that claims no value,
+  // with no value-bearing packet, has no claim to verify. It is unverifiable,
+  // and no review call is made for it.
+  const claimsNoValue = (entry: CandidateOutcome): boolean =>
+    statesNoValue(entry.fact, typedByFact.get(entry.fact.factId));
+  const valueBearingPacket =
+    packet !== undefined &&
+    (packet.resolutionStatus === 'evidenced' || packet.resolutionStatus === 'derived') &&
+    packet.value !== undefined;
+  if (candidates.length > 0 && candidates.every(claimsNoValue) && !valueBearingPacket) {
+    const failedChecks = candidates.length - unreviewed.length;
+    checks.push(
+      makeCheck(
+        checkId(subjectId, 'no-claim'),
+        'catalog-rule',
+        false,
+        `no value is claimed for ${subjectId}: ${candidates.length} ${candidates.length === 1 ? 'quotation was' : 'quotations were'} checked for source and wording only${failedChecks > 0 ? `, and ${failedChecks} failed those checks and keep ${failedChecks === 1 ? 'its verdict' : 'their verdicts'}` : ''}; no support review was made.`,
+      ),
+    );
+    signals.push('unverifiable');
   }
   if (signals.length === 0) {
     // No packet and no candidate produced a signal; the conflict checks or
@@ -649,6 +743,8 @@ function verifyPacketClaims(
   packet: ResearchPacket,
   field: CatalogField | undefined,
   candidates: readonly CandidateOutcome[],
+  /** Quotations that claim no value (PB-057): never anchors that verify. */
+  unreviewed: readonly CandidateOutcome[],
   state: EvidenceState,
 ): { checks: VerificationCheck[]; anchorSignals: ClaimVerdict[]; failureSignals: ClaimVerdict[] } {
   // Task identity, re-proven on read: the packet must echo a registered
@@ -769,10 +865,24 @@ function verifyPacketClaims(
       // whose value contains the packet value carries it. The verdict still
       // follows that fact's own verification, typed value and review included.
       const wanted = normalizeQuoted(value);
-      const carrying = candidates.filter((entry) => {
+      const carries = (entry: CandidateOutcome): boolean => {
         const factValue = normalizeQuoted(entry.fact.value);
         return factValue === wanted || (wanted !== '' && factValue.includes(wanted));
-      });
+      };
+      const carrying = candidates.filter(carries);
+      const carryingUnreviewed = unreviewed.filter(carries);
+      if (carrying.length === 0 && carryingUnreviewed.length > 0) {
+        // PB-057: a packet value anchored only in quotations that claim no
+        // value rests on nothing that was reviewed, so nothing verifies it.
+        add(
+          'value-anchor',
+          false,
+          `the packet value is carried only by ${carryingUnreviewed.length === 1 ? 'quotation' : 'quotations'} ${carryingUnreviewed.map((entry) => entry.fact.factId).join(', ')}, which ${carryingUnreviewed.length === 1 ? 'claims' : 'claim'} no value and ${carryingUnreviewed.length === 1 ? 'was' : 'were'} not reviewed; nothing verifies it.`,
+          'catalog-rule',
+          'unverifiable',
+        );
+        break;
+      }
       if (carrying.length === 0) {
         add(
           'value-anchor',
@@ -852,12 +962,14 @@ function verifyCandidate(
   packet: ResearchPacket | undefined,
   reviewer: PassageSupportReviewer | null,
   recordReader: SavedRecordReader | null,
+  rederiver: DerivationRederiver | null,
 ): CandidateOutcome {
   const checks: VerificationCheck[] = [];
   const add = (suffix: string, method: VerificationMethod, passed: boolean, note: string): void => {
     checks.push(makeCheck(checkId(fact.factId, suffix), method, passed, note));
   };
   let basis: ClaimBasis | undefined;
+  let claimsNoValue = false;
   const candidate = (verdict: ClaimVerdict, lowConfidenceOcr: boolean): CandidateOutcome => ({
     ...(evidenceId !== undefined ? { evidenceId } : {}),
     fact,
@@ -868,6 +980,7 @@ function verifyCandidate(
       ...(fact.supportingLocator !== undefined ? { locator: fact.supportingLocator } : {}),
       lowConfidenceOcr,
       ...(basis !== undefined ? { basis } : {}),
+      ...(claimsNoValue ? { claimsValue: false as const } : {}),
       verdict,
       checks,
     },
@@ -1037,6 +1150,53 @@ function verifyCandidate(
     return candidate('unverifiable', true);
   }
 
+  // A value computed in code is judged as a derivation (PB-057): its passage
+  // states the arithmetic, it is not a quotation, so the verbatim check does
+  // not apply. It verifies only when an injected re-deriver re-runs the rule
+  // from inputs confirmed in stored evidence and gets the same value.
+  if (
+    fact.derivation === 'arithmetic-from-cited-inputs' ||
+    fact.derivation === 'computed-by-tool'
+  ) {
+    basis = 'derivation';
+    const recomputed =
+      rederiver === null
+        ? undefined
+        : rederiver.recompute({ fieldId: subjectId, fact, evidence: support.state.evidence });
+    if (recomputed === undefined || recomputed.outcome === 'not-mine') {
+      add(
+        'derivation',
+        'derivation-recomputed',
+        false,
+        `derivation ${fact.derivation} is not re-runnable by this service, so the claim cannot be verified`,
+      );
+      return candidate('unverifiable', false);
+    }
+    if (recomputed.outcome === 'inputs-unconfirmed') {
+      add(
+        'derivation',
+        'derivation-recomputed',
+        false,
+        `the inputs of derivation ${fact.derivation} cannot be confirmed from stored evidence, so the claim cannot be verified: ${trimNote(recomputed.reason)}`,
+      );
+      return candidate('unverifiable', false);
+    }
+    const matches = normalizeQuoted(recomputed.value) === normalizeQuoted(fact.value);
+    add(
+      'derivation',
+      'derivation-recomputed',
+      matches,
+      `re-ran ${trimNote(recomputed.rule)} with ${rederiver!.name} ${rederiver!.version}, from stored evidence ${recomputed.inputEvidenceIds.join(', ')}: ${matches ? 'the value matches' : `the rule gives "${trimNote(recomputed.value)}", not the claimed value`}.`,
+    );
+    if (!matches) return candidate('contradicted', false);
+    if (typedValue !== undefined) {
+      const typed = checkTypedValue(typedValue, field, normalizeQuoted(recomputed.value), false);
+      add('typed', 'catalog-rule', typed.passed, typed.note);
+      if (!typed.passed) return candidate(typed.verdictIfFailed, false);
+    }
+    return candidate('verified', false);
+  }
+
   // Verbatim quotation, then value containment within the cited passage only.
   const passage = normalizeQuoted(fact.supportingPassage);
   const storedText = normalizeQuoted(stored.text);
@@ -1061,16 +1221,16 @@ function verifyCandidate(
   }
   add('value', 'passage-support', true, 'the proposed value is contained in the cited passage.');
 
-  // Computed derivations cannot be re-run yet; never verify unproven arithmetic.
-  if (
-    fact.derivation === 'arithmetic-from-cited-inputs' ||
-    fact.derivation === 'computed-by-tool'
-  ) {
+  // A quotation with no typed value states no value for the field (PB-057):
+  // its value is the passage itself. It was checked for source and wording,
+  // is not sent for review, and does not set the field's verdict.
+  if (statesNoValue(fact, typedValue)) {
+    claimsNoValue = true;
     add(
-      'derivation',
-      'derivation-recomputed',
+      'claim',
+      'catalog-rule',
       false,
-      `derivation ${fact.derivation} is not re-runnable by this service, so the claim cannot be verified`,
+      'the quotation states no value for the field (no typed value was mapped to it); it passed the source, locator, and verbatim checks, was not sent for support review, and does not set the field verdict',
     );
     return candidate('unverifiable', false);
   }
@@ -1376,7 +1536,11 @@ function verifyTaskClaimsChecked(
   const recordReaderIdentity: SupportReviewerIdentity | null = recordReader
     ? { name: recordReader.name, version: recordReader.version }
     : null;
-  const verifierOptions = { typedValueMappings, reviewer, recordReader };
+  const rederiver = options.rederiver ?? null;
+  const rederiverIdentity: SupportReviewerIdentity | null = rederiver
+    ? { name: rederiver.name, version: rederiver.version }
+    : null;
+  const verifierOptions = { typedValueMappings, reviewer, recordReader, rederiver };
   const subjects = [...subjectIds]
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((subjectId) => verifySubjectClaims(subjectId, support, verifierOptions));
@@ -1403,6 +1567,11 @@ function verifyTaskClaimsChecked(
       `Saved-record reader ${recordReader.name} ${recordReader.version}: a claim with basis saved-record is verified when the value re-derived from its hash-checked lookup record matches. No reviewer judged it, and the record is only as current as its saved copy.`,
     );
   }
+  if (rederiver !== null) {
+    limitations.push(
+      `Derivation re-deriver ${rederiver.name} ${rederiver.version}: a value computed in code is verified when its rule, re-run from inputs confirmed in stored evidence, gives the same value. No reviewer judged it, and its inputs are only as sound as their own claims.`,
+    );
+  }
   limitations.push(
     recordReader === null
       ? 'Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here.'
@@ -1426,6 +1595,7 @@ function verifyTaskClaimsChecked(
       typedValueMappings,
       reviewer: reviewerIdentity,
       recordReader: recordReaderIdentity,
+      rederiver: rederiverIdentity,
       verifiedOn: options.verifiedOn,
     }),
     taskId: options.taskId,
@@ -1435,6 +1605,7 @@ function verifyTaskClaimsChecked(
     typedValueMappings,
     reviewer: reviewerIdentity,
     ...(recordReaderIdentity !== null ? { recordReader: recordReaderIdentity } : {}),
+    ...(rederiverIdentity !== null ? { rederiver: rederiverIdentity } : {}),
     verifiedOn: options.verifiedOn,
     subjects,
     counts,

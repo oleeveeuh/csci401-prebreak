@@ -38,6 +38,7 @@ import {
 import { adoptLandUseResult, type LandUseAdoption } from './land-use-adopt.js';
 import { landUseEvidenceFromLaw, type LawHandoff } from './land-use-from-law.js';
 import { readEvidenceStore, evidenceRecordId } from '../evidence/store.js';
+import type { DerivationRederiver } from '../evidence/verify-claims.js';
 import { ingestResearchBatch } from './packet-ingestion.js';
 import {
   NORMALIZED_STANDARDS_FIELDS,
@@ -64,6 +65,111 @@ export type DeterministicDensityResult =
   | { kind: 'derived'; evidenceId: string }
   | { kind: 'idempotent'; evidenceId: string }
   | { kind: 'skipped'; reason: string };
+
+/**
+ * The density rule itself: the phrase guard, then 1 du per zone-designation-
+ * number acres through normalizeDevelopmentStandard. Shared by the writer
+ * (ingestDeterministicDensity) and the verifier's re-deriver, so verification
+ * re-runs exactly the arithmetic that produced the stored value.
+ */
+export function densityFromQuotation(
+  quotedText: string,
+  zoneDesignation: string,
+): { kind: 'derived'; numeric: number; unit: string } | { kind: 'skipped'; reason: string } {
+  if (!DENSITY_ZONE_PHRASE.test(quotedText)) {
+    return {
+      kind: 'skipped',
+      reason:
+        'quotation text does not contain "zone designation"; ' +
+        'cannot derive density arithmetically from this passage',
+    };
+  }
+  const normResult = normalizeDevelopmentStandard(
+    'standards.max_density',
+    quotedText,
+    zoneDesignation,
+  );
+  if (normResult.kind === 'indeterminate') {
+    return { kind: 'skipped', reason: `normalization failed: ${normResult.reason}` };
+  }
+  return { kind: 'derived', ...normResult.normalizedValue };
+}
+
+/** The re-deriver's name; its version is DENSITY_CALC_VERSION. */
+export const DENSITY_REDERIVER_NAME = 'pb033-density-rederiver';
+
+/** The passage ingestDeterministicDensity writes ends by naming its quotation. */
+const NAMED_QUOTATION = /Source quotation evidence: (\S+)\.$/;
+
+/**
+ * PB-057: the verifier's re-deriver for the computed standards.max_density.
+ * It confirms both inputs the rule relies on from stored evidence — the one
+ * stored density quotation, which the computed fact must name and cite, and
+ * the one stored land_use.base_zoning_code value — then re-runs the rule.
+ * Inputs it cannot confirm leave the value unverifiable; it never falls back
+ * to a case's configured zoning district.
+ */
+export function deterministicDensityRederiver(): DerivationRederiver {
+  return {
+    name: DENSITY_REDERIVER_NAME,
+    version: DENSITY_CALC_VERSION,
+    recompute({ fieldId, fact, evidence }) {
+      if (
+        fieldId !== 'standards.max_density' ||
+        fact.derivation !== 'arithmetic-from-cited-inputs' ||
+        fact.calculationVersion !== DENSITY_CALC_VERSION
+      ) {
+        return { outcome: 'not-mine' };
+      }
+      const unconfirmed = (reason: string) => ({ outcome: 'inputs-unconfirmed' as const, reason });
+      const quotations = evidence.filter(
+        (item) =>
+          item.subjectId === 'standards.max_density' &&
+          item.fact.derivation === 'direct-source-quotation',
+      );
+      if (quotations.length !== 1) {
+        return unconfirmed(
+          `${quotations.length} standards.max_density quotations are stored; the rule reads exactly one`,
+        );
+      }
+      const quotation = quotations[0]!;
+      if (NAMED_QUOTATION.exec(fact.supportingPassage)?.[1] !== quotation.evidenceId) {
+        return unconfirmed('the computed value does not name the stored quotation it reads');
+      }
+      if (
+        quotation.fact.sourceId !== fact.sourceId ||
+        quotation.fact.supportingLocator !== fact.supportingLocator
+      ) {
+        return unconfirmed('the computed value does not cite the source and page of its quotation');
+      }
+      const zoning = evidence.filter((item) => item.subjectId === 'land_use.base_zoning_code');
+      const codes = [...new Set(zoning.map((item) => item.fact.value.trim()))].sort();
+      if (codes.length !== 1) {
+        return unconfirmed(
+          codes.length === 0
+            ? 'no land_use.base_zoning_code is stored, so the zone designation the rule reads cannot be confirmed'
+            : `${codes.length} different land_use.base_zoning_code values are stored (${codes.join(', ')}); the rule reads one`,
+        );
+      }
+      const zone = codes[0]!;
+      const density = densityFromQuotation(quotation.fact.value, zone);
+      if (density.kind === 'skipped') {
+        return unconfirmed(`the rule does not apply to the stored inputs: ${density.reason}`);
+      }
+      return {
+        outcome: 'recomputed',
+        value: `${density.numeric} ${density.unit}`,
+        rule: `the PB-033 density rule ${DENSITY_CALC_VERSION} (1 du per zone-designation-number acres, zone ${zone})`,
+        inputEvidenceIds: [
+          quotation.evidenceId,
+          ...zoning
+            .filter((item) => item.fact.value.trim() === zone)
+            .map((item) => item.evidenceId),
+        ].sort(),
+      };
+    },
+  };
+}
 
 /**
  * Derive a numeric standards.max_density evidence item from the PB-029
@@ -107,27 +213,9 @@ export function ingestDeterministicDensity(
   }
 
   const quotation = quotationItems[0]!;
-  const quotedText = quotation.fact.value;
-
-  if (!DENSITY_ZONE_PHRASE.test(quotedText)) {
-    return {
-      kind: 'skipped',
-      reason:
-        'quotation text does not contain "zone designation"; ' +
-        'cannot derive density arithmetically from this passage',
-    };
-  }
-
-  const normResult = normalizeDevelopmentStandard(
-    'standards.max_density',
-    quotedText,
-    zoneDesignation,
-  );
-  if (normResult.kind === 'indeterminate') {
-    return { kind: 'skipped', reason: `normalization failed: ${normResult.reason}` };
-  }
-
-  const { numeric, unit } = normResult.normalizedValue;
+  const density = densityFromQuotation(quotation.fact.value, zoneDesignation);
+  if (density.kind === 'skipped') return density;
+  const { numeric, unit } = density;
 
   const factId = evidenceRecordId('fact', taskId, {
     fieldId: 'standards.max_density',

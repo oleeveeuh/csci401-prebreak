@@ -114,6 +114,8 @@ interface Claim {
   value: string;
   source: SourceRecord;
   line?: number;
+  /** PB-057: a whole-passage quotation with no typed value is not a claim; a value claim says so. */
+  derivation?: 'direct-source-quotation' | 'source-extracted-value';
 }
 
 function store(
@@ -137,7 +139,7 @@ function store(
         ...(c.line !== undefined ? { supportingLocator: `${ref};line:${c.line}` } : {}),
         sourceId: c.source.sourceId,
         claimType: 'document-extract' as const,
-        derivation: 'direct-source-quotation' as const,
+        derivation: c.derivation ?? ('direct-source-quotation' as const),
       },
       confidence: 'medium' as const,
       confidenceRationale: 'test claim',
@@ -316,7 +318,17 @@ describe('PB-056: statements stay bounded on live-run quotations', () => {
   it('falls back to a bounded head when no typed value was checked', async () => {
     const task = buildTask('pb056-long-head', [...NOTES, LONG_QUOTE]);
     const doc = docSource(task);
-    store(task, [{ id: 'ev-long-head', fieldId: ZONING, value: LONG_QUOTE, source: doc, line: 4 }]);
+    // The whole line is the claimed value (PB-057: an untyped whole-passage quotation is not a claim).
+    store(task, [
+      {
+        id: 'ev-long-head',
+        fieldId: ZONING,
+        value: LONG_QUOTE,
+        source: doc,
+        line: 4,
+        derivation: 'source-extracted-value',
+      },
+    ]);
     const { audit: a } = audit(task, await verify(task));
     const observed = a.conclusions.find((c) => c.section === 'sufficiency')!;
     expect(observed.statement.length).toBeLessThanOrEqual(2048);

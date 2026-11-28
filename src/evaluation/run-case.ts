@@ -109,6 +109,7 @@ import {
 import { lookupSiteGis, type GisResolver, type SiteGisOutcome } from '../orchestration/site-gis.js';
 import { initializeStakeholderWorkspace } from '../orchestration/stakeholder-workspace.js';
 import {
+  deterministicDensityRederiver,
   ingestDeterministicDensity,
   runStandardsSynthesis,
   type StandardsFieldOutcome,
@@ -1737,6 +1738,9 @@ export async function runEvaluationCase(
     // the claim asserts, so verification checks and reviews that value.
     const typedValueMappings = adopted.decisions.flatMap((decision) => decision.valueMappings);
     const recordReader = options.resolvers.savedRecords?.(context);
+    // PB-057: the density PB-033 computes is re-run by the same rule, from
+    // inputs confirmed in the store, instead of being read as a quotation.
+    const rederiver = deterministicDensityRederiver();
     const verification = verifyTaskClaims(ws, {
       taskId,
       extractionPath: extracted.relativePath,
@@ -1746,6 +1750,7 @@ export async function runEvaluationCase(
       ...(options.diagnostics !== undefined ? { runId } : {}),
       ...(supportReviewer !== undefined ? { reviewer: supportReviewer } : {}),
       ...(recordReader !== undefined ? { recordReader } : {}),
+      rederiver,
     });
     const spendingAfter = reviewerSpending(supportReviewer);
     if (spendingBefore !== null && spendingAfter !== null) {
