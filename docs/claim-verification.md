@@ -101,8 +101,11 @@ fact's `derivation`:
 | Value     | `source-extracted-value`                             | a short value read from the passage, e.g. `Exclusive Agricultural` | deterministic checks, then the support review               |
 | Computed  | `arithmetic-from-cited-inputs` or `computed-by-tool` | a value code computed, e.g. `0.05 du/acre`                         | as a derivation, by an injected re-deriver; never verbatim  |
 
-**A quotation that claims no value is not a claim.** A quotation with no
-typed value mapped to it states no value for the field. It still runs the
+**A quotation that claims no value is not a claim.** A quotation whose
+`value` is its whole passage, with no typed value mapped to it, states no
+value for the field. (A fact with the quotation derivation whose value is a
+shorter span of its passage, as a document researcher may propose, claims
+that span: it is a value claim and is reviewed as before.) It still runs the
 scope, source, locator, OCR, verbatim, and containment checks, and they are
 recorded. If they all pass, it gets a failing `claim` check that says so,
 the verdict `unverifiable`, and `claimsValue: false`; it is **not sent to the
@@ -114,8 +117,8 @@ have a typed value mapped to it, such as an adopted synthesis reading
 (PB-032/PB-033), is a claim and is checked and reviewed with that typed
 value, unchanged.
 
-**A field with no claim.** When every candidate for a field is a quotation
-with no typed value, and no packet carries a value for it (`evidenced` or
+**A field with no claim.** When every candidate for a field is such a
+quotation (whole passage, no typed value), and no packet carries a value for it (`evidenced` or
 `derived` with a `value`), the subject gets a failing `no-claim` check
 (`catalog-rule`) and the verdict `unverifiable`: "no value is claimed for
 `<field>`: N quotations were checked for source and wording only". No review
@@ -159,7 +162,7 @@ checks do not run.
 7. **Value containment** (`passage-support`): the proposed value must appear
    INSIDE the cited passage. Appearing elsewhere in the document does not
    support the claim → `unsupported`.
-8. **Claim** (`catalog-rule`, PB-057): a quotation with no typed value stops
+8. **Claim** (`catalog-rule`, PB-057): a whole-passage quotation with no typed value stops
    here, `unverifiable`, marked `claimsValue: false`, and is set aside from
    the field's verdict (see above). It is never reviewed.
 9. **Typed value** (`catalog-rule`): when a mapping is supplied — see the

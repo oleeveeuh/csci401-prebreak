@@ -93,7 +93,8 @@ resolver: ...`, with the case note (ownership, general plan, overlays,
    re-deriver (PB-057, `deterministicDensityRederiver`): the computed
    `standards.max_density` is `verified` with basis `derivation` when the
    density rule, re-run from the stored quotation and zone code, gives the
-   same value. A quotation with no typed value is checked for source and
+   same value. A quotation whose value is its whole passage, with no typed
+   value, is checked for source and
    wording only and does not set its field's verdict.
 9. `assemblage.json` links the task IDs with roles `anchor` (the configured
    anchor request file, `request-site.json`) and `identity`.
@@ -197,7 +198,7 @@ live Sanger run showed would export the sentence introducing Table 2-2 as the
 allowed use. Every evidence item the packet
 rests on maps to that typed value, and the same mappings go to PB-038, so the
 support reviewer judges the typed value, not the whole quotation. A quotation
-with no typed value claims nothing: PB-038 checks its source and wording but
+whose value is its whole passage, with no typed value, claims nothing: PB-038 checks its source and wording but
 does not review it or let it set the field's verdict (PB-057). A packet
 that cannot be typed, is not `evidenced`, shares its field with another packet
 or a stored conflict stays remaining, and the field's reason says why. PB-040

@@ -316,6 +316,19 @@ describe('PB-057: a quotation that claims no value is not a claim', () => {
     expect(checkOf(subject, 'no-claim')).toBeUndefined();
   });
 
+  it('still reviews a quotation-derivation fact whose value is a short span of its passage', () => {
+    // A document researcher may propose a quoted span as the value under the
+    // quotation derivation. That value is a claim, so it is reviewed as before.
+    const span = { ...quotationFact('fact-span', 8), value: 'Exclusive Agricultural' };
+    const { reviewer, calls } = countingReviewer('supports');
+    const subject = verify(NAME, supportWith([stored(NAME, span)]), { reviewer });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({ proposedValue: 'Exclusive Agricultural', typedValue: null });
+    expect(subject.verdict).toBe('verified');
+    expect(subject.candidates[0]).not.toHaveProperty('claimsValue');
+    expect(checkOf(subject, 'no-claim')).toBeUndefined();
+  });
+
   it('keeps a quotation that is not verbatim unsupported, and lets it set the verdict', () => {
     const broken = quotationFact(
       'fact-broken',

@@ -33,8 +33,9 @@
  *   claim verifies only when it matches. Without a reader those claims stay
  *   `unverifiable`. A value the request itself supplied is checked against
  *   the request and never verifies on that alone.
- * - A quotation that states no value for its field (no typed value is mapped
- *   to it) is not a claim (PB-057): it is checked for source and wording,
+ * - A quotation that states no value for its field (its value is the whole
+ *   passage and no typed value is mapped to it) is not a claim (PB-057): it
+ *   is checked for source and wording,
  *   never sent for review, and does not set the field's verdict. A value
  *   computed in code is judged as a derivation: an injected re-deriver re-runs
  *   its rule from inputs confirmed in stored evidence. Without one it stays
@@ -237,6 +238,17 @@ export interface DerivationRederiver {
   version: string;
   recompute(request: DerivationRequest): DerivationRecomputation;
 }
+
+/**
+ * PB-057: a quotation states no value for its field when its value is the
+ * whole quoted passage and no typed value is mapped to it. A fact with the
+ * quotation derivation whose value is a shorter span (as a document
+ * researcher may propose) still claims that span and is reviewed.
+ */
+const statesNoValue = (fact: ProposedFact, typedValue: FindingValue | undefined): boolean =>
+  fact.derivation === 'direct-source-quotation' &&
+  typedValue === undefined &&
+  normalizeQuoted(fact.value) === normalizeQuoted(fact.supportingPassage);
 
 /** The request source a stage records for customer-supplied values. */
 const isRequestSource = (source: SourceRecord): boolean =>
@@ -691,7 +703,7 @@ export function verifySubjectClaims(
   // with no value-bearing packet, has no claim to verify. It is unverifiable,
   // and no review call is made for it.
   const claimsNoValue = (entry: CandidateOutcome): boolean =>
-    entry.fact.derivation === 'direct-source-quotation' && !typedByFact.has(entry.fact.factId);
+    statesNoValue(entry.fact, typedByFact.get(entry.fact.factId));
   const valueBearingPacket =
     packet !== undefined &&
     (packet.resolutionStatus === 'evidenced' || packet.resolutionStatus === 'derived') &&
@@ -1212,7 +1224,7 @@ function verifyCandidate(
   // A quotation with no typed value states no value for the field (PB-057):
   // its value is the passage itself. It was checked for source and wording,
   // is not sent for review, and does not set the field's verdict.
-  if (fact.derivation === 'direct-source-quotation' && typedValue === undefined) {
+  if (statesNoValue(fact, typedValue)) {
     claimsNoValue = true;
     add(
       'claim',

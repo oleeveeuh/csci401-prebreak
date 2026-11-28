@@ -195,8 +195,9 @@ export const CandidateVerification = z.strictObject({
   /** What the verdict rests on; absent on records written before PB-058. */
   basis: ClaimBasis.optional(),
   /**
-   * PB-057: `false` on a quotation that states no value for the field (no
-   * typed value was mapped to it) and passed every deterministic check. It
+   * PB-057: `false` on a quotation that states no value for the field (its
+   * value is the whole quoted passage and no typed value was mapped to it)
+   * and passed every deterministic check. It
    * was not sent for support review, its verdict is `unverifiable`, and it
    * does not set the subject's verdict. Absent on every other candidate,
    * including a quotation that failed a deterministic check: that one keeps
