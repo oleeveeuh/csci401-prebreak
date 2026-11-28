@@ -202,7 +202,7 @@ function fact(
     supportingLocator: locator,
     sourceId: source.sourceId,
     claimType: 'document-extract',
-    derivation: 'direct-source-quotation',
+    derivation: 'source-extracted-value',
     ...overrides,
   };
 }

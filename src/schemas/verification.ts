@@ -124,7 +124,9 @@ export function parseVerificationAssessment(input: unknown): VerificationAssessm
  *   artifact retrieval, verbatim quotation, typed-value rules, and an
  *   explicit support review that asserts the passage supports the field —
  *   or, for a saved lookup record (PB-058), a re-derivation of the value
- *   from the hash-checked record by an injected record reader.
+ *   from the hash-checked record by an injected record reader — or, for a
+ *   value computed in code (PB-057), a re-run of its arithmetic from inputs
+ *   an injected re-deriver confirmed in stored evidence.
  * - `unsupported` — the evidence was retrieved but does not carry the claim:
  *   the passage is not a verbatim quote of the cited locator, the value is
  *   not in the passage, a typed mapping disagrees, or the support review
@@ -189,6 +191,15 @@ export const CandidateVerification = z.strictObject({
   lowConfidenceOcr: z.boolean(),
   /** What the verdict rests on; absent on records written before PB-058. */
   basis: ClaimBasis.optional(),
+  /**
+   * PB-057: `false` on a quotation that states no value for the field (no
+   * typed value was mapped to it) and passed every deterministic check. It
+   * was not sent for support review, its verdict is `unverifiable`, and it
+   * does not set the subject's verdict. Absent on every other candidate,
+   * including a quotation that failed a deterministic check: that one keeps
+   * its verdict and counts as before.
+   */
+  claimsValue: z.literal(false).optional(),
   verdict: ClaimVerdict,
   checks: z.array(VerificationCheck).min(1),
 });
@@ -263,6 +274,11 @@ export const ClaimVerificationRecord = z.strictObject({
    * citing a lookup record stays unverifiable.
    */
   recordReader: SupportReviewerIdentity.optional(),
+  /**
+   * The injected derivation re-deriver (PB-057), when one was configured.
+   * Without one, a value computed in code stays unverifiable.
+   */
+  rederiver: SupportReviewerIdentity.optional(),
   /** The run's date, caller-supplied; never defaulted from the wall clock. */
   verifiedOn: IsoDate,
   subjects: z.array(SubjectVerification).default([]),
@@ -297,6 +313,7 @@ export function claimVerificationId(inputs: {
   typedValueMappings: TypedValueMapping[];
   reviewer: SupportReviewerIdentity | null;
   recordReader?: SupportReviewerIdentity | null;
+  rederiver?: SupportReviewerIdentity | null;
   verifiedOn: string;
 }): string {
   const digest = createHash('sha256')
@@ -310,6 +327,8 @@ export function claimVerificationId(inputs: {
         reviewer: inputs.reviewer,
         // Only present when injected, so records without a reader keep their IDs.
         ...(inputs.recordReader ? { recordReader: inputs.recordReader } : {}),
+        // Likewise for the re-deriver (PB-057).
+        ...(inputs.rederiver ? { rederiver: inputs.rederiver } : {}),
         verifiedOn: inputs.verifiedOn,
       }),
     )
@@ -353,9 +372,10 @@ export function validateClaimVerificationRecord(
       }
       checkIds.add(check.checkId);
     }
-    // A request value restating a verified value is set aside (PB-058): its
-    // own failed check does not stop the field from verifying.
-    const setAside = setAsideRequestCandidates(subject);
+    // A request value restating a verified value (PB-058) and a quotation that
+    // claims no value (PB-057) are set aside: their own failed checks do not
+    // set the field's verdict.
+    const setAside = setAsideCandidates(subject);
     const failed = [
       ...subject.checks,
       ...subject.candidates
@@ -376,6 +396,11 @@ export function validateClaimVerificationRecord(
         issues.push(`subject ${subject.subjectId} repeats fact ${candidateVerdict.factId}`);
       }
       factIds.add(candidateVerdict.factId);
+      if (candidateVerdict.claimsValue === false && candidateVerdict.verdict !== 'unverifiable') {
+        issues.push(
+          `candidate ${candidateVerdict.factId} claims no value but is ${candidateVerdict.verdict}`,
+        );
+      }
       const candidateFailed = candidateVerdict.checks.filter((check) => !check.passed);
       if (candidateVerdict.verdict === 'verified' && candidateFailed.length > 0) {
         issues.push(`candidate ${candidateVerdict.factId} is verified but has failed checks`);
@@ -423,20 +448,27 @@ export function validateClaimVerificationRecord(
 }
 
 /**
- * The request-basis candidates of a verified subject whose value another,
- * non-request candidate verified. Empty unless the subject is verified.
+ * The candidates that do not set a subject's verdict:
+ *
+ * - PB-058: the request-basis candidates of a verified subject whose value
+ *   another, non-request candidate verified (none unless the subject is
+ *   verified);
+ * - PB-057: every quotation marked `claimsValue: false`, which states no value
+ *   for the field and was checked for source and wording only.
  */
-export function setAsideRequestCandidates(
+export function setAsideCandidates(
   subject: SubjectVerification,
 ): ReadonlySet<CandidateVerification> {
-  if (subject.verdict !== 'verified') return new Set();
+  const setAside = new Set(subject.candidates.filter((entry) => entry.claimsValue === false));
+  if (subject.verdict !== 'verified') return setAside;
   const verifiedFacts = subject.candidates.filter(
     (entry) => entry.verdict === 'verified' && entry.basis !== 'request',
   );
-  if (verifiedFacts.length === 0) return new Set();
-  return new Set(
-    subject.candidates.filter((entry) => entry.basis === 'request' && entry.verdict !== 'verified'),
-  );
+  if (verifiedFacts.length === 0) return setAside;
+  for (const entry of subject.candidates) {
+    if (entry.basis === 'request' && entry.verdict !== 'verified') setAside.add(entry);
+  }
+  return setAside;
 }
 
 /** Parse and validate a claim verification record from unknown JSON. */
@@ -473,7 +505,7 @@ export function assessmentForSubject(
 ): VerificationAssessment | undefined {
   const packetId = subject.packetIds[0];
   if (packetId === undefined) return undefined;
-  const setAside = setAsideRequestCandidates(subject);
+  const setAside = setAsideCandidates(subject);
   const checks: VerificationCheck[] = [
     ...subject.checks,
     ...subject.candidates
