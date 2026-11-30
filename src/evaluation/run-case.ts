@@ -65,13 +65,9 @@ import {
   decideAdoptedPackets,
   decideFindings,
   limitToRequested,
-  readAdoptedValue,
+  readFieldReading,
   type PacketValueReader,
 } from '../evidence/finding-rules.js';
-import {
-  NORMALIZED_STANDARDS_FIELDS,
-  normalizeDevelopmentStandard,
-} from '../calculations/standards-normalize.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import {
@@ -1611,17 +1607,8 @@ export async function runEvaluationCase(
       },
     });
     const ruledIds = new Set(ruled.decisions.map((decision) => decision.finding.fieldId));
-    const readAdopted: PacketValueReader = (fieldId, packet) => {
-      if (NORMALIZED_STANDARDS_FIELDS.has(fieldId)) {
-        const normalized = normalizeDevelopmentStandard(fieldId, packet.value, zoningDistricts[0]);
-        return normalized.kind === 'ok'
-          ? { kind: 'number', value: normalized.normalizedValue.numeric }
-          : { refused: normalized.reason };
-      }
-      const field = getField(fieldId);
-      if (field === undefined) return { refused: 'not a catalog field' };
-      return readAdoptedValue(field.valueKind, packet.value);
-    };
+    const readAdopted: PacketValueReader = (fieldId, packet) =>
+      readFieldReading(fieldId, packet.value, zoningDistricts[0]);
     const adopted = decideAdoptedPackets(
       state,
       requested.filter((fieldId) => !ruledIds.has(fieldId)),

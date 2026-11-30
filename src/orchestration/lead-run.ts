@@ -54,10 +54,11 @@ import type { CoverageState } from '../schemas/field-coverage.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
 import { finalizeFieldCoverage } from './field-completion.js';
-import { readFieldCoverage } from './field-coverage.js';
+import { readFieldCoverage, reopenFields } from './field-coverage.js';
 import { readSavedPacketsAndIngest } from './packet-ingestion.js';
 import { extractWorkspaceDocuments } from '../documents/extraction.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
+import { readFieldReading } from '../evidence/finding-rules.js';
 import { saveResearchResult } from '../output/research-result.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import { verifyTaskClaims, type PassageSupportReviewer } from '../evidence/verify-claims.js';
@@ -68,7 +69,7 @@ import { loadLeadState } from './lead-state.js';
 import { LEAD_PLAN_FILE, saveLeadPlan } from './lead-plan.js';
 import { runLeadStep, type LeadStepSummary } from './lead-step.js';
 import type { LeadDispatch } from './lead-dispatch.js';
-import { readTaskContext } from './task-artifacts.js';
+import { canonicalJson, readTaskContext } from './task-artifacts.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
 import { ClaudeModel } from '../harness/claude-config.js';
 import { readLeadRunLedger, saveLeadRunLedger, type LeadRunBudget } from './lead-run-budget.js';
@@ -225,7 +226,10 @@ export interface LeadResearchResult {
   /** The last verification record, when verification ran. */
   verificationPath?: string;
   ingestionBatchId?: string;
-  /** Why fields were not compiled into the result (declared, never silent). */
+  /**
+   * Each completed field the result leaves out, with why (declared, never
+   * silent); those fields are remaining in coverage (PB-070).
+   */
   compilationLimitations?: string[];
   /** Why the run stopped, in words (PB-069). */
   stopReason?: string;
@@ -235,28 +239,60 @@ export interface LeadResearchResult {
   extractionPath: string;
 }
 
+/** A requested field the Lead completed but could not put in the result, and why. */
+export interface UncompiledField {
+  fieldId: string;
+  reason: string;
+}
+
+/**
+ * The zone code the Table 2-3 normalizer needs for min_lot_area and
+ * max_density: the one value the store's evidence gives
+ * `land_use.base_zoning_code`, or undefined when there is none, or more than
+ * one, or a conflict.
+ */
+function zoneCodeFromStore(state: ReturnType<typeof readEvidenceStore>): string | undefined {
+  const fieldId = 'land_use.base_zoning_code';
+  if (state.conflicts.some((conflict) => conflict.subjectId === fieldId)) return undefined;
+  const values = new Set(
+    state.evidence
+      .filter((item) => item.subjectId === fieldId)
+      .map((item) => item.fact.value.trim()),
+  );
+  return values.size === 1 ? [...values][0] : undefined;
+}
+
 /** Compile the prepared research result from what ingestion adopted.
  * Deterministic over the evidence store's own packets: an `evidenced`
- * text-kind packet becomes its field's finding, with the ingested evidence
- * and packet as the decision's references. Non-evidenced and non-text
- * fields are declared limitations of the deterministic builder, never
- * silently dropped. */
+ * packet becomes its field's finding, with the ingested evidence and the
+ * packet as the decision's references. The typed value comes from code
+ * (`readFieldReading`, the rule the evaluation runner uses), never from the
+ * model alone (PB-070). A completed field that cannot be compiled is
+ * returned with its reason, never silently dropped. */
 function compilePreparedInput(
   workspacePath: string,
   taskId: string,
-): { patchId: string; decisions: unknown[]; limitations: string[] } | undefined {
+): { patchId: string; decisions: unknown[]; uncompiled: UncompiledField[] } {
   const { request } = readTaskContext(workspacePath, taskId);
   const state = readEvidenceStore(resolve(workspacePath), taskId);
+  const coverage = readFieldCoverage(workspacePath);
+  const completed = new Set(
+    coverage.records.filter((record) => record.state === 'completed').map((r) => r.fieldId),
+  );
+  const zoneCode = zoneCodeFromStore(state);
   const decisions: unknown[] = [];
-  const limitations: string[] = [];
+  const uncompiled: UncompiledField[] = [];
   for (const fieldId of request.requestedFieldIds) {
+    // Only completed fields have a finding to compile; the rest are
+    // already remaining in coverage.
+    if (!completed.has(fieldId)) continue;
+    const refuse = (reason: string): void => {
+      uncompiled.push({ fieldId, reason });
+    };
     // Stored conflicts cannot be silently resolved by export: a field with
-    // recorded disagreement is a declared limitation, not an evidenced
-    // finding (PB-066 review).
+    // recorded disagreement is not compiled (PB-066 review).
     if (state.conflicts.some((conflict) => conflict.subjectId === fieldId)) {
-      limitations.push(
-        `${fieldId}: stored conflicts are not compiled by the deterministic builder`,
-      );
+      refuse('stored conflicts are not compiled by the deterministic builder');
       continue;
     }
     // The packets live as files (sha256(fieldId)-attempt.json); the latest
@@ -267,7 +303,10 @@ function compilePreparedInput(
           .filter((name) => name.startsWith(`${fieldHash}-`) && name.endsWith('.json'))
           .map((name) => Number(name.slice(fieldHash.length + 1, -'.json'.length)))
       : [];
-    if (attempts.length === 0) continue;
+    if (attempts.length === 0) {
+      refuse('no saved packet for this completed field');
+      continue;
+    }
     const attempt = Math.max(...attempts);
     const packet = parseResearchPacket(
       JSON.parse(
@@ -278,58 +317,107 @@ function compilePreparedInput(
       ),
     );
     if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
-      limitations.push(
-        `${fieldId}: the packet's ${packet.resolutionStatus} status is not compiled into the result`,
-      );
+      refuse(`the packet's ${packet.resolutionStatus} status is not compiled into the result`);
       continue;
     }
     const field = getField(fieldId);
-    if (field?.valueKind !== 'text') {
-      limitations.push(
-        `${fieldId}: non-text finding kinds are not compiled by the deterministic builder yet`,
-      );
+    if (field === undefined) {
+      refuse('not a catalog field');
+      continue;
+    }
+    // The typed value comes from code, by the evaluation runner's rule.
+    const value = readFieldReading(fieldId, packet.value, zoneCode);
+    if ('refused' in value) {
+      refuse(`the packet's value "${packet.value}" could not be typed: ${value.refused}`);
+      continue;
+    }
+    if (value.kind !== field.valueKind) {
+      refuse(`the packet's value typed as ${value.kind}, but the field is ${field.valueKind}`);
       continue;
     }
     const items = state.evidence.filter((item) => item.subjectId === fieldId);
     if (items.length === 0) {
-      limitations.push(`${fieldId}: no ingested evidence carries the packet's value`);
+      refuse("no ingested evidence carries the packet's value");
       continue;
     }
-    // The finding must match the coverage status the Lead recorded from the
-    // packet, and the export refuses findings whose evidence values
-    // disagree with the claimed value: when a packet claims "evidenced"
-    // while its ingested evidence carries a second, different value, the
-    // field is a declared limitation (the disagreement goes to a person or
-    // a synthesis pass), never silently converted (PB-066 review).
-    const distinctValues = new Set(items.map((item) => item.fact.value));
-    if (distinctValues.size > 1) {
-      limitations.push(
-        `${fieldId}: the packet claims ${packet.resolutionStatus} but the ingested evidence ` +
-          `carries ${distinctValues.size} different values; the disagreement is not compiled`,
+    // The export refuses findings whose evidence disagrees with the claimed
+    // value. A list's evidence is one item per fact (PB-059): each must be
+    // an item of the typed list. Any other kind needs one evidence value,
+    // and when that value types on its own it must type to the packet's
+    // value; a value that does not type (a whole quoted passage) is a
+    // quotation, which verification checks (PB-066 review, PB-057).
+    if (value.kind === 'list') {
+      const listed = new Set((value.value as string[]).map((entry) => entry.trim()));
+      const stray = items.find(
+        (item) =>
+          !listed.has(item.fact.value.trim()) && item.fact.value.trim() !== packet.value!.trim(),
       );
-      continue;
+      if (stray !== undefined) {
+        refuse(`the evidence value "${stray.fact.value}" is not an item of the packet's list`);
+        continue;
+      }
+    } else {
+      const distinctValues = new Set(items.map((item) => item.fact.value));
+      if (distinctValues.size > 1) {
+        refuse(
+          `the packet claims ${packet.resolutionStatus} but the ingested evidence carries ` +
+            `${distinctValues.size} different values; the disagreement is not compiled`,
+        );
+        continue;
+      }
+      const evidenceValue = readFieldReading(fieldId, items[0]!.fact.value, zoneCode);
+      if (!('refused' in evidenceValue) && canonicalJson(evidenceValue) !== canonicalJson(value)) {
+        refuse(
+          `the evidence reads as ${JSON.stringify(evidenceValue.value)} but the packet's ` +
+            `value reads as ${JSON.stringify(value.value)}`,
+        );
+        continue;
+      }
     }
     decisions.push({
       finding: {
         status: 'evidenced',
         fieldId,
-        value: { kind: 'text', value: items[0]!.fact.value },
-        sourceIds: [...new Set(items.map((item) => item.fact.sourceId))],
+        value,
+        sourceIds: [...new Set(items.map((item) => item.fact.sourceId))].sort(),
         inputFactIds: [],
         candidates: [],
         documentTypes: [],
       },
       evidenceIds: items.map((item) => item.evidenceId),
       packetIds: [packet.packetId],
-      valueMappings: items.map((item) => ({
-        evidenceId: item.evidenceId,
-        value: { kind: 'text', value: item.fact.value },
-      })),
-      rationale: `Compiled from the accepted packet ${packet.packetId}; evidence as ingested by the Lead.`,
+      valueMappings: items.map((item) => ({ evidenceId: item.evidenceId, value })),
+      rationale:
+        `Compiled from the accepted packet ${packet.packetId}; evidence as ingested by the Lead; ` +
+        `code typed the packet's value as ${value.kind} ${JSON.stringify(value.value)}.`,
     });
   }
-  if (decisions.length === 0) return undefined;
-  return { patchId: `patch-${taskId}`, decisions, limitations };
+  return { patchId: `patch-${taskId}`, decisions, uncompiled };
+}
+
+/**
+ * The result's summary: what compiled, and every requested field the result
+ * leaves out with the reason (PB-070: a partial result states its gaps).
+ */
+function resultSummary(
+  taskId: string,
+  compiled: number,
+  uncompiled: readonly UncompiledField[],
+  notCompleted: readonly string[],
+): string {
+  const parts = [
+    `Lead research run over task ${taskId}: ${compiled} field(s) compiled from the packets ` +
+      'the Workspace Lead accepted and ingested, each value typed in code; values are ' +
+      'evidence-backed and verified claims where the reviewer confirmed support.',
+  ];
+  if (uncompiled.length > 0 || notCompleted.length > 0) {
+    parts.push(
+      `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
+      ...uncompiled.map((entry) => `${entry.fieldId}: ${entry.reason}.`),
+      ...notCompleted.map((fieldId) => `${fieldId}: the run did not complete this field.`),
+    );
+  }
+  return parts.join(' ');
 }
 
 /** The sha256 of the captured-source manifest's bytes, or undefined when the
@@ -557,36 +645,53 @@ export async function runLeadResearch(
   let compilationLimitations: string[] | undefined;
   if (outcome === 'finished') {
     const preparedInput = compilePreparedInput(workspacePath, options.taskId);
-    // The result saves only when EVERY completed field compiled consistently
-    // (the export requires it): any declared limitation means no artifact —
-    // a partial result would misrepresent the run. The limitations ride on
-    // the result object and the CLI's receipt, so nothing is silent.
-    if (
-      preparedInput !== undefined &&
-      preparedInput.decisions.length > 0 &&
-      preparedInput.limitations.length === 0
-    ) {
+    // PB-070 decision: save what compiled. A completed field that could not
+    // be compiled becomes remaining in coverage (the export requires every
+    // completed field to carry a finding), and the result's summary and the
+    // receipt state each such field with its reason. A resumed run reopens
+    // remaining fields, so an uncompiled field can be researched again.
+    if (preparedInput.uncompiled.length > 0) {
+      reopenFields(
+        workspacePath,
+        preparedInput.uncompiled.map((entry) => entry.fieldId),
+      );
+      finalizeFieldCoverage(workspacePath);
+      compilationLimitations = preparedInput.uncompiled.map(
+        (entry) => `${entry.fieldId}: ${entry.reason}`,
+      );
+    }
+    if (preparedInput.decisions.length > 0) {
+      const compiledIds = new Set(
+        (preparedInput.decisions as { finding: { fieldId: string } }[]).map(
+          (decision) => decision.finding.fieldId,
+        ),
+      );
+      const uncompiledIds = new Set(preparedInput.uncompiled.map((entry) => entry.fieldId));
+      const { request } = readTaskContext(workspacePath, options.taskId);
+      const notCompleted = request.requestedFieldIds.filter(
+        (fieldId) => !compiledIds.has(fieldId) && !uncompiledIds.has(fieldId),
+      );
       const prepared = prepareEvidenceOutput(workspacePath, options.taskId, {
         patchId: preparedInput.patchId,
         decisions: preparedInput.decisions,
       });
       const saved = saveResearchResult(workspacePath, {
         taskId: options.taskId,
-        summary:
-          `Lead research run over task ${options.taskId}: ${preparedInput.decisions.length} ` +
-          'field(s) compiled from the packets the Workspace Lead accepted and ingested; ' +
-          'values are evidence-backed and verified claims where the reviewer confirmed support.',
+        summary: resultSummary(
+          options.taskId,
+          preparedInput.decisions.length,
+          preparedInput.uncompiled,
+          notCompleted,
+        ),
         dossierPatches: prepared.dossierPatches,
         supportingPaths: [...new Set([...prepared.supportingPaths, extractionPath])],
       });
       researchResultPath = saved.relativePath;
-    }
-    // Why the deliverable is smaller than the request — recorded, never
-    // dropped silently (PB-066 review).
-    if (preparedInput !== undefined && preparedInput.limitations.length > 0) {
-      compilationLimitations = preparedInput.limitations;
-    } else if (preparedInput === undefined) {
-      compilationLimitations = ['no packet compiled into a finding; no research result was saved'];
+    } else {
+      compilationLimitations = [
+        ...(compilationLimitations ?? []),
+        'no packet compiled into a finding; no research result was saved',
+      ];
     }
   }
   // Coverage as it stands on disk at the end, after any finalization
