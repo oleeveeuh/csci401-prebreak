@@ -128,7 +128,8 @@ export function realAgentTask(
 /**
  * How to cite a page fetched with web_fetch so that the Lead accepts the
  * packet and claim verification confirms it (PB-069). The tool reply's
- * `captured.cite` carries the exact source record and locator prefix.
+ * `captured.cite` carries the exact source record and locator prefix; a
+ * PDF's page is cited by the reply's `pdf.locator` (PB-071).
  */
 export const CITATION_INSTRUCTIONS =
   'To cite a page you fetched: copy captured.cite.source from the web_fetch reply into the ' +
@@ -137,7 +138,9 @@ export const CITATION_INSTRUCTIONS =
   'line number shown before the TAB in the tool text; supportingPassage is words copied exactly ' +
   'from that one line, without the number and TAB; value appears inside supportingPassage; ' +
   'claimType "document-extract"; derivation "source-extracted-value". Repeat the passage in ' +
-  'supportingPassages with the same factId, sourceId, and locator. Never cite a page you did not fetch.';
+  'supportingPassages with the same factId, sourceId, and locator. For a PDF, supportingLocator ' +
+  'is locatorPrefix followed by pdf.locator ("page:<n>") of the page the text came from, and the ' +
+  'passage is copied from one line of that page. Never cite a page you did not fetch.';
 
 /**
  * A launch the runtime refused before anything was sent, because of how the

@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { HarnessRuntime, SubagentResult } from '../harness/types.js';
+import { RunBudgetRefusal } from '../harness/types.js';
 import { LEAD_ROLE } from '../harness/tool-permissions.js';
 import { getField, type FindingStatus } from '../schemas/field-catalog.js';
 import type { CoverageState, FieldCoverage } from '../schemas/field-coverage.js';
@@ -786,6 +787,20 @@ async function runLocked(
         ok: false,
         errors: [{ code: 'configuration', path: ['dispatch', fieldId], message: cause.message }],
       };
+    }
+    if (cause instanceof RunBudgetRefusal) {
+      // The run cannot pay for the next request (PB-071): its reservation
+      // does not fit what the run has left. That is the run's budget running
+      // out, not a failed field, so the attempt is undone and the run stops
+      // as budget-exhausted instead of retrying and dropping the field.
+      step.attempts -= 1;
+      step.status = 'planned';
+      changes.push(`${fieldId}: the run budget cannot pay for the launch; the attempt is undone`);
+      return stop(
+        'budget-exhausted',
+        `budget exhausted: the run cannot pay for the next request (${cause.message})`,
+        fieldId,
+      );
     }
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     if (cause instanceof DelegationRejectedError) {

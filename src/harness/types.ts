@@ -354,3 +354,17 @@ export class HarnessRuntimeError extends Error {
     this.name = 'HarnessRuntimeError';
   }
 }
+
+/**
+ * A request refused BEFORE it was sent because the run cannot pay for it:
+ * its reservation does not fit the run's remaining budget or the adapter's
+ * configured request and cost caps. Unlike a per-launch limit or an oversized
+ * conversation, it is the run's money that ran out, so a driver stops the run
+ * as budget-exhausted rather than retrying the field (PB-071).
+ */
+export class RunBudgetRefusal extends HarnessRuntimeError {
+  constructor(message: string, sessionId?: string) {
+    super(message, 'budget-exceeded', sessionId);
+    this.name = 'RunBudgetRefusal';
+  }
+}

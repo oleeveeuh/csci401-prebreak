@@ -6,7 +6,7 @@ import {
   claudeConfigFromEnv,
   claudeRequestEstimate,
 } from '../../src/harness/claude-config.js';
-import { PermissionDeniedError } from '../../src/harness/types.js';
+import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
 import type { SubagentRequest } from '../../src/harness/types.js';
 import {
   BudgetController,
@@ -405,10 +405,13 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     const fetch = fakeFetch();
     const rt = new ClaudeHarnessRuntime('/unused', { apiKey: 'test-only', fetch, budget });
     await rt.start();
-    await expect(rt.launchSubagent(request)).rejects.toMatchObject({
+    const refused = rt.launchSubagent(request);
+    await expect(refused).rejects.toMatchObject({
       kind: 'budget-exceeded',
       message: expect.stringContaining('PB-014'),
     });
+    // PB-071: typed, so a driver stops the run instead of retrying the field.
+    await expect(refused).rejects.toBeInstanceOf(RunBudgetRefusal);
     expect(fetch).not.toHaveBeenCalled();
     expect(budget.snapshot().estimatedCostUsd).toBe(0);
     expect(rt.spending.requests).toBe(0);

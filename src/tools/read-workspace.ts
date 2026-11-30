@@ -14,12 +14,20 @@
  * next window starts — never the whole file, because every tool reply stays
  * in the conversation and the conversation is capped at 32,768 bytes. The
  * agent pages with `startLine`/`startChar` or jumps with `find`.
+ *
+ * PB-071: a PDF the task captured is read by page. `page` picks the page
+ * (default: the first with text), `find` without `page` jumps to the first
+ * page containing the phrase, and `startLine`/`find` then window within that
+ * page. The reply's `pdf` section names the page and its `page:<n>`
+ * locator. A PDF with no text layer, or one over the extraction limits, is
+ * refused with the reason; any other binary file is still refused.
  */
 import { realpath } from 'node:fs/promises';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
+import { PdfPageReply, selectPdfPage, type CapturedPdfReader } from '../documents/captured-pdf.js';
 import {
   DEFAULT_WINDOW_BYTES,
   fitWindowedReply,
@@ -32,6 +40,8 @@ export const ReadInput = z.strictObject({
   /** Workspace-relative path of a text file (documents, snapshots, notes). */
   path: z.string().trim().min(1).max(512),
   ...WindowRequest.shape,
+  /** For a captured PDF (PB-071): the page to read (default: first with text). */
+  page: z.number().int().positive().optional(),
 });
 const ReadOutput = z.discriminatedUnion('outcome', [
   z.strictObject({
@@ -42,6 +52,8 @@ const ReadOutput = z.discriminatedUnion('outcome', [
     /** One window of the file: `<line>	<text>` per line (PB-069). */
     text: z.string().min(0),
     window: TextWindowSchema,
+    /** For a captured PDF (PB-071): the page shown and how to cite it. */
+    pdf: PdfPageReply.optional(),
   }),
   z.strictObject({
     outcome: z.literal('refused'),
@@ -52,6 +64,10 @@ const ReadOutput = z.discriminatedUnion('outcome', [
       'too-large',
       'binary-content',
       'empty-path',
+      'no-text-layer',
+      'pdf-not-extracted',
+      'page-not-applicable',
+      'no-such-page',
     ]),
     detail: z.string().max(512),
   }),
@@ -64,6 +80,8 @@ export interface ReadWorkspaceToolOptions {
   windowBytes?: number;
   /** The launch's shared reply allowance (PB-069); unbounded when absent. */
   allowance?: ReplyAllowance;
+  /** Reads a captured PDF's pages (PB-071); without it a PDF is binary. */
+  pdfPages?: CapturedPdfReader;
 }
 
 const looksBinary = (bytes: Uint8Array): boolean => {
@@ -86,6 +104,49 @@ export function makeReadWorkspaceTool(
   let realRoot: string | null = null;
   const resolveRoot = async (): Promise<string> =>
     (realRoot ??= await realpath(resolve(workspaceRoot)));
+  /** One window of one page of a captured PDF, or a refusal saying why. */
+  const readCapturedPdf = (
+    requested: string,
+    byteLength: number,
+    pages: Awaited<ReturnType<CapturedPdfReader>>,
+    input: z.infer<typeof ReadInput>,
+  ) => {
+    const selected = selectPdfPage(pages, { page: input.page, find: input.find });
+    if (selected.pdf.status !== 'text' || selected.pdf.page === null) {
+      return ReadOutput.parse({
+        outcome: 'refused',
+        reason:
+          selected.pdf.status === 'no-text'
+            ? 'no-text-layer'
+            : selected.pdf.status === 'refused'
+              ? 'pdf-not-extracted'
+              : 'no-such-page',
+        detail: (selected.pdf.note ?? requested).slice(0, 512),
+      });
+    }
+    const windowRequest = {
+      ...(input.startLine !== undefined ? { startLine: input.startLine } : {}),
+      ...(input.startChar !== undefined ? { startChar: input.startChar } : {}),
+      ...(selected.findInPage && input.find !== undefined ? { find: input.find } : {}),
+    };
+    return fitWindowedReply(
+      selected.text ?? '',
+      windowRequest,
+      {
+        windowBytes,
+        ...(options.allowance !== undefined ? { allowance: options.allowance } : {}),
+      },
+      (part) =>
+        ReadOutput.parse({
+          outcome: 'read',
+          path: requested,
+          byteLength,
+          text: part.text,
+          window: part.window,
+          pdf: selected.pdf,
+        }),
+    );
+  };
   return {
     name: 'read',
     description:
@@ -98,7 +159,12 @@ export function makeReadWorkspaceTool(
       'window gives totalLines, totalBytes, and next (the startLine/startChar to ' +
       'pass for the next window, null at the end). Pass find to jump to the first ' +
       'line containing a phrase (window.matchLines lists lines that contain it). ' +
-      'Quote a line without its number and tab.',
+      'Quote a line without its number and tab. A PDF captured by web_fetch ' +
+      '(research/captured/<sha256>.pdf) is read by page: pass page (default: the ' +
+      'first page with text), or find to jump to the first page containing a ' +
+      "phrase; the reply's pdf section names the page, the pages with text, " +
+      'nextPage, and the locator to cite (e.g. "page:3"). A PDF with no text ' +
+      'layer is refused as no-text-layer.',
     mutability: 'read-only',
     inputSchema: ReadInput,
     outputSchema: ReadOutput,
@@ -154,11 +220,26 @@ export function makeReadWorkspaceTool(
           detail: requested,
         });
       }
+      // A captured PDF is bounded by the extraction limits, not the text
+      // file cap: only one window of one page is ever returned (PB-071).
+      if (options.pdfPages !== undefined) {
+        const pages = await options.pdfPages(requested);
+        if (pages.status !== 'not-a-captured-pdf') {
+          return readCapturedPdf(requested, info.size, pages, input);
+        }
+      }
       if (info.size > maxBytes) {
         return ReadOutput.parse({
           outcome: 'refused',
           reason: 'too-large',
           detail: `${info.size} bytes exceeds the ${maxBytes}-byte limit`,
+        });
+      }
+      if (input.page !== undefined) {
+        return ReadOutput.parse({
+          outcome: 'refused',
+          reason: 'page-not-applicable',
+          detail: 'page applies only to a PDF captured in this task; use startLine or find',
         });
       }
       const bytes = await readFile(real);
@@ -169,8 +250,9 @@ export function makeReadWorkspaceTool(
           detail: requested,
         });
       }
-      const { path: _path, ...windowRequest } = input;
+      const { path: _path, page: _page, ...windowRequest } = input;
       void _path;
+      void _page;
       return fitWindowedReply(
         new TextDecoder('utf-8').decode(bytes),
         windowRequest,

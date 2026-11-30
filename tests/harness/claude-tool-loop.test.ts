@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { ClaudeHarnessRuntime, ClaudeRequestError } from '../../src/harness/claude-adapter.js';
 import { ClaudeConfig } from '../../src/harness/claude-config.js';
-import { PermissionDeniedError } from '../../src/harness/types.js';
+import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
 import type { SubagentLimits, SubagentRequest, TypedTool } from '../../src/harness/types.js';
 import {
   BudgetController,
@@ -544,10 +544,12 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
     });
     rt.registerTool(lookup);
     await rt.start();
-    await expect(rt.launchSubagent(launch())).rejects.toMatchObject({
+    const refused = rt.launchSubagent(launch());
+    await expect(refused).rejects.toMatchObject({
       kind: 'budget-exceeded',
       message: expect.stringContaining('configured request/cost budget'),
     });
+    await expect(refused).rejects.toBeInstanceOf(RunBudgetRefusal);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(lookup.execute).toHaveBeenCalledTimes(1);
   });

@@ -245,6 +245,19 @@ the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
 passage copied from that one line. A source captured in a round is extracted
 before that round's claims are verified.
 
+A PDF is extracted as soon as `web_fetch` captures it (PB-071,
+`src/documents/captured-pdf.ts`), with the run's extraction limits, and its
+page texts are kept at `research/captured-text/<sha256>.json`. The `web_fetch`
+reply shows the first page that has text, with a `pdf` section: the page,
+the pages that have text, `nextPage`, and the locator to cite (`page:<n>`).
+`read` on the saved copy takes `page` (or `find`, which jumps to the first
+page containing a phrase) and windows within that page. A PDF with no text
+layer is reported as such (`web_fetch`: `pdf.status` `no-text`; `read`:
+refused `no-text-layer`), and one over the extraction limits (more than 100
+pages, too much text, too slow, encrypted, corrupt) is refused with the
+extraction's reason. The packet cites `locatorPrefix` + `page:<n>`, which is
+the locator claim verification resolves against the same extraction.
+
 ### Verification and the reviewer
 
 Verification after each round runs without the support reviewer. The final
@@ -267,6 +280,13 @@ before the attempt marker is written. If a launch is refused for such a
 reason anyway, the step undoes its attempt and the run stops as `failed`
 with `errorCode: "configuration"`. It is never counted as a step or read as
 a spent budget.
+
+A launch the runtime refuses before sending because the run cannot pay for
+it (`RunBudgetRefusal`: its reservation does not fit the run's remaining
+budget or the adapter's request and cost caps) also undoes its attempt, and
+the run stops as `budget-exhausted` with the field remaining (PB-071).
+Before, the field was retried with the next role, dropped, and the run
+reported `finished`.
 
 ### The receipt
 
@@ -321,8 +341,8 @@ fields, so an uncompiled field can be researched again.
   `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
   left out of the result as remaining, with that reason, rather than
   becoming a limitation finding.
-- A PDF fetched during a launch is captured, and extracted at the end of the
-  round, but its text is not readable in the launch that fetched it.
+- A PDF with no text layer (a scan) has no text to read: no OCR engine
+  ships with the repository, and the tools say so.
 - `TURN_OVERHEAD_BYTES` (1,500 per turn) is an estimate of what the
   assistant's own blocks add to the conversation; a turn that still
   overflows the cap is refused and the launch fails.

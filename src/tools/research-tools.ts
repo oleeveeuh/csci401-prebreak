@@ -19,8 +19,13 @@
  * (src/orchestration/lead-command.ts) is that run code; it binds the PB-064
  * capture store as the sink and one reply allowance per launch, so `read`
  * and `web_fetch` reply in bounded windows that fit the conversation cap.
+ *
+ * PB-071: both tools share one captured-PDF reader over the workspace, so a
+ * PDF `web_fetch` captures is extracted at once and `read` pages through it
+ * in the same launch.
  */
 import type { TypedTool } from '../harness/types.js';
+import { capturedPdfReader } from '../documents/captured-pdf.js';
 import { type CaptureSink } from './guarded-fetch.js';
 import { makeReadWorkspaceTool } from './read-workspace.js';
 import { conversationBytesOf, type ReplyAllowance } from './text-window.js';
@@ -57,8 +62,14 @@ export function makeResearchTools(options: ResearchToolsetOptions): TypedTool[] 
     ...(options.webSearch ?? {}),
   });
   const allowance = options.allowance;
+  // One reader per run: extraction's default limits, the run's own (PB-071).
+  const pdfPages = capturedPdfReader(options.workspaceRoot);
   return [
-    makeReadWorkspaceTool(options.workspaceRoot, { ...(options.read ?? {}), ...shared }),
+    makeReadWorkspaceTool(options.workspaceRoot, {
+      ...(options.read ?? {}),
+      ...shared,
+      pdfPages,
+    }),
     allowance === undefined
       ? search
       : {
@@ -76,6 +87,7 @@ export function makeResearchTools(options: ResearchToolsetOptions): TypedTool[] 
       allowLoopback,
       ...(options.webFetch ?? {}),
       ...shared,
+      pdfPages,
     }),
   ];
 }

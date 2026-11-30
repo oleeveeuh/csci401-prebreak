@@ -13,7 +13,7 @@ import type {
   SubagentRequest,
   SubagentResult,
 } from '../../src/harness/types.js';
-import { HarnessRuntimeError } from '../../src/harness/types.js';
+import { HarnessRuntimeError, RunBudgetRefusal } from '../../src/harness/types.js';
 import { documentRef, documentSourceId } from '../../src/schemas/document-research.js';
 import { saveFieldCoverage } from '../../src/orchestration/field-coverage.js';
 import {
@@ -673,6 +673,50 @@ describe('PB-066: the Lead loop driver', () => {
     expect(result.compilationLimitations).toEqual([
       `${USES}: the evidence value "Farmworker housing" is not an item of the packet's list`,
     ]);
+  });
+
+  it('PB-071: stops as budget-exhausted when the run cannot pay for a launch, without retrying it', async () => {
+    const taskId = 'pb071-budget-refusal';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const { runtime: base } = scriptedRuntime(taskId);
+    const launched: string[] = [];
+    const runtime: HarnessRuntime = {
+      ...base,
+      get tools() {
+        return base.tools;
+      },
+      get denials() {
+        return base.denials;
+      },
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        const fieldId = request.task.match(/Field: (\S+)\./)?.[1] ?? 'unknown';
+        launched.push(fieldId);
+        // The second field's launch does not fit what the run has left.
+        if (launched.length > 1) {
+          throw new RunBudgetRefusal(
+            'Claude request exceeds the remaining run budget (PB-014); nothing was sent',
+          );
+        }
+        return base.launchSubagent(request);
+      },
+    };
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    // Before PB-071 the refused field was retried with the next role, then
+    // dropped, and the run reported "finished".
+    expect(result.outcome).toBe('budget-exhausted');
+    expect(launched).toHaveLength(2);
+    expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
+    expect(result.researchResultPath).toBeUndefined();
   });
 
   it('refuses a workspace whose coverage was advanced outside the Lead', async () => {
