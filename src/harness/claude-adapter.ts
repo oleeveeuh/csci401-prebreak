@@ -47,6 +47,7 @@ import type { ClaudeModel } from './claude-config.js';
 import {
   DelegationError,
   HarnessRuntimeError,
+  RunBudgetRefusal,
   PermissionDeniedError,
   type DenialReason,
   type FailureMetadata,
@@ -775,10 +776,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       reserve > this.config.maxRequestCostUsd ||
       this.reservedUsd + reserve > this.config.maxTotalCostUsd
     ) {
-      throw new HarnessRuntimeError(
-        'Claude request exceeds configured request/cost budget',
-        'budget-exceeded',
-      );
+      throw new RunBudgetRefusal('Claude request exceeds configured request/cost budget');
     }
     // The run budget (PB-014) is checked before anything is sent: the reservation
     // must fit its remaining cost and tokens, and the timeout is clamped to its
@@ -792,9 +790,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         remaining.maxTokens < reserved.inputTokens + reserved.outputTokens ||
         elapsedLimit <= 0
       ) {
-        throw new HarnessRuntimeError(
+        throw new RunBudgetRefusal(
           'Claude request exceeds the remaining run budget (PB-014); nothing was sent',
-          'budget-exceeded',
         );
       }
     }

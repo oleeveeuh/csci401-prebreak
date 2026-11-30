@@ -16,9 +16,17 @@
  * sink saved the bytes it hands back a receipt, and the reply names the
  * saved copy (`captured.storedPath`, readable with `read` for later windows)
  * and how to cite it (`captured.cite`). The full bytes are on disk either way.
+ *
+ * PB-071: a captured PDF is extracted as soon as it is captured (with the
+ * run's extraction limits) when the tool has a `pdfPages` reader. The reply
+ * then carries one window of the first page with text and a `pdf` section:
+ * the page shown, the pages that have text, and the `page:<n>` locator to
+ * cite. `read` pages through the rest by page. A PDF with no text layer, or
+ * one over the limits, says so in `pdf.note` and carries no text.
  */
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
+import { PdfPageReply, selectPdfPage, type CapturedPdfReader } from '../documents/captured-pdf.js';
 import { GUARD_REFUSAL_REASONS, guardedFetch, type CaptureSink } from './guarded-fetch.js';
 import {
   conversationBytesOf,
@@ -47,11 +55,13 @@ const WebFetchOutput = z.discriminatedUnion('outcome', [
     /** Captured payload size; the capture sink holds the bytes themselves. */
     byteLength: z.number().int().nonnegative(),
     fetchedAt: z.string().min(1),
-    /** One window of the decoded text (`<line>	<text>` per line); null for
-     * PDFs (extraction is PB-023's). */
+    /** One window of the decoded text (`<line>	<text>` per line); for a PDF,
+     * of the first page with text (PB-071), or null when it has none. */
     text: z.string().nullable(),
-    /** Where the window sits in the whole text; null for PDFs (PB-069). */
+    /** Where the window sits in the text (of the page, for a PDF); null with no text. */
     window: TextWindowSchema.nullable(),
+    /** For a captured PDF (PB-071): the page shown and how to cite it. */
+    pdf: PdfPageReply.optional(),
     /** The saved copy and how to cite it, when the sink returned a receipt. */
     captured: z
       .strictObject({
@@ -81,6 +91,8 @@ export interface WebFetchToolOptions {
   windowBytes?: number;
   /** The launch's shared reply allowance (PB-069); unbounded when absent. */
   allowance?: ReplyAllowance;
+  /** Reads a captured PDF's pages (PB-071); without it a PDF's text is null. */
+  pdfPages?: CapturedPdfReader;
 }
 
 /** Build the tool. Register per run; the capture sink comes from PB-064. */
@@ -101,11 +113,15 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
       'Fetch one public http(s) page or file. Returns { outcome: "fetched", ' +
       'requestedUrl, finalUrl, status, contentType, byteLength, fetchedAt, text, ' +
       'window, captured } where text is the FIRST window of the decoded page, each ' +
-      'line written as "<line number><TAB><line>" (null for PDF bytes); window gives ' +
+      'line written as "<line number><TAB><line>"; window gives ' +
       'totalLines, totalBytes, and next. The whole page is saved at ' +
       'captured.storedPath: call read with that path and startLine (or find) for ' +
       'later windows instead of fetching again. captured.cite says how to cite the ' +
-      'page. Or ' +
+      'page. For a PDF, text is the first page that has text and pdf says which ' +
+      'page it is, which pages have text, and the locator to cite (pdf.locator, ' +
+      'e.g. "page:3", appended to captured.cite.locatorPrefix); call read with ' +
+      'captured.storedPath and page (or find) for other pages. pdf.note says ' +
+      'plainly when a PDF has no text layer or could not be extracted. Or ' +
       '{ outcome: "refused", reason, detail } for private/local addresses, ' +
       'non-http(s) schemes, disallowed content types, oversized replies, or ' +
       'redirect problems. Every fetch is captured for provenance; never cite ' +
@@ -143,6 +159,35 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
                 ...(result.captured.cite !== undefined ? { cite: result.captured.cite } : {}),
               },
       };
+      if (result.text === null && options.pdfPages !== undefined && result.captured !== null) {
+        // PB-071: extract the captured PDF now, so this launch can read it.
+        const selected = selectPdfPage(await options.pdfPages(result.captured.storedPath), {});
+        if (selected.text === null) {
+          const reply = WebFetchOutput.parse({
+            ...base,
+            text: null,
+            window: null,
+            pdf: selected.pdf,
+          });
+          options.allowance?.spend(conversationBytesOf(reply));
+          return reply;
+        }
+        return fitWindowedReply(
+          selected.text,
+          {},
+          {
+            windowBytes,
+            ...(options.allowance !== undefined ? { allowance: options.allowance } : {}),
+          },
+          (part) =>
+            WebFetchOutput.parse({
+              ...base,
+              text: part.text,
+              window: part.window,
+              pdf: selected.pdf,
+            }),
+        );
+      }
       if (result.text === null) {
         const reply = WebFetchOutput.parse({ ...base, text: null, window: null });
         options.allowance?.spend(conversationBytesOf(reply));

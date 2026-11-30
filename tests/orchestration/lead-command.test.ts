@@ -53,6 +53,7 @@ import { readArtifactJson } from '../../src/orchestration/task-artifacts.js';
 import type { PassageSupportReviewer } from '../../src/evidence/verify-claims.js';
 import { startLoopback, type LoopbackServer } from '../helpers/loopback-server.js';
 import { tempRoots } from '../helpers/lead-fixtures.js';
+import { pagedPdf } from '../helpers/paged-pdf.js';
 
 const roots = tempRoots('pb069-');
 const servers: LoopbackServer[] = [];
@@ -319,6 +320,140 @@ function sumTurns(budget: LeadRunBudget) {
       Math.round(turns.reduce((sum, turn) => sum + turn.estimatedCostUsd, 0) * 1e6) / 1e6,
   };
 }
+
+/**
+ * PB-071: a stub model that fetches a PDF, reads the page after the first
+ * with `read`, and replies with a packet citing that page by `page:<n>`, all
+ * inside one launch.
+ */
+function pdfScriptedModel(server: LoopbackServer, taskId: string) {
+  const turns: unknown[] = [];
+  const toolResults: Record<string, unknown>[] = [];
+  const transport: typeof globalThis.fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body)) as { model: string; messages: unknown[] };
+    turns.push(body);
+    const results = body.messages
+      .filter(
+        (m): m is { role: string; content: { type: string; content: string }[] } =>
+          Array.isArray((m as { content: unknown }).content) &&
+          (m as { role: string }).role === 'user',
+      )
+      .map((m) => JSON.parse(m.content[0]!.content) as Record<string, unknown>);
+    toolResults.splice(0, toolResults.length, ...results);
+    const reply = (content: unknown[], stop: string) =>
+      new Response(
+        JSON.stringify({
+          id: `msg_${turns.length}`,
+          type: 'message',
+          role: 'assistant',
+          model: body.model,
+          stop_reason: stop,
+          content,
+          usage: { input_tokens: 1500, output_tokens: 400 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      );
+    const tool = (name: string, input: unknown) =>
+      reply([{ type: 'tool_use', id: `toolu_${turns.length}`, name, input }], 'tool_use');
+    if (results.length === 0) return tool('web_fetch', { url: `${server.url}/zoning.pdf` });
+    const fetched = results[0] as {
+      captured: {
+        storedPath: string;
+        cite: { source: { sourceId: string }; locatorPrefix: string };
+      };
+      pdf: { nextPage: number };
+    };
+    if (results.length === 1) {
+      return tool('read', { path: fetched.captured.storedPath, page: fetched.pdf.nextPage });
+    }
+    const read = results[1] as { text: string; pdf: { locator: string } };
+    if (!read.text.includes(ZONING_LINE)) throw new Error('the stub model never read the line');
+    const cite = fetched.captured.cite;
+    const locator = `${cite.locatorPrefix}${read.pdf.locator}`;
+    const packet = {
+      packetVersion: 1,
+      packetId: `packet-pdf-${turns.length}`,
+      task: {
+        taskId: packetTaskId(taskId, ZONING),
+        catalogRowId: ZONING,
+        question: `Research ${ZONING}`,
+        jurisdictions: ['City of Example'],
+        assignedRole: 'scout',
+        createdAt: ON,
+      },
+      catalogRowId: ZONING,
+      value: ZONING_VALUE,
+      resolutionStatus: 'evidenced',
+      proposedFacts: [
+        {
+          factId: 'fact-1',
+          value: ZONING_VALUE,
+          supportingPassage: ZONING_LINE,
+          supportingLocator: locator,
+          sourceId: cite.source.sourceId,
+          claimType: 'document-extract',
+          derivation: 'source-extracted-value',
+        },
+      ],
+      sources: [cite.source],
+      supportingPassages: [
+        { factId: 'fact-1', sourceId: cite.source.sourceId, passage: ZONING_LINE, locator },
+      ],
+      usage: { toolCalls: results.length, elapsedMs: 0 },
+      producedAt: ON,
+    };
+    return reply([{ type: 'text', text: JSON.stringify(packet) }], 'end_turn');
+  };
+  return { transport, turns, toolResults };
+}
+
+describe('PB-071: a PDF read in the launch that fetched it', () => {
+  it('fetches a loopback PDF, reads a page, cites it by page, and the claim verifies', async () => {
+    const taskId = 'pb071-e2e';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING]);
+    const server = await startLoopback({
+      '/zoning.pdf': {
+        headers: { 'content-type': 'application/pdf' },
+        body: pagedPdf([
+          ['City of Example Zoning Ordinance', 'Chapter 1 General provisions.'],
+          ['Chapter 2 Zoning map designations.', ZONING_LINE],
+          ['Chapter 3 Development standards.'],
+        ]),
+      },
+    });
+    servers.push(server);
+    const model = pdfScriptedModel(server, taskId);
+    const reviewer = countingReviewer();
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, { supportReviewer: reviewer }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+
+    // One launch: fetch, read page 2, answer.
+    expect(end.outcome).toBe('finished');
+    expect(end.figures.launches).toBe(1);
+    expect(model.turns).toHaveLength(3);
+    expect(end.figures.toolCalls).toBe(2);
+    expect(server.requests.map((request) => request.path)).toEqual(['/zoning.pdf']);
+    const [fetched, read] = model.toolResults as [
+      { pdf: { page: number; locator: string } },
+      { text: string; pdf: { page: number; locator: string } },
+    ];
+    expect(fetched.pdf).toMatchObject({ page: 1, locator: 'page:1' });
+    expect(read.pdf).toMatchObject({ page: 2, locator: 'page:2' });
+
+    // The claim cites page 2, and verification confirms it with the reviewer.
+    const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
+      subjects: { subjectId: string; verdict: string }[];
+    };
+    expect(verification.subjects.find((s) => s.subjectId === ZONING)?.verdict).toBe('verified');
+    expect(reviewer.calls).toEqual([`${ZONING}|${ZONING_LINE}`]);
+    expect(end.result.researchResultPath).toMatch(/^output\/research-result-/);
+    expect(globalFetchCalls.every((url) => url.startsWith(server.url))).toBe(true);
+  });
+});
 
 describe('PB-069: the Lead command wiring, end to end', () => {
   it('fetches a loopback page with a tool, captures and extracts it, and verifies the cited claim', async () => {
