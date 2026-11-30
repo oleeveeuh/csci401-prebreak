@@ -294,6 +294,46 @@ describe('PB-049 support reviewer: budgets and caps', () => {
     expect(totals.toolCalls).toBe(0);
   });
 
+  it('PB-072: counts each settled review at its measured cost, not its reservation', () => {
+    // The reservation of one review, read from a refusal that sends nothing.
+    const probe = transport(rawEnvelope());
+    const reserve = errorFrom(() =>
+      makeReviewer({ transport: probe, config: { maxTotalCostUsd: 0.000001 } }).reviewSupport(
+        request,
+      ),
+    ).reservedCostUsd;
+    expect(probe.calls).toHaveLength(0);
+    expect(reserve).toBeGreaterThan(0);
+    // Room for 1.5 reservations; each review measures one input and one output token.
+    const cheap = transport(rawEnvelope({ usage: { input_tokens: 1, output_tokens: 1 } }));
+    const reviewer = makeReviewer({
+      transport: cheap,
+      config: { maxTotalCostUsd: reserve * 1.5, maxRequests: 10 },
+    });
+    for (let i = 0; i < 10; i += 1)
+      expect(reviewer.reviewSupport(request).outcome).toBe('supports');
+    expect(cheap.calls).toHaveLength(10);
+    expect(reviewer.spending.estimatedCostUsd).toBeLessThan(reserve);
+  });
+
+  it('PB-072: still refuses a review whose reservation does not fit after measured spend', () => {
+    const probe = transport(rawEnvelope());
+    const reserve = errorFrom(() =>
+      makeReviewer({ transport: probe, config: { maxTotalCostUsd: 0.000001 } }).reviewSupport(
+        request,
+      ),
+    ).reservedCostUsd;
+    // The default reply measures 1,000 input and 100 output tokens ($0.003).
+    const fake = transport(rawEnvelope());
+    const reviewer = makeReviewer({
+      transport: fake,
+      config: { maxTotalCostUsd: reserve + 0.001, maxRequests: 10 },
+    });
+    reviewer.reviewSupport(request);
+    expect(() => reviewer.reviewSupport(request)).toThrow(/configured request\/cost budget/);
+    expect(fake.calls).toHaveLength(1);
+  });
+
   it('refuses before sending when the remaining run budget cannot cover the reservation', () => {
     const budget = new BudgetController(
       resolveBudgetLimits({ maxTokens: 100, maxEstimatedCostUsd: 25 }),

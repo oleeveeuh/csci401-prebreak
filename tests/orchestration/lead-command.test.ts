@@ -36,6 +36,7 @@ import {
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import {
   LEAD_LAUNCH,
+  LEAD_RUN_CEILING,
   LEAD_RUNTIME,
   launchReserveUsd,
 } from '../../src/orchestration/lead-launch-limits.js';
@@ -762,6 +763,30 @@ describe('PB-069: one budget, each turn counted once', () => {
     expect(receipt).toMatchObject({ outcome: 'budget-exhausted', spent: { requests: 3 } });
   });
 
+  it('PB-072: a run whose measured cost is far below its reservations is not stopped by them', async () => {
+    const taskId = 'pb072-cheap';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING, APN]);
+    const server = await startPages();
+    // Every turn measures one input and one output token.
+    const model = scriptedModel({ server, taskId, usage: { input_tokens: 1, output_tokens: 1 } });
+    // Four turns (two per field) reserve about $0.07 each: about $0.28 in
+    // all, more than this ceiling. Counted by measured cost they fit.
+    const ceilingUsd = 0.2;
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, {
+        authorization: authorization({ ceilingUsd }),
+        supportReviewer: null,
+      }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+    expect(end.outcome).toBe('finished');
+    expect(end.figures.requests).toBe(4);
+    expect(end.result.coverage.completed).toBe(2);
+    expect(end.figures.estimatedCostUsd).toBeLessThan(0.001);
+  });
+
   it('stops at the cost ceiling with a receipt, never spending past it', async () => {
     const taskId = 'pb069-cost-cap';
     const { ws, bundle } = buildWorkspace(taskId, [ZONING, APN]);
@@ -881,6 +906,69 @@ describe('PB-069: the dry run', () => {
       `could reserve at most $${unbounded.fromLimits.fromLimitsUsd.toFixed(4)}`,
     );
     expect(treeHashes(ws)).toEqual(before);
+  });
+
+  it('PB-072: shows whether every launch of the 22-field Sanger request fits the decided ceiling', () => {
+    const site = JSON.parse(
+      readFileSync(resolve('examples/evaluation/sanger-run-01/requests/request-site.json'), 'utf8'),
+    ) as { requestedFieldIds: string[] };
+    expect(site.requestedFieldIds).toHaveLength(22);
+    const { ws } = buildWorkspace('pb072-sanger-dry-run', site.requestedFieldIds);
+    globalThis.fetch = () => {
+      throw new Error('the dry run must not send anything');
+    };
+    // The decided ceiling: $5 and 160 requests.
+    const decided = planLeadDryRun(ws, {
+      authorization: authorization({
+        ceilingUsd: LEAD_RUN_CEILING.ceilingUsd,
+        maxRequests: LEAD_RUN_CEILING.maxRequests,
+      }),
+    });
+    expect(decided.maxLaunches).toBe(44);
+    const under = decided.underAuthorization!;
+    // 22 reviews held back at $0.073728: $1.622016, leaving $3.377984.
+    expect(under.holdback).toEqual({
+      requests: 22,
+      costUsd: expect.closeTo(1.622016, 6) as number,
+    });
+    // Counted by reservations, only 3 full launches would fit.
+    expect(under.launchesByCost).toBe(3);
+    // Counted by measured cost at the estimate: (3.377984 - 0.88064) / 0.05 + 1
+    // = 50 by the ceiling, (160 - 22) / 3 = 46 by the request cap.
+    expect(under.atEstimate).toEqual({
+      costPerLaunchUsd: 0.05,
+      turnsPerLaunch: 3,
+      launchesByCost: 50,
+      launchesByRequests: 46,
+      launchesThatFit: 44,
+      everyLaunchFits: true,
+    });
+    const text = decided.lines.join('\n');
+    expect(text).toContain('could reserve at most $42.1724');
+    expect(text).toContain('every planned launch fits (44).');
+
+    // At the old 100-request cap the request cap binds: 26 of 44 fit.
+    const old = planLeadDryRun(ws, {
+      authorization: authorization({ ceilingUsd: 5, maxRequests: 100 }),
+    });
+    expect(old.underAuthorization!.atEstimate).toMatchObject({
+      launchesByRequests: 26,
+      launchesThatFit: 26,
+      everyLaunchFits: false,
+    });
+    expect(old.lines.join('\n')).toContain('26 of the 44 planned launches fit.');
+  });
+
+  it('PB-072: refuses an authorization above the decided request maximum', () => {
+    const { ws } = buildWorkspace('pb072-over-cap', [ZONING]);
+    expect(() =>
+      planLeadDryRun(ws, {
+        authorization: authorization({ maxRequests: LEAD_RUN_CEILING.maxRequests + 1 }),
+      }),
+    ).toThrow(/above the runtime's maximum of 160/);
+    expect(() =>
+      planLeadDryRun(ws, { authorization: authorization({ maxRequests: 160 }) }),
+    ).not.toThrow();
   });
 
   const HAS_BUILD = existsSync(resolve('dist/orchestration/lead-command.js'));
