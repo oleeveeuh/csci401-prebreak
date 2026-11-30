@@ -5,7 +5,7 @@
  * does not relaunch finished fields. Nothing here spends anything.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type {
   HarnessRunResult,
@@ -28,6 +28,13 @@ import { realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
+import { readResearchResult } from '../../src/output/research-result.js';
+import { readFieldCoverage } from '../../src/orchestration/field-coverage.js';
+
+/** The saved result snapshot, read back through the export's own reader. */
+function readSavedResult(ws: string, taskId: string, relativePath: string) {
+  return readResearchResult(ws, taskId, relativePath);
+}
 import { tempRoots } from '../helpers/lead-fixtures.js';
 
 const roots = tempRoots('pb066-');
@@ -39,9 +46,13 @@ const APN = 'parcel.apn';
 const NOTE_LINE = 'The parcel is zoned R-2 Medium Density Residential.';
 
 /** A standard workspace: one pre-run document the packets can cite. */
-function buildWorkspace(taskId: string, fieldIds: string[]): { ws: string; bundle: string } {
+function buildWorkspace(
+  taskId: string,
+  fieldIds: string[],
+  lines: readonly string[] = [NOTE_LINE],
+): { ws: string; bundle: string } {
   const bundle = roots.newRoot();
-  writeFileSync(join(bundle, 'notes.md'), NOTE_LINE, 'utf8');
+  writeFileSync(join(bundle, 'notes.md'), lines.join('\n'), 'utf8');
   const documents = [{ id: 'notes', name: 'zoning notes', path: 'notes.md' }];
   const built = buildDocumentManifestFromDocuments({ taskId, documents }, bundle);
   if (!built.ok) throw new Error(JSON.stringify(built));
@@ -234,6 +245,84 @@ function scriptedRuntime(
   return { runtime, launches };
 }
 
+const HEIGHT = 'standards.max_height';
+const USES = 'standards.allowed_uses';
+const TYPED_LINES = [
+  NOTE_LINE,
+  '35 feet',
+  'Single-family dwelling',
+  'Farmworker housing',
+  'AE20',
+  '1 DU/based upon zone designation, as in 1/20 or 1/640',
+] as const;
+const ZONING_CODE = 'land_use.base_zoning_code';
+const MIN_LOT = 'standards.min_lot_area';
+
+/**
+ * A scripted runtime whose packet for each field carries the given value and
+ * one fact per entry, each quoting its own line of the notes document.
+ */
+function typedRuntime(
+  taskId: string,
+  ws: string,
+  byField: Record<string, { value: string; facts: { value: string; line: number }[] }>,
+): { runtime: HarnessRuntime; launches: string[] } {
+  const launches: string[] = [];
+  const { runtime: base } = scriptedRuntime(taskId);
+  const runtime: HarnessRuntime = {
+    ...base,
+    get tools() {
+      return base.tools;
+    },
+    get denials() {
+      return base.denials;
+    },
+    async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+      const fieldId = request.task.match(/Field: (\S+)\./)?.[1] ?? 'unknown';
+      launches.push(fieldId);
+      const spec = byField[fieldId];
+      if (spec === undefined)
+        throw new HarnessRuntimeError(`no packet for ${fieldId}`, 'subagent-failed');
+      const { manifest } = readTaskContext(ws, taskId);
+      const entry = manifest.entries[0]!;
+      const ref = documentRef({ documentId: entry.documentId, sha256: entry.sha256! });
+      const sourceId = documentSourceId(taskId, entry.documentId);
+      const packet = packetFor(taskId, fieldId, 1) as Record<string, unknown>;
+      const facts = spec.facts.map((fact, index) => ({
+        factId: `fact-${fieldId}-${index}`,
+        value: fact.value,
+        supportingPassage: TYPED_LINES[fact.line - 1]!,
+        supportingLocator: `${ref};line:${fact.line}`,
+        sourceId,
+        claimType: 'document-extract',
+        derivation: 'direct-source-quotation',
+      }));
+      packet['value'] = spec.value;
+      packet['proposedFacts'] = facts;
+      packet['supportingPassages'] = facts.map((fact) => ({
+        factId: fact.factId,
+        sourceId,
+        passage: fact.supportingPassage,
+        locator: fact.supportingLocator,
+      }));
+      return {
+        finalText: JSON.stringify(packet),
+        structured: undefined,
+        sessionId: `typed-${launches.length}`,
+        childSessionIds: [],
+        usage: {
+          inputTokens: 100,
+          outputTokens: 20,
+          toolCalls: 1,
+          elapsedMs: 50,
+          estimatedCostUsd: 0.0004,
+        },
+      };
+    },
+  };
+  return { runtime, launches };
+}
+
 const reviewer = {
   name: 'stub-reviewer',
   version: '1',
@@ -382,19 +471,208 @@ describe('PB-066: the Lead loop driver', () => {
       verifiedOn: ON,
     });
     expect(result.outcome).toBe('finished');
-    // No result artifact: a partial result would misrepresent the run. The
-    // disagreement is declared on the result object, never silent.
-    expect(result.researchResultPath).toBeUndefined();
+    // PB-070: the result saves what compiled. The disagreeing field is
+    // remaining, and its reason is on the result object and in the result.
     expect(result.compilationLimitations).toHaveLength(1);
     expect(result.compilationLimitations![0]).toContain(
       'carries 2 different values; the disagreement is not compiled',
     );
-    // The workspace skeleton ships an output/ directory; the assertion is
-    // that no research-result artifact was published into it.
-    const outputs = existsSync(join(ws, 'output'))
-      ? (await import('node:fs')).readdirSync(join(ws, 'output'))
-      : [];
-    expect(outputs).toEqual([]);
+    expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([APN]);
+    expect(saved.remainingFieldIds).toEqual([ZONING_NAME]);
+    expect(saved.summary).toContain(
+      `${ZONING_NAME}: the packet claims evidenced but the ingested evidence carries 2 different values`,
+    );
+  });
+
+  it('PB-070: saves a result holding a text, a number, and a list field, typed in code', async () => {
+    const taskId = 'pb070-typed';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT, USES], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime, launches } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      // The model says "35 feet"; code types it as the number 35.
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+      // A list arrives as a JSON array, one fact per item where it was read.
+      [USES]: {
+        value: JSON.stringify(['Single-family dwelling', 'Farmworker housing']),
+        facts: [
+          { value: 'Single-family dwelling', line: 3 },
+          { value: 'Farmworker housing', line: 4 },
+        ],
+      },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(launches).toHaveLength(3);
+    expect(result.outcome).toBe('finished');
+    expect(result.compilationLimitations).toBeUndefined();
+    expect(result.coverage).toMatchObject({ completed: 3, remaining: 0 });
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([ZONING_NAME, HEIGHT, USES]);
+    expect(saved.remainingFieldIds).toEqual([]);
+    const facts = Object.fromEntries(
+      saved.dossierPatches.flatMap((patch) => patch.facts).map((fact) => [fact.fieldId, fact]),
+    );
+    expect(facts[ZONING_NAME]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'text', value: NOTE_LINE },
+    });
+    expect(facts[HEIGHT]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'number', value: 35 },
+    });
+    expect(facts[USES]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'list', value: ['Single-family dwelling', 'Farmworker housing'] },
+    });
+  });
+
+  it('PB-070: a value code cannot type stays remaining with its reason; the others still save', async () => {
+    const taskId = 'pb070-untyped';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT, USES], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      // No number in the reading: the model's word alone never becomes a value.
+      [HEIGHT]: { value: 'about two stories', facts: [{ value: '35 feet', line: 2 }] },
+      // A sentence is not a list.
+      [USES]: {
+        value: 'Single-family dwellings and farmworker housing',
+        facts: [{ value: 'Single-family dwelling', line: 3 }],
+      },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    expect(result.compilationLimitations).toEqual([
+      expect.stringMatching(
+        new RegExp(`^${HEIGHT}: the packet's value "about two stories" could not be typed`),
+      ),
+      `${USES}: the packet's value "Single-family dwellings and farmworker housing" could not be typed: the reading is not a JSON list of values`,
+    ]);
+    // Coverage agrees with the result: the two fields are remaining, not
+    // completed, so a resumed run can research them again.
+    const records = Object.fromEntries(readFieldCoverage(ws).records.map((r) => [r.fieldId, r]));
+    expect(records[HEIGHT]).toMatchObject({ state: 'remaining' });
+    expect(records[USES]).toMatchObject({ state: 'remaining' });
+    expect(records[HEIGHT]!.findingStatus).toBeUndefined();
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([ZONING_NAME]);
+    expect(saved.remainingFieldIds).toEqual([HEIGHT, USES]);
+    expect(saved.summary).toContain(
+      `${HEIGHT}: the packet's value "about two stories" could not be typed`,
+    );
+    expect(saved.summary).toContain(`${USES}: the packet's value`);
+  });
+
+  it('PB-070: types a zone-dependent standard from the zone code the run found', async () => {
+    const run = async (fieldIds: string[], taskId: string) => {
+      const { ws, bundle } = buildWorkspace(taskId, fieldIds, TYPED_LINES);
+      currentWorkspace = ws;
+      const template = TYPED_LINES[5];
+      const { runtime } = typedRuntime(taskId, ws, {
+        [ZONING_CODE]: { value: 'AE20', facts: [{ value: 'AE20', line: 5 }] },
+        // Table 2-3 gives a template, not a number: only the zone code types it.
+        [MIN_LOT]: { value: template, facts: [{ value: template, line: 6 }] },
+      });
+      const result = await runLeadResearch(ws, {
+        runtime,
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: reviewer,
+        verifiedOn: ON,
+      });
+      return { ws, result };
+    };
+    const withCode = await run([ZONING_CODE, MIN_LOT], 'pb070-zone');
+    expect(withCode.result.compilationLimitations).toBeUndefined();
+    const saved = readSavedResult(withCode.ws, 'pb070-zone', withCode.result.researchResultPath!);
+    const fact = saved.dossierPatches.flatMap((p) => p.facts).find((f) => f.fieldId === MIN_LOT);
+    expect(fact).toMatchObject({ status: 'evidenced', value: { kind: 'number', value: 20 } });
+
+    // Without a zone code in the run, the same reading cannot be typed.
+    const without = await run([MIN_LOT], 'pb070-no-zone');
+    expect(without.result.compilationLimitations).toEqual([
+      expect.stringContaining(`${MIN_LOT}: the packet's value`),
+      'no packet compiled into a finding; no research result was saved',
+    ]);
+    expect(without.result.compilationLimitations![0]).toContain('missing-zone-code');
+    expect(without.result.researchResultPath).toBeUndefined();
+  });
+
+  it('PB-070: refuses a number whose evidence types to a different value', async () => {
+    const taskId = 'pb070-mismatch';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: { value: '40 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.compilationLimitations).toEqual([
+      `${HEIGHT}: the evidence reads as 35 but the packet's value reads as 40`,
+    ]);
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.remainingFieldIds).toEqual([HEIGHT]);
+  });
+
+  it('PB-070: refuses a list whose evidence holds an item the list does not', async () => {
+    const taskId = 'pb070-stray';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, USES], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [USES]: {
+        value: JSON.stringify(['Single-family dwelling']),
+        facts: [
+          { value: 'Single-family dwelling', line: 3 },
+          { value: 'Farmworker housing', line: 4 },
+        ],
+      },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.compilationLimitations).toEqual([
+      `${USES}: the evidence value "Farmworker housing" is not an item of the packet's list`,
+    ]);
   });
 
   it('refuses a workspace whose coverage was advanced outside the Lead', async () => {

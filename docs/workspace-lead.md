@@ -286,11 +286,41 @@ most the run can reserve: under the authorization when one is given (the
 ceiling, against every planned launch and review at its maximum), or under
 the per-launch bounds alone.
 
+### The research result (PB-070)
+
+A finished run compiles a finding for every completed field whose accepted
+packet is `evidenced` (`compilePreparedInput` in `lead-run.ts`). The value
+is typed in code by `readFieldReading` (`src/evidence/finding-rules.ts`),
+the same rule the evaluation runner uses, never taken from the model alone:
+
+- Text, date, boolean, range, and location fields read as the stages' values
+  read. A number must parse as a number.
+- The Table 2-3 standards go through `normalizeDevelopmentStandard`.
+  `min_lot_area` and `max_density` need the parcel's zone code, which comes
+  from the run's own `land_use.base_zoning_code` evidence (one value, no
+  conflict); without it they are not typed.
+- A list must arrive as a JSON array of non-empty strings, and each of the
+  packet's facts is one item, cited where it was read (PB-059). A fact whose
+  value is not an item of the list stops the field.
+- For any other kind the packet's facts must carry one value. When that value
+  types on its own (a fact reading "35 feet"), it must type to the packet's
+  value; a fact that does not type, such as a whole quoted passage, is a
+  quotation for verification to check.
+
+**Decision: a run saves what compiled.** A completed field that cannot be
+compiled is moved back to `remaining` in coverage (through `reopenFields`,
+then finalization), because the export requires every completed field to
+carry a finding. The result's summary lists every remaining field with its
+reason, and so do the run's `compilationLimitations` and receipt. A run
+with nothing compiled saves no result. A resumed run reopens remaining
+fields, so an uncompiled field can be researched again.
+
 ### Known limits
 
-- A finished run saves no research result when any field fails to compile,
-  and only text fields compile today (`compilePreparedInput` in
-  `lead-run.ts`). Number and list fields are declared limitations.
+- Only `evidenced` packets compile. A completed field whose packet is
+  `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
+  left out of the result as remaining, with that reason, rather than
+  becoming a limitation finding.
 - A PDF fetched during a launch is captured, and extracted at the end of the
   round, but its text is not readable in the launch that fetched it.
 - `TURN_OVERHEAD_BYTES` (1,500 per turn) is an estimate of what the

@@ -12,6 +12,10 @@ import { getField, type ValueKind } from '../schemas/field-catalog.js';
 import type { EvidenceItem } from '../schemas/evidence.js';
 import type { ResearchPacket } from '../schemas/research-packet.js';
 import { canonicalJson } from '../orchestration/task-artifacts.js';
+import {
+  NORMALIZED_STANDARDS_FIELDS,
+  normalizeDevelopmentStandard,
+} from '../calculations/standards-normalize.js';
 import type { EvidenceState } from './store.js';
 
 export type RuleDecision = {
@@ -250,6 +254,29 @@ export function readAdoptedValue(kind: ValueKind, raw: string): FindingValue | {
     return value.success ? value.data : { refused: 'the reading is not a valid list value' };
   }
   return toFindingValue(kind, { value: raw }) ?? { refused: `not readable as ${kind}` };
+}
+
+/**
+ * Type a model's reading for any catalog field, in code (PB-070). The Table
+ * 2-3 standards go through normalizeDevelopmentStandard (min_lot_area and
+ * max_density need the parcel's zone code); every other field reads as
+ * readAdoptedValue reads it. The evaluation runner and the Lead run share
+ * this one rule, so a value is typed the same way whichever drove the run.
+ */
+export function readFieldReading(
+  fieldId: string,
+  raw: string,
+  zoneCode?: string,
+): FindingValue | { refused: string } {
+  if (NORMALIZED_STANDARDS_FIELDS.has(fieldId)) {
+    const normalized = normalizeDevelopmentStandard(fieldId, raw, zoneCode);
+    return normalized.kind === 'ok'
+      ? { kind: 'number', value: normalized.normalizedValue.numeric }
+      : { refused: normalized.reason };
+  }
+  const field = getField(fieldId);
+  if (field === undefined) return { refused: 'not a catalog field' };
+  return readAdoptedValue(field.valueKind, raw);
 }
 
 /**
