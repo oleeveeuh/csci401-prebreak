@@ -331,6 +331,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
   get denials() {
     return this.permissions.denials;
   }
+  /**
+   * `reservedCostUsd` is what counts against `maxTotalCostUsd`: each settled
+   * request at its measured cost, and a request in flight or with no
+   * reported usage at its reservation (PB-072).
+   */
   get spending() {
     return { requests: this.requests, reservedCostUsd: this.reservedUsd };
   }
@@ -878,8 +883,14 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
             measured.output_tokens,
           ),
         };
-        if (usage.estimatedCostUsd! > reserve)
-          this.reservedUsd += usage.estimatedCostUsd! - reserve;
+        // PB-072: once the provider reports usage, the request counts against
+        // the ceiling at its measured cost, not its reservation, so a run of
+        // cheap requests is not stopped by what they might have cost. A
+        // request with no reported usage keeps its reservation.
+        this.reservedUsd = Math.max(
+          0,
+          Math.round((this.reservedUsd + usage.estimatedCostUsd! - reserve) * 1e9) / 1e9,
+        );
       }
       const parsed = Message.safeParse(raw);
       if (!parsed.success) throw new Error('envelope');

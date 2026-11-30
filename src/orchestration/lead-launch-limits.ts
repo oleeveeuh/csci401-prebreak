@@ -30,6 +30,31 @@ import {
 } from '../harness/claude-config.js';
 import type { SubagentLimits } from '../harness/types.js';
 
+/**
+ * PB-072 decision: the ceiling the team accepts for a research run of all 22
+ * Sanger site fields, and the adapter's maxima (ClaudeConfig). The
+ * arithmetic, also written on the card:
+ *
+ * - Launches: 22 fields, up to two attempts each, so 22 to 44.
+ * - Requests: about 3 turns a launch (ESTIMATED_LAUNCH), so 66 for one
+ *   launch per field and 132 if every field needs its second, plus one
+ *   review per field (22): 88 typical, 154 at most. Hence 160.
+ * - Dollars: a launch is expected to cost $0.02 to $0.05 and a review about
+ *   a cent, so about $0.70 to $2.40 measured. The ceiling counts measured
+ *   cost (PB-072), and a launch still needs its own reservation (at most
+ *   $0.88) to fit what is left, so $5 leaves room for both.
+ * - Reserved at every per-launch cap instead, 44 launches and 22 reviews
+ *   would be $42.17; that is why the ceiling no longer counts reservations.
+ */
+export const LEAD_RUN_CEILING = { ceilingUsd: 5, maxRequests: 160 } as const;
+
+/**
+ * What a typical launch is expected to take, for the dry run's estimate
+ * only: 3 turns (fetch, read, reply) at the upper end of $0.02 to $0.05.
+ * PB-069's arithmetic; no paid run with tool calls has measured it yet.
+ */
+export const ESTIMATED_LAUNCH = { turns: 3, costUsd: 0.05 } as const;
+
 /** The model a Lead run uses when its authorization names none. */
 export const LEAD_DEFAULT_MODEL: ClaudeModel = 'claude-sonnet-5-5';
 

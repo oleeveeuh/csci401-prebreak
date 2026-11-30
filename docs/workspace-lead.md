@@ -193,7 +193,7 @@ of one workspace:
 | Field          | What it bounds                                                                                                                                                                                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ceilingUsd`   | Everything the run spends: every turn of every launch and every support review, measured, on one budget. Also the runtime's and the reviewer's own reservation caps. At most $5 (the adapter's maximum; above it the run is refused, not lowered). |
-| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 100. It also sets the research-round cap (at most 64).                                                                                       |
+| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 160 (PB-072). It also sets the research-round cap (at most 64).                                                                              |
 | `authorizedBy` | Recorded in the attempt marker and the receipt.                                                                                                                                                                                                    |
 | `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
 | `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
@@ -232,6 +232,35 @@ authorization bounds the totals so far, not only the new spending.
 
 The research phase keeps back room for the final review: one request per
 requested field (at most a quarter of `maxRequests`) and $0.073728 each.
+
+**The ceiling counts measured cost (PB-072).** Every request is still
+reserved before it is sent, and refused (`RunBudgetRefusal`) when its
+reservation does not fit what is left. Once the provider reports usage, the
+runtime and the reviewer count the request at its measured cost in place of
+its reservation; a request with no reported usage keeps its reservation.
+Before, the runtime's own total only ever grew by reservations, so $5 paid
+for about 18 three-turn launches whatever they actually cost.
+
+**Decision (PB-072): $5 and 160 requests** for a research run of all 22
+Sanger site fields (`LEAD_RUN_CEILING` in `lead-launch-limits.ts`, which also
+sets the adapter's maxima):
+
+- Launches: 22 fields, up to two attempts each, so 22 to 44.
+- Requests: about 3 turns a launch, so 66 for one launch per field or 132 if
+  every field needs its second, plus 22 reviews: 88 typical, 154 at most.
+- Dollars: a launch is expected to cost $0.02 to $0.05 and a review about a
+  cent, so about $0.70 to $2.40 measured, against $5. The 22 reviews keep
+  back $1.62, leaving $3.38 for research. A launch still needs its own
+  reservation (at most $0.88) to fit what is left.
+- Counted by reservations at every per-launch cap, the 44 launches and 22
+  reviews would be $42.17.
+
+The dry run prints the reservation bound and what the ceiling allows: how
+many launches fit at the estimated $0.05 and 3 requests per launch
+(`ESTIMATED_LAUNCH`, an estimate until a paid run measures it), by the
+ceiling and by the request cap, and whether every planned launch does. For
+the 22-field request under $5 and 160 requests: 50 by the ceiling, 46 by the
+request cap, so all 44 fit; at the old 100-request cap only 26 would.
 
 ### Tools, capture, and citing
 

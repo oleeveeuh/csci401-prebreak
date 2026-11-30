@@ -255,7 +255,7 @@ Live mode spends shared credits and is gated:
    `defaultModel` = the authorized model, `maxRequests` and `maxTotalCostUsd`
    from the authorization, `maxInputBytes: 32768` (the assembly's payload cap),
    and a PB-014 `BudgetController` whose `maxEstimatedCostUsd` is the ceiling.
-   `ClaudeConfig` refuses a ceiling above its own caps (5 USD, 100 requests)
+   `ClaudeConfig` refuses a ceiling above its own caps (5 USD, 160 requests)
    rather than lowering it silently. Each synthesis launch gets
    `DEFAULT_SYNTHESIS_LIMITS` (PB-050): 16,384 output tokens and 120 seconds,
    at `output_config.effort` `low`. The prompt makes the model echo every

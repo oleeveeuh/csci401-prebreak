@@ -4,6 +4,7 @@ import { ClaudeHarnessRuntime, ClaudeRequestError } from '../../src/harness/clau
 import {
   ClaudeConfig,
   claudeConfigFromEnv,
+  claudeCostUsd,
   claudeRequestEstimate,
 } from '../../src/harness/claude-config.js';
 import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
@@ -197,18 +198,64 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     expect(result.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
     expect(fetch).toHaveBeenCalledOnce();
   });
-  it('enforces cumulative cost separately from request count', async () => {
-    const reserve = claudeRequestEstimate(
-      'claude-sonnet-5-5',
-      request.systemPrompt,
-      request.task,
-      64,
-    );
-    const fetch = fakeFetch();
-    const rt = runtime(fetch, { maxRequests: 2, maxTotalCostUsd: reserve * 1.5 });
+  /** The reservation the adapter makes for `request`, read from its hook. */
+  async function actualReserve(): Promise<number> {
+    let seen = 0;
+    const probe = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch: async () => new Response(JSON.stringify(message()), { status: 200 }),
+      config: ClaudeConfig.parse({ maxRequests: 1 }),
+      beforeRequest: (attempt) => {
+        seen = attempt.reservedCostUsd;
+      },
+    });
+    await probe.start();
+    await probe.launchSubagent(request);
+    return seen;
+  }
+  it('PB-072: counts a settled request at its measured cost, not its reservation', async () => {
+    const reserve = await actualReserve();
+    // Each reply reports one input and one output token: far below its reservation.
+    const cheap = message({ usage: { input_tokens: 1, output_tokens: 1 } });
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () => new Response(JSON.stringify(cheap), { status: 200 }));
+    // The ceiling holds 1.5 reservations: counted by reservations, one request fits.
+    const rt = runtime(fetch, { maxRequests: 10, maxTotalCostUsd: reserve * 1.5 });
+    await rt.start();
+    for (let i = 0; i < 10; i += 1) await rt.launchSubagent(request);
+    expect(fetch).toHaveBeenCalledTimes(10);
+    const measured = claudeCostUsd('claude-sonnet-5-5', 1, 1);
+    expect(rt.spending.reservedCostUsd).toBeCloseTo(10 * measured, 9);
+    expect(10 * measured).toBeLessThan(reserve);
+  });
+  it('PB-072: still refuses before sending a request whose reservation does not fit what is left', async () => {
+    const reserve = await actualReserve();
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () => new Response(JSON.stringify(message()), { status: 200 }));
+    // Room for one reservation, then the measured cost of the first leaves
+    // less than a second reservation.
+    const measured = claudeCostUsd('claude-sonnet-5-5', 100, 20);
+    const rt = runtime(fetch, { maxRequests: 10, maxTotalCostUsd: reserve + measured / 2 });
     await rt.start();
     await rt.launchSubagent(request);
-    await expect(rt.launchSubagent(request)).rejects.toMatchObject({ kind: 'budget-exceeded' });
+    await expect(rt.launchSubagent(request)).rejects.toBeInstanceOf(RunBudgetRefusal);
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  it('PB-072: keeps the reservation of a request whose usage was not reported', async () => {
+    const reserve = await actualReserve();
+    const { usage: _dropped, ...noUsage } = message();
+    void _dropped;
+    const fetch = vi
+      .fn<typeof globalThis.fetch>()
+      .mockImplementation(async () => new Response(JSON.stringify(noUsage), { status: 200 }));
+    const rt = runtime(fetch, { maxRequests: 2, maxTotalCostUsd: reserve * 1.5 });
+    await rt.start();
+    await expect(rt.launchSubagent(request)).rejects.toThrow();
+    expect(rt.spending.reservedCostUsd).toBeCloseTo(reserve, 9);
+    // The unreported request still holds its reservation: the next does not fit.
+    await expect(rt.launchSubagent(request)).rejects.toBeInstanceOf(RunBudgetRefusal);
     expect(fetch).toHaveBeenCalledOnce();
   });
   it('retains usage and returns a parse error on invalid structured output', async () => {

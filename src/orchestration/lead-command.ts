@@ -55,7 +55,9 @@ import {
 import {
   LEAD_DEFAULT_MODEL,
   LEAD_LAUNCH,
+  ESTIMATED_LAUNCH,
   LEAD_REVIEWER,
+  LEAD_RUN_CEILING,
   LEAD_RUNTIME,
   reviewHoldbackUsd,
   runReservationBound,
@@ -81,8 +83,8 @@ import type { DiagnosticRecorder } from './diagnostics.js';
 
 /** The adapter's own maxima (ClaudeConfig): an authorization above them is
  * refused here rather than silently lowered. */
-const MAX_AUTHORIZED_REQUESTS = 100;
-const MAX_AUTHORIZED_CEILING_USD = 5;
+const MAX_AUTHORIZED_REQUESTS = LEAD_RUN_CEILING.maxRequests;
+const MAX_AUTHORIZED_CEILING_USD = LEAD_RUN_CEILING.ceilingUsd;
 
 /** Extraction handles at most 100 documents per task, intake and captured. */
 const MAX_EXTRACTED_DOCUMENTS = 100;
@@ -491,6 +493,19 @@ export interface LeadDryRun {
     /** Launches the ceiling can pay for at the per-launch maximum. */
     launchesByCost: number;
     holdback: { requests: number; costUsd: number };
+    /**
+     * PB-072: with measured cost counted, how many planned launches fit at
+     * the estimated cost per launch (ESTIMATED_LAUNCH), by the ceiling and
+     * by the request cap, and whether every planned launch does.
+     */
+    atEstimate: {
+      costPerLaunchUsd: number;
+      turnsPerLaunch: number;
+      launchesByCost: number;
+      launchesByRequests: number;
+      launchesThatFit: number;
+      everyLaunchFits: boolean;
+    };
   };
   capturedSources: number;
   existingPlan: boolean;
@@ -567,14 +582,35 @@ export function planLeadDryRun(
       reviews: holdback.requests,
       ceilingUsd: auth.ceilingUsd,
     });
+    // PB-072: the ceiling counts measured cost, and a launch is sent while
+    // its own reservation still fits what is left. At the estimated cost the
+    // n-th launch is sent when (n - 1) launches' cost plus one launch's
+    // reservation fits the research money.
+    const researchUsd = auth.ceilingUsd - holdback.costUsd;
+    const byCostAtEstimate =
+      researchUsd < bound.launchUsd
+        ? 0
+        : Math.floor((researchUsd - bound.launchUsd) / ESTIMATED_LAUNCH.costUsd + 1e-9) + 1;
+    const byRequestsAtEstimate = Math.floor(
+      (auth.maxRequests - holdback.requests) / ESTIMATED_LAUNCH.turns,
+    );
+    const launchesThatFit = Math.min(maxLaunches, byCostAtEstimate, byRequestsAtEstimate);
     underAuthorization = {
       ...bound,
       maxRequests: auth.maxRequests,
       launchesByRequests: Math.floor(
         (auth.maxRequests - holdback.requests) / LEAD_LAUNCH.maxRequests,
       ),
-      launchesByCost: Math.floor((auth.ceilingUsd - holdback.costUsd) / bound.launchUsd),
+      launchesByCost: Math.floor(researchUsd / bound.launchUsd),
       holdback,
+      atEstimate: {
+        costPerLaunchUsd: ESTIMATED_LAUNCH.costUsd,
+        turnsPerLaunch: ESTIMATED_LAUNCH.turns,
+        launchesByCost: byCostAtEstimate,
+        launchesByRequests: byRequestsAtEstimate,
+        launchesThatFit,
+        everyLaunchFits: launchesThatFit >= maxLaunches,
+      },
     };
   }
   let capturedSources: number;
@@ -617,6 +653,17 @@ export function planLeadDryRun(
         `${money(underAuthorization.boundUsd)}. The request cap pays for at least ` +
         `${underAuthorization.launchesByRequests} full launch(es) and the ceiling for at least ` +
         `${underAuthorization.launchesByCost}, against ${maxLaunches} the plan could make.`,
+    );
+    const estimate = underAuthorization.atEstimate;
+    lines.push(
+      'The ceiling counts measured cost (PB-072): a launch is sent while its reservation ' +
+        `(at most ${money(underAuthorization.launchUsd)}) fits what is left. At the estimated ` +
+        `${money(estimate.costPerLaunchUsd)} and ${estimate.turnsPerLaunch} requests per launch ` +
+        '(an estimate; no paid run has measured it), the ceiling pays for ' +
+        `${estimate.launchesByCost} launch(es) and the request cap for ${estimate.launchesByRequests}: ` +
+        (estimate.everyLaunchFits
+          ? `every planned launch fits (${maxLaunches}).`
+          : `${estimate.launchesThatFit} of the ${maxLaunches} planned launches fit.`),
     );
   } else {
     lines.push('No authorization was given; the bound above is the per-launch figure only.');

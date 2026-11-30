@@ -26,6 +26,7 @@ import {
   DelegationError,
   HarnessRuntimeError,
   PermissionDeniedError,
+  RunBudgetRefusal,
   type HarnessRuntime,
   type SubagentLimits,
   type SubagentResult,
@@ -259,9 +260,8 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
         // Nothing was sent and nothing is mis-wired: the run cannot pay for
         // one more turn. The driver checks this before each step; reaching
         // it here reads as exhaustion, never as configuration.
-        throw new HarnessRuntimeError(
+        throw new RunBudgetRefusal(
           'the run budget cannot pay for another launch; nothing was sent',
-          'budget-exceeded',
         );
       }
       limits = sized;
