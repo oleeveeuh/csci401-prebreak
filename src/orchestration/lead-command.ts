@@ -36,7 +36,7 @@ import {
 import type { ClaudeModel } from '../harness/claude-config.js';
 import { defaultRoleToolPolicies, PermissionPolicy } from '../harness/tool-permissions.js';
 import type { SubagentLimits } from '../harness/types.js';
-import type { PassageSupportReviewer } from '../evidence/verify-claims.js';
+import type { PassageSupportReviewer, SavedRecordReader } from '../evidence/verify-claims.js';
 import type { IsoDate } from '../schemas/project-input.js';
 import type { BudgetLimits } from '../schemas/run-record.js';
 import { getField } from '../schemas/field-catalog.js';
@@ -140,6 +140,12 @@ export interface LeadRunOptions {
   reviewerTransport?: SupportReviewTransport;
   /** Tests: replace the support reviewer entirely; null runs without one. */
   supportReviewer?: PassageSupportReviewer | null;
+  /**
+   * PB-073: a saved-record reader for lookup records saved before the run
+   * (the case's input bundle). The CLI builds none: no generic reader
+   * exists, and records captured during the run are never read this way.
+   */
+  recordReader?: SavedRecordReader;
   /** Tests only — the command never sets these. */
   testing?: {
     /** Let web_fetch / web_search reach a local loopback server. */
@@ -391,6 +397,7 @@ export async function driveLeadRun(
       ...(prepared.supportReviewer !== undefined
         ? { supportReviewer: prepared.supportReviewer }
         : {}),
+      ...(run.recordReader !== undefined ? { recordReader: run.recordReader } : {}),
       verifiedOn: run.runDate,
       runId: run.runId ?? `lead-${run.runDate}`,
       ...(options.signal !== undefined ? { signal: options.signal } : {}),

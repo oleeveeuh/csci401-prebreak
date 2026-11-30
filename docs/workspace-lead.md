@@ -294,6 +294,37 @@ verification — for a finished or budget-exhausted run, not an interrupted or
 failed one — runs with it, on the run's budget, with a 2,048-token cap: each
 claim is reviewed once.
 
+**What the verifier gets (PB-073).** Every verification in a Lead run gets
+the inputs the evaluation runner gives it:
+
+- **Typed values.** The typed value of every completed field that compiles
+  (the PB-070 rule), mapped to each of its evidence items. A number an agent
+  found is checked as that number (it must appear in the cited passage), and
+  the reviewer is shown the typed value as the claim. A quotation whose value
+  is the whole passage is reviewed against its typed value instead of being
+  set aside (PB-057). Fields that do not compile have no typed value, as
+  before.
+- **The re-deriver** for values computed in code
+  (`deterministicDensityRederiver`, as in the evaluation run).
+- **A saved-record reader, only when one is injected.** Decision: a Lead run
+  may use a reader for lookup records saved and hash-checked before the run,
+  such as the evaluation case's Sanger exports in its input bundle, through
+  `runLeadResearch({ recordReader })` or `LeadRunOptions.recordReader`. It is
+  never used for sources captured during the run; those are checked through
+  extraction and the support review. `lead:run` builds none: no general
+  reader exists, and a run with no saved documents has no saved records.
+
+**How a list is verified.** Per item, against the place it was read
+(PB-059's rule). Each fact naming one item is checked as that one-item list
+on its own line, and the reviewer is shown that one item; only a fact quoting
+the whole list is checked against the whole list. Each item verifies on its
+own. The field itself does not yet: the verifier anchors a packet's value by
+comparing it as text with its facts' values, and an agent's list packet holds
+a JSON list that no single item fact carries. That rule belongs to the
+verifier and is left for its own card; until then a list an agent found ends
+`unsupported` with the note "the packet value is not carried by any proposed
+fact", while its result finding still compiles (PB-070).
+
 ### What stops a run
 
 | Outcome            | When                                                                                                                                       |

@@ -32,6 +32,7 @@ import {
 } from '../../src/evaluation/run-case.js';
 import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
 import type { PassageSupportReview } from '../../src/evidence/verify-claims.js';
+import { parseClaimVerificationRecord } from '../../src/schemas/verification.js';
 import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
 import { LandUseAssignment, isValueCandidate } from '../../src/orchestration/land-use.js';
 import {
@@ -324,6 +325,12 @@ describe('PB-043 dry run on the synthetic case', { timeout: 120_000 }, () => {
       expect(task.verificationPath).toMatch(/^verification\/claim-[a-f0-9]{64}\.json$/);
       expect(existsSync(join(ws, task.resultPath!))).toBe(true);
       expect(existsSync(join(ws, task.verificationPath!))).toBe(true);
+      // PB-073: the evaluation run's verification record still parses.
+      expect(() =>
+        parseClaimVerificationRecord(
+          JSON.parse(readFileSync(join(ws, task.verificationPath!), 'utf8')) as unknown,
+        ),
+      ).not.toThrow();
       expect(existsSync(join(ws, task.extraction!.relativePath))).toBe(true);
       expect(task.verification).toMatchObject({ reviewer: null, counts: { verified: 0 } });
       expect(task.stages.map((stage) => [stage.card, stage.status])).toEqual([
