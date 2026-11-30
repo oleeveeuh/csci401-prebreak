@@ -29,6 +29,13 @@ import { buildDocumentManifestFromDocuments } from '../../src/orchestration/docu
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
 import { readResearchResult } from '../../src/output/research-result.js';
+import { parseClaimVerificationRecord } from '../../src/schemas/verification.js';
+import {
+  DENSITY_CALC_VERSION,
+  DENSITY_REDERIVER_NAME,
+} from '../../src/orchestration/standards-stage.js';
+import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
+import { readArtifactJson } from '../../src/orchestration/task-artifacts.js';
 import { readFieldCoverage } from '../../src/orchestration/field-coverage.js';
 
 /** The saved result snapshot, read back through the export's own reader. */
@@ -717,6 +724,123 @@ describe('PB-066: the Lead loop driver', () => {
     expect(launched).toHaveLength(2);
     expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
     expect(result.researchResultPath).toBeUndefined();
+  });
+
+  it('PB-073: verifies a number as its typed value, reviews a whole-passage quotation, and checks a list per item', async () => {
+    const taskId = 'pb073-typed-verification';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT, USES], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      // A quotation whose value is the whole passage (direct-source-quotation).
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+      [USES]: {
+        value: JSON.stringify(['Single-family dwelling', 'Farmworker housing']),
+        facts: [
+          { value: 'Single-family dwelling', line: 3 },
+          { value: 'Farmworker housing', line: 4 },
+        ],
+      },
+    });
+    const reviewed: PassageSupportRequest[] = [];
+    const recording = {
+      name: 'recording-reviewer',
+      version: '1',
+      reviewSupport: (request: PassageSupportRequest) => {
+        reviewed.push(request);
+        return { outcome: 'supports' as const, rationale: 'stub' };
+      },
+    };
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: recording,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    expect(result.finalVerificationReviewed).toBe(true);
+
+    // The record parses. The number and the quotation verify.
+    const record = parseClaimVerificationRecord(
+      readArtifactJson(ws, result.verificationPath!) as unknown,
+    );
+    const subject = (fieldId: string) => record.subjects.find((s) => s.subjectId === fieldId)!;
+    // The re-deriver for values computed in code is injected, as in the evaluation run.
+    expect(record.rederiver).toEqual({
+      name: DENSITY_REDERIVER_NAME,
+      version: DENSITY_CALC_VERSION,
+    });
+    expect(record.recordReader).toBeUndefined();
+    expect(subject(ZONING_NAME).verdict).toBe('verified');
+    expect(subject(HEIGHT).verdict).toBe('verified');
+    // Every list item verifies on its own line. The field does not: the
+    // verifier's packet anchor compares the packet's value, a JSON list, as
+    // text with each fact's value, and no single item carries the whole
+    // list. That rule is the verifier's own and is not changed here.
+    const uses = subject(USES);
+    expect(uses.candidates.map((c) => c.verdict)).toEqual(['verified', 'verified']);
+    expect(uses.verdict).toBe('unsupported');
+    expect(uses.checks.map((c) => c.note)).toContain(
+      'the packet value is not carried by any proposed fact; nothing verifies it.',
+    );
+
+    const byField = (fieldId: string) => reviewed.filter((r) => r.fieldId === fieldId);
+    // The number is checked as the number 35, and the reviewer is shown that value.
+    expect(byField(HEIGHT)).toEqual([
+      expect.objectContaining({ passage: '35 feet', typedValue: { kind: 'number', value: 35 } }),
+    ]);
+    // The whole-passage quotation has a typed value, so it is reviewed, not set aside.
+    expect(byField(ZONING_NAME)).toEqual([
+      expect.objectContaining({
+        passage: NOTE_LINE,
+        proposedValue: NOTE_LINE,
+        typedValue: { kind: 'text', value: NOTE_LINE },
+      }),
+    ]);
+    // Each list item is reviewed on its own line, as a one-item list.
+    expect(
+      byField(USES)
+        .map((r) => [r.passage, r.typedValue])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ).toEqual([
+      ['Farmworker housing', { kind: 'list', value: ['Farmworker housing'] }],
+      ['Single-family dwelling', { kind: 'list', value: ['Single-family dwelling'] }],
+    ]);
+  });
+
+  it('PB-073: hands an injected saved-record reader to verification', async () => {
+    const taskId = 'pb073-record-reader';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME]);
+    currentWorkspace = ws;
+    const { runtime } = scriptedRuntime(taskId);
+    const asked: string[] = [];
+    const recordReader = {
+      name: 'stub-record-reader',
+      version: '1',
+      rederive: (request: { fieldId: string }) => {
+        asked.push(request.fieldId);
+        return { outcome: 'not-mine' as const };
+      },
+    };
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      recordReader,
+      verifiedOn: ON,
+    });
+    const record = parseClaimVerificationRecord(
+      readArtifactJson(ws, result.verificationPath!) as unknown,
+    );
+    expect(record.recordReader).toEqual({ name: 'stub-record-reader', version: '1' });
   });
 
   it('refuses a workspace whose coverage was advanced outside the Lead', async () => {

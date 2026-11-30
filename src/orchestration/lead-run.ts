@@ -61,7 +61,13 @@ import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readFieldReading } from '../evidence/finding-rules.js';
 import { saveResearchResult } from '../output/research-result.js';
 import { readEvidenceStore } from '../evidence/store.js';
-import { verifyTaskClaims, type PassageSupportReviewer } from '../evidence/verify-claims.js';
+import {
+  verifyTaskClaims,
+  type PassageSupportReviewer,
+  type SavedRecordReader,
+} from '../evidence/verify-claims.js';
+import type { TypedValueMapping } from '../schemas/verification.js';
+import { deterministicDensityRederiver } from './standards-stage.js';
 import { CAPTURED_MANIFEST_PATH } from '../schemas/source-capture.js';
 import { parseResearchPacket } from '../schemas/research-packet.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
@@ -199,6 +205,13 @@ export interface LeadResearchOptions {
   /** Optional support reviewer; verification runs either way. It is used
    * only by the final verification (PB-069). */
   supportReviewer?: PassageSupportReviewer;
+  /**
+   * PB-073: a saved-record reader for lookup records saved and hash-checked
+   * BEFORE the run (a case's input bundle, as the evaluation runner's
+   * Sanger reader). Never for sources captured during the run: those are
+   * checked through extraction and the support review. Absent by default.
+   */
+  recordReader?: SavedRecordReader;
   /** PB-069: the run's ONE budget, shared with the runtime and reviewer
    * that record every turn into it. When given, `maxRequests` is ignored:
    * the budget counts model requests itself. */
@@ -272,7 +285,12 @@ function zoneCodeFromStore(state: ReturnType<typeof readEvidenceStore>): string 
 function compilePreparedInput(
   workspacePath: string,
   taskId: string,
-): { patchId: string; decisions: unknown[]; uncompiled: UncompiledField[] } {
+): {
+  patchId: string;
+  decisions: unknown[];
+  uncompiled: UncompiledField[];
+  verificationMappings: TypedValueMapping[];
+} {
   const { request } = readTaskContext(workspacePath, taskId);
   const state = readEvidenceStore(resolve(workspacePath), taskId);
   const coverage = readFieldCoverage(workspacePath);
@@ -282,6 +300,7 @@ function compilePreparedInput(
   const zoneCode = zoneCodeFromStore(state);
   const decisions: unknown[] = [];
   const uncompiled: UncompiledField[] = [];
+  const verificationMappings: TypedValueMapping[] = [];
   for (const fieldId of request.requestedFieldIds) {
     // Only completed fields have a finding to compile; the rest are
     // already remaining in coverage.
@@ -391,8 +410,35 @@ function compilePreparedInput(
         `Compiled from the accepted packet ${packet.packetId}; evidence as ingested by the Lead; ` +
         `code typed the packet's value as ${value.kind} ${JSON.stringify(value.value)}.`,
     });
+    // PB-073: what verification checks each evidence item against. A list
+    // is verified per item, against the place it was read (PB-059's rule):
+    // a fact naming one item is checked as that one-item list, and only a
+    // fact quoting the whole list is checked against the whole list. Every
+    // other kind is checked as the field's typed value.
+    for (const item of items) {
+      if (value.kind === 'list') {
+        const entry = item.fact.value.trim();
+        const own = (value.value as string[]).find((listed) => listed.trim() === entry);
+        verificationMappings.push({
+          evidenceId: item.evidenceId,
+          value: own !== undefined ? { kind: 'list', value: [own] } : value,
+        });
+      } else {
+        verificationMappings.push({ evidenceId: item.evidenceId, value });
+      }
+    }
   }
-  return { patchId: `patch-${taskId}`, decisions, uncompiled };
+  return { patchId: `patch-${taskId}`, decisions, uncompiled, verificationMappings };
+}
+
+/**
+ * The typed values verification checks the run's claims against (PB-073):
+ * those of every completed field that compiles, by the same rule the result
+ * uses. Before any field is completed there are none.
+ */
+function verificationTypedValues(workspacePath: string, taskId: string): TypedValueMapping[] {
+  if (!existsSync(join(resolve(workspacePath), 'coverage/field-coverage.json'))) return [];
+  return compilePreparedInput(workspacePath, taskId).verificationMappings;
 }
 
 /**
@@ -536,10 +582,18 @@ export async function runLeadResearch(
     const ingested = readSavedPacketsAndIngest(workspacePath, options.taskId);
     if (ingested.batchId !== '') ingestionBatchId = ingested.batchId;
     const reviewer = withReviewer ? options.supportReviewer : undefined;
+    // PB-073: the verifier gets what the evaluation runner gives it: the
+    // typed values of the findings compiled so far, the re-deriver for
+    // values computed in code, and a saved-record reader when the caller
+    // injected one.
+    const typedValueMappings = verificationTypedValues(workspacePath, options.taskId);
     const verification = verifyTaskClaims(workspacePath, {
       taskId: options.taskId,
       extractionPath,
       ...(reviewer !== undefined ? { reviewer } : {}),
+      ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
+      ...(options.recordReader !== undefined ? { recordReader: options.recordReader } : {}),
+      rederiver: deterministicDensityRederiver(),
       verifiedOn: options.verifiedOn,
     });
     verificationPath = verification.recordRelativePath;
