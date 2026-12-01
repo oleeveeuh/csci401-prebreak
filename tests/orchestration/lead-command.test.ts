@@ -41,6 +41,7 @@ import {
   launchReserveUsd,
 } from '../../src/orchestration/lead-launch-limits.js';
 import { ClaudeHarnessRuntime } from '../../src/harness/claude-adapter.js';
+import { documentSourceId } from '../../src/schemas/document-research.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { readCapturedManifest } from '../../src/orchestration/source-capture.js';
@@ -551,6 +552,64 @@ describe('PB-069: the Lead command wiring, end to end', () => {
       subjects: { subjectId: string; verdict: string }[];
     };
     expect(verification.subjects.find((s) => s.subjectId === ZONING)?.verdict).toBe('verified');
+  });
+});
+
+describe('PB-065: a scout candidate source becomes a finding in the research result', () => {
+  it('captures both fetched pages, ingests the accepted packets, and compiles verified findings', async () => {
+    const taskId = 'pb065-scout-through';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING, APN]);
+    const server = await startPages();
+    const model = scriptedModel({ server, taskId });
+    const reviewer = countingReviewer();
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, { supportReviewer: reviewer }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+    expect(end.outcome).toBe('finished');
+
+    // Each scout launch fetched one candidate source, captured by PB-064.
+    const manifest = readCapturedManifest(ws, taskId);
+    expect(manifest.entries).toHaveLength(2);
+    const sourceIdFor = (suffix: string): string => {
+      const entry = manifest.entries.find((e) => e.url.endsWith(suffix));
+      if (entry === undefined) throw new Error(`no captured entry for ${suffix}`);
+      return documentSourceId(taskId, entry.documentId);
+    };
+
+    // The candidate sources ARE the findings' sources in the saved result.
+    const result = readArtifactJson(resolve(ws), end.result.researchResultPath!) as {
+      output: {
+        dossierPatches: {
+          facts: {
+            status: string;
+            fieldId: string;
+            value: { kind: string; value: string };
+            sourceIds: string[];
+          }[];
+        }[];
+      };
+    };
+    const findings = result.output.dossierPatches.flatMap((patch) => patch.facts);
+    expect(findings.map((f) => [f.fieldId, f.status, f.value.value])).toEqual([
+      [ZONING, 'evidenced', ZONING_VALUE],
+      [APN, 'evidenced', APN_VALUE],
+    ]);
+    expect(findings.map((f) => f.sourceIds)).toEqual([
+      [sourceIdFor('/zoning')],
+      [sourceIdFor('/apn')],
+    ]);
+
+    // Each claim has a verification record, and both verify.
+    const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
+      subjects: { subjectId: string; verdict: string }[];
+    };
+    for (const fieldId of [ZONING, APN]) {
+      expect(verification.subjects.find((s) => s.subjectId === fieldId)?.verdict).toBe('verified');
+    }
+    expect(reviewer.calls).toEqual([`${ZONING}|${ZONING_LINE}`, `${APN}|${APN_LINE}`]);
   });
 });
 

@@ -106,6 +106,7 @@ import { writeCheckpointEmitting } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import { makeDiagnosticEmitter, normalizeFailure, type DiagnosticRecorder } from './diagnostics.js';
 import { planJurisdictions } from './lead-plan.js';
+import { specialistLaunchLimits } from './specialist-launch-limits.js';
 import {
   artifactHash,
   canonicalJson,
@@ -966,12 +967,13 @@ export async function runPlanningHistoryResearch(
       task: planningHistoryTaskLetter(assignment, assignmentSha256, support),
       delegationDepth: 1,
       toolAllowlist: [...assignment.tools],
-      limits: {
-        maxElapsedMs: Math.max(1, budget.remaining().maxElapsedMs),
+      // PB-065: every loop bound, lowered to what this run's budget still has,
+      // so the launch runs on the Claude tool loop (PB-062) unchanged.
+      limits: specialistLaunchLimits(budget, {
         ...(options.maxOutputTokens !== undefined
           ? { maxOutputTokens: options.maxOutputTokens }
           : {}),
-      },
+      }),
       outputSchema: PlanningHistoryResearchResult,
     });
   } catch (cause) {
