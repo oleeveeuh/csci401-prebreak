@@ -169,9 +169,12 @@ dropped).
 
 > Code: `scripts/run-lead-research.mjs` (arguments, key, authorization file,
 > attempt marker, receipt, Ctrl+C), `src/orchestration/lead-command.ts` (the
-> wiring), `lead-run.ts` (the loop driver), `lead-dispatch.ts` (one launch per
-> field), `lead-launch-limits.ts` (every per-launch number and the cost
-> arithmetic), `lead-run-budget.ts` (the one run budget).
+> wiring, and PB-074's workspace-from-a-request-file creation), `lead-run.ts`
+> (the loop driver), `lead-dispatch.ts` (one launch per field),
+> `lead-launch-limits.ts` (every per-launch number and the cost
+> arithmetic), `lead-run-budget.ts` (the one run budget), and
+> `model-call-observer.ts` (`observeLeadToolLoop`, PB-074's per-turn and
+> per-tool-call trace events).
 
 As merged in PB-066 the command could not send a request: launches carried
 two of the six loop bounds, no tool was registered, and the runtime was
@@ -184,6 +187,47 @@ npm run lead:run -- <workspace> --bundle <dir> --dry-run [--authorization <file>
 npm run lead:run -- <workspace> --bundle <dir> --authorization <file> \
   [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
 ```
+
+### Starting from a request file (PB-074)
+
+`--request <file>` creates the workspace from a PB-008 research request, so
+a run can begin without a hand-built workspace:
+
+```
+npm run lead:run -- <workspace-root> --request <file> [--bundle <dir>] \
+  --dry-run [--authorization <file>]
+npm run lead:run -- <workspace-root> --request <file> [--bundle <dir>] \
+  --authorization <file> [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
+```
+
+The positional argument is then the **root** the workspace directory is
+created under (`<root>/task-<sha256(taskId)>`); the root must exist. The
+request's documents resolve against `--bundle`, which defaults to the
+request file's own directory and may be omitted when the request lists
+none. The created workspace is the PB-010 stakeholder format, adopted by
+the Lead untouched (the evaluation runner advances coverage in its own
+workspaces, which this command refuses to double-drive). Creation is
+all-or-nothing: every validation runs before any write, and a workspace
+that already exists is refused — never overwritten, never resumed. After
+creation the command behaves exactly as it does for a hand-built workspace.
+
+A Sanger site request with no documents lives on its own in
+`examples/lead/sanger-site-no-documents/` — deliberately outside the
+evaluation case's `requests/` folder, which the evaluation runner loads in
+full.
+
+### Tracing (optional, PB-074)
+
+With `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` (and optionally
+`LANGFUSE_BASE_URL`) set — in the environment or the gitignored `.env` — a
+live run exports one `lead-run` trace per run (see `docs/diagnostics.md`):
+every launch, every turn of every launch, every tool call with its
+permission outcome, every support review, and the checkpoints. Absolute
+paths never enter the export; a dry run sends nothing and exports nothing;
+with no keys configured the run behaves exactly as it does without tracing.
+`LANGFUSE_CAPTURE_CONTENT=true` additionally exports each support review's
+prompt and reply (path-redacted and bounded); launch turns stay
+metadata-only.
 
 ### The authorization
 

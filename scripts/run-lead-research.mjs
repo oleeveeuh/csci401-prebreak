@@ -1,25 +1,44 @@
 /**
- * PB-066 / PB-069: drive the Workspace Lead over one request until the plan
- * is done or the authorization ceiling is spent.
+ * PB-066 / PB-069 / PB-074: drive the Workspace Lead over one request until
+ * the plan is done or the authorization ceiling is spent.
+ *
+ * Two ways to begin:
  *
  *   npm run build
- *   node scripts/run-lead-research.mjs <workspace-path> --bundle <dir> --dry-run \
+ *   node scripts/run-lead-research.mjs <workspace> --bundle <dir> --dry-run \
  *     [--authorization <file>] [--elapsed-minutes N]
- *   node scripts/run-lead-research.mjs <workspace-path> --bundle <dir> \
+ *   node scripts/run-lead-research.mjs <workspace> --bundle <dir> \
  *     --authorization <file> [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
+ *
+ *   PB-074 — create the workspace from a request file (the positional
+ *   argument is then the ROOT the workspace directory is created under,
+ *   at `<root>/task-<sha256(taskId)>`; an existing workspace is refused,
+ *   never overwritten):
+ *
+ *   node scripts/run-lead-research.mjs <workspace-root> --request <file> \
+ *     [--bundle <dir>] --dry-run [--authorization <file>] [--elapsed-minutes N]
+ *   node scripts/run-lead-research.mjs <workspace-root> --request <file> \
+ *     [--bundle <dir>] --authorization <file> [--decided-on YYYY-MM-DD] \
+ *     [--elapsed-minutes N]
+ *
+ * The created workspace is the PB-010 stakeholder format the Lead owns:
+ * request and manifest are taken from the request file (documents resolve
+ * against --bundle, which defaults to the request file's own directory and
+ * may be omitted when the request lists none). Created once, the command
+ * then behaves exactly as it does for a hand-built workspace.
  *
  * --dry-run needs no key and sends nothing: it prints the planned launches
  * with their roles, tools, and limits, and the most the run can reserve
  * (under the authorization when one is given, or under the per-launch
  * bounds alone). It writes no attempt marker and changes nothing in the
- * workspace.
+ * workspace (creating one with --request is the option's own act).
  *
  * Without --dry-run the run is live: it needs ANTHROPIC_API_KEY (environment
  * or .env) and an authorization file
  * `{ ceilingUsd, maxRequests, authorizedBy, date, model? }`. The date must be
  * today; it pays for ONE drive. ceilingUsd is the one run budget (launches
  * and reviews; at most $5); maxRequests counts model requests for the whole
- * run — every turn of every launch and every support review (at most 100);
+ * run — every turn of every launch and every support review (at most 160);
  * model defaults to claude-sonnet-5-5. The wiring itself lives in
  * src/orchestration/lead-command.ts; this script keeps argument parsing,
  * the key, the authorization file, the attempt marker, the receipt, and
@@ -27,9 +46,27 @@
  * run before the attempt marker is written. Ctrl+C stops between steps; the
  * Lead's saved plan, coverage, and run ledger are the resume point. A
  * second Ctrl+C exits at once without a receipt.
+ *
+ * --git-head <hash> records that revision in the trace metadata instead of
+ * running `git rev-parse HEAD` (as the evaluation CLI's flag does).
+ *
+ * Langfuse tracing (PB-074, opt-in): when LANGFUSE_PUBLIC_KEY /
+ * LANGFUSE_SECRET_KEY (and optionally LANGFUSE_BASE_URL) are set — in the
+ * environment or the gitignored `.env`, which this CLI loads in every live
+ * mode — the run's events are exported to that Langfuse project as one
+ * trace per run over the OTLP v4 endpoint: every launch (the Lead step's
+ * delegation events), every turn of every launch, every tool call with its
+ * permission outcome, every support review, and the checkpoints. Absolute
+ * paths never enter the export (redactRoots). No keys, no export; nothing
+ * else about the run changes. A dry run sends nothing, so it exports
+ * nothing. Content capture is its own opt-in: with
+ * LANGFUSE_CAPTURE_CONTENT=true, each support review's prompt and reply are
+ * exported with its generation (path-redacted and bounded); launch turns
+ * stay metadata-only. Off by default.
  */
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, dirname } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import console from 'node:console';
@@ -43,11 +80,14 @@ import {
 import {
   authorizationSha256,
   closeLeadRun,
+  createLeadWorkspaceFromRequest,
   driveLeadRun,
   leadReceipt,
   planLeadDryRun,
   prepareLeadRun,
 } from '../dist/orchestration/lead-command.js';
+import { parseResearchRequest } from '../dist/schemas/research-request.js';
+import { langfuseConfigurationFromEnv } from '../dist/orchestration/diagnostics-langfuse.js';
 import { pacificDate } from '../dist/evaluation/run-case.js';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
@@ -64,24 +104,92 @@ const fail = (message) => {
   process.exit(2);
 };
 
-const VALUE_FLAGS = new Set(['--bundle', '--authorization', '--decided-on', '--elapsed-minutes']);
-const workspacePath = args.find((arg, i) => !arg.startsWith('--') && !VALUE_FLAGS.has(args[i - 1]));
+const VALUE_FLAGS = new Set([
+  '--bundle',
+  '--request',
+  '--authorization',
+  '--decided-on',
+  '--elapsed-minutes',
+  '--git-head',
+]);
+const workspaceArg = args.find((arg, i) => !arg.startsWith('--') && !VALUE_FLAGS.has(args[i - 1]));
 const bundleRoot = flag('--bundle');
+const requestPath = flag('--request');
 const authorizationPath = flag('--authorization');
 const dryRun = has('--dry-run');
 const usage =
   'usage: run-lead-research.mjs <workspace-path> --bundle <dir> ' +
   '(--dry-run [--authorization <file>] | --authorization <file>) ' +
+  '[--decided-on YYYY-MM-DD] [--elapsed-minutes N]\n' +
+  '       run-lead-research.mjs <workspace-root> --request <file> [--bundle <dir>] ' +
+  '(--dry-run [--authorization <file>] | --authorization <file>) ' +
   '[--decided-on YYYY-MM-DD] [--elapsed-minutes N]';
-if (workspacePath === undefined || bundleRoot === undefined) fail(usage);
+if (workspaceArg === undefined) fail(usage);
+if (requestPath === undefined && bundleRoot === undefined) fail(usage);
 if (!dryRun && authorizationPath === undefined) fail(usage);
-if (!existsSync(workspacePath)) fail(`workspace ${workspacePath} does not exist; nothing was run`);
+if (!existsSync(workspaceArg))
+  fail(
+    requestPath !== undefined
+      ? `workspace root ${workspaceArg} does not exist; nothing was run`
+      : `workspace ${workspaceArg} does not exist; nothing was run`,
+  );
+if (requestPath !== undefined && !existsSync(requestPath))
+  fail(`request file ${requestPath} does not exist; nothing was run`);
 if (authorizationPath !== undefined && !existsSync(authorizationPath))
   fail(`authorization file ${authorizationPath} does not exist; nothing was run`);
 
-const workspace = resolve(workspacePath);
-if (!existsSync(join(workspace, 'inputs/research-request.json')))
-  fail(`no inputs/research-request.json in ${workspace}; nothing was run`);
+function gitHead() {
+  const given = flag('--git-head');
+  if (given !== undefined) return given;
+  try {
+    return execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: projectRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+const gitRevision = gitHead();
+
+// ─── The workspace: given, or created from the request file (PB-074) ────────
+let workspace;
+let taskId;
+// The bundle the run extracts against: --bundle when given; in --request
+// mode the same default creation used (the request file's own directory),
+// so the intake documents resolve identically on both sides.
+const effectiveBundleRoot =
+  bundleRoot !== undefined
+    ? resolve(bundleRoot)
+    : requestPath !== undefined
+      ? dirname(resolve(requestPath))
+      : undefined;
+if (requestPath !== undefined) {
+  const created = createLeadWorkspaceFromRequest({
+    requestPath: resolve(requestPath),
+    workspaceRoot: resolve(workspaceArg),
+    ...(bundleRoot !== undefined ? { bundleRoot: resolve(bundleRoot) } : {}),
+  });
+  if (!created.ok) fail(created.message);
+  workspace = created.workspacePath;
+  taskId = created.taskId;
+  console.log(`workspace ${workspace} (task ${taskId})`);
+} else {
+  workspace = resolve(workspaceArg);
+  if (!existsSync(join(workspace, 'inputs/research-request.json')))
+    fail(`no inputs/research-request.json in ${workspace}; nothing was run`);
+  try {
+    taskId = parseResearchRequest(
+      JSON.parse(readFileSync(join(workspace, 'inputs/research-request.json'), 'utf8')),
+    ).taskId;
+  } catch (cause) {
+    fail(
+      `the workspace's inputs/research-request.json does not parse: ` +
+        `${cause instanceof Error ? cause.message : String(cause)}; nothing was run`,
+    );
+  }
+}
 
 let authorization;
 let authorizationBytes;
@@ -101,6 +209,63 @@ const elapsedMinutes =
 if (!Number.isFinite(elapsedMinutes) || elapsedMinutes <= 0)
   fail('--elapsed-minutes must be a positive number; nothing was run');
 const elapsedMs = Math.round(elapsedMinutes * 60_000);
+
+// ─── Langfuse export (opt-in by env keys; a live run only) ──────────────────
+// One trace per run: the Lead step's delegation/checkpoint events, each
+// launch's turns and tool calls (the runtime's observations, wrapped in
+// prepareLeadRun), and every support review. Absolute paths never enter the
+// export (redactRoots); trace metadata stays non-sensitive by construction
+// (taskId, runDate, gitHead — no paths). LANGFUSE_CAPTURE_CONTENT=true
+// additionally exports each review's prompt and reply (the content channel;
+// see docs/diagnostics.md). No keys, no recorder, no export: the run then
+// behaves exactly as it does without this block.
+let langfuseSink;
+let captureContent = false;
+if (!dryRun) {
+  // Local configuration: the gitignored .env, documented by the committed
+  // .env.example — loaded BEFORE the keys are read, as the evaluation CLI
+  // does. loadEnvFile does not override variables already set.
+  const envPath = join(projectRoot, '.env');
+  if (existsSync(envPath)) loadEnvFile(envPath);
+  captureContent = ['1', 'true'].includes(
+    (process.env['LANGFUSE_CAPTURE_CONTENT'] ?? '').trim().toLowerCase(),
+  );
+  const langfuseConfiguration = langfuseConfigurationFromEnv({
+    redactRoots: [projectRoot],
+    // One flush on exit so the whole run is assembled into one coherent
+    // OTLP payload. Memory remains bounded at 1,000 safe events.
+    batchSize: 1000,
+    maxBuffered: 1000,
+    captureContent,
+    trace: {
+      name: 'lead-run',
+      sessionId: taskId,
+      tags: ['live', 'lead', `revision:${gitRevision}`],
+      release: gitRevision,
+      metadata: {
+        taskId,
+        runDate: flag('--decided-on') ?? pacificDate(new Date()),
+        gitHead: gitRevision,
+      },
+    },
+  });
+  if (
+    langfuseConfiguration.status === 'disabled' &&
+    langfuseConfiguration.reason === 'incomplete-credentials'
+  ) {
+    console.error(
+      `langfuse: disabled; configure both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY (missing ${langfuseConfiguration.missing.join(', ')})`,
+    );
+  }
+  langfuseSink =
+    langfuseConfiguration.status === 'enabled' ? langfuseConfiguration.sink : undefined;
+  if (langfuseSink !== undefined && captureContent) {
+    console.log(
+      'langfuse: content capture on (LANGFUSE_CAPTURE_CONTENT) — support-review prompts and ' +
+        'replies export with the generation spans; launch turns stay metadata-only',
+    );
+  }
+}
 
 // ─── Dry run: no key, no request, no write ──────────────────────────────────
 if (dryRun) {
@@ -129,8 +294,7 @@ async function live() {
         'an authorization approves one run on its own date. Nothing was run',
     );
   }
-  const envPath = join(projectRoot, '.env');
-  if (existsSync(envPath)) loadEnvFile(envPath);
+  // The .env was loaded before the Langfuse block above.
   const apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';
   if (!apiKey.trim())
     fail('a live run needs ANTHROPIC_API_KEY in the environment or .env; nothing was run');
@@ -151,12 +315,14 @@ async function live() {
   try {
     prepared = await prepareLeadRun({
       workspacePath: workspace,
-      bundleRoot: resolve(bundleRoot),
+      bundleRoot: effectiveBundleRoot,
       authorization,
       apiKey,
       elapsedMs,
       runDate,
       runId: `lead-${runDate}`,
+      ...(langfuseSink !== undefined ? { diagnostics: langfuseSink } : {}),
+      ...(langfuseSink !== undefined && captureContent ? { captureContent: true } : {}),
     });
   } catch (cause) {
     fail(
@@ -188,6 +354,20 @@ async function live() {
     end = await driveLeadRun(prepared, { signal: abort.signal });
   } finally {
     await closeLeadRun(prepared);
+    // Flush before exit. Even an unexpected exporter failure stays fail-open
+    // and reports only bounded counters, never error or credential text.
+    if (langfuseSink !== undefined) {
+      let stats = langfuseSink.stats;
+      try {
+        stats = await langfuseSink.flush();
+      } catch {
+        // Export is diagnostics only; the receipt remains authoritative.
+      }
+      console.log(
+        `langfuse: ${stats.accepted} events accepted, ` +
+          `${stats.sent} sent, ${stats.rejected} rejected, ${stats.dropped} dropped`,
+      );
+    }
   }
   const receipt = writeReceipt(workspace, leadReceipt(prepared, end, new Date().toISOString()));
   const f = end.figures;

@@ -300,6 +300,12 @@ export const DIAGNOSTIC_EVENT_CODES: Readonly<Record<string, string>> = {
   'lead.checkpoint.published': 'lead-step',
   'lead.checkpoint.failed': 'lead-step',
   'lead.recovery.applied': 'lead-step',
+  // the Lead command's traced tool loop (PB-074)
+  'lead.launch.turn-started': 'lead-command',
+  'lead.launch.turn-completed': 'lead-command',
+  'lead.launch.turn-failed': 'lead-command',
+  'lead.launch.tool-call-started': 'lead-command',
+  'lead.launch.tool-call-completed': 'lead-command',
   // case scouts (PB-037)
   'scout.run.started': 'case-scout',
   'scout.run.budget-limited': 'case-scout',

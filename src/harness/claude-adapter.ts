@@ -280,6 +280,41 @@ const LoopLimits = z.strictObject({
   maxTotalCostUsd: z.number().positive(),
 });
 
+/**
+ * PB-074: one content-free observation of a tool-loop boundary, delivered to
+ * the runtime's optional `loopObserver`. Turn observations cover each
+ * Messages request of a launch (the whole conversation is one turn's input);
+ * tool-call observations cover each model-requested tool call, permission
+ * outcome included. Nothing here ever carries a prompt, a reply, or tool
+ * input — only names, counts, bytes, timing, and measured usage.
+ */
+export interface ClaudeLoopObservation {
+  kind: 'turn' | 'tool-call';
+  phase: 'started' | 'completed' | 'failed' | 'denied';
+  /** The launch role, as requested. */
+  role: string;
+  /** Echoed from the request's loopTag, when the caller set one. */
+  loopTag: string | undefined;
+  /** The launch's session id (generated before the first request). */
+  sessionId: string;
+  /** 1-based: the turn (kind 'turn') or the tool call (kind 'tool-call'). */
+  index: number;
+  /** kind 'turn' started: the whole request's UTF-8 bytes (system, tools, conversation). */
+  requestBytes?: number;
+  /** The model the launch runs on. */
+  model?: string;
+  /** kind 'turn' ended: the usage measured for that turn (failed: everything spent so far). */
+  usage?: UsageSnapshot;
+  /** kind 'tool-call': the tool's registered name. */
+  tool?: string;
+  /** kind 'tool-call' ended: the call's wall-clock time. */
+  elapsedMs?: number;
+  /** kind 'tool-call' denied: the policy's denial reason. */
+  denialReason?: string;
+  /** kind 'turn' failed: the adapter's failure kind (never provider text). */
+  failureKind?: string;
+}
+
 /** Opt-in provider selection; existing DeepSeek entry points stay unchanged. */
 export function createClaudeRuntimeFromEnv(
   workspaceRoot: string,
@@ -318,6 +353,12 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       beforeRequest?: (attempt: ClaudeAttempt) => void;
       /** The run budget (PB-014) to check before each request and record usage into after. */
       budget?: ClaudeUsageBudget;
+      /**
+       * PB-074: receives one content-free observation per tool-loop turn and
+       * per model-requested tool call. Unlike beforeRequest, an observer
+       * failure is swallowed: diagnostics never affect a paid run.
+       */
+      loopObserver?: (observation: ClaudeLoopObservation) => void;
     } = {},
   ) {
     this.config = ClaudeConfig.parse(options.config ?? {});
@@ -330,6 +371,14 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
   }
   get denials() {
     return this.permissions.denials;
+  }
+  /** Deliver one tool-loop observation; an observer failure is swallowed. */
+  private observeLoop(observation: ClaudeLoopObservation): void {
+    try {
+      this.options.loopObserver?.(observation);
+    } catch {
+      // Diagnostics are fail-open: a broken observer never affects the run.
+    }
   }
   /**
    * `reservedCostUsd` is what counts against `maxTotalCostUsd`: each settled
@@ -547,50 +596,105 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       if (totals.estimatedCostUsd >= limits.maxTotalCostUsd)
         throw stopForLimit(`cost limit of $${limits.maxTotalCostUsd}`);
 
-      const { message, usage, rawContent } = await this.requestTurn({
-        model,
-        maxTokens,
-        elapsedLimit: remainingMs,
-        systemPrompt: request.systemPrompt,
-        // The input cap is checked before EVERY turn over the whole
-        // conversation (system, tools, and all messages so far); an
-        // overflowing conversation is refused, never truncated (PB-062).
-        // The system prompt itself is counted once, by requestTurn.
-        inputBasis: JSON.stringify(messages) + JSON.stringify(tools),
-        messages,
-        tools,
-        accept: (reply, ctx) => {
-          if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
-          if (
-            !reply.content.every((block) =>
-              ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(block.type),
+      // PB-074: the turn's input bytes, computed only for the observer (the
+      // same three strings requestTurn caps and reserves on).
+      if (this.options.loopObserver !== undefined) {
+        this.observeLoop({
+          kind: 'turn',
+          phase: 'started',
+          role: request.role,
+          loopTag: request.loopTag,
+          sessionId,
+          index: turns + 1,
+          requestBytes: Buffer.byteLength(
+            request.systemPrompt + JSON.stringify(messages) + JSON.stringify(tools),
+            'utf8',
+          ),
+          model,
+        });
+      }
+      let turnUsage: UsageSnapshot | undefined;
+      let message: z.infer<typeof Message>;
+      let rawContent: unknown;
+      try {
+        const turn = await this.requestTurn({
+          model,
+          maxTokens,
+          elapsedLimit: remainingMs,
+          systemPrompt: request.systemPrompt,
+          // The input cap is checked before EVERY turn over the whole
+          // conversation (system, tools, and all messages so far); an
+          // overflowing conversation is refused, never truncated (PB-062).
+          // The system prompt itself is counted once, by requestTurn.
+          inputBasis: JSON.stringify(messages) + JSON.stringify(tools),
+          messages,
+          tools,
+          accept: (reply, ctx) => {
+            if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
+            if (
+              !reply.content.every((block) =>
+                ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(block.type),
+              )
             )
-          )
+              return 'incomplete-or-unexpected';
+            if (reply.stop_reason === 'end_turn') {
+              if (reply.content.some((block) => block.type === 'tool_use'))
+                return 'incomplete-or-unexpected';
+              const finalText = reply.content
+                .filter((block) => block.type === 'text')
+                .map((block) => block.text ?? '')
+                .join('');
+              if (!finalText.trim()) return 'output';
+              return undefined;
+            }
+            if (reply.stop_reason === 'tool_use') {
+              if (!reply.content.some((block) => block.type === 'tool_use'))
+                return 'incomplete-or-unexpected';
+              return undefined;
+            }
             return 'incomplete-or-unexpected';
-          if (reply.stop_reason === 'end_turn') {
-            if (reply.content.some((block) => block.type === 'tool_use'))
-              return 'incomplete-or-unexpected';
-            const finalText = reply.content
-              .filter((block) => block.type === 'text')
-              .map((block) => block.text ?? '')
-              .join('');
-            if (!finalText.trim()) return 'output';
-            return undefined;
-          }
-          if (reply.stop_reason === 'tool_use') {
-            if (!reply.content.some((block) => block.type === 'tool_use'))
-              return 'incomplete-or-unexpected';
-            return undefined;
-          }
-          return 'incomplete-or-unexpected';
-        },
+          },
+        });
+        message = turn.message;
+        rawContent = turn.rawContent;
+        turnUsage = turn.usage;
+        turns += 1;
+        // requestTurn only returns a turn whose measured usage is complete, so
+        // the totals are exactly the sum of the turns.
+        totals.inputTokens += turnUsage!.inputTokens ?? 0;
+        totals.outputTokens += turnUsage!.outputTokens ?? 0;
+        totals.estimatedCostUsd += turnUsage!.estimatedCostUsd ?? 0;
+      } catch (cause) {
+        // PB-074: the turn failed; the observation carries the failure kind
+        // and everything spent so far, never the provider's text.
+        this.observeLoop({
+          kind: 'turn',
+          phase: 'failed',
+          role: request.role,
+          loopTag: request.loopTag,
+          sessionId,
+          index: turns + 1,
+          model,
+          failureKind:
+            cause instanceof HarnessRuntimeError
+              ? cause.kind
+              : cause instanceof Error && cause.message === DEADLINE_PASSED
+                ? 'timeout'
+                : 'subagent-failed',
+          usage: usageSoFar(),
+        });
+        throw cause;
+      }
+      this.observeLoop({
+        kind: 'turn',
+        phase: 'completed',
+        role: request.role,
+        loopTag: request.loopTag,
+        sessionId,
+        index: turns,
+        model,
+        ...(turnUsage !== undefined ? { usage: turnUsage } : {}),
       });
-      turns += 1;
-      // requestTurn only returns a turn whose measured usage is complete, so
-      // the totals are exactly the sum of the turns.
-      totals.inputTokens += usage!.inputTokens ?? 0;
-      totals.outputTokens += usage!.outputTokens ?? 0;
-      totals.estimatedCostUsd += usage!.estimatedCostUsd ?? 0;
 
       if (message.stop_reason === 'end_turn') {
         const finalText = message.content
@@ -644,6 +748,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
             allowlisted,
             deadline,
             stopForDeadline,
+            index: totals.toolCalls,
+            loopTag: request.loopTag,
           }),
         );
       }
@@ -670,8 +776,35 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     deadline: number;
     /** Builds the deadline-stop error with the usage spent so far. */
     stopForDeadline: () => ClaudeRequestError;
+    /** PB-074: the 1-based tool-call index within the launch. */
+    index: number;
+    loopTag: string | undefined;
   }): Promise<unknown> {
     const { role, sessionId, call } = args;
+    const observedAt = Date.now();
+    /** One ending observation; never carries the tool's input or result. */
+    const observed = (phase: 'completed' | 'failed' | 'denied', denialReason?: string): void => {
+      this.observeLoop({
+        kind: 'tool-call',
+        phase,
+        role,
+        loopTag: args.loopTag,
+        sessionId,
+        index: args.index,
+        tool: call.name,
+        elapsedMs: Math.max(0, Date.now() - observedAt),
+        ...(denialReason !== undefined ? { denialReason } : {}),
+      });
+    };
+    this.observeLoop({
+      kind: 'tool-call',
+      phase: 'started',
+      role,
+      loopTag: args.loopTag,
+      sessionId,
+      index: args.index,
+      tool: call.name,
+    });
     const errorResult = (text: string): unknown => ({
       type: 'tool_result',
       tool_use_id: call.id,
@@ -684,6 +817,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       reason: DenialReason,
       category: ToolMutabilityClass | 'unknown',
     ): string => {
+      observed('denied', reason);
       try {
         this.permissions.deny(role, call.name, reason, category, sessionId);
       } catch (error) {
@@ -702,10 +836,12 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     }
     const tool = args.byName.get(call.name);
     if (tool?.execute === undefined) {
+      observed('failed');
       return errorResult(`tool "${call.name}" is not executable in this runtime`);
     }
     const parsedInput = tool.inputSchema.safeParse(call.input);
     if (!parsedInput.success) {
+      observed('failed');
       return errorResult(`tool "${call.name}" input failed schema validation`);
     }
     let output: unknown;
@@ -717,6 +853,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         args.deadline,
       );
     } catch (cause) {
+      observed('failed');
       if (cause instanceof Error && cause.message === DEADLINE_PASSED) throw args.stopForDeadline();
       // Fixed text: a tool's error text is not model-facing.
       return errorResult(`tool "${call.name}" execution failed`);
@@ -725,8 +862,10 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     try {
       content = JSON.stringify(output ?? null);
     } catch {
+      observed('failed');
       return errorResult(`tool "${call.name}" returned a result that cannot be serialized`);
     }
+    observed('completed');
     return { type: 'tool_result', tool_use_id: call.id, content };
   }
 

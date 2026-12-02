@@ -5,7 +5,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ClaudeHarnessRuntime, ClaudeRequestError } from '../../src/harness/claude-adapter.js';
+import {
+  ClaudeHarnessRuntime,
+  ClaudeRequestError,
+  type ClaudeLoopObservation,
+} from '../../src/harness/claude-adapter.js';
 import { ClaudeConfig } from '../../src/harness/claude-config.js';
 import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
 import type { SubagentLimits, SubagentRequest, TypedTool } from '../../src/harness/types.js';
@@ -577,5 +581,149 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       PermissionDeniedError,
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('PB-074: the tool loop is observable, content-free', () => {
+  it('reports every turn and tool call, echoing the request loopTag', async () => {
+    const lookup = lookupTool('lookup_planning');
+    const other = lookupTool('fetch_record', { record: 7 });
+    const fetch = scriptedFetch([
+      turn(1, [
+        toolUse('toolu_1', 'lookup_planning', { query: 'R-2' }),
+        toolUse('toolu_2', 'fetch_record', { query: '7' }),
+      ]),
+      turn(2, [{ type: 'text', text: '{"answer":"done"}' }]),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning', 'fetch_record') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    for (const tool of [lookup, other]) rt.registerTool(tool);
+    await rt.start();
+    const result = await rt.launchSubagent(
+      launch({ toolAllowlist: ['lookup_planning', 'fetch_record'], loopTag: 'lead:f1:attempt-1' }),
+    );
+    expect(result.structured).toEqual({ answer: 'done' });
+
+    // Order: turn 1 starts and its request completes, then the two tool calls
+    // the reply asked for run, then turn 2 starts and completes. Every
+    // observation echoes the launch's loopTag, names the role and session,
+    // and carries no prompt, reply, or input.
+    expect(observations.map((o) => `${o.kind}:${o.phase}:${o.index}`)).toEqual([
+      'turn:started:1',
+      'turn:completed:1',
+      'tool-call:started:1',
+      'tool-call:completed:1',
+      'tool-call:started:2',
+      'tool-call:completed:2',
+      'turn:started:2',
+      'turn:completed:2',
+    ]);
+    for (const observation of observations) {
+      expect(observation.loopTag).toBe('lead:f1:attempt-1');
+      expect(observation.role).toBe('analyst');
+      expect(observation.sessionId).toMatch(/^claude-/);
+      expect(JSON.stringify(observation)).not.toContain('zoning');
+      if (observation.kind === 'turn') expect(observation.model).toBe('claude-sonnet-5-5');
+    }
+    const [firstTurn, firstTurnEnd, firstToolStart, firstTool, , secondTool] = observations;
+    expect(firstTurn!.requestBytes).toBeGreaterThan(0);
+    expect(firstToolStart!.tool).toBe('lookup_planning');
+    expect(firstTool!.tool).toBe('lookup_planning');
+    expect(firstTool!.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(secondTool!.tool).toBe('fetch_record');
+    expect(firstTurnEnd!.usage).toMatchObject({ inputTokens: 100, outputTokens: 10 });
+    const last = observations[observations.length - 1]!;
+    expect(last.usage).toMatchObject({ inputTokens: 200, outputTokens: 20, toolCalls: 0 });
+  });
+
+  it('reports a denied call with its reason, and the model still sees only the denial', async () => {
+    const fetch = scriptedFetch([
+      turn(1, [toolUse('toolu_1', 'fetch_record', { query: '7' })]),
+      turn(2, [{ type: 'text', text: '{"answer":"done"}' }]),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning', 'fetch_record') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    rt.registerTool(lookupTool('fetch_record'));
+    await rt.start();
+    await rt.launchSubagent(launch({ toolAllowlist: ['lookup_planning'] }));
+    const denied = observations.filter((o) => o.phase === 'denied');
+    expect(denied).toHaveLength(1);
+    expect(denied[0]).toMatchObject({
+      kind: 'tool-call',
+      index: 1,
+      tool: 'fetch_record',
+      denialReason: 'tool-not-allowlisted',
+    });
+  });
+
+  it('reports a failed turn with the failure kind and the usage spent so far', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(JSON.stringify({ error: { type: 'overloaded_error' } }), { status: 529 }),
+    );
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    await rt.start();
+    await expect(rt.launchSubagent(launch())).rejects.toMatchObject({ httpStatus: 529 });
+    const failed = observations.filter((o) => o.phase === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ kind: 'turn', index: 1, failureKind: 'harness-unavailable' });
+    expect(failed[0]!.usage).toBeDefined();
+  });
+
+  it('a throwing observer never affects the run', async () => {
+    const lookup = lookupTool('lookup_planning');
+    const fetch = scriptedFetch([turn(1, [{ type: 'text', text: '{"answer":"done"}' }])]);
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: () => {
+        throw new Error('broken recorder');
+      },
+    });
+    rt.registerTool(lookup);
+    await rt.start();
+    const result = await rt.launchSubagent(launch());
+    expect(result.structured).toEqual({ answer: 'done' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('observations without a loopTag carry loopTag undefined', async () => {
+    const fetch = scriptedFetch([turn(1, [{ type: 'text', text: '{"answer":"done"}' }])]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    await rt.start();
+    await rt.launchSubagent(launch());
+    expect(observations.length).toBeGreaterThan(0);
+    for (const observation of observations) expect(observation.loopTag).toBeUndefined();
   });
 });
