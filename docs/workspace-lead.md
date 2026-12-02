@@ -49,12 +49,14 @@ not the files below.
 
 The Lead reads PB-010's files and PB-011's coverage, and owns three things:
 
-| Path                                     | Owner  | Content                                                                     |
-| ---------------------------------------- | ------ | --------------------------------------------------------------------------- |
-| `plan/lead-plan.json`                    | Lead   | The current plan, its revision number, and a history of every revision      |
-| `research/packets/<hash>-<attempt>.json` | Lead   | Each accepted Research Packet, one file per attempt                         |
-| `plan/open-questions.json`               | Shared | The Lead appends packets' open questions to PB-010's scaffold               |
-| `coverage/field-coverage.json`           | PB-011 | Changed only through `transitionField`, then saved with `saveFieldCoverage` |
+| Path                                       | Owner  | Content                                                                                                     |
+| ------------------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `plan/lead-plan.json`                      | Lead   | The current plan, its revision number, and a history of every revision                                      |
+| `research/packets/<hash>-<attempt>.json`   | Lead   | Each accepted Research Packet, one file per attempt                                                         |
+| `plan/open-questions.json`                 | Shared | The Lead appends packets' open questions to PB-010's scaffold                                               |
+| `coverage/field-coverage.json`             | PB-011 | Changed only through `transitionField`, then saved with `saveFieldCoverage`                                 |
+| `research/refused-fetches.json`            | Lead   | PB-076: every refused fetch — URL, reason, HTTP status, launch — appended by the tools' refusal sink        |
+| `research/lead-follow-up-attempt-<n>.json` | Lead   | PB-076: the follow-up pass's attempt marker (the main drive's `research/lead-attempt.json` stays exclusive) |
 
 Packet file names use `sha256(fieldId)`, never the field ID itself, following
 PB-010's rule that caller text is never a path. Every write is atomic (temp
@@ -355,7 +357,10 @@ authorization's figures, the budget limits and per-launch bounds, the review
 holdback, and `spent`, taken from the budget: launches, launches that sent,
 model requests (and review requests), tool calls, input and output tokens,
 estimated cost, elapsed time, and rounds. A failed run's receipt carries the
-same figures.
+same figures. When the run recorded refusals, the receipt also carries
+`refusedFetches` (every refused fetch with its URL, reason, status, and
+launch), the fields still `waitingOnDocument`, and any `suppliedSources`
+(PB-076).
 
 ### The dry run
 
@@ -395,12 +400,82 @@ reason, and so do the run's `compilationLimitations` and receipt. A run
 with nothing compiled saves no result. A resumed run reopens remaining
 fields, so an uncompiled field can be researched again.
 
+### Refused sources and hand-supplied documents (PB-076)
+
+Some public sources refuse scripted downloads (the Sanger run met this on
+fresnocountyca.gov). A run records it, and a person can supply the
+document so the run can still use it.
+
+**The refusal record.** Every fetch or search a source refuses — the URL,
+the guard's reason, the HTTP status when there was one, and the launch it
+belonged to (field, attempt, role, execution id) — is written through to
+`research/refused-fetches.json` (`research/refused-fetches.json`,
+`formatVersion: "refused-fetch-record-1"`) before the refusal reaches the
+model (`src/orchestration/fetch-refusals.ts`; the tools take it as the
+`refusals` sink beside the capture sink). The receipt carries the run's
+refusals, and so does the run result (`refusedFetches`). The dry run
+prints the fields already waiting. A refused fetch is never worked
+around: no pretending to be a browser, no ignoring a site's access rules;
+the specialist prompts say so.
+
+**Waiting on a document.** A refusal where the source refused the
+download — an http 4xx access refusal (404 is the honest not-found), a
+blocked content type, an oversized reply — is not "not found". A field
+whose launch recorded such a refusal ends completed as
+`requires-document` (the Lead step overrides a retry status), and its
+compilation limitation names the URL: "waiting on a document: <url> was
+refused by its source (http-error 403); supply the document by hand, then
+run the follow-up pass". At the end of a finished run the field stands
+remaining in coverage (the PB-070 finality for an uncompiled field), with
+the URL in the result's summary and `waitingOnDocument` in the result and
+receipt. Availability failures (dns, timeout, network) and rule failures
+(private address, scheme, redirects) are recorded but never mark a field
+waiting: the URL itself is the problem.
+
+**Supplying a document.** A person saves the page in a browser and adds
+it with `npm run lead:supply` (`scripts/lead-supply-document.mjs`,
+`addSuppliedSource` in `src/orchestration/source-capture.ts`):
+
+    npm run lead:supply <workspace-path> --file <saved-file> \
+      --url <original-url> --supplied-by <who> \
+      [--display-name ...] [--publisher ...] [--as-of YYYY-MM-DD] [--licence ...]
+
+The bytes go through the same content-addressed store as a fetch
+(PB-064), so extraction and verification treat the copy exactly like a
+captured page. The record carries the original URL, the words "supplied
+by hand", who supplied it, and when; its retrieval time is the saved
+file's modification time (the Sanger bundle's convention). Identical
+bytes are stored once. The supply command holds the Lead's lock, so it
+never interleaves with a running drive.
+
+**The follow-up pass.** `npm run lead:follow-up`
+(`scripts/run-lead-follow-up.mjs`, `src/orchestration/lead-follow-up.ts`)
+researches only the fields still waiting — refused fetches of the waiting
+kind intersected with coverage — under its OWN authorization file, dated
+today, paying for this pass (the pass's budget and request ledger restart
+at zero; the main run's spend stays in its own receipt). The pass
+reopens the waiting fields (PB-018's explicit reopen), replans their
+steps (each attempt limit rises by one, so the pass is its own attempt
+number — packet files are exclusive by attempt), adds the captured
+documents to the plan's readable list, and stamps the launch task text
+with how to cite each hand-supplied document (the same source record and
+locator prefix a fetched page's `captured.cite` carries). Its numbered
+attempt marker (`research/lead-follow-up-attempt-<n>.json`) and receipt
+(`research/lead-follow-up-receipt-<n>.json`) leave the main drive's
+marker untouched — a second main drive is still refused. The result and
+its summary name every source supplied by hand.
+
 ### Known limits
 
 - Only `evidenced` packets compile. A completed field whose packet is
   `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
   left out of the result as remaining, with that reason, rather than
   becoming a limitation finding.
+- Which sites refuse a scripted download is discovered by the research
+  run itself (PB-068's boundary), not by PB-076: the card records what
+  happened and takes a hand-supplied copy. A timeout or dns failure is
+  never a waiting field — it is retryable availability, not an access
+  rule.
 - A PDF with no text layer (a scan) has no text to read: no OCR engine
   ships with the repository, and the tools say so.
 - `TURN_OVERHEAD_BYTES` (1,500 per turn) is an estimate of what the

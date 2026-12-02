@@ -34,6 +34,8 @@
     "verified-release:example": "node scripts/demo-verified-release.mjs",
     "audit:run": "node scripts/audit-evaluation-run.mjs",
     "lead:run": "node scripts/run-lead-research.mjs",
+    "lead:supply": "node scripts/lead-supply-document.mjs",
+    "lead:follow-up": "node scripts/run-lead-follow-up.mjs",
     "observability:example": "node scripts/demo-observability.mjs"
   },
   "dependencies": {

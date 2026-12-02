@@ -54,6 +54,16 @@ export const CapturedSourceRecord = z.strictObject({
   sha256: Sha256Hex,
   /** Workspace-relative path of the saved bytes, content-addressed. */
   storedPath: InputBundleRelativePath,
+  /** Present only for a document a person saved in a browser and supplied
+   * by hand (PB-076): the words "supplied by hand", who supplied it, and
+   * when. Absent for a source the run fetched itself. */
+  supplied: z
+    .strictObject({
+      how: z.literal('supplied by hand'),
+      by: Nonblank.max(128),
+      at: z.string().datetime(),
+    })
+    .optional(),
 });
 export type CapturedSourceRecord = z.infer<typeof CapturedSourceRecord>;
 
@@ -173,13 +183,16 @@ export function capturedSourceRecord(
 }
 
 /** The run-record listing for one captured manifest: URL, retrieval time,
- * and hash for every captured source. */
+ * and hash for every captured source. `suppliedByHand` is present (true)
+ * only for a document a person supplied by hand (PB-076) — omitted
+ * otherwise, like every empty extension in a snapshot. */
 export function capturedSourcesForRecord(manifest: CapturedDocumentManifest): {
   documentId: string;
   url: string;
   retrievedAt: string;
   sha256: string;
   sizeBytes: number;
+  suppliedByHand?: boolean;
 }[] {
   return manifest.entries.map((entry) => ({
     documentId: entry.documentId,
@@ -187,5 +200,6 @@ export function capturedSourcesForRecord(manifest: CapturedDocumentManifest): {
     retrievedAt: entry.retrievedAt,
     sha256: entry.sha256,
     sizeBytes: entry.sizeBytes,
+    ...(entry.supplied !== undefined ? { suppliedByHand: true } : {}),
   }));
 }

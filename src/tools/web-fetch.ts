@@ -27,7 +27,12 @@
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
 import { PdfPageReply, selectPdfPage, type CapturedPdfReader } from '../documents/captured-pdf.js';
-import { GUARD_REFUSAL_REASONS, guardedFetch, type CaptureSink } from './guarded-fetch.js';
+import {
+  GUARD_REFUSAL_REASONS,
+  guardedFetch,
+  type CaptureSink,
+  type RefusalSink,
+} from './guarded-fetch.js';
 import {
   conversationBytesOf,
   DEFAULT_WINDOW_BYTES,
@@ -44,6 +49,8 @@ const Refusal = z.strictObject({
   outcome: z.literal('refused'),
   reason: z.enum(GUARD_REFUSAL_REASONS),
   detail: z.string().max(512),
+  /** The HTTP status behind an http-error refusal (PB-076). */
+  status: z.number().int().min(100).max(599).optional(),
 });
 const WebFetchOutput = z.discriminatedUnion('outcome', [
   z.strictObject({
@@ -77,6 +84,9 @@ const WebFetchOutput = z.discriminatedUnion('outcome', [
 
 export interface WebFetchToolOptions {
   capture: CaptureSink;
+  /** Where a refused request is recorded before the refusal goes back to
+   * the model (PB-076); unrecorded when absent (tools built ad hoc). */
+  refusals?: RefusalSink;
   /** Hard cap on one reply (default 2 MiB). */
   maxBytes?: number;
   /** Per-request timeout (default 15 s). */
@@ -133,10 +143,20 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
       const input = WebFetchInput.parse(raw);
       const result = await guardedFetch(guardOptions.kind, input.url, guardOptions);
       if (result.outcome === 'refused') {
+        // The refusal is recorded before the model sees it (PB-076); a
+        // failing recorder fails the call, like a failing capture sink.
+        options.refusals?.({
+          tool: 'web-fetch',
+          url: input.url,
+          reason: result.reason,
+          detail: result.detail,
+          ...(result.status !== undefined ? { status: result.status } : {}),
+        });
         const refusal = WebFetchOutput.parse({
           outcome: 'refused',
           reason: result.reason,
           detail: result.detail,
+          ...(result.status !== undefined ? { status: result.status } : {}),
         });
         options.allowance?.spend(conversationBytesOf(refusal));
         return refusal;

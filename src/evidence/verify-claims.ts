@@ -537,23 +537,38 @@ export function verifySubjectClaims(
   // their own verdict signal here.
   const earlySignals: ClaimVerdict[] = [];
 
-  // More than one packet proposing for one field is an ambiguity verification
-  // will not paper over: the subject cannot be verified while it stands.
+  // More than one packet PROPOSING for one field is an ambiguity
+  // verification will not paper over: the subject cannot be verified while
+  // it stands. A packet that proposes nothing — an honest not-found,
+  // unavailable, or requires-document reply carries no value, no facts, and
+  // no conflicts — is not a candidate to choose between (PB-076: a
+  // follow-up pass under a hand-supplied document supersedes the refused
+  // attempt's not-found), so only packets that propose a value, a fact, or
+  // a conflict make verification ambiguous. Every packet still gets its
+  // form checks and is named in the record.
   const packets = state.packets
     .filter((entry) => entry.catalogRowId === subjectId)
     .sort((a, b) => (a.packetId < b.packetId ? -1 : a.packetId > b.packetId ? 1 : 0));
-  if (packets.length > 1) {
+  const proposing = packets.filter(
+    (entry) =>
+      entry.proposedFacts.length > 0 ||
+      entry.value !== undefined ||
+      entry.resolutionStatus === 'conflicting',
+  );
+  if (proposing.length > 1) {
     checks.push(
       makeCheck(
         checkId(subjectId, 'single-proposal'),
         'source-consistency',
         false,
-        `${packets.length} stored packets propose for ${subjectId}; verification refuses to choose between them.`,
+        `${proposing.length} stored packets propose for ${subjectId}; verification refuses to choose between them.`,
       ),
     );
     earlySignals.push('unverifiable');
   }
-  const packet = packets[0];
+  // The field's current proposal: the latest proposing packet, or — when
+  // nothing proposes — the field's own (negative-status) packet.
+  const packet = proposing[proposing.length - 1] ?? packets[0];
   const field = getField(subjectId) ?? undefined;
 
   // Every stored evidence item and every packet-proposed fact is a claim.

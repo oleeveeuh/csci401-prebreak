@@ -18,7 +18,12 @@
  */
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
-import { GUARD_REFUSAL_REASONS, guardedFetch, type CaptureSink } from './guarded-fetch.js';
+import {
+  GUARD_REFUSAL_REASONS,
+  guardedFetch,
+  type CaptureSink,
+  type RefusalSink,
+} from './guarded-fetch.js';
 
 /** The default public search endpoint: DuckDuckGo's no-key HTML results. */
 export const DEFAULT_SEARCH_ENDPOINT = 'https://html.duckduckgo.com/html/?q=';
@@ -53,6 +58,9 @@ const WebSearchOutput = z.discriminatedUnion('outcome', [
 
 export interface WebSearchToolOptions {
   capture: CaptureSink;
+  /** Where a refused search request is recorded (PB-076); unrecorded
+   * when absent (tools built ad hoc). */
+  refusals?: RefusalSink;
   /** Prefix of the search results URL; the query is appended, URL-encoded. */
   endpointPrefix?: string;
   maxResults?: number;
@@ -157,6 +165,15 @@ export function makeWebSearchTool(options: WebSearchToolOptions): TypedTool {
         guardOptions,
       );
       if (result.outcome === 'refused') {
+        // Recorded before the model sees it (PB-076); a failing recorder
+        // fails the call, like a failing capture sink.
+        options.refusals?.({
+          tool: 'web-search',
+          url: `${endpointPrefix}${encodeURIComponent(query)}`,
+          reason: result.reason,
+          detail: result.detail,
+          ...(result.status !== undefined ? { status: result.status } : {}),
+        });
         return WebSearchOutput.parse({
           outcome: 'refused',
           reason: result.reason,

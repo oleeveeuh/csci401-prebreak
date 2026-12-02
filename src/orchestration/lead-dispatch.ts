@@ -37,6 +37,7 @@ import type { ClaudeModel } from '../harness/claude-config.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
 import type { LeadState } from './lead-state.js';
+import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import type { ReplyAllowance } from '../tools/text-window.js';
 import {
   LEAD_DEFAULT_MODEL,
@@ -66,14 +67,20 @@ export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
     'jurisdiction sources with `web_search` and `web_fetch` when the saved ' +
     'documents do not answer the question. Cite the exact source and locator ' +
     'for every fact. Never invent a source, value, or date; when the ' +
-    'question is unanswered, say so with the honest resolution status.',
+    'question is unanswered, say so with the honest resolution status. A ' +
+    'site that refuses a fetch (a 403 or a blocked download) is never ' +
+    "worked around — no pretending to be a browser, no ignoring a site's " +
+    'access rules; report the honest status instead.',
   'document-scout':
     'You are the document research scout. You answer parcel, ownership, ' +
     'assessment, transfer, title, and history questions from the task ' +
     'workspace documents with `read`, and from public assessor or recorder ' +
     'pages found with `web_search` and `web_fetch`. Cite the exact source ' +
     'and locator for every fact. Never invent a source, value, or date; ' +
-    'when the question is unanswered, say so with the honest resolution status.',
+    'when the question is unanswered, say so with the honest resolution ' +
+    'status. A site that refuses a fetch (a 403 or a blocked download) is ' +
+    'never worked around — no pretending to be a browser, no ignoring a ' +
+    "site's access rules; report the honest status instead.",
   analyst:
     'You are the research analyst. You synthesize one field from the task ' +
     'workspace with `read` and from evidence already gathered there. State ' +
@@ -187,6 +194,12 @@ export interface AgentDispatchOptions {
   holdback?: { requests: number; costUsd: number };
   /** The tools' shared reply allowance, reset before every launch. */
   replyAllowance?: ReplyAllowance;
+  /** The refusal recorder, told which launch each fetch belongs to
+   * (PB-076): begun before the launch, ended after it either way. */
+  refusals?: FetchRefusalRecorder;
+  /** A last-word edit of the task text before the launch (PB-076: the
+   * follow-up pass appends how to cite hand-supplied documents). */
+  taskDecorator?: (task: string) => string;
   /** Override the per-launch bounds (tests of a mis-wired run only). */
   limitsOverride?: (limits: SubagentLimits) => SubagentLimits;
 }
@@ -241,6 +254,9 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
     const { runtime, state, plan, step, maxElapsedMs } = input;
     const model = options.model ?? LEAD_DEFAULT_MODEL;
     const draft = agentLaunchRequest(state, plan, step, { ...LEAD_LAUNCH });
+    if (options.taskDecorator !== undefined) {
+      draft.task = options.taskDecorator(draft.task);
+    }
     const baseBytes = firstTurnBytes(runtime, draft);
     let limits: SubagentLimits = {
       ...LEAD_LAUNCH,
@@ -270,6 +286,15 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
     options.replyAllowance?.reset(
       LEAD_RUNTIME.maxInputBytes - baseBytes - TURN_OVERHEAD_BYTES * (limits.maxRequests ?? 1),
     );
+    // PB-076: every fetch this launch makes is stamped with the field,
+    // attempt, role, and execution id (the Lead step's convention).
+    const attempt = step.attempts;
+    options.refusals?.beginLaunch({
+      fieldId: step.fieldId,
+      attempt,
+      role: step.role,
+      executionId: `lead:${step.fieldId}:attempt-${attempt}`,
+    });
     const before = budget?.requests ?? 0;
     try {
       const result = await launchSpecialist(runtime, LEAD_ROLE, { ...draft, limits });
@@ -288,6 +313,8 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
         );
       }
       throw cause;
+    } finally {
+      options.refusals?.endLaunch();
     }
   };
 }
