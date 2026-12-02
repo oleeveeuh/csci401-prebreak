@@ -47,6 +47,9 @@
  * Lead's saved plan, coverage, and run ledger are the resume point. A
  * second Ctrl+C exits at once without a receipt.
  *
+ * --git-head <hash> records that revision in the trace metadata instead of
+ * running `git rev-parse HEAD` (as the evaluation CLI's flag does).
+ *
  * Langfuse tracing (PB-074, opt-in): when LANGFUSE_PUBLIC_KEY /
  * LANGFUSE_SECRET_KEY (and optionally LANGFUSE_BASE_URL) are set — in the
  * environment or the gitignored `.env`, which this CLI loads in every live
@@ -63,7 +66,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve, join } from 'node:path';
+import { resolve, join, dirname } from 'node:path';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import console from 'node:console';
@@ -107,6 +110,7 @@ const VALUE_FLAGS = new Set([
   '--authorization',
   '--decided-on',
   '--elapsed-minutes',
+  '--git-head',
 ]);
 const workspaceArg = args.find((arg, i) => !arg.startsWith('--') && !VALUE_FLAGS.has(args[i - 1]));
 const bundleRoot = flag('--bundle');
@@ -152,6 +156,15 @@ const gitRevision = gitHead();
 // ─── The workspace: given, or created from the request file (PB-074) ────────
 let workspace;
 let taskId;
+// The bundle the run extracts against: --bundle when given; in --request
+// mode the same default creation used (the request file's own directory),
+// so the intake documents resolve identically on both sides.
+const effectiveBundleRoot =
+  bundleRoot !== undefined
+    ? resolve(bundleRoot)
+    : requestPath !== undefined
+      ? dirname(resolve(requestPath))
+      : undefined;
 if (requestPath !== undefined) {
   const created = createLeadWorkspaceFromRequest({
     requestPath: resolve(requestPath),
@@ -166,9 +179,16 @@ if (requestPath !== undefined) {
   workspace = resolve(workspaceArg);
   if (!existsSync(join(workspace, 'inputs/research-request.json')))
     fail(`no inputs/research-request.json in ${workspace}; nothing was run`);
-  taskId = parseResearchRequest(
-    JSON.parse(readFileSync(join(workspace, 'inputs/research-request.json'), 'utf8')),
-  ).taskId;
+  try {
+    taskId = parseResearchRequest(
+      JSON.parse(readFileSync(join(workspace, 'inputs/research-request.json'), 'utf8')),
+    ).taskId;
+  } catch (cause) {
+    fail(
+      `the workspace's inputs/research-request.json does not parse: ` +
+        `${cause instanceof Error ? cause.message : String(cause)}; nothing was run`,
+    );
+  }
 }
 
 let authorization;
@@ -202,6 +222,11 @@ const elapsedMs = Math.round(elapsedMinutes * 60_000);
 let langfuseSink;
 let captureContent = false;
 if (!dryRun) {
+  // Local configuration: the gitignored .env, documented by the committed
+  // .env.example — loaded BEFORE the keys are read, as the evaluation CLI
+  // does. loadEnvFile does not override variables already set.
+  const envPath = join(projectRoot, '.env');
+  if (existsSync(envPath)) loadEnvFile(envPath);
   captureContent = ['1', 'true'].includes(
     (process.env['LANGFUSE_CAPTURE_CONTENT'] ?? '').trim().toLowerCase(),
   );
@@ -269,8 +294,7 @@ async function live() {
         'an authorization approves one run on its own date. Nothing was run',
     );
   }
-  const envPath = join(projectRoot, '.env');
-  if (existsSync(envPath)) loadEnvFile(envPath);
+  // The .env was loaded before the Langfuse block above.
   const apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';
   if (!apiKey.trim())
     fail('a live run needs ANTHROPIC_API_KEY in the environment or .env; nothing was run');
@@ -291,7 +315,7 @@ async function live() {
   try {
     prepared = await prepareLeadRun({
       workspacePath: workspace,
-      bundleRoot: resolve(bundleRoot ?? workspace),
+      bundleRoot: effectiveBundleRoot,
       authorization,
       apiKey,
       elapsedMs,

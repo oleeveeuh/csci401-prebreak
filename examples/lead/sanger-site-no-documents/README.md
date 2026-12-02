@@ -13,10 +13,12 @@ never collides with an evaluation workspace.
 
 Start a run from it (dry run; nothing is sent and no key is needed). The
 first positional argument is the **root** the workspace directory is created
-under — use a scratch path such as `tmp/` (gitignored):
+under — the root must exist, so create a scratch directory first (`tmp/` is
+gitignored):
 
 ```
 npm run build
+mkdir -p tmp/lead-sanger-site
 npm run lead:run -- tmp/lead-sanger-site \
   --request examples/lead/sanger-site-no-documents/request.json --dry-run
 ```
