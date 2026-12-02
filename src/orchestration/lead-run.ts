@@ -49,7 +49,7 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { IsoDate } from '../schemas/project-input.js';
 import type { BudgetLimits } from '../schemas/run-record.js';
-import { LeadPlan } from '../schemas/workspace-lead.js';
+import { LeadPlan, stepMaxAttempts } from '../schemas/workspace-lead.js';
 import type { CoverageState } from '../schemas/field-coverage.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
@@ -69,10 +69,11 @@ import {
 import type { TypedValueMapping } from '../schemas/verification.js';
 import { deterministicDensityRederiver } from './standards-stage.js';
 import { CAPTURED_MANIFEST_PATH } from '../schemas/source-capture.js';
-import { parseResearchPacket } from '../schemas/research-packet.js';
+import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
 import { loadLeadState } from './lead-state.js';
-import { LEAD_PLAN_FILE, saveLeadPlan } from './lead-plan.js';
+import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from './lead-plan.js';
+import { acquireLeadLock } from './lead-lock.js';
 import { runLeadStep, type LeadStepSummary } from './lead-step.js';
 import type { LeadDispatch } from './lead-dispatch.js';
 import { canonicalJson, readTaskContext } from './task-artifacts.js';
@@ -244,6 +245,12 @@ export interface LeadResearchResult {
    * silent); those fields are remaining in coverage (PB-070).
    */
   compilationLimitations?: string[];
+  /**
+   * Fields this run reopened because an earlier run stopped on them (its
+   * caps left them unresearched, or their finding did not compile); absent
+   * on a fresh run or when none were.
+   */
+  reopenedFieldIds?: string[];
   /** Why the run stopped, in words (PB-069). */
   stopReason?: string;
   /** True when the final verification ran with the support reviewer. */
@@ -314,27 +321,11 @@ function compilePreparedInput(
       refuse('stored conflicts are not compiled by the deterministic builder');
       continue;
     }
-    // The packets live as files (sha256(fieldId)-attempt.json); the latest
-    // attempt per field is what ingestion adopted.
-    const fieldHash = createHash('sha256').update(fieldId).digest('hex');
-    const attempts = existsSync(join(resolve(workspacePath), LEAD_PACKETS_DIR))
-      ? readdirSync(join(resolve(workspacePath), LEAD_PACKETS_DIR))
-          .filter((name) => name.startsWith(`${fieldHash}-`) && name.endsWith('.json'))
-          .map((name) => Number(name.slice(fieldHash.length + 1, -'.json'.length)))
-      : [];
-    if (attempts.length === 0) {
+    const packet = latestPacket(workspacePath, fieldId);
+    if (packet === undefined) {
       refuse('no saved packet for this completed field');
       continue;
     }
-    const attempt = Math.max(...attempts);
-    const packet = parseResearchPacket(
-      JSON.parse(
-        readFileSync(
-          join(resolve(workspacePath), LEAD_PACKETS_DIR, `${fieldHash}-${attempt}.json`),
-          'utf8',
-        ),
-      ),
-    );
     if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
       refuse(`the packet's ${packet.resolutionStatus} status is not compiled into the result`);
       continue;
@@ -354,7 +345,14 @@ function compilePreparedInput(
       refuse(`the packet's value typed as ${value.kind}, but the field is ${field.valueKind}`);
       continue;
     }
-    const items = state.evidence.filter((item) => item.subjectId === fieldId);
+    // Only the adopted packet's evidence: the store keeps every attempt's
+    // facts, and a retried field's earlier attempt (an audit correction, or
+    // a packet left by a crash) must not collide with the value adopted now.
+    // Ingestion scopes each fact id to its packet (`<fact>@<packetId>`).
+    const adopted = adoptedFactIds(state, packet);
+    const items = state.evidence.filter(
+      (item) => item.subjectId === fieldId && adopted(item.fact.factId),
+    );
     if (items.length === 0) {
       refuse("no ingested evidence carries the packet's value");
       continue;
@@ -429,6 +427,129 @@ function compilePreparedInput(
     }
   }
   return { patchId: `patch-${taskId}`, decisions, uncompiled, verificationMappings };
+}
+
+/**
+ * Reopen, for a resumed run, the fields an earlier run stopped on rather
+ * than finished. At the end of a run every unfinished field is marked
+ * remaining in coverage, so the next run's reconciliation would read them
+ * as final and drop them. A field is stopped, not final, when coverage says
+ * remaining but its step was never dropped: still planned (the run's caps
+ * stopped before launching it) or done (its finding did not compile,
+ * PB-070). Each such field with attempts left goes back to pending and
+ * planned, within its own attempt limit; a dropped field stays dropped.
+ * Returns the reopened field IDs (none for a fresh run).
+ */
+function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] {
+  const plan = readLeadPlan(workspacePath);
+  if (plan === undefined) return [];
+  const coverage = readFieldCoverage(workspacePath);
+  const remaining = new Set(
+    coverage.records.filter((record) => record.state === 'remaining').map((r) => r.fieldId),
+  );
+  const stopped = plan.steps.filter(
+    (step) =>
+      remaining.has(step.fieldId) &&
+      (step.status === 'planned' || step.status === 'done') &&
+      step.attempts < stepMaxAttempts(step, plan),
+  );
+  if (stopped.length === 0) return [];
+  const lock = acquireLeadLock(workspacePath, now);
+  if (!lock.ok) throw new LeadRunError(`cannot resume the run: ${lock.message}`);
+  try {
+    const fieldIds = stopped.map((step) => step.fieldId);
+    reopenFields(workspacePath, fieldIds);
+    const reopened = new Set(fieldIds);
+    const revision = plan.revision + 1;
+    saveLeadPlan(
+      workspacePath,
+      LeadPlan.parse({
+        ...plan,
+        steps: plan.steps.map((step) =>
+          reopened.has(step.fieldId)
+            ? {
+                ...step,
+                status: 'planned',
+                note: 'reopened by a resumed run: an earlier run stopped before finishing it',
+              }
+            : step,
+        ),
+        revision,
+        history: [
+          ...plan.history,
+          {
+            revision,
+            at: (now ?? (() => new Date()))().toISOString(),
+            reason: 'a resumed run reopened the fields an earlier run stopped on',
+            changes: fieldIds.map((fieldId) => `${fieldId}: reopened (remaining -> pending)`),
+          },
+        ],
+      }),
+    );
+    return fieldIds;
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * The packet ingestion adopted for a field: its latest attempt. The packets
+ * live as files (sha256(fieldId)-attempt.json).
+ */
+function latestPacket(workspacePath: string, fieldId: string): ResearchPacket | undefined {
+  const dir = join(resolve(workspacePath), LEAD_PACKETS_DIR);
+  if (!existsSync(dir)) return undefined;
+  const fieldHash = createHash('sha256').update(fieldId).digest('hex');
+  const attempts = readdirSync(dir)
+    .filter((name) => name.startsWith(`${fieldHash}-`) && name.endsWith('.json'))
+    .map((name) => Number(name.slice(fieldHash.length + 1, -'.json'.length)));
+  if (attempts.length === 0) return undefined;
+  const attempt = Math.max(...attempts);
+  return parseResearchPacket(
+    JSON.parse(readFileSync(join(dir, `${fieldHash}-${attempt}.json`), 'utf8')),
+  );
+}
+
+/**
+ * Stored packets a later attempt at the same field replaced: every stored
+ * packet for a field except the one adopted, when the adopted one is stored.
+ * Verification sets them aside, so a retried field (an audit correction, or
+ * a packet left by a crash) is verified on the attempt that replaced them.
+ */
+function supersededPackets(workspacePath: string, taskId: string): string[] {
+  const state = readEvidenceStore(resolve(workspacePath), taskId);
+  const superseded: string[] = [];
+  for (const fieldId of new Set(state.packets.map((entry) => entry.catalogRowId))) {
+    if (fieldId === undefined) continue;
+    const stored = state.packets.filter((entry) => entry.catalogRowId === fieldId);
+    if (stored.length < 2) continue;
+    const adopted = latestPacket(workspacePath, fieldId);
+    if (adopted === undefined || !stored.some((entry) => entry.packetId === adopted.packetId)) {
+      continue;
+    }
+    superseded.push(
+      ...stored.filter((entry) => entry.packetId !== adopted.packetId).map((e) => e.packetId),
+    );
+  }
+  return superseded.sort();
+}
+
+/**
+ * Which stored fact ids belong to the adopted packet: the ids its ingested
+ * record carries, or, when that record is not in the store, ids scoped to
+ * its packet id the way ingestion scopes them.
+ */
+function adoptedFactIds(
+  state: ReturnType<typeof readEvidenceStore>,
+  packet: ResearchPacket,
+): (factId: string) => boolean {
+  const stored = state.packets.find((entry) => entry.packetId === packet.packetId);
+  if (stored !== undefined) {
+    const ids = new Set(stored.proposedFacts.map((fact) => fact.factId));
+    return (factId) => ids.has(factId);
+  }
+  const suffix = `@${packet.packetId.slice(0, 64)}`;
+  return (factId) => factId.endsWith(suffix);
 }
 
 /**
@@ -531,6 +652,9 @@ export async function runLeadResearch(
       saveLeadPlan(workspacePath, LeadPlan.parse(next));
     }
   }
+  // A resumed run picks up the fields an earlier run stopped on: those its
+  // own caps left unresearched, and those whose finding did not compile.
+  const resumed = reopenStoppedFields(workspacePath, options.now);
   // PB-069: the one run budget continues the plan's totals and the ledger's
   // request counters, so a resumed run spends from the same allowance.
   const runBudget = options.runBudget;
@@ -587,6 +711,9 @@ export async function runLeadResearch(
     // values computed in code, and a saved-record reader when the caller
     // injected one.
     const typedValueMappings = verificationTypedValues(workspacePath, options.taskId);
+    // Packets a retry replaced are set aside, so the field is verified on
+    // the attempt the result compiles from.
+    const supersededPacketIds = supersededPackets(workspacePath, options.taskId);
     const verification = verifyTaskClaims(workspacePath, {
       taskId: options.taskId,
       extractionPath,
@@ -594,6 +721,7 @@ export async function runLeadResearch(
       ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
       ...(options.recordReader !== undefined ? { recordReader: options.recordReader } : {}),
       rederiver: deterministicDensityRederiver(),
+      ...(supersededPacketIds.length > 0 ? { supersededPacketIds } : {}),
       verifiedOn: options.verifiedOn,
     });
     verificationPath = verification.recordRelativePath;
@@ -703,7 +831,7 @@ export async function runLeadResearch(
     // be compiled becomes remaining in coverage (the export requires every
     // completed field to carry a finding), and the result's summary and the
     // receipt state each such field with its reason. A resumed run reopens
-    // remaining fields, so an uncompiled field can be researched again.
+    // it (reopenStoppedFields), so it can be researched again.
     if (preparedInput.uncompiled.length > 0) {
       reopenFields(
         workspacePath,
@@ -772,5 +900,6 @@ export async function runLeadResearch(
     ...(verificationPath !== undefined ? { verificationPath } : {}),
     ...(ingestionBatchId !== undefined ? { ingestionBatchId } : {}),
     ...(compilationLimitations !== undefined ? { compilationLimitations } : {}),
+    ...(resumed.length > 0 ? { reopenedFieldIds: resumed } : {}),
   };
 }

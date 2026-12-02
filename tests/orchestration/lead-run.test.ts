@@ -37,6 +37,9 @@ import {
 import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
 import { readArtifactJson } from '../../src/orchestration/task-artifacts.js';
 import { readFieldCoverage } from '../../src/orchestration/field-coverage.js';
+import { retryField } from '../../src/orchestration/lead-retry.js';
+import { readLeadPlan, saveLeadPlan } from '../../src/orchestration/lead-plan.js';
+import { readEvidenceStore } from '../../src/evidence/store.js';
 
 /** The saved result snapshot, read back through the export's own reader. */
 function readSavedResult(ws: string, taskId: string, relativePath: string) {
@@ -413,11 +416,131 @@ describe('PB-066: the Lead loop driver', () => {
     });
     expect(resumed.outcome).toBe('finished');
     expect(resumed.researchResultPath).toBeDefined();
-    // Every launch across both runs is for a distinct field attempt: the
-    // finished field was not relaunched.
-    const allTasks = [...first.launches, ...second.launches].map((l) => l.task);
-    const fields = allTasks.map((task) => task.match(/Field: (\S+)\./)?.[1]);
-    expect(new Set(fields).size).toBe(fields.length);
+    // Each field is launched exactly once across both runs: the finished
+    // field was not relaunched, and the field the first run's cap stopped
+    // before was researched by the resumed run (review fix: it used to be
+    // dropped, and the run still reported finished).
+    const fieldOf = (launch: { task: string }) => launch.task.match(/Field: (\S+)\./)?.[1];
+    expect(first.launches.map(fieldOf)).toEqual([ZONING_NAME]);
+    expect(second.launches.map(fieldOf)).toEqual([APN]);
+    expect(resumed.reopenedFieldIds).toEqual([APN]);
+    expect(resumed.coverage).toMatchObject({ completed: 2, remaining: 0 });
+  });
+
+  it('review fix: a resumed run researches again a field whose finding did not compile', async () => {
+    const taskId = 'review-resume-uncompiled';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const run = (runtime: HarnessRuntime) =>
+      runLeadResearch(ws, {
+        runtime,
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: reviewer,
+        verifiedOn: ON,
+      });
+    // The first height reading has no unit, so it cannot be typed.
+    const first = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: { value: '35', facts: [{ value: '35', line: 2 }] },
+    });
+    const one = await run(first.runtime);
+    expect(one.outcome).toBe('finished');
+    expect(one.compilationLimitations?.[0]).toContain(`${HEIGHT}: the packet's value "35"`);
+    // The resumed run relaunches only the uncompiled field, which now compiles.
+    const second = typedRuntime(taskId, ws, {
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const renamed: HarnessRuntime = {
+      ...second.runtime,
+      get tools() {
+        return second.runtime.tools;
+      },
+      get denials() {
+        return second.runtime.denials;
+      },
+      async launchSubagent(request: SubagentRequest) {
+        const reply = await second.runtime.launchSubagent(request);
+        return {
+          ...reply,
+          finalText: reply.finalText
+            .replace(/packet-standards/g, 'packet2-standards')
+            .replace(/fact-standards/g, 'fact2-standards'),
+        };
+      },
+    };
+    const two = await run(renamed);
+    expect(second.launches).toEqual([HEIGHT]);
+    expect(two.reopenedFieldIds).toEqual([HEIGHT]);
+    expect(two.outcome).toBe('finished');
+    expect(two.compilationLimitations ?? []).toEqual([]);
+    const saved = readSavedResult(ws, taskId, two.researchResultPath!);
+    const facts = Object.fromEntries(
+      saved.dossierPatches.flatMap((patch) => patch.facts).map((fact) => [fact.fieldId, fact]),
+    );
+    expect(facts[HEIGHT]).toMatchObject({ value: { kind: 'number', value: 35 } });
+    expect(facts[ZONING_NAME]).toMatchObject({ value: { kind: 'text', value: NOTE_LINE } });
+  });
+
+  it('review fix: an uncompiled field with no attempts left is not reopened', async () => {
+    const taskId = 'review-resume-uncompiled-spent';
+    const { ws, bundle } = buildWorkspace(taskId, [HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const options = {
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    };
+    const first = typedRuntime(taskId, ws, {
+      [HEIGHT]: { value: '35', facts: [{ value: '35', line: 2 }] },
+    });
+    const one = await runLeadResearch(ws, { ...options, runtime: first.runtime });
+    expect(one.compilationLimitations?.[0]).toContain(HEIGHT);
+    // The field has used every attempt it was allowed.
+    const plan = readLeadPlan(ws)!;
+    saveLeadPlan(ws, { ...plan, maxAttemptsPerField: plan.steps[0]!.attempts });
+    const second = typedRuntime(taskId, ws, {
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const two = await runLeadResearch(ws, { ...options, runtime: second.runtime });
+    expect(second.launches).toEqual([]);
+    expect(two.reopenedFieldIds).toBeUndefined();
+  });
+
+  it('review fix: a field dropped after its last attempt is not reopened', async () => {
+    const taskId = 'review-resume-dropped';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME]);
+    currentWorkspace = ws;
+    const failing: HarnessRuntime = {
+      ...scriptedRuntime(taskId).runtime,
+      tools: [],
+      denials: [],
+      async launchSubagent() {
+        throw new HarnessRuntimeError('the agent failed', 'subagent-failed');
+      },
+    } as HarnessRuntime;
+    const options = {
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    };
+    await runLeadResearch(ws, { ...options, runtime: failing });
+    expect(readFieldCoverage(ws).records[0]!.state).toBe('remaining');
+    const again = scriptedRuntime(taskId);
+    const resumed = await runLeadResearch(ws, { ...options, runtime: again.runtime });
+    expect(again.launches).toEqual([]);
+    expect(resumed.reopenedFieldIds).toBeUndefined();
   });
 
   it('stops before any launch when the signal is already aborted, and resumes', async () => {
@@ -899,6 +1022,85 @@ describe('PB-066: the Lead loop driver', () => {
       passed: false,
       note: 'the packet list has an item no reviewed fact carries ("Duplex"); nothing verifies it.',
     });
+  });
+
+  it('review fix: a retried field compiles from its adopted packet, not every attempt', async () => {
+    const taskId = 'review-audit-retry';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME], TYPED_LINES);
+    currentWorkspace = ws;
+    const run = (runtime: HarnessRuntime) =>
+      runLeadResearch(ws, {
+        runtime,
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: reviewer,
+        verifiedOn: ON,
+      });
+    const first = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+    });
+    expect((await run(first.runtime)).outcome).toBe('finished');
+    const retry = retryField(ws, ZONING_NAME, {
+      reason: 'the audit found it unsupported',
+      auditCorrection: { auditId: 'audit-1', reviewId: 'review-1', correctionIds: ['c-1'] },
+    });
+    expect(retry.ok).toBe(true);
+    // The corrected attempt names its packet and facts afresh, as a new launch does.
+    const second = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: 'AE20', facts: [{ value: 'AE20', line: 5 }] },
+    });
+    const renamed: HarnessRuntime = {
+      ...second.runtime,
+      get tools() {
+        return second.runtime.tools;
+      },
+      get denials() {
+        return second.runtime.denials;
+      },
+      async launchSubagent(request: SubagentRequest) {
+        const reply = await second.runtime.launchSubagent(request);
+        return {
+          ...reply,
+          finalText: reply.finalText
+            .replace(/packet-land_use/g, 'packet2-land_use')
+            .replace(/fact-land_use/g, 'fact2-land_use'),
+        };
+      },
+    };
+    const result = await run(renamed);
+    expect(second.launches).toEqual([ZONING_NAME]);
+    expect(result.outcome).toBe('finished');
+    // Both attempts' evidence stays stored; only the adopted one compiles.
+    expect(
+      readEvidenceStore(ws, taskId)
+        .evidence.map((item) => item.fact.value)
+        .sort(),
+    ).toEqual(['AE20', NOTE_LINE].sort());
+    expect(result.compilationLimitations ?? []).toEqual([]);
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    const facts = saved.dossierPatches.flatMap((patch) => patch.facts);
+    expect(facts).toEqual([
+      expect.objectContaining({
+        fieldId: ZONING_NAME,
+        status: 'evidenced',
+        value: { kind: 'text', value: 'AE20' },
+      }),
+    ]);
+    const record = parseClaimVerificationRecord(
+      readArtifactJson(ws, result.verificationPath!) as unknown,
+    );
+    // Verification sets the replaced packet aside and verifies the new one.
+    expect(record.supersededPacketIds).toEqual([`packet-${ZONING_NAME}-1`]);
+    const subject = record.subjects.find((entry) => entry.subjectId === ZONING_NAME)!;
+    expect(subject.packetIds).toEqual([`packet2-${ZONING_NAME}-1`]);
+    expect(subject.verdict).toBe('verified');
+    expect(subject.candidates.map((candidate) => candidate.factId)).toEqual([
+      `fact2-${ZONING_NAME}-0@packet2-${ZONING_NAME}-1`,
+    ]);
+    expect(subject.notes.join(' ')).toContain('replaced by a later attempt');
   });
 
   it('PB-073: hands an injected saved-record reader to verification', async () => {

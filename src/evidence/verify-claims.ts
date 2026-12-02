@@ -96,6 +96,7 @@ import {
   type VerificationMethod,
 } from '../schemas/verification.js';
 import { readEvidenceStoreFromContext, type EvidenceState } from './store.js';
+import { carriesValue, containsNumber } from './value-match.js';
 import {
   readDocumentExtractionsFromContext,
   type DocumentExtraction,
@@ -346,6 +347,13 @@ export interface ClaimVerificationOptions {
   /** Injected derivation re-deriver (PB-057); without one, computed values stay unverifiable. */
   rederiver?: DerivationRederiver;
   /**
+   * Packets replaced by a later attempt at the same field (a Lead retry).
+   * Each is set aside with its facts, so the field is verified on the
+   * attempt that replaced it; a field's last remaining packet is never set
+   * aside, and the record names every packet that was.
+   */
+  supersededPacketIds?: readonly string[];
+  /**
    * Required run date hashed into the verification identity — never defaulted
    * to the wall clock, so identical inputs reproduce identical artifacts.
    */
@@ -526,13 +534,19 @@ export function verifySubjectClaims(
     reviewer: PassageSupportReviewer | null;
     recordReader?: SavedRecordReader | null;
     rederiver?: DerivationRederiver | null;
+    supersededPacketIds?: readonly string[];
   },
 ): SubjectVerification {
   const recordReader = options.recordReader ?? null;
   const rederiver = options.rederiver ?? null;
-  const { state } = support;
-  const checks: VerificationCheck[] = [];
   const notes: string[] = [];
+  const state = setAsideSuperseded(
+    support.state,
+    subjectId,
+    new Set(options.supersededPacketIds ?? []),
+    notes,
+  );
+  const checks: VerificationCheck[] = [];
   // Packet-level failures that do not come from verifyPacketClaims carry
   // their own verdict signal here.
   const earlySignals: ClaimVerdict[] = [];
@@ -738,6 +752,45 @@ export function verifySubjectClaims(
   };
 }
 
+/**
+ * The store as one subject's verification sees it: packets the caller
+ * declared superseded for this field are set aside with the evidence for
+ * their facts, as long as another packet for the field remains. Each one
+ * set aside, or kept because it was the last, is named in a note.
+ */
+function setAsideSuperseded(
+  state: EvidenceState,
+  subjectId: string,
+  superseded: ReadonlySet<string>,
+  notes: string[],
+): EvidenceState {
+  if (superseded.size === 0) return state;
+  const forField = state.packets.filter((entry) => entry.catalogRowId === subjectId);
+  const named = forField.filter((entry) => superseded.has(entry.packetId));
+  if (named.length === 0) return state;
+  if (named.length === forField.length) {
+    notes.push(
+      `Every stored packet for ${subjectId} was named superseded (${named.map((entry) => entry.packetId).join(', ')}); none was set aside, since a superseded packet needs a later attempt that replaced it.`,
+    );
+    return state;
+  }
+  const dropFacts = new Set(
+    named.flatMap((entry) => entry.proposedFacts.map((fact) => fact.factId)),
+  );
+  const dropped = state.evidence.filter(
+    (item) => item.subjectId === subjectId && dropFacts.has(item.fact.factId),
+  );
+  notes.push(
+    `${named.length === 1 ? 'Packet' : 'Packets'} ${named.map((entry) => entry.packetId).join(', ')} ${named.length === 1 ? 'was' : 'were'} replaced by a later attempt at ${subjectId} and set aside with ${dropped.length} evidence ${dropped.length === 1 ? 'item' : 'items'}; ${named.length === 1 ? 'it was' : 'they were'} not verified.`,
+  );
+  const droppedIds = new Set(dropped.map((item) => item.evidenceId));
+  return {
+    ...state,
+    packets: state.packets.filter((entry) => !named.includes(entry)),
+    evidence: state.evidence.filter((item) => !droppedIds.has(item.evidenceId)),
+  };
+}
+
 /** Status-form, substantive-negative, and value-anchor checks for one packet. */
 function verifyPacketClaims(
   packet: ResearchPacket,
@@ -867,7 +920,7 @@ function verifyPacketClaims(
       const wanted = normalizeQuoted(value);
       const carries = (entry: CandidateOutcome): boolean => {
         const factValue = normalizeQuoted(entry.fact.value);
-        return factValue === wanted || (wanted !== '' && factValue.includes(wanted));
+        return wanted !== '' && carriesValue(factValue, wanted);
       };
       const carrying = candidates.filter(carries);
       const carryingUnreviewed = unreviewed.filter(carries);
@@ -882,7 +935,7 @@ function verifyPacketClaims(
           const wantedItem = normalizeQuoted(item);
           const itemCarriers = candidates.filter((entry) => {
             const factValue = normalizeQuoted(entry.fact.value);
-            return factValue === wantedItem || factValue.includes(wantedItem);
+            return carriesValue(factValue, wantedItem);
           });
           if (itemCarriers.length === 0) missing.push(item);
           for (const entry of itemCarriers) anchors.add(entry);
@@ -1266,7 +1319,7 @@ function verifyCandidate(
     return candidate('unsupported', false);
   }
   add('verbatim', 'passage-support', true, `the passage is a verbatim quote of ${locator}.`);
-  if (!passage.includes(normalizeQuoted(fact.value))) {
+  if (!carriesValue(passage, normalizeQuoted(fact.value))) {
     add(
       'value',
       'passage-support',
@@ -1421,7 +1474,12 @@ function checkTypedValue(
         : `typed value kind ${value.kind} has no deterministic text form; a support review is required before it can pass.`,
     };
   }
-  const contained = passage.includes(normalizeQuoted(textForm));
+  // A number is found as a number: "10,000" states 10000, and "10" does
+  // not state 1. Text and dates must stand as whole tokens of the passage.
+  const contained =
+    value.kind === 'number'
+      ? containsNumber(passage, value.value)
+      : carriesValue(passage, normalizeQuoted(textForm));
   return {
     passed: contained,
     verdictIfFailed: 'unsupported',
@@ -1596,7 +1654,14 @@ function verifyTaskClaimsChecked(
   const rederiverIdentity: SupportReviewerIdentity | null = rederiver
     ? { name: rederiver.name, version: rederiver.version }
     : null;
-  const verifierOptions = { typedValueMappings, reviewer, recordReader, rederiver };
+  const supersededPacketIds = [...new Set(options.supersededPacketIds ?? [])].sort();
+  const verifierOptions = {
+    typedValueMappings,
+    reviewer,
+    recordReader,
+    rederiver,
+    supersededPacketIds,
+  };
   const subjects = [...subjectIds]
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
     .map((subjectId) => verifySubjectClaims(subjectId, support, verifierOptions));
@@ -1652,6 +1717,7 @@ function verifyTaskClaimsChecked(
       reviewer: reviewerIdentity,
       recordReader: recordReaderIdentity,
       rederiver: rederiverIdentity,
+      supersededPacketIds,
       verifiedOn: options.verifiedOn,
     }),
     taskId: options.taskId,
@@ -1662,6 +1728,7 @@ function verifyTaskClaimsChecked(
     reviewer: reviewerIdentity,
     ...(recordReaderIdentity !== null ? { recordReader: recordReaderIdentity } : {}),
     ...(rederiverIdentity !== null ? { rederiver: rederiverIdentity } : {}),
+    ...(supersededPacketIds.length > 0 ? { supersededPacketIds } : {}),
     verifiedOn: options.verifiedOn,
     subjects,
     counts,
