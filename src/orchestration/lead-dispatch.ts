@@ -272,7 +272,14 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
     );
     const before = budget?.requests ?? 0;
     try {
-      const result = await launchSpecialist(runtime, LEAD_ROLE, { ...draft, limits });
+      const result = await launchSpecialist(runtime, LEAD_ROLE, {
+        ...draft,
+        limits,
+        // PB-074: the launch's execution id (the Lead step's own convention),
+        // so the runtime's turn and tool-call observations nest under this
+        // launch's span in a trace. Never sent to the provider.
+        loopTag: `lead:${input.step.fieldId}:attempt-${input.step.attempts}`,
+      });
       budget?.noteLaunch(budget.requests > before);
       return result;
     } catch (cause) {

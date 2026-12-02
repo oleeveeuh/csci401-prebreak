@@ -140,6 +140,13 @@ export interface SubagentRequest {
   limits: SubagentLimits;
   /** When present, the adapter attempts to parse finalText as JSON and validate it. */
   outputSchema?: z.ZodType<unknown>;
+  /**
+   * PB-074: optional stable correlation tag echoed on the runtime's
+   * tool-loop observations (ClaudeLoopObservation.loopTag), so a caller can
+   * nest a launch's turns and tool calls under that launch's execution in a
+   * trace. Never sent to the provider, never logged, never validated.
+   */
+  loopTag?: string;
 }
 
 /**
