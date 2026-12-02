@@ -362,12 +362,14 @@ the inputs the evaluation runner gives it:
 (PB-059's rule). Each fact naming one item is checked as that one-item list
 on its own line, and the reviewer is shown that one item; only a fact quoting
 the whole list is checked against the whole list. Each item verifies on its
-own. The field itself does not yet: the verifier anchors a packet's value by
-comparing it as text with its facts' values, and an agent's list packet holds
-a JSON list that no single item fact carries. That rule belongs to the
-verifier and is left for its own card; until then a list an agent found ends
-`unsupported` with the note "the packet value is not carried by any proposed
-fact", while its result finding still compiles (PB-070).
+own, and so does the field: for a list field whose packet value is a JSON
+list that no one fact carries whole, the verifier anchors each item instead.
+Every item must be carried by its own reviewed fact (a fact that states a
+value and is not set aside); an item no such fact carries fails the anchor
+and the field is `unsupported`. The field's verdict is then the worst of its
+facts' verdicts, so one item that fails review holds the whole list back. A
+field of any other kind is still anchored as text, even when its value looks
+like JSON.
 
 ### What stops a run
 
