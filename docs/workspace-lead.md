@@ -438,8 +438,23 @@ compiled is moved back to `remaining` in coverage (through `reopenFields`,
 then finalization), because the export requires every completed field to
 carry a finding. The result's summary lists every remaining field with its
 reason, and so do the run's `compilationLimitations` and receipt. A run
-with nothing compiled saves no result. A resumed run reopens remaining
-fields, so an uncompiled field can be researched again.
+with nothing compiled saves no result.
+
+**Resuming a stopped run.** At the end of every run, each unfinished field
+is marked `remaining`. A resumed run first reopens the fields the earlier
+run stopped on rather than finished: a field whose step is still `planned`
+(the run's caps stopped before launching it) or `done` (its finding did not
+compile), as long as it has attempts left. Each goes back to `pending` and
+`planned`, the plan records the revision, and the run's
+`reopenedFieldIds` names them. A field dropped after its last attempt stays
+dropped; `retryField` is still the way to grant it another attempt.
+
+**Retried fields compile and verify from the adopted packet.** The evidence
+store keeps every attempt's facts. The result compiles only the facts of the
+packet the run adopted (its latest attempt), and verification is told which
+earlier packets that attempt replaced (`supersededPacketIds`), so an audit
+correction's new value is neither blocked by the old one nor left
+unverifiable.
 
 ### Scoring a run (PB-075)
 
