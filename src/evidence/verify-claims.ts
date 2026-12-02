@@ -871,6 +871,39 @@ function verifyPacketClaims(
       };
       const carrying = candidates.filter(carries);
       const carryingUnreviewed = unreviewed.filter(carries);
+      // A list value is a JSON array, and its items are read from different
+      // lines, so no one fact carries the whole list. Each item must then be
+      // carried by its own reviewed fact, and the verdict follows all of them.
+      const items = carrying.length === 0 ? listItems(field, value) : undefined;
+      if (items !== undefined) {
+        const missing: string[] = [];
+        const anchors = new Set<CandidateOutcome>();
+        for (const item of items) {
+          const wantedItem = normalizeQuoted(item);
+          const itemCarriers = candidates.filter((entry) => {
+            const factValue = normalizeQuoted(entry.fact.value);
+            return factValue === wantedItem || factValue.includes(wantedItem);
+          });
+          if (itemCarriers.length === 0) missing.push(item);
+          for (const entry of itemCarriers) anchors.add(entry);
+        }
+        if (missing.length > 0) {
+          add(
+            'value-anchor',
+            false,
+            `the packet list has ${missing.length === 1 ? 'an item' : 'items'} no reviewed fact carries (${missing.map((item) => JSON.stringify(item)).join(', ')}); nothing verifies ${missing.length === 1 ? 'it' : 'them'}.`,
+          );
+          break;
+        }
+        const anchored = [...anchors];
+        add(
+          'value-anchor',
+          true,
+          `each of the packet list's ${items.length} items restates a proposed fact (${anchored.map((entry) => entry.fact.factId).join(', ')}); its verdict follows their verification.`,
+        );
+        anchorSignals.push(...anchored.map((entry) => entry.result.verdict));
+        break;
+      }
       if (carrying.length === 0 && carryingUnreviewed.length > 0) {
         // PB-057: a packet value anchored only in quotations that claim no
         // value rests on nothing that was reviewed, so nothing verifies it.
@@ -918,6 +951,29 @@ function verifyPacketClaims(
     }
   }
   return { checks: result, anchorSignals, failureSignals };
+}
+
+/**
+ * The items of a list field's packet value, when it is a JSON array of
+ * nonblank strings with at least one item; otherwise undefined, and the
+ * value is anchored as text like any other.
+ */
+function listItems(field: CatalogField | undefined, value: string): string[] | undefined {
+  if (field?.valueKind !== 'list') return undefined;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    return undefined;
+  }
+  if (
+    !Array.isArray(parsed) ||
+    parsed.length === 0 ||
+    !parsed.every((item) => typeof item === 'string' && normalizeQuoted(item) !== '')
+  ) {
+    return undefined;
+  }
+  return parsed as string[];
 }
 
 /** Verify one conflict record: both sides verified AND genuinely different. */

@@ -777,16 +777,14 @@ describe('PB-066: the Lead loop driver', () => {
     expect(record.recordReader).toBeUndefined();
     expect(subject(ZONING_NAME).verdict).toBe('verified');
     expect(subject(HEIGHT).verdict).toBe('verified');
-    // Every list item verifies on its own line. The field does not: the
-    // verifier's packet anchor compares the packet's value, a JSON list, as
-    // text with each fact's value, and no single item carries the whole
-    // list. That rule is the verifier's own and is not changed here.
+    // Every list item verifies on its own line, and so does the field: each
+    // item of the packet's JSON list is anchored in its own reviewed fact.
     const uses = subject(USES);
     expect(uses.candidates.map((c) => c.verdict)).toEqual(['verified', 'verified']);
-    expect(uses.verdict).toBe('unsupported');
-    expect(uses.checks.map((c) => c.note)).toContain(
-      'the packet value is not carried by any proposed fact; nothing verifies it.',
-    );
+    expect(uses.verdict).toBe('verified');
+    expect(uses.checks.find((c) => c.checkId.endsWith('value-anchor'))).toMatchObject({
+      passed: true,
+    });
 
     const byField = (fieldId: string) => reviewed.filter((r) => r.fieldId === fieldId);
     // The number is checked as the number 35, and the reviewer is shown that value.
@@ -810,6 +808,97 @@ describe('PB-066: the Lead loop driver', () => {
       ['Farmworker housing', { kind: 'list', value: ['Farmworker housing'] }],
       ['Single-family dwelling', { kind: 'list', value: ['Single-family dwelling'] }],
     ]);
+  });
+
+  it('PB-073 follow-up: a list verifies only when every item is carried by a fact that verified', async () => {
+    const run = async (
+      taskId: string,
+      items: string[],
+      rejects: string | undefined,
+    ): Promise<ReturnType<typeof parseClaimVerificationRecord>['subjects'][number]> => {
+      const { ws, bundle } = buildWorkspace(taskId, [USES], TYPED_LINES);
+      currentWorkspace = ws;
+      const { runtime } = typedRuntime(taskId, ws, {
+        [USES]: {
+          value: JSON.stringify(items),
+          facts: [
+            { value: 'Single-family dwelling', line: 3 },
+            { value: 'Farmworker housing', line: 4 },
+          ],
+        },
+      });
+      const result = await runLeadResearch(ws, {
+        runtime,
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: {
+          name: 'one-rejection',
+          version: '1',
+          reviewSupport: (request: PassageSupportRequest) =>
+            request.passage === rejects
+              ? { outcome: 'insufficient' as const, rationale: 'stub' }
+              : { outcome: 'supports' as const, rationale: 'stub' },
+        },
+        verifiedOn: ON,
+      });
+      const record = parseClaimVerificationRecord(
+        readArtifactJson(ws, result.verificationPath!) as unknown,
+      );
+      return record.subjects.find((s) => s.subjectId === USES)!;
+    };
+
+    // One item whose own fact fails review holds the whole list back.
+    const rejected = await run(
+      'pb073-list-one-rejected',
+      ['Single-family dwelling', 'Farmworker housing'],
+      'Farmworker housing',
+    );
+    expect(rejected.verdict).not.toBe('verified');
+    expect(rejected.verdict).toBe(
+      rejected.candidates.find((c) => c.verdict !== 'verified')!.verdict,
+    );
+
+    // An item no fact carries is not anchored, so nothing verifies the list.
+    const unanchored = await run(
+      'pb073-list-unanchored-item',
+      ['Single-family dwelling', 'Farmworker housing', 'Duplex'],
+      undefined,
+    );
+    expect(unanchored.verdict).toBe('unsupported');
+
+    // Only a list field is anchored per item: a text field whose value
+    // happens to be JSON is still anchored as text.
+    const taskId = 'pb073-json-not-a-list';
+    const { ws, bundle } = buildWorkspace(taskId, [HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [HEIGHT]: { value: JSON.stringify(['35 feet']), facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: {
+        name: 'supports',
+        version: '1',
+        reviewSupport: () => ({ outcome: 'supports' as const, rationale: 'stub' }),
+      },
+      verifiedOn: ON,
+    });
+    const height = parseClaimVerificationRecord(
+      readArtifactJson(ws, result.verificationPath!) as unknown,
+    ).subjects.find((s) => s.subjectId === HEIGHT)!;
+    expect(height.verdict).toBe('unsupported');
+    expect(unanchored.checks.find((c) => c.checkId.endsWith('value-anchor'))).toMatchObject({
+      passed: false,
+      note: 'the packet list has an item no reviewed fact carries ("Duplex"); nothing verifies it.',
+    });
   });
 
   it('PB-073: hands an injected saved-record reader to verification', async () => {
