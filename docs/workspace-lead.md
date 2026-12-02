@@ -395,6 +395,13 @@ reason, and so do the run's `compilationLimitations` and receipt. A run
 with nothing compiled saves no result. A resumed run reopens remaining
 fields, so an uncompiled field can be researched again.
 
+### Scoring a run (PB-075)
+
+`node scripts/score-lead-run.mjs <workspace> [reference.json]` scores the
+saved result with the evaluation runs' scorer, through the receipt's
+`researchResultPath` and `verificationPath`, and lists where each answer's
+source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
+
 ### Known limits
 
 - Only `evidenced` packets compile. A completed field whose packet is
