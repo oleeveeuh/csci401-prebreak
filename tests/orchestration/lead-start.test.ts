@@ -142,34 +142,40 @@ describe('PB-074: a workspace from a request file', () => {
 });
 
 describe('PB-074: the CLI begins from a request file', () => {
-  it('creates the workspace and prints the plan; a second run refuses to overwrite', () => {
-    const root = roots.newRoot();
-    const requestPath = writeRequest(root);
-    const env = { ...process.env };
-    delete env['ANTHROPIC_API_KEY'];
-    const first = spawnSync(
-      process.execPath,
-      [resolve('scripts/run-lead-research.mjs'), root, '--request', requestPath, '--dry-run'],
-      { encoding: 'utf8', env, timeout: 120_000 },
-    );
-    expect(first.status).toBe(0);
-    expect(first.stdout).toContain(`task ${TASK_ID}`);
-    expect(first.stdout).toContain('Nothing was sent');
-    expect(first.stdout).toContain(FIELDS[0]!);
-    expect(
-      existsSync(join(root, `task-${createHash('sha256').update(TASK_ID).digest('hex')}`)),
-    ).toBe(true);
+  // The script imports the built dist/; CI tests before it builds, so the
+  // spawn tests run only when a build is present (the PB-069 convention).
+  const HAS_BUILD = existsSync(resolve('dist/orchestration/lead-command.js'));
+  it.skipIf(!HAS_BUILD)(
+    'creates the workspace and prints the plan; a second run refuses to overwrite',
+    () => {
+      const root = roots.newRoot();
+      const requestPath = writeRequest(root);
+      const env = { ...process.env };
+      delete env['ANTHROPIC_API_KEY'];
+      const first = spawnSync(
+        process.execPath,
+        [resolve('scripts/run-lead-research.mjs'), root, '--request', requestPath, '--dry-run'],
+        { encoding: 'utf8', env, timeout: 120_000 },
+      );
+      expect(first.status).toBe(0);
+      expect(first.stdout).toContain(`task ${TASK_ID}`);
+      expect(first.stdout).toContain('Nothing was sent');
+      expect(first.stdout).toContain(FIELDS[0]!);
+      expect(
+        existsSync(join(root, `task-${createHash('sha256').update(TASK_ID).digest('hex')}`)),
+      ).toBe(true);
 
-    const second = spawnSync(
-      process.execPath,
-      [resolve('scripts/run-lead-research.mjs'), root, '--request', requestPath, '--dry-run'],
-      { encoding: 'utf8', env, timeout: 120_000 },
-    );
-    expect(second.status).toBe(2);
-    expect(second.stderr).toContain('already exists');
-  });
+      const second = spawnSync(
+        process.execPath,
+        [resolve('scripts/run-lead-research.mjs'), root, '--request', requestPath, '--dry-run'],
+        { encoding: 'utf8', env, timeout: 120_000 },
+      );
+      expect(second.status).toBe(2);
+      expect(second.stderr).toContain('already exists');
+    },
+  );
 
-  it('a missing root or request file is refused before anything runs', () => {
+  it.skipIf(!HAS_BUILD)('a missing root or request file is refused before anything runs', () => {
     const root = roots.newRoot();
     const env = { ...process.env };
     delete env['ANTHROPIC_API_KEY'];
