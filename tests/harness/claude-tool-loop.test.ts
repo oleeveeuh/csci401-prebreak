@@ -300,8 +300,10 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       2,
     ],
     [
-      'total-token limit of 110',
-      { ...LIMITS, maxTotalTokens: 110 },
+      // Turn 1 reserves 4,698 tokens and spends 110, so turn 2's reservation
+      // no longer fits: it is refused before it is sent (review fix).
+      'total-token limit of 4750',
+      { ...LIMITS, maxTotalTokens: 4750 },
       [
         turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })]),
         turn(2, [toolUse('toolu_2', 'lookup_planning', { query: 'b' })]),
@@ -310,8 +312,10 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       1,
     ],
     [
-      'cost limit of $0.0003',
-      { ...LIMITS, maxTotalCostUsd: 0.0003 },
+      // Turn 1 reserves $0.02578; what it spent plus turn 2's reservation
+      // does not fit, so turn 2 is refused before it is sent (review fix).
+      'cost limit of $0.026',
+      { ...LIMITS, maxTotalCostUsd: 0.026 },
       [
         turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })]),
         turn(2, [toolUse('toolu_2', 'lookup_planning', { query: 'b' })]),

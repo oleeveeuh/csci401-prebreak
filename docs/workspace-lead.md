@@ -392,7 +392,9 @@ it (`RunBudgetRefusal`: its reservation does not fit the run's remaining
 budget or the adapter's request and cost caps) also undoes its attempt, and
 the run stops as `budget-exhausted` with the field remaining (PB-071).
 Before, the field was retried with the next role, dropped, and the run
-reported `finished`.
+reported `finished`. A refusal partway through a launch, after earlier turns
+were sent and paid for, carries their usage (`usageSoFar`); that attempt
+counts, and the run still stops as `budget-exhausted`.
 
 ### The receipt
 
@@ -443,8 +445,10 @@ with nothing compiled saves no result.
 **Resuming a stopped run.** At the end of every run, each unfinished field
 is marked `remaining`. A resumed run first reopens the fields the earlier
 run stopped on rather than finished: a field whose step is still `planned`
-(the run's caps stopped before launching it) or `done` (its finding did not
-compile), as long as it has attempts left. Each goes back to `pending` and
+(the driver's caps stopped before launching it), `done` (its finding did not
+compile), or `dropped` by a budget stop (which drops every open step), as
+long as it has attempts left. A step is otherwise dropped only once its
+attempts are spent. Each goes back to `pending` and
 `planned`, the plan records the revision, and the run's
 `reopenedFieldIds` names them. A field dropped after its last attempt stays
 dropped; `retryField` is still the way to grant it another attempt.
