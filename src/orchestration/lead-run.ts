@@ -434,11 +434,13 @@ function compilePreparedInput(
  * than finished. At the end of a run every unfinished field is marked
  * remaining in coverage, so the next run's reconciliation would read them
  * as final and drop them. A field is stopped, not final, when coverage says
- * remaining but its step was never dropped: still planned (the run's caps
- * stopped before launching it) or done (its finding did not compile,
- * PB-070). Each such field with attempts left goes back to pending and
- * planned, within its own attempt limit; a dropped field stays dropped.
- * Returns the reopened field IDs (none for a fresh run).
+ * remaining and its step still has attempts left: still planned (the
+ * driver's caps stopped before launching it), done (its finding did not
+ * compile, PB-070), or dropped by a budget stop (which drops every open
+ * step, attempts left or not). A step is otherwise dropped only once its
+ * attempts are spent, and such a field stays dropped. Each reopened field
+ * goes back to pending and planned, within its own attempt limit. Returns
+ * the reopened field IDs (none for a fresh run).
  */
 function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] {
   const plan = readLeadPlan(workspacePath);
@@ -450,7 +452,7 @@ function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] 
   const stopped = plan.steps.filter(
     (step) =>
       remaining.has(step.fieldId) &&
-      (step.status === 'planned' || step.status === 'done') &&
+      (step.status === 'planned' || step.status === 'done' || step.status === 'dropped') &&
       step.attempts < stepMaxAttempts(step, plan),
   );
   if (stopped.length === 0) return [];

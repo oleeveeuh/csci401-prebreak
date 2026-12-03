@@ -62,6 +62,9 @@ import {
   type UsageSnapshot,
 } from './types.js';
 
+/** Dollar amounts kept to nine decimals, so repeated sums do not drift. */
+const roundUsd = (value: number): number => Math.round(value * 1e9) / 1e9;
+
 /**
  * The run-level budget the adapter reports to. PB-014's BudgetController
  * satisfies this structurally; the adapter does not import orchestration code.
@@ -339,6 +342,13 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
   private closed = false;
   private requests = 0;
   private reservedUsd = 0;
+  /**
+   * Reservations of requests sent but not yet charged to the run budget.
+   * The budget learns a request's cost only after its reply, so requests in
+   * flight together are subtracted from what the budget says remains: two
+   * concurrent launches cannot both spend the same allowance.
+   */
+  private inFlight = { costUsd: 0, tokens: 0 };
   private readonly active = new Set<AbortController>();
 
   constructor(
@@ -595,6 +605,25 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         throw stopForLimit(`total-token limit of ${limits.maxTotalTokens}`);
       if (totals.estimatedCostUsd >= limits.maxTotalCostUsd)
         throw stopForLimit(`cost limit of $${limits.maxTotalCostUsd}`);
+      // The next turn must fit what the launch has left at its reservation,
+      // not only start under the limit: a turn may cost up to its reservation.
+      const inputBasis = JSON.stringify(messages) + JSON.stringify(tools);
+      const nextReserve = claudeRequestEstimate(model, request.systemPrompt, inputBasis, maxTokens);
+      const nextTokens = claudeReservedTokens(request.systemPrompt, inputBasis, maxTokens);
+      if (totals.estimatedCostUsd + nextReserve > limits.maxTotalCostUsd)
+        throw stopForLimit(
+          `cost limit of $${limits.maxTotalCostUsd}: the next turn reserves $${roundUsd(nextReserve)} and $${roundUsd(totals.estimatedCostUsd)} is spent`,
+        );
+      if (
+        totals.inputTokens +
+          totals.outputTokens +
+          nextTokens.inputTokens +
+          nextTokens.outputTokens >
+        limits.maxTotalTokens
+      )
+        throw stopForLimit(
+          `total-token limit of ${limits.maxTotalTokens}: the next turn reserves ${nextTokens.inputTokens + nextTokens.outputTokens} tokens`,
+        );
 
       // PB-074: the turn's input bytes, computed only for the observer (the
       // same three strings requestTurn caps and reserves on).
@@ -626,7 +655,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
           // conversation (system, tools, and all messages so far); an
           // overflowing conversation is refused, never truncated (PB-062).
           // The system prompt itself is counted once, by requestTurn.
-          inputBasis: JSON.stringify(messages) + JSON.stringify(tools),
+          inputBasis,
           messages,
           tools,
           accept: (reply, ctx) => {
@@ -683,6 +712,16 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
                 : 'subagent-failed',
           usage: usageSoFar(),
         });
+        // A run-budget refusal after earlier turns were sent is not a launch
+        // that sent nothing: it carries what the launch already spent, so the
+        // caller counts the attempt instead of undoing it.
+        if (cause instanceof RunBudgetRefusal && turns > 0 && cause.usageSoFar === undefined) {
+          throw new RunBudgetRefusal(
+            `${cause.message}; ${turns} earlier ${turns === 1 ? 'turn was' : 'turns were'} already sent in this launch`,
+            sessionId,
+            usageSoFar(),
+          );
+        }
         throw cause;
       }
       this.observeLoop({
@@ -930,8 +969,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       const remaining = this.options.budget.remaining();
       elapsedLimit = Math.min(elapsedLimit, Math.floor(remaining.maxElapsedMs));
       if (
-        remaining.maxEstimatedCostUsd < reserve ||
-        remaining.maxTokens < reserved.inputTokens + reserved.outputTokens ||
+        remaining.maxEstimatedCostUsd - this.inFlight.costUsd < reserve ||
+        remaining.maxTokens - this.inFlight.tokens < reserved.inputTokens + reserved.outputTokens ||
         elapsedLimit <= 0
       ) {
         throw new RunBudgetRefusal(
@@ -959,6 +998,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     });
     this.requests += 1;
     this.reservedUsd += reserve;
+    const inFlightTokens = reserved.inputTokens + reserved.outputTokens;
+    this.inFlight = {
+      costUsd: roundUsd(this.inFlight.costUsd + reserve),
+      tokens: this.inFlight.tokens + inFlightTokens,
+    };
     const startedAt = Date.now();
     const controller = new AbortController();
     this.active.add(controller);
@@ -1070,6 +1114,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     } finally {
       clearTimeout(timeout);
       this.active.delete(controller);
+      // Released as the budget is charged, just below.
+      this.inFlight = {
+        costUsd: Math.max(0, roundUsd(this.inFlight.costUsd - reserve)),
+        tokens: Math.max(0, this.inFlight.tokens - inFlightTokens),
+      };
     }
     // Whatever happened, the run budget learns what this request cost.
     const budgetError = this.recordInBudget(usage, reserve, reserved, startedAt);

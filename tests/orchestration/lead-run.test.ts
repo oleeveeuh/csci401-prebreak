@@ -847,6 +847,77 @@ describe('PB-066: the Lead loop driver', () => {
     expect(launched).toHaveLength(2);
     expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
     expect(result.researchResultPath).toBeUndefined();
+    // Nothing was sent for the refused launch, so its attempt is undone (the
+    // stop drops the open step; a resumed run reopens it, attempts left).
+    const refused = readLeadPlan(ws)!.steps.find((step) => step.fieldId === APN)!;
+    expect(refused).toMatchObject({ status: 'dropped', attempts: 0 });
+    const history = readLeadPlan(ws)!.history.flatMap((entry) => entry.changes);
+    expect(history).toContain(
+      `${APN}: the run budget cannot pay for the launch; the attempt is undone`,
+    );
+
+    // Resumed with room in the budget, the stopped field is researched.
+    const again = scriptedRuntime(taskId);
+    const resumed = await runLeadResearch(ws, {
+      runtime: again.runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(resumed.reopenedFieldIds).toEqual([APN]);
+    expect(again.launches.map((launch) => launch.task.match(/Field: (\S+)\./)?.[1])).toEqual([APN]);
+    expect(resumed.outcome).toBe('finished');
+  });
+
+  it('review fix: a refusal partway through a launch keeps the attempt it paid for', async () => {
+    const taskId = 'review-midlaunch-refusal';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME]);
+    currentWorkspace = ws;
+    const { runtime: base } = scriptedRuntime(taskId);
+    const runtime: HarnessRuntime = {
+      ...base,
+      get tools() {
+        return base.tools;
+      },
+      get denials() {
+        return base.denials;
+      },
+      async launchSubagent(): Promise<SubagentResult> {
+        // Two turns were sent and paid for; the third did not fit.
+        throw new RunBudgetRefusal(
+          'Claude request exceeds the remaining run budget (PB-014); nothing was sent; 2 earlier turns were already sent in this launch',
+          'claude-session',
+          {
+            inputTokens: 14_000,
+            outputTokens: 1_000,
+            toolCalls: 4,
+            elapsedMs: 20,
+            estimatedCostUsd: 4,
+          },
+        );
+      },
+    };
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('budget-exhausted');
+    const step = readLeadPlan(ws)!.steps.find((entry) => entry.fieldId === ZONING_NAME)!;
+    expect(step.attempts).toBe(1);
+    const history = readLeadPlan(ws)!.history.flatMap((entry) => entry.changes);
+    expect(history.join('\n')).toContain(
+      `${ZONING_NAME}: the run budget ran out partway through the launch; the attempt counts`,
+    );
   });
 
   it('PB-073: verifies a number as its typed value, reviews a whole-passage quotation, and checks a list per item', async () => {

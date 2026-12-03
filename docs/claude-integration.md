@@ -95,6 +95,10 @@ and its usage extraction is untested against a model.
   deadline). Each is checked before the turn or tool call it would allow, and
   reaching one stops the loop with a `budget-exceeded` failure that carries
   the usage spent so far — the run budget holds every turn's measured usage.
+  `maxTotalCostUsd` and `maxTotalTokens` hold at the next turn's
+  reservation: a turn is sent only when what the launch has spent plus that
+  turn's reservation fits, so a launch never ends a whole turn over its limit
+  (before the code review fix it only had to start under it).
   `maxToolCalls` counts the `tool_use` blocks processed (executed or denied
   alike), so a denial loop cannot spin either. A tool call itself runs under
   the launch's remaining wall clock, so a hung tool stops at the deadline
@@ -118,10 +122,12 @@ and its usage extraction is untested against a model.
   each turn is recorded once, there, and its `remaining()` reports no room
   once the authorization's `maxRequests` model requests are spent, which
   makes the adapter refuse the next request before sending it. The runtime's
-  own `reservedCostUsd` keeps summing reservations (never refunded) against
-  `maxTotalCostUsd`; with tool loops that sum, not the measured spend, is
-  what usually ends a run first (see PB-069's cost arithmetic in
-  `lead-launch-limits.ts`).
+  own `reservedCostUsd` counts against `maxTotalCostUsd`: each request is
+  reserved before it is sent and, since PB-072, settled to its measured cost
+  once the provider reports usage (a request with no reported usage keeps its
+  reservation). A refusal partway through a launch, after earlier turns were
+  sent, carries their usage (`RunBudgetRefusal.usageSoFar`), so the caller
+  can tell spent work from a launch that sent nothing.
 - The `maxInputBytes` cap applies before every turn to the system prompt, the
   tool definitions, and the whole message history. **Decision recorded
   (PB-062): an overflowing conversation is refused (`budget-exceeded`),
@@ -153,10 +159,11 @@ Preflight reserves one token per UTF-8 input byte plus 1,024 framing tokens at
 twice the input rate, plus the output cap. This is a conservative estimate,
 not a tokenizer guarantee, provider-side dollar cap, or a limit on other users
 of the team's shared key. Reservations and request counts are charged
-synchronously before HTTP, so concurrent calls cannot reuse an allowance.
-Reservations are not refunded automatically, including after invalid responses,
-HTTP errors, and timeouts. Unknown usage is never counted as zero. Measured
-cost above the reservation raises the accounting and rejects the response.
+synchronously before HTTP, so concurrent calls cannot reuse the runtime's own
+allowance. A reservation is settled to the measured cost when the provider
+reports usage, and kept when it does not (invalid responses, HTTP errors,
+timeouts). Unknown usage is never counted as zero. Measured cost above the
+reservation raises the accounting and rejects the response.
 
 ### Run budget (PB-014)
 
@@ -165,7 +172,12 @@ Pass a `budget` (PB-014's `BudgetController`, or anything with its
 checked against it before anything is sent: the reservation must fit the
 remaining cost and tokens, and the request's timeout is clamped to the
 remaining elapsed time, refusing when none is left (`budget-exceeded`,
-nothing sent, nothing recorded). After the request the budget learns what it
+nothing sent, nothing recorded). The run budget learns a request's cost only
+after its reply, so the runtime also subtracts the reservations of its
+requests still in flight: launches running at once on one runtime (case
+scouts use `Promise.all`) cannot all pass the check against the same
+remaining budget. Runtimes sharing one budget do not see each other's
+requests in flight. After the request the budget learns what it
 cost: the provider's measured tokens and estimated cost when it reported
 usage, otherwise the reservation's token counts and cost. Unknown usage is
 never recorded as zero. A valid response whose recording still crosses a run

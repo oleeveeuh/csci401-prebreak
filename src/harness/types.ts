@@ -370,8 +370,15 @@ export class HarnessRuntimeError extends Error {
  * as budget-exhausted rather than retrying the field (PB-071).
  */
 export class RunBudgetRefusal extends HarnessRuntimeError {
-  constructor(message: string, sessionId?: string) {
+  /**
+   * What the launch had already sent and spent when a later request was
+   * refused; absent when the refusal came before anything was sent.
+   */
+  readonly usageSoFar: UsageSnapshot | undefined;
+
+  constructor(message: string, sessionId?: string, usageSoFar?: UsageSnapshot) {
     super(message, 'budget-exceeded', sessionId);
     this.name = 'RunBudgetRefusal';
+    this.usageSoFar = usageSoFar;
   }
 }
