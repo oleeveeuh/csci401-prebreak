@@ -53,11 +53,13 @@ import {
   readFileSync,
   readdirSync,
   renameSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { z } from 'zod';
+import { stableStringify } from '../schemas/document-research.js';
 import { extractWorkspaceDocuments, type DocumentExtraction } from '../documents/extraction.js';
 import { readCapturedManifest } from '../orchestration/source-capture.js';
 import { CAPTURED_MANIFEST_PATH, capturedSourcesForRecord } from '../schemas/source-capture.js';
@@ -468,6 +470,14 @@ export interface RunEvaluationCaseOptions {
     authorization: unknown;
     /** Bytes of the authorization file, for its hash; the parsed object alone otherwise. */
     authorizationBytes?: Buffer | string;
+    /**
+     * The ledger of authorizations that paid for a live run: one file per
+     * authorization, in a directory that does not depend on outputRoot, so
+     * changing --out cannot make a spent authorization look unused. The CLI
+     * always passes one. Without it only outputRoot's case directory is
+     * checked.
+     */
+    ledgerDir?: string;
     provider: { adapter: { name: string; version: string; profile: string }; models: string[] };
     budget?: EvaluationBudgetView;
     /**
@@ -702,6 +712,7 @@ export async function runEvaluationCase(
   // Live mode is refused before any directory exists.
   let authorization: LiveAuthorization | null = null;
   let authorizationSha256: string | null = null;
+  let authorizationId: string | null = null;
   if (options.mode === 'live') {
     if (options.live === undefined) {
       throw new LiveModeRefused(
@@ -719,6 +730,15 @@ export async function runEvaluationCase(
         `the authorization is for case ${parsed.data.caseId}, not ${loaded.caseId}`,
       );
     }
+    // The authorization's date is checked against the clock, not only the
+    // run date, which the caller sets (--run-date): a past authorization
+    // cannot be replayed by naming its date.
+    const today = pacificDate(clock());
+    if (parsed.data.date !== today) {
+      throw new LiveModeRefused(
+        `the authorization is dated ${parsed.data.date}, but today (Pacific) is ${today}; a live run happens on the date its authorization approves. Nothing was run`,
+      );
+    }
     // PB-053: the authorization's date is the run date it approves.
     if (parsed.data.date !== runDate) {
       throw new LiveModeRefused(
@@ -729,6 +749,9 @@ export async function runEvaluationCase(
     authorizationSha256 = sha256Of(
       options.live.authorizationBytes ?? JSON.stringify(options.live.authorization),
     );
+    // What identifies an authorization for reuse: its parsed contents, so
+    // reformatting the file (whitespace, key order) does not make it new.
+    authorizationId = sha256Of(stableStringify(parsed.data));
   } else if (options.live !== undefined) {
     throw new LiveModeRefused('a dry run takes no live runtime; drop `live` or set mode to live');
   }
@@ -755,31 +778,74 @@ export async function runEvaluationCase(
   // blocks the next one unless the caller passes allowRerun, and one
   // authorization never pays for two runs, override or not. The guard reads
   // the case directory, not the new run's, since every run gets a new one.
+  const ledgerDir = options.mode === 'live' ? options.live?.ledgerDir : undefined;
+  const claimPath =
+    ledgerDir !== undefined && authorizationId !== null
+      ? join(resolve(ledgerDir), `${authorizationId}.json`)
+      : undefined;
   if (authorizationSha256 !== null) {
     const spentRuns: string[] = [];
+    if (ledgerDir !== undefined) {
+      for (const entry of readLedger(resolve(ledgerDir))) {
+        if (entry.authorizationId === authorizationId) {
+          throw new LiveModeRefused(
+            `this authorization already paid for live run ${entry.runId ?? '(unnamed)'} under ${entry.outputRoot}, recorded in ${entry.path}; a further paid run needs a new authorization. Nothing was run`,
+          );
+        }
+        if (entry.caseId === loaded.caseId && entry.runId !== undefined) {
+          spentRuns.push(entry.runId);
+        }
+      }
+    }
     for (const priorId of priorRunIds) {
       const priorAttempt = join(caseRoot, priorId, 'live-attempt.json');
       if (!existsSync(priorAttempt)) continue;
       let used: unknown;
+      let usedId: unknown;
       try {
-        used = (JSON.parse(readFileSync(priorAttempt, 'utf8')) as { authorizationSha256?: unknown })
-          .authorizationSha256;
+        const prior = JSON.parse(readFileSync(priorAttempt, 'utf8')) as {
+          authorizationSha256?: unknown;
+          authorizationId?: unknown;
+        };
+        used = prior.authorizationSha256;
+        usedId = prior.authorizationId;
       } catch {
         throw new LiveModeRefused(
           `run ${priorId} has an unreadable live-attempt.json, so it cannot be shown that this authorization is unused; nothing was run`,
         );
       }
-      if (used === authorizationSha256) {
+      if (used === authorizationSha256 || usedId === authorizationId) {
         throw new LiveModeRefused(
           `this authorization already paid for live run ${priorId}; a further paid run needs a new authorization. Nothing was run`,
         );
       }
-      spentRuns.push(priorId);
+      if (!spentRuns.includes(priorId)) spentRuns.push(priorId);
     }
+    spentRuns.sort();
     if (spentRuns.length > 0 && options.allowRerun !== true) {
       throw new LiveModeRefused(
         `case ${loaded.caseId} already has a live run that sent requests (${spentRuns.join(', ')}); pass --allow-rerun with a new authorization to spend again. Nothing was run`,
       );
+    }
+  }
+  // Claim the authorization in the ledger (exclusive create) before the run
+  // directory exists: two runs started at once cannot both claim it. A run
+  // that ends without sending a request gives the claim back.
+  if (claimPath !== undefined) {
+    mkdirSync(resolve(ledgerDir!), { recursive: true });
+    try {
+      writeFileSync(
+        claimPath,
+        `${JSON.stringify({ formatVersion: 1, caseId: loaded.caseId, authorizationId, authorizationSha256, outputRoot: toPosix(resolve(options.outputRoot)), claimedAt: clock().toISOString() })}\n`,
+        { flag: 'wx' },
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new LiveModeRefused(
+          `this authorization was claimed by another live run at the same time (${claimPath}); a further paid run needs a new authorization. Nothing was run`,
+        );
+      }
+      throw error;
     }
   }
   const startedAtDate = clock();
@@ -794,6 +860,10 @@ export async function runEvaluationCase(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || attempt === 7) throw error;
     }
+  }
+  if (claimPath !== undefined) {
+    const claim = JSON.parse(readFileSync(claimPath, 'utf8')) as Record<string, unknown>;
+    writeFileSync(claimPath, `${JSON.stringify({ ...claim, runId })}\n`);
   }
   const eventsPath = join(runDir, 'events.jsonl');
   const recordPath = join(runDir, 'run-record.json');
@@ -1083,6 +1153,7 @@ export async function runEvaluationCase(
       recordedAt: clock().toISOString(),
       authorization,
       authorizationSha256,
+      authorizationId,
       firstRequest,
     });
     attempted = true;
@@ -1132,6 +1203,7 @@ export async function runEvaluationCase(
       : 'failed-partial';
     finishedAt = clock().toISOString();
     if (options.live !== undefined) writeReceipt();
+    releaseUnusedClaim();
     emit('run-completed', null, { status, failures });
     const final = save();
     return { runId, runDir, recordPath, record: final };
@@ -1142,9 +1214,15 @@ export async function runEvaluationCase(
     // PB-053: an interrupted live run always leaves a receipt, even one that
     // records zero requests, so the person who pressed Ctrl+C sees what was sent.
     if (options.live !== undefined) writeReceipt();
+    releaseUnusedClaim();
     emit('run-interrupted', null, { error: runError });
     save();
     throw error;
+  }
+
+  /** A run that sent nothing did not spend its authorization: give the claim back. */
+  function releaseUnusedClaim(): void {
+    if (claimPath !== undefined && !attempted) rmSync(claimPath, { force: true });
   }
 
   function writeReceipt(): void {
@@ -1824,6 +1902,46 @@ export function readEvaluationRunRecord(runDir: string): EvaluationRunRecord {
  * Parse and check a live authorization against the case it must name and,
  * when given, the run date it must carry (PB-053).
  */
+/** One authorization recorded as spent in a live-run ledger. */
+interface LedgerEntry {
+  path: string;
+  authorizationId: string;
+  caseId: string;
+  runId?: string;
+  outputRoot: string;
+}
+
+/**
+ * Read a live-run ledger directory: one JSON file per claimed authorization.
+ * A file that does not read is refused, since it may record this one.
+ */
+function readLedger(ledgerDir: string): LedgerEntry[] {
+  if (!existsSync(ledgerDir)) return [];
+  return readdirSync(ledgerDir)
+    .filter((name) => name.endsWith('.json'))
+    .sort()
+    .map((name) => {
+      const path = join(ledgerDir, name);
+      try {
+        const entry = JSON.parse(readFileSync(path, 'utf8')) as Partial<LedgerEntry>;
+        if (typeof entry.authorizationId !== 'string' || typeof entry.caseId !== 'string') {
+          throw new Error('missing fields');
+        }
+        return {
+          path: toPosix(path),
+          authorizationId: entry.authorizationId,
+          caseId: entry.caseId,
+          ...(typeof entry.runId === 'string' ? { runId: entry.runId } : {}),
+          outputRoot: String(entry.outputRoot ?? 'an unknown output root'),
+        };
+      } catch {
+        throw new LiveModeRefused(
+          `the live-run ledger entry ${toPosix(path)} does not read, so it cannot be shown that this authorization is unused; nothing was run`,
+        );
+      }
+    });
+}
+
 export function requireLiveAuthorization(
   caseId: string,
   input: unknown,
