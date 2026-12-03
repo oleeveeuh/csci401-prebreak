@@ -275,17 +275,37 @@ Live mode spends shared credits and is gated:
    runner reads every earlier run of the case under the same `--out` root; one
    whose `live-attempt.json` exists sent at least one request. If any did, a
    live run is refused unless `--allow-rerun` is passed, and even then one
-   authorization never pays twice: a run under an authorization with the same
-   SHA-256 as a spent one is refused, as is any run when an earlier
-   `live-attempt.json` cannot be read. A live run that never sent a request
-   does not count, and dry runs are never affected. Another paid run needs
-   `--allow-rerun` and a new authorization file dated that day. The guard
-   sees only runs under the same output root: do not pass a different `--out`
-   to get around it.
+   authorization never pays twice. An authorization is identified by a hash
+   of its parsed contents, so reformatting the file (whitespace, key order)
+   does not make it new; a run under a spent one is refused, as is any run
+   when an earlier `live-attempt.json` cannot be read. A live run that never
+   sent a request does not count, and dry runs are never affected. Another
+   paid run needs `--allow-rerun` and a new authorization file dated that
+   day.
+
+   **The ledger.** Because the case directory depends on `--out`, the CLI
+   also records every authorization that paid for a run in a ledger outside
+   it: `~/.csci401-prebreak/live-authorizations/` (or the directory in
+   `PREBREAK_LIVE_LEDGER`), one file per authorization, printed at start.
+   A run claims its authorization there with an exclusive create before its
+   run directory exists, so two runs started at once cannot both claim it,
+   and a run that ends without sending a request gives the claim back. A
+   spent authorization is refused under any `--out`, and a spent run of the
+   case in the ledger needs `--allow-rerun` just as one in the case
+   directory does. An entry that does not read blocks paid runs. A run
+   killed hard before its first request leaves its claim; delete that file
+   by hand only if the receipt and provider console confirm nothing was
+   sent.
+
+   **The date.** The authorization's date must equal today's Pacific date
+   from the clock, as well as the run date: `--run-date` cannot replay an
+   old authorization.
+
 4. Before the first request, a synthesis launch or a support review, the
    runner writes `live-attempt.json` with an exclusive create and fsync (the
    `claude:smoke` pattern), so an attempt is never silently reused. It holds
-   the run ID, the parsed authorization, its SHA-256, and the first request's
+   the run ID, the parsed authorization, its SHA-256 and content hash
+   (`authorizationId`), and the first request's
    role. When the run ends it writes `live-receipt.json` with the request
    count and usage totals.
 5. Ctrl+C stops the run before its next model request. The record ends
