@@ -863,3 +863,49 @@ describe('PB-028 out-of-scope fields', () => {
 
 // TypeScript import for IsoDate used in the test
 type IsoDate = string;
+
+describe('review fix: number fields compare as whole numbers', () => {
+  function densityResolver(a: string, b: string): ZoningPlanningResolver {
+    const source = (name: string, primary: boolean) => ({
+      citation: `${name} (fictional)`,
+      publisher: name,
+      authority: 'municipal-code' as const,
+      jurisdiction: { name: 'Example', level: 'city' as const },
+      outputSource: { sourceType: 's', title: name, locator: `l-${name}`, primary },
+    });
+    return {
+      name: 'density-compare-test',
+      version: '1',
+      resolve: async () => ({
+        kind: 'found',
+        echoApn: 'zoning-conflict',
+        echoAddress: null,
+        sources: [source('A', true), source('B', false)],
+        fields: {
+          'land_use.gp_density_max': [
+            { value: a, sourceIndex: 0, supportingPassage: 'Source A density table' },
+            { value: b, sourceIndex: 1, supportingPassage: 'Source B density table' },
+          ],
+        },
+      }),
+    };
+  }
+
+  async function conflictsFor(taskId: string, a: string, b: string) {
+    const ws = buildWorkspace(taskId, 'zoning-conflict');
+    const loc = await setupLocation(ws, taskId, 'zoning-conflict');
+    const out = await lookupZoningPlanning(ws, taskId, defaultOptions(loc, densityResolver(a, b)));
+    expect(
+      out.proposals.evidence.filter((e) => e.subjectId === 'land_use.gp_density_max'),
+    ).toHaveLength(2);
+    return out.proposals.conflicts.filter((c) => c.subjectId === 'land_use.gp_density_max');
+  }
+
+  it('sees "1,200" and "1200" as the same value', async () => {
+    expect(await conflictsFor('z-review-num-same', '1,200', '1200')).toHaveLength(0);
+  });
+
+  it('sees "1,200" and "1" as different values (parseFloat read both as 1)', async () => {
+    expect(await conflictsFor('z-review-num-diff', '1,200', '1')).toHaveLength(1);
+  });
+});
