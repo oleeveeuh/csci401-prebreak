@@ -30,7 +30,11 @@ import {
   type CaseResolvers,
   type RunEvaluationCaseOptions,
 } from '../../src/evaluation/run-case.js';
-import type { SubagentRequest, SubagentResult } from '../../src/harness/types.js';
+import {
+  RunBudgetRefusal,
+  type SubagentRequest,
+  type SubagentResult,
+} from '../../src/harness/types.js';
 import type { PassageSupportReview } from '../../src/evidence/verify-claims.js';
 import { parseClaimVerificationRecord } from '../../src/schemas/verification.js';
 import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
@@ -876,6 +880,98 @@ describe('PB-043 live mode', { timeout: 120_000 }, () => {
       requests: number;
     };
     expect(receipt).toMatchObject({ status: 'interrupted', requests: 1 });
+  });
+
+  it('review fix: Ctrl+C during a synthesis step counts only what was sent and leaves the step interrupted', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    // Two land-use fields, so the step has a second launch to refuse.
+    for (const file of readdirSync(join(caseDir, 'requests'))) {
+      const path = join(caseDir, 'requests', file);
+      const request = JSON.parse(readFileSync(path, 'utf8')) as { requestedFieldIds: string[] };
+      request.requestedFieldIds = ['land_use.base_zoning_code', 'land_use.base_zoning_name'];
+      writeFileSync(path, JSON.stringify(request));
+    }
+    const controller = new AbortController();
+    const inner = scriptedRuntime();
+    // Ctrl+C arrives while the first launch is in flight: it finishes, and
+    // the second is refused before anything is sent.
+    const runtime = {
+      ...inner,
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        controller.abort();
+        return inner.launchSubagent(request);
+      },
+    };
+    await expect(
+      runEvaluationCase({
+        ...baseOptions(caseDir, out),
+        mode: 'live',
+        signal: controller.signal,
+        live: {
+          runtime,
+          authorization: authorization('synthetic-case'),
+          provider: {
+            adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+            models: ['claude-sonnet-5-5'],
+          },
+        },
+      }),
+    ).rejects.toThrow(EvaluationInterrupt);
+    expect(inner.launches).toHaveLength(1);
+    const [runId] = readdirSync(join(out, 'synthetic-case'));
+    const runDir = join(out, 'synthetic-case', runId!);
+    const record = readEvaluationRunRecord(runDir);
+    const step = record.tasks[0]!.synthesis.find((entry) => entry.step.startsWith('PB-032'))!;
+    expect(step).toMatchObject({ status: 'interrupted', requests: 1 });
+    expect(step.usage).toMatchObject({ inputTokens: 1000, incomplete: false });
+    expect(step.outcomes.map((outcome) => outcome.fieldId)).toEqual(['land_use.base_zoning_code']);
+    expect(record.metrics.failedFieldIds).toEqual([]);
+    expect(record.metrics.modelRequests).toMatchObject({ value: 1 });
+    const receipt = JSON.parse(readFileSync(join(runDir, 'live-receipt.json'), 'utf8')) as {
+      requests: number;
+      usage: { floor: boolean };
+    };
+    expect(receipt).toMatchObject({ requests: 1, usage: { floor: false } });
+  });
+
+  it('review fix: a standards launch the run budget refused before sending is not a request', async () => {
+    const out = roots.newRoot();
+    const caseDir = syntheticCase();
+    for (const file of readdirSync(join(caseDir, 'requests'))) {
+      const path = join(caseDir, 'requests', file);
+      const request = JSON.parse(readFileSync(path, 'utf8')) as { requestedFieldIds: string[] };
+      request.requestedFieldIds = ['standards.max_height'];
+      writeFileSync(path, JSON.stringify(request));
+    }
+    let refused = 0;
+    const runtime = {
+      ...scriptedRuntime(),
+      async launchSubagent(): Promise<SubagentResult> {
+        refused += 1;
+        throw new RunBudgetRefusal('Claude request exceeds the remaining run budget (PB-014)');
+      },
+    };
+    const { runDir, record } = await runEvaluationCase({
+      ...baseOptions(caseDir, out),
+      mode: 'live',
+      live: {
+        runtime,
+        authorization: authorization('synthetic-case'),
+        provider: {
+          adapter: { name: 'scripted-runtime', version: '1', profile: 'test' },
+          models: ['claude-sonnet-5-5'],
+        },
+      },
+    });
+    expect(refused).toBeGreaterThan(0);
+    const step = record.tasks[0]!.synthesis.find((entry) => entry.step.startsWith('PB-033'))!;
+    expect(step).toMatchObject({ requests: 0, usage: { incomplete: false } });
+    expect(record.metrics.modelRequests).toMatchObject({ value: 0 });
+    const receipt = JSON.parse(readFileSync(join(runDir, 'live-receipt.json'), 'utf8')) as {
+      requests: number;
+    };
+    expect(receipt.requests).toBe(0);
   });
 
   it('PB-053: an interrupted live run that sent nothing still writes a zero receipt', async () => {

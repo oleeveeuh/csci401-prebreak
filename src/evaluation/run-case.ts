@@ -78,7 +78,12 @@ import {
   type PassageSupportReviewer,
   type SavedRecordReader,
 } from '../evidence/verify-claims.js';
-import type { SubagentRequest, SubagentResult, UsageSnapshot } from '../harness/types.js';
+import {
+  LaunchInterrupted,
+  type SubagentRequest,
+  type SubagentResult,
+  type UsageSnapshot,
+} from '../harness/types.js';
 import {
   RelatedJurisdiction,
   searchCodesAndStatutes,
@@ -168,7 +173,7 @@ export class EvaluationCaseError extends Error {
  * caller aborts the signal) to leave the run `interrupted` instead of letting
  * the runner record a stage failure and move on.
  */
-export class EvaluationInterrupt extends Error {
+export class EvaluationInterrupt extends LaunchInterrupted {
   constructor(message: string) {
     super(message);
     this.name = 'EvaluationInterrupt';
@@ -669,6 +674,8 @@ function standardsUsage(synthesis: StandardsSynthesis): {
     // Scope 4: a pre-launch normalization-rejected outcome has no usage; don't count it as a
     // request (the model was never called).  Post-launch ones carry usage and are counted.
     if (outcome.kind === 'normalization-rejected' && usage === undefined) continue;
+    // A launch refused before anything was sent is not a request (code review fix).
+    if (outcome.kind === 'failed' && outcome.notSent === true) continue;
     totals.requests += 1;
     if (usage === undefined || usage.inputTokens === undefined) totals.incomplete = true;
     totals.inputTokens += usage?.inputTokens ?? 0;
@@ -1062,7 +1069,7 @@ export async function runEvaluationCase(
         ),
         modelRequests: measured(
           usage.requests,
-          dryRun ? 'dry run: nothing was launched' : 'launches the synthesis steps attempted',
+          dryRun ? 'dry run: nothing was launched' : 'launches the synthesis steps sent',
         ),
         inputTokens: tokens(usage.inputTokens),
         outputTokens: tokens(usage.outputTokens),
@@ -1558,7 +1565,9 @@ export async function runEvaluationCase(
         }
         task.synthesis.push({
           step,
-          status: 'completed',
+          // Interrupted at a launch: the fields after it were never launched,
+          // so the step did not complete (code review fix).
+          status: synthesis.interrupted ? 'interrupted' : 'completed',
           dryRun,
           outcomes: synthesis.outcomes.map((outcome) => ({
             fieldId: outcome.fieldId,
@@ -1640,7 +1649,7 @@ export async function runEvaluationCase(
           }
           task.synthesis.push({
             step,
-            status: 'completed',
+            status: synthesis.interrupted ? 'interrupted' : 'completed',
             dryRun,
             outcomes: synthesis.outcomes.map((outcome) => ({
               fieldId: outcome.fieldId,

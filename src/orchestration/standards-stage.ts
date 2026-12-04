@@ -18,11 +18,14 @@
 import { z } from 'zod';
 import { IsoDate, Jurisdiction } from '../schemas/project-input.js';
 import { getField } from '../schemas/field-catalog.js';
-import type {
-  SubagentLimits,
-  SubagentRequest,
-  SubagentResult,
-  UsageSnapshot,
+import {
+  LaunchInterrupted,
+  RunBudgetRefusal,
+  launchSentNothing,
+  type SubagentLimits,
+  type SubagentRequest,
+  type SubagentResult,
+  type UsageSnapshot,
 } from '../harness/types.js';
 import {
   buildLandUseRequest,
@@ -369,11 +372,18 @@ export type StandardsFieldOutcome =
       stage: 'launch' | 'validate' | 'adopt';
       reason: string;
       usage?: UsageSnapshot;
+      /** The launch was refused before anything was sent: not a request. */
+      notSent?: true;
     };
 
 export interface StandardsSynthesis {
   taskId: string;
   outcomes: StandardsFieldOutcome[];
+  /**
+   * True when the run was interrupted at a launch: the loop stopped there,
+   * and that field and the ones after it are remaining with no outcome.
+   */
+  interrupted: boolean;
   /** Standards.* fields that reached an adopted outcome. */
   attemptedFieldIds: string[];
   /** Standards.* fields that did not reach an adopted outcome. */
@@ -385,6 +395,9 @@ function describe(error: unknown): string {
 }
 
 function usageOf(error: unknown): UsageSnapshot | undefined {
+  // A run-budget refusal partway through a launch carries what the launch
+  // already spent as usageSoFar (code review fix).
+  if (error instanceof RunBudgetRefusal) return error.usageSoFar;
   const u = (error as { usage?: unknown } | null)?.usage;
   return typeof u === 'object' && u !== null ? (u as UsageSnapshot) : undefined;
 }
@@ -414,7 +427,8 @@ export async function runStandardsSynthesis(
   const attemptedFieldIds: string[] = [];
   const remainingFieldIds: string[] = [];
 
-  for (const fieldId of standardsFields) {
+  let interrupted = false;
+  for (const [fieldIndex, fieldId] of standardsFields.entries()) {
     const field = getField(fieldId)!;
     const parts = landUseEvidenceFromLaw(inputs.handoffs.law, fieldId);
 
@@ -552,6 +566,13 @@ export async function runStandardsSynthesis(
     try {
       run = await inputs.runtime!.launchSubagent(request);
     } catch (error) {
+      // Interrupted before sending: stop here, leaving this field and the
+      // rest remaining (code review fix).
+      if (error instanceof LaunchInterrupted) {
+        interrupted = true;
+        remainingFieldIds.push(...standardsFields.slice(fieldIndex));
+        break;
+      }
       const reported = usageOf(error);
       outcomes.push({
         fieldId,
@@ -560,6 +581,7 @@ export async function runStandardsSynthesis(
         stage: 'launch',
         reason: describe(error),
         ...(reported !== undefined ? { usage: reported } : {}),
+        ...(launchSentNothing(error) ? { notSent: true as const } : {}),
       });
       remainingFieldIds.push(fieldId);
       continue;
@@ -695,5 +717,5 @@ export async function runStandardsSynthesis(
     }
   }
 
-  return { taskId, outcomes, attemptedFieldIds, remainingFieldIds };
+  return { taskId, outcomes, interrupted, attemptedFieldIds, remainingFieldIds };
 }

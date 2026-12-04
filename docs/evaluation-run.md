@@ -174,6 +174,10 @@ duplicates when the same field fails across multiple tasks). PB-033
 `modelRequests` because no model call was made; post-launch
 `normalization-rejected` outcomes are counted. The run record's `limitations`
 carries a note when any pre-launch normalization rejection occurred.
+A launch refused before anything was sent (an interrupt, or a run budget
+refusal before the launch's first request) is not counted in `modelRequests`
+either, and does not make the usage totals a floor; a refusal partway through
+a launch counts, with the usage the launch already spent (code review fix).
 `budgetRecordedCostUsd` is what the PB-014 controller saw (measured usage, or
 the reservation when the provider reported none); it is `unavailable` in a dry
 run.
@@ -311,7 +315,10 @@ Live mode spends shared credits and is gated:
 5. Ctrl+C stops the run before its next model request. The record ends
    `interrupted` and, in live mode, `live-receipt.json` records what was sent
    (zero requests included). A request already in flight finishes, and may be
-   billed, first. Support reviews run synchronously inside a task's
+   billed, first. A synthesis step interrupted between its fields stops at
+   the next launch: its record says `interrupted` (not `completed`), counts
+   only the launches sent, and the fields it did not launch are neither
+   failures nor requests (code review fix). Support reviews run synchronously inside a task's
    verification step, so Ctrl+C there takes effect when that step ends. A
    second Ctrl+C exits at once, leaving the record at `running` and no
    receipt; use it only if the first does not return.
