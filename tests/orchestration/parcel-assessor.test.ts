@@ -895,3 +895,132 @@ describe('lookupParcelAssessor — review-fix regressions', () => {
     expect(conflict?.sourceIds).toEqual([expected]);
   });
 });
+
+describe('review fix: acreage parsing and conflict records', () => {
+  function resolverWith(
+    fields: Record<string, { value: string; sourceIndex: number }[]>,
+  ): AssessorResolver {
+    const source = (name: string, primary: boolean) => ({
+      citation: `${name} (fictional)`,
+      publisher: name,
+      outputSource: {
+        sourceType: 'county-assessor' as const,
+        title: name,
+        locator: `fixture://review/${name}`,
+        primary,
+      },
+    });
+    return {
+      name: 'review-fix-resolver',
+      version: '1',
+      resolve: async () => ({
+        kind: 'found',
+        sources: [source('A', true), source('B', false)],
+        fields: {
+          'parcel.assessor_id': [{ value: 'APN-0123-456-789', sourceIndex: 0 }],
+          ...fields,
+        },
+      }),
+    };
+  }
+
+  async function run(
+    taskId: string,
+    fields: Record<string, { value: string; sourceIndex: number }[]>,
+  ) {
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    return lookupParcelAssessor(ws, taskId, {
+      resolver: resolverWith(fields),
+      locationPath,
+      ...CLOCK,
+    });
+  }
+
+  const acresOf = (outcome: Awaited<ReturnType<typeof run>>) =>
+    outcome.proposals.evidence
+      .filter((item) => item.subjectId === 'parcel.gross_acres')
+      .map((item) => item.fact.normalizedValue);
+
+  it('reads "21,780 sq ft" as 0.5 acres, not 21', async () => {
+    const outcome = await run('pa-review-sqft', {
+      'parcel.gross_acres': [{ value: '21,780 sq ft', sourceIndex: 0 }],
+    });
+    expect(acresOf(outcome)).toEqual([{ numeric: 0.5, unit: 'acre' }]);
+  });
+
+  it('reads "1,200" acres as 1200, and leaves unreadable text without a normalized value', async () => {
+    const outcome = await run('pa-review-commas', {
+      'parcel.gross_acres': [
+        { value: '1,200', sourceIndex: 0 },
+        { value: 'about 12 acres per deed', sourceIndex: 1 },
+      ],
+    });
+    expect(acresOf(outcome)).toEqual([{ numeric: 1200, unit: 'acre' }, undefined]);
+  });
+
+  it('sees "0.5" and "21,780 SF" as the same acreage: no conflict', async () => {
+    const outcome = await run('pa-review-same-area', {
+      'parcel.gross_acres': [
+        { value: '0.5', sourceIndex: 0 },
+        { value: '21,780 SF', sourceIndex: 1 },
+      ],
+    });
+    expect(outcome.proposals.conflicts).toEqual([]);
+  });
+
+  it('sees "1,200" and "1200" as one number, and "1,200" and "1" as two', async () => {
+    const same = await run('pa-review-num-same', {
+      'assessment.land_value': [
+        { value: '1,200', sourceIndex: 0 },
+        { value: '1200', sourceIndex: 1 },
+      ],
+    });
+    expect(same.proposals.conflicts).toEqual([]);
+    const different = await run('pa-review-num-diff', {
+      'assessment.land_value': [
+        { value: '1,200', sourceIndex: 0 },
+        { value: '1', sourceIndex: 1 },
+      ],
+    });
+    expect(different.proposals.conflicts.map((c) => c.subjectId)).toEqual([
+      'assessment.land_value',
+    ]);
+  });
+
+  it('does not crash when disputed values are longer than a description can hold', async () => {
+    // Each value is within the candidate limit (4096); together they are not.
+    const long = (letter: string) => letter.repeat(4_000);
+    const outcome = await run('pa-review-long', {
+      'assessment.land_value': [
+        { value: long('a'), sourceIndex: 0 },
+        { value: long('b'), sourceIndex: 1 },
+      ],
+    });
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'assessment.land_value',
+    );
+    expect(conflict?.description.length).toBeLessThanOrEqual(4096);
+    expect(conflict?.evidenceIds).toHaveLength(2);
+  });
+
+  it('records a repeated row once', async () => {
+    const outcome = await run('pa-review-duplicate-row', {
+      'assessment.land_value': [
+        { value: '100', sourceIndex: 0 },
+        { value: '100', sourceIndex: 0 },
+        { value: '200', sourceIndex: 1 },
+      ],
+    });
+    const ids = outcome.proposals.evidence
+      .filter((e) => e.subjectId === 'assessment.land_value')
+      .map((e) => e.evidenceId);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids).toHaveLength(2);
+    const conflict = outcome.proposals.conflicts.find(
+      (c) => c.subjectId === 'assessment.land_value',
+    );
+    expect(conflict?.evidenceIds).toHaveLength(2);
+    expect(conflict?.description).toMatch(/^2 official sources disagree/u);
+  });
+});

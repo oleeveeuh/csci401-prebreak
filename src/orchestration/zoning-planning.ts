@@ -40,6 +40,7 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { parseNumberText } from '../calculations/units.js';
 import { getField } from '../schemas/field-catalog.js';
 import {
   artifactHash,
@@ -582,8 +583,9 @@ function buildFactAndEvidence(
 function canonicalizeForConflict(fieldId: string, value: string): string {
   const field = getField(fieldId);
   if (field?.valueKind === 'number') {
-    const n = parseFloat(value);
-    return Number.isFinite(n) ? String(n) : value;
+    // A whole number only: parseFloat read "1,200" as 1 (code review fix).
+    const n = parseNumberText(value);
+    return n !== null ? String(n) : value.trim().toLowerCase();
   }
   if (field?.valueKind === 'date') return value;
   if (field?.valueKind === 'boolean') return value.trim().toLowerCase();

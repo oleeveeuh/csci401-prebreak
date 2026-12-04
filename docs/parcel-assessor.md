@@ -58,6 +58,25 @@ collide with the earlier records.
 | `ownership.vesting_owner`                        | Special confidence rationale: "County assessor owner of record, not title vesting."                         |
 | All other assessor fields                        | Proposed as medium-confidence evidence; "County assessor record. Proposals are unverified assertions."      |
 
+## Reading numbers and acreage
+
+Numbers are read whole, never by their leading digits (code review fix;
+`parseFloat` read `"1,200"` as 1 and `"21,780 sq ft"` as 21 acres):
+
+- `parcel.gross_acres` gets a normalized value in acres from
+  `parseAreaToAcres` (`src/calculations/units.ts`): a bare number is acres,
+  and square feet (`sq ft`, `SF`, `ft²`), square meters, and hectares convert.
+  Text that is not one number and one known unit gets no normalized value, so
+  `readAssemblageAcres` reports `missing-value` instead of summing a wrong
+  number. The `existingFindings` cross-check reads acreage the same way.
+- Two sources conflict on a number field only when their whole numbers differ
+  (`parseNumberText`: `"1,200"` equals `"1200"`, `"2.30"` equals `"2.3"`);
+  `parcel.gross_acres` compares in acres, so `"0.5"` equals `"21,780 sq ft"`.
+  Text that is not a whole number compares as trimmed lowercase text.
+- A repeated row (same source, same value) is one evidence item, and a
+  conflict description quotes each value up to 200 characters, within the
+  record's 4096-character limit.
+
 ## valueMappings convention
 
 The assessor evidence store keeps all values as strings. At export time,

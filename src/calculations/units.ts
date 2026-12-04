@@ -62,3 +62,52 @@ export function normalizeAreaToAcres(value: number, unit: string): AreaNormalize
   }
   return { kind: 'indeterminate', reason: 'incompatible-unit' };
 }
+
+/** A written number: digits with optional thousands commas and decimals. */
+const NUMBER_TEXT = String.raw`(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+`;
+const WHOLE_NUMBER = new RegExp(String.raw`^\s*(-?)(${NUMBER_TEXT})\s*$`, 'u');
+const AREA_TEXT = new RegExp(String.raw`^\s*(${NUMBER_TEXT})\s*([^\d]*)$`, 'u');
+
+/**
+ * Parse text that is a number and nothing else: "1,200", "2.30", "-4".
+ * Null for anything with other text in it ("21,780 sq ft", "12 units",
+ * "1,20"). parseFloat read such text by its leading digits, so "1,200"
+ * became 1 and "21,780 sq ft" became 21 (code review fix).
+ */
+export function parseNumberText(text: string): number | null {
+  const match = WHOLE_NUMBER.exec(text);
+  if (match === null) return null;
+  const value = Number(match[2]!.replaceAll(',', ''));
+  if (!Number.isFinite(value)) return null;
+  return match[1] === '-' ? -value : value;
+}
+
+/** Spellings of the AREA_UNIT_ALLOWLIST units an assessor record may use. */
+const AREA_UNIT_ALIASES: Readonly<Record<string, string>> = {
+  '': 'acres',
+  sf: 'sq ft',
+  ft2: 'sq ft',
+  'ft²': 'sq ft',
+  'sq feet': 'sq ft',
+  'square ft': 'sq ft',
+  m2: 'm²',
+  'sq m': 'sq meters',
+  hectare: 'hectares',
+};
+
+/**
+ * Read an area written as text, in acres: "0.5", "0.5 ac", "2.3 acres",
+ * "21,780 sq ft", "21,780 SF", "1 ha". A bare number is acres (the unit of
+ * parcel.gross_acres). Null when the text is not one number and one known
+ * unit, so an unreadable value is never summed as a wrong one.
+ */
+export function parseAreaToAcres(text: string): number | null {
+  const match = AREA_TEXT.exec(text);
+  if (match === null) return null;
+  const value = Number(match[1]!.replaceAll(',', ''));
+  if (!Number.isFinite(value)) return null;
+  const spelled = match[2]!.toLowerCase().replaceAll('.', ' ').replace(/\s+/gu, ' ').trim();
+  const unit = AREA_UNIT_ALIASES[spelled] ?? spelled;
+  const result = normalizeAreaToAcres(value, unit);
+  return result.kind === 'ok' ? result.acres : null;
+}

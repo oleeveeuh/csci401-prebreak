@@ -86,9 +86,15 @@ function aeDesignationNumber(
  */
 function parseFeet(rawText: string): NormalizeResult {
   // Match "N ft" / "N feet" (with optional trailing period and surrounding text)
-  const ftMatch = /(\d+(?:\.\d+)?)\s*(?:ft\.?|feet\.?)\b/i.exec(rawText);
+  // Thousands commas belong to the number ("1,200 ft" is 1200, not 200), and
+  // a match never starts inside a longer number (code review fix).
+  const ftMatch =
+    /(?<![\d,.])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:ft\.?|feet\.?)(?![a-z])/i.exec(rawText);
   if (ftMatch) {
-    return { kind: 'ok', normalizedValue: { numeric: parseFloat(ftMatch[1]!), unit: 'ft' } };
+    return {
+      kind: 'ok',
+      normalizedValue: { numeric: Number(ftMatch[1]!.replaceAll(',', '')), unit: 'ft' },
+    };
   }
   // Number present but followed by non-ft letters → unrecognized unit
   const unitMatch = /(\d+(?:\.\d+)?)\s*([a-zA-Z]+)/.exec(rawText);
