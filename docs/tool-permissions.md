@@ -288,14 +288,18 @@ the model-callable research set is read-only.
 2. **Role is caller-supplied metadata.** The runtime enforces role → tools;
    verifying _which orchestration component_ claims a role is orchestration's
    responsibility (budget controller + run records today).
-3. **DNS rebinding between check and connect (PB-063).** The guard resolves
-   every hostname and refuses any private address, but the connection itself
-   is opened by `fetch` using the hostname, so a hostile DNS server could in
-   principle re-resolve to a private address between the check and the
-   connection. Redirect hops are re-checked, and the default endpoint is a
-   fixed public host; pinning connections to the validated address (connect
-   -level) is the follow-up if research ever targets user-influenced
-   hostnames.
+3. **DNS rebinding between check and connect (PB-063; closed by the code
+   review fix).** The guard resolves every hostname and refuses any private
+   address. Before the fix the connection was opened by `fetch`, which
+   resolved the hostname again, so a hostile DNS server could answer the
+   check with a public address and the connection with a private one. The
+   guard now opens connections itself (`node:http`/`node:https`) through a
+   vetted `lookup`: the address the socket connects to passes the same check
+   at connect time, every address in the answer must pass, and TLS still
+   verifies the certificate against the URL's hostname. It decodes gzip,
+   deflate, and br replies as `fetch` did, with the byte limit on the decoded
+   bytes. A transport injected for tests (`fetchImpl`) does its own DNS and
+   is not pinned.
 4. **`write`/`edit`/`bash` remain available** to explicitly constructed
    custom policies (e.g. a future Lead-side plan writer that needs shell
    backing). Any such policy must re-justify them in review; the default

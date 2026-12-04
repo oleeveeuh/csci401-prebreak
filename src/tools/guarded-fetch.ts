@@ -3,7 +3,9 @@
  *
  * One place enforces every outbound rule, for every hop of every request:
  * only http(s), only public addresses (DNS resolves to a global IP; loopback
- * only when a test opts in), no URL credentials, manual redirects re-checked
+ * only when a test opts in), checked again on the address the connection
+ * actually uses (a host cannot answer the check with a public address and
+ * the connection with a private one), no URL credentials, manual redirects re-checked
  * hop by hop (never more than maxRedirects, never an https→http downgrade),
  * a closed content-type allowlist (PDF comes back as bytes, not text), and a
  * hard byte limit an oversized reply cannot pass (a partial read is refused,
@@ -14,7 +16,11 @@
  * No engine code may fetch a URL except through this module.
  */
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { isIP, type LookupFunction } from 'node:net';
+import { Readable, pipeline } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
 
 /** Why a guarded request was refused. The list is closed: every reason is
  * safe to show to a model and safe to record. */
@@ -73,8 +79,20 @@ export interface GuardedFetchOptions {
   /** Tests only: allow http(s) to the loopback addresses (127.0.0.1, ::1). */
   allowLoopback: boolean;
   capture: CaptureSink;
+  /**
+   * Injectable transport for tests. Without it the guard's own pinned
+   * transport connects only to addresses that pass the same check at connect
+   * time; an injected transport does its own DNS and is not pinned.
+   */
   fetchImpl?: typeof globalThis.fetch;
+  /** Tests only: the DNS resolver, used by the check and by the connection. */
+  resolve?: Resolver;
 }
+
+/** Resolve a hostname to every address it answers with. */
+export type Resolver = (hostname: string) => Promise<{ address: string; family: number }[]>;
+
+const systemResolve: Resolver = (hostname) => lookup(hostname, { all: true, verbatim: true });
 
 /** The content types a research tool may hand over. PDF is bytes-only. */
 const ALLOWED_CONTENT_TYPES: readonly { prefix: string; text: boolean }[] = [
@@ -149,6 +167,131 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
+/** The loopback addresses a test may opt in to: exactly 127.0.0.1 and ::1
+ * (disguised spellings such as ::ffff:7f00:1 stay refused). */
+function isLoopbackAddress(address: string): boolean {
+  if (address === '127.0.0.1') return true;
+  if (isIP(address) !== 6) return false;
+  const groups = expandIPv6(address);
+  return groups !== null && groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+}
+
+/** May the guard connect to this address under these options? */
+const acceptable = (address: string, options: Pick<GuardedFetchOptions, 'allowLoopback'>) =>
+  isPublicAddress(address) || (options.allowLoopback && isLoopbackAddress(address));
+
+/** A connection refused at connect time because its address is not allowed. */
+class AddressRefusal extends Error {
+  constructor(readonly detail: string) {
+    super(detail);
+    this.name = 'AddressRefusal';
+  }
+}
+
+/**
+ * The connection's DNS lookup, vetted. The hop check resolves a hostname
+ * before the request; a second, unchecked lookup at connect time could get a
+ * different answer (DNS rebinding: public for the check, 127.0.0.1 or
+ * 169.254.169.254 for the socket). This lookup is the one the socket uses,
+ * and it refuses unless EVERY address it hands over is allowed.
+ */
+function vettedLookup(resolve: Resolver, options: GuardedFetchOptions): LookupFunction {
+  return (hostname, lookupOptions, callback) => {
+    resolve(hostname).then(
+      (entries) => {
+        if (entries.length === 0) {
+          callback(
+            Object.assign(new Error(`no address for ${hostname}`), { code: 'ENOTFOUND' }),
+            '',
+          );
+          return;
+        }
+        const bad = entries.find((entry) => !acceptable(entry.address, options));
+        if (bad !== undefined) {
+          callback(
+            new AddressRefusal(`${hostname} resolves to ${bad.address} at connect time`),
+            '',
+          );
+          return;
+        }
+        if (lookupOptions.all === true) {
+          callback(null, entries);
+        } else {
+          callback(null, entries[0]!.address, entries[0]!.family);
+        }
+      },
+      (cause: unknown) => {
+        callback(cause instanceof Error ? cause : new Error(String(cause)), '');
+      },
+    );
+  };
+}
+
+/** Undo a Content-Encoding the server applied (fetch did this before). */
+function decoded(body: Readable, encoding: string | null): Readable {
+  const name = encoding?.trim().toLowerCase() ?? '';
+  const decoder =
+    name === 'gzip' || name === 'x-gzip'
+      ? createGunzip()
+      : name === 'deflate'
+        ? createInflate()
+        : name === 'br'
+          ? createBrotliDecompress()
+          : null;
+  if (decoder === null) return body;
+  return pipeline(body, decoder, () => {
+    // Errors surface on the decoder, which the reader sees.
+  });
+}
+
+/**
+ * The guard's own transport: one GET over node:http(s) whose socket connects
+ * only through the vetted lookup. TLS still verifies the certificate against
+ * the URL's hostname. Literal-IP hosts skip DNS; the hop check judged them.
+ */
+function pinnedFetch(
+  url: URL,
+  init: { signal: AbortSignal; headers: Record<string, string> },
+  lookupFn: LookupFunction,
+): Promise<Response> {
+  return new Promise((resolveResponse, reject) => {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const request = send(
+      url,
+      { method: 'GET', headers: init.headers, signal: init.signal, lookup: lookupFn, agent: false },
+      (incoming) => {
+        try {
+          const headers = new Headers();
+          for (let index = 0; index + 1 < incoming.rawHeaders.length; index += 2) {
+            headers.append(incoming.rawHeaders[index]!, incoming.rawHeaders[index + 1]!);
+          }
+          const status = incoming.statusCode ?? 0;
+          if (status === 204 || status === 205 || status === 304) {
+            incoming.resume();
+            resolveResponse(new Response(null, { status, headers }));
+            return;
+          }
+          const encoding = headers.get('content-encoding');
+          const body = decoded(incoming, encoding);
+          if (body !== incoming) {
+            // The declared length and encoding describe the encoded bytes.
+            headers.delete('content-encoding');
+            headers.delete('content-length');
+          }
+          resolveResponse(
+            new Response(Readable.toWeb(body) as ReadableStream<Uint8Array>, { status, headers }),
+          );
+        } catch (cause) {
+          incoming.destroy();
+          reject(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+      },
+    );
+    request.on('error', reject);
+    request.end();
+  });
+}
+
 /** Expand an IPv6 literal to its eight 16-bit groups, handling `::` and a
  * trailing embedded IPv4; null when the literal does not parse. */
 function expandIPv6(address: string): number[] | null {
@@ -199,20 +342,20 @@ async function checkHop(rawUrl: string, options: GuardedFetchOptions): Promise<H
   // Literal IPs are judged directly; hostnames resolve, and EVERY resolved
   // address must be public (a host on any private net is refused).
   if (isIP(address) !== 0) {
-    return isPublicAddress(address)
+    return acceptable(address, options)
       ? { ok: true, url }
       : { ok: false, reason: 'private-address', detail: address };
   }
   let resolved: { address: string }[];
   try {
-    resolved = await lookup(address, { all: true, verbatim: true });
+    resolved = await (options.resolve ?? systemResolve)(address);
   } catch {
     return { ok: false, reason: 'dns-failure', detail: address };
   }
   if (resolved.length === 0) {
     return { ok: false, reason: 'dns-failure', detail: hostname };
   }
-  const firstPrivate = resolved.find((entry) => !isPublicAddress(entry.address));
+  const firstPrivate = resolved.find((entry) => !acceptable(entry.address, options));
   if (firstPrivate !== undefined) {
     return {
       ok: false,
@@ -263,7 +406,11 @@ export async function guardedFetch(
   rawUrl: string,
   options: GuardedFetchOptions,
 ): Promise<GuardedResponse> {
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const connectLookup = vettedLookup(options.resolve ?? systemResolve, options);
+  const send = (url: URL, init: { signal: AbortSignal; headers: Record<string, string> }) =>
+    options.fetchImpl !== undefined
+      ? options.fetchImpl(url, { ...init, redirect: 'manual' })
+      : pinnedFetch(url, init, connectLookup);
   const requestedUrl = rawUrl;
   let currentUrl: URL;
   const firstHop = await checkHop(requestedUrl, options);
@@ -275,16 +422,22 @@ export async function guardedFetch(
       return refused('too-many-redirects', `more than ${options.maxRedirects} redirects`);
     }
     try {
-      response = await fetchImpl(currentUrl, {
-        redirect: 'manual',
+      response = await send(currentUrl, {
         signal: AbortSignal.timeout(options.timeoutMs),
         headers: {
           accept:
             'text/*, application/json, application/xhtml+xml, application/xml, application/pdf',
+          'accept-encoding': 'gzip, deflate, br',
+          'user-agent': 'node',
         },
       });
     } catch (cause) {
-      const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
+      if (cause instanceof AddressRefusal) {
+        return refused('private-address', cause.detail);
+      }
+      // The only abort signal is the request's timeout.
+      const timedOut =
+        cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
       return timedOut
         ? refused('timeout', `no response within ${options.timeoutMs} ms`)
         : refused('network-error', currentUrl.hostname);
