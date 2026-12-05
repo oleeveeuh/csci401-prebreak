@@ -73,8 +73,19 @@ The scores are kept separate on purpose.
   | `not-attempted`               | The field is remaining, or was not requested                                                    |
   | `no-reference`                | The reference does not cover the field                                                          |
 
-  Text ignores case and spacing, and lists ignore order. Numbers, ranges,
-  and coordinates agree within 1% (`numberTolerance`).
+  Text ignores case and spacing, and lists ignore order. Numbers and ranges
+  agree within 1% (`numberTolerance`), except counts and years
+  (`EXACT_NUMBER_FIELDS`: `standards.max_units`, `standards.max_stories`,
+  `land_use.housing_element_capacity`, `assessment.year`), which must be
+  equal. Locations agree within 100 m (`locationToleranceMeters`), measured
+  as great-circle distance. Before the code review fix, coordinates used 1%
+  of their degrees, which let points about 110 km apart agree, and 100 and
+  101 units agreed.
+
+  The reference format checks each value's kind against the field catalog
+  (a `text` value for a list field could never agree, so it scored every
+  answer as wrong), and a `conflicting` entry needs at least two different
+  values.
 
 - **Support**, from PB-038, without looking at the reference: the best
   verdict among the cited evidence (`verified`, `contradicted`,

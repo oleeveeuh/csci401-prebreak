@@ -33,7 +33,7 @@
     {
       "fieldId": "title.easements",
       "outcome": "value",
-      "values": [{ "kind": "text", "value": "Public utility easement along the north 10 feet" }],
+      "values": [{ "kind": "list", "value": ["Public utility easement along the north 10 feet"] }],
       "referenceLocator": "Fictional report, section 5"
     },
     {
