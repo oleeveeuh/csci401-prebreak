@@ -25,6 +25,7 @@ import {
   writeReceipt,
 } from '../../src/orchestration/lead-run.js';
 import { realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
+import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
@@ -1261,5 +1262,145 @@ describe('PB-066: the Lead loop driver', () => {
       finishedAt: `${ON}T02:00:00.000Z`,
     });
     expect(receiptPath).toContain('lead-receipt.json');
+  });
+});
+
+describe('code review fix: the final review spend is saved to the plan', () => {
+  const REVIEW_REASON = "the final verification's support review was charged to the run budget";
+  const REVIEW_USAGE = { inputTokens: 700, outputTokens: 60, estimatedCostUsd: 0.003 };
+
+  /** A reviewer that reports what it spent, like ClaudeSupportReviewer, and
+   * charges each call to `budget` when given one. */
+  function spendingReviewer(budget?: LeadRunBudget) {
+    const spent = { requests: 0, inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 };
+    const view = budget?.reviewerView();
+    return {
+      name: 'spending-reviewer',
+      version: '1',
+      get spending() {
+        return { ...spent, incomplete: false };
+      },
+      reviewSupport: () => {
+        spent.requests += 1;
+        spent.inputTokens += REVIEW_USAGE.inputTokens;
+        spent.outputTokens += REVIEW_USAGE.outputTokens;
+        spent.estimatedCostUsd += REVIEW_USAGE.estimatedCostUsd;
+        view?.record({ ...REVIEW_USAGE, toolCalls: 0, elapsedMs: 5 });
+        return { outcome: 'supports' as const, rationale: 'stub' };
+      },
+    };
+  }
+
+  const reviewEntries = (ws: string) =>
+    readLeadPlan(ws)!.history.filter((entry) => entry.reason === REVIEW_REASON);
+
+  it('saves the run budget the review charged, with a history entry', async () => {
+    const taskId = 'review-spend-run-budget';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const runBudget = new LeadRunBudget(LIMITS, UNLIMITED_REQUESTS);
+    const result = await runLeadResearch(ws, {
+      runtime: scriptedRuntime(taskId).runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      dispatch: realAgentDispatch,
+      supportReviewer: spendingReviewer(runBudget),
+      runBudget,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    expect(result.finalVerificationReviewed).toBe(true);
+    const plan = readLeadPlan(ws)!;
+    // The plan carries what the run budget holds, review included, so a
+    // resumed run continues from the same totals.
+    expect(plan.budget).toEqual(runBudget.budget.resumeState());
+    expect(plan.budget.totals.inputTokens).toBe(2 * REVIEW_USAGE.inputTokens);
+    expect(plan.budget.totals.estimatedCostUsd).toBeCloseTo(2 * REVIEW_USAGE.estimatedCostUsd, 6);
+    const entries = reviewEntries(ws);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]!.revision).toBe(plan.revision);
+    expect(entries[0]!.changes).toEqual([
+      'support review: 2 request(s), 1400 input and 120 output tokens, $0.006000',
+    ]);
+  });
+
+  it("charges the reviewer's own spending to the plan when there is no run budget", async () => {
+    const taskId = 'review-spend-reviewer';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const result = await runLeadResearch(ws, {
+      runtime: scriptedRuntime(taskId).runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: spendingReviewer(),
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    const totals = readLeadPlan(ws)!.budget.totals;
+    // Two launches (100 in, 20 out, $0.0004 each) and two reviews.
+    expect(totals.inputTokens).toBe(2 * 100 + 2 * REVIEW_USAGE.inputTokens);
+    expect(totals.outputTokens).toBe(2 * 20 + 2 * REVIEW_USAGE.outputTokens);
+    expect(totals.estimatedCostUsd).toBeCloseTo(2 * 0.0004 + 2 * REVIEW_USAGE.estimatedCostUsd, 6);
+    expect(reviewEntries(ws)).toHaveLength(1);
+    expect(reviewEntries(ws)[0]!.changes[0]).toContain('2 request(s)');
+  });
+
+  it('records a limit the review crossed as the run exhaustion', async () => {
+    const taskId = 'review-spend-crossed';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const limits = { ...LIMITS, maxEstimatedCostUsd: 0.002 };
+    const result = await runLeadResearch(ws, {
+      runtime: scriptedRuntime(taskId).runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: limits,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: spendingReviewer(),
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    const budget = readLeadPlan(ws)!.budget;
+    expect(budget.totals.estimatedCostUsd).toBeGreaterThan(limits.maxEstimatedCostUsd);
+    expect(budget.exhaustion?.limit).toBe('maxEstimatedCostUsd');
+  });
+
+  it('adds no entry when the review spent nothing it reports', async () => {
+    const taskId = 'review-spend-none';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    await runLeadResearch(ws, {
+      runtime: scriptedRuntime(taskId).runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(reviewEntries(ws)).toHaveLength(0);
+    expect(readLeadPlan(ws)!.budget.totals.inputTokens).toBe(2 * 100);
+
+    // With a run budget the review did not charge: no entry either.
+    const second = buildWorkspace(`${taskId}-budget`, [ZONING_NAME, APN]);
+    currentWorkspace = second.ws;
+    const runBudget = new LeadRunBudget(LIMITS, UNLIMITED_REQUESTS);
+    await runLeadResearch(second.ws, {
+      runtime: scriptedRuntime(`${taskId}-budget`).runtime,
+      taskId: `${taskId}-budget`,
+      inputBundleRoot: second.bundle,
+      budgetLimits: LIMITS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      runBudget,
+      verifiedOn: ON,
+    });
+    expect(reviewEntries(second.ws)).toHaveLength(0);
   });
 });

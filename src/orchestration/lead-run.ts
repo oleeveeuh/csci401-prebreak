@@ -80,6 +80,12 @@ import { canonicalJson, readTaskContext } from './task-artifacts.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
 import { ClaudeModel } from '../harness/claude-config.js';
 import { readLeadRunLedger, saveLeadRunLedger, type LeadRunBudget } from './lead-run-budget.js';
+import {
+  BudgetController,
+  BudgetError,
+  type BudgetResumeState,
+  type UsageTotals,
+} from './budget-controller.js';
 
 /** Where the CLI's run guards live, relative to the workspace. */
 export const LEAD_ATTEMPT_FILE = 'research/lead-attempt.json';
@@ -597,6 +603,116 @@ function capturedManifestHash(workspacePath: string): string | undefined {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
+/** What a support reviewer reports it has spent (ClaudeSupportReviewer's
+ * `spending`), or undefined when it reports nothing. */
+interface ReviewSpending {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  incomplete: boolean;
+}
+
+function reviewSpending(reviewer: PassageSupportReviewer | undefined): ReviewSpending | undefined {
+  if (reviewer === undefined || !('spending' in reviewer)) return undefined;
+  const spending: unknown = (reviewer as { spending?: unknown }).spending;
+  if (typeof spending !== 'object' || spending === null) return undefined;
+  const fields = spending as Record<string, unknown>;
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  return {
+    requests: count(fields['requests']),
+    inputTokens: count(fields['inputTokens']),
+    outputTokens: count(fields['outputTokens']),
+    estimatedCostUsd: count(fields['estimatedCostUsd']),
+    incomplete: fields['incomplete'] === true,
+  };
+}
+
+/** The final review's spend, measured around the final verification. */
+interface FinalReviewSpend {
+  /** Support-review requests the final verification sent. */
+  requests: number;
+  /** What they used: tokens, cost, and time. */
+  delta: UsageTotals;
+  /** The run budget's state after the review, when the review charged the
+   * run's one budget (PB-069); absent when the reviewer's own `spending`
+   * is the only record, and the plan is charged with `delta`. */
+  budget?: BudgetResumeState;
+  /** The reviewer counted a reservation for a call with no reported usage. */
+  incomplete?: boolean;
+}
+
+/**
+ * Save the final review's spend into the Lead plan, as one plan revision with
+ * a history entry (code review fix). The plan's budget is what the plan
+ * reports the run spent and what a resumed run continues, but only Lead
+ * steps saved it — the final verification's support review runs after the
+ * last step, so its tokens and cost reached the run budget in memory (and its
+ * requests the ledger) but never the plan. A resumed run then started from
+ * totals without the review, and could spend that much again under the same
+ * ceiling.
+ */
+function recordFinalReviewSpend(
+  workspacePath: string,
+  spend: FinalReviewSpend,
+  now: () => Date,
+): void {
+  if (spend.requests <= 0) return;
+  const plan = readLeadPlan(workspacePath);
+  if (plan === undefined) return;
+  let budget = spend.budget;
+  if (budget === undefined) {
+    // No run budget: charged the way a launch's usage is, so a crossed limit
+    // is recorded as the run's exhaustion, as it would be for a launch.
+    const saved = plan.budget;
+    const controller = new BudgetController(plan.limits, {
+      now,
+      resumeFrom:
+        saved.exhaustion === undefined
+          ? { totals: saved.totals }
+          : { totals: saved.totals, exhaustion: saved.exhaustion },
+    });
+    try {
+      controller.record(spend.delta);
+    } catch (cause) {
+      if (!(cause instanceof BudgetError) || cause.kind !== 'budget-exceeded') throw cause;
+    }
+    budget = controller.resumeState();
+  }
+  const { delta } = spend;
+  const lock = acquireLeadLock(workspacePath, now);
+  if (!lock.ok) throw new LeadRunError(`cannot save the final review's spend: ${lock.message}`);
+  try {
+    const revision = plan.revision + 1;
+    saveLeadPlan(
+      workspacePath,
+      LeadPlan.parse({
+        ...plan,
+        budget,
+        revision,
+        history: [
+          ...plan.history,
+          {
+            revision,
+            at: now().toISOString(),
+            reason: "the final verification's support review was charged to the run budget",
+            changes: [
+              `support review: ${spend.requests} request(s), ${delta.inputTokens} input and ` +
+                `${delta.outputTokens} output tokens, $${delta.estimatedCostUsd.toFixed(6)}` +
+                (spend.incomplete === true
+                  ? ' (reservations counted where the provider reported no usage)'
+                  : ''),
+            ],
+          },
+        ],
+      }),
+    );
+  } finally {
+    lock.release();
+  }
+}
+
 /** Drive Lead steps until the plan is done or the one run budget is spent. */
 export async function runLeadResearch(
   workspacePath: string,
@@ -818,8 +934,57 @@ export async function runLeadResearch(
   lastRound = lastSummary?.round ?? lastRound;
   // The final verification, for every way a run ends: with the reviewer,
   // except after an interrupt (Ctrl+C means stop spending).
+  // The final review's spend is measured around it and saved into the plan
+  // (code review fix): from the run budget when the review charged it, from
+  // the reviewer's own `spending` otherwise.
+  const budgetBefore = runBudget?.snapshot();
+  const reviewerBefore = reviewSpending(options.supportReviewer);
+  const reviewStartedAt = Date.now();
   await ingestAndVerify(outcome !== 'interrupted');
   saveLedger();
+  if (runBudget !== undefined && budgetBefore !== undefined) {
+    const after = runBudget.snapshot();
+    recordFinalReviewSpend(
+      workspacePath,
+      {
+        requests: after.counters.reviewRequests - budgetBefore.counters.reviewRequests,
+        delta: {
+          inputTokens: after.totals.inputTokens - budgetBefore.totals.inputTokens,
+          outputTokens: after.totals.outputTokens - budgetBefore.totals.outputTokens,
+          toolCalls: after.totals.toolCalls - budgetBefore.totals.toolCalls,
+          elapsedMs: after.totals.elapsedMs - budgetBefore.totals.elapsedMs,
+          estimatedCostUsd:
+            Math.round(
+              (after.totals.estimatedCostUsd - budgetBefore.totals.estimatedCostUsd) * 1e6,
+            ) / 1e6,
+        },
+        budget: runBudget.budget.resumeState(),
+      },
+      options.now ?? (() => new Date()),
+    );
+  } else if (reviewerBefore !== undefined) {
+    const after = reviewSpending(options.supportReviewer);
+    if (after !== undefined) {
+      recordFinalReviewSpend(
+        workspacePath,
+        {
+          requests: after.requests - reviewerBefore.requests,
+          delta: {
+            inputTokens: Math.max(0, after.inputTokens - reviewerBefore.inputTokens),
+            outputTokens: Math.max(0, after.outputTokens - reviewerBefore.outputTokens),
+            toolCalls: 0,
+            elapsedMs: Math.max(0, Date.now() - reviewStartedAt),
+            estimatedCostUsd:
+              Math.round(
+                Math.max(0, after.estimatedCostUsd - reviewerBefore.estimatedCostUsd) * 1e6,
+              ) / 1e6,
+          },
+          incomplete: after.incomplete,
+        },
+        options.now ?? (() => new Date()),
+      );
+    }
+  }
   if (lastSummary?.done === true) {
     // End of the run: unfinished fields become remaining (the run's own
     // finality), and the findings are checked against the request.
