@@ -32,6 +32,14 @@ describe('decodeTextBytes', () => {
     });
   });
 
+  it('maps windows-1252 punctuation the same on every Node build', () => {
+    const bytes = Buffer.concat([
+      latin1('<html>'),
+      Buffer.from([0x80, 0x85, 0x91, 0x92, 0x93, 0x94, 0x96, 0x97, 0x99, 0x81]),
+    ]);
+    expect(decodeTextBytes(bytes)?.text).toBe('<html>€…‘’“”–—™\u0081');
+  });
+
   it('honours a legacy encoding the page declares in a meta tag', () => {
     const head = '<html><head><meta charset="shift_jis"></head><body>';
     const body = Buffer.from([0x93, 0xfa, 0x96, 0x7b]); // 日本 in Shift_JIS

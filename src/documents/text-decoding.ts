@@ -30,6 +30,30 @@ export interface DecodedText {
 
 const META_CHARSET = /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([A-Za-z0-9._:-]+)/iu;
 
+/**
+ * windows-1252's bytes 0x80–0x9F (curly quotes, dashes, €, ™ …). Some Node
+ * builds decode the 'windows-1252' label as ISO-8859-1, which maps these to
+ * C1 control characters, so this table is applied by hand; 0x81, 0x8D,
+ * 0x8F, 0x90, and 0x9D are undefined and pass through.
+ */
+const WINDOWS_1252_HIGH = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152,
+  0x8d, 0x17d, 0x8f, 0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122,
+  0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+];
+
+/** Decode windows-1252 the same way on every Node build. */
+function decodeWindows1252(bytes: Uint8Array): string {
+  let text = '';
+  for (let start = 0; start < bytes.length; start += 8192) {
+    const codes = Array.from(bytes.subarray(start, start + 8192), (byte) =>
+      byte >= 0x80 && byte <= 0x9f ? WINDOWS_1252_HIGH[byte - 0x80]! : byte,
+    );
+    text += String.fromCharCode(...codes);
+  }
+  return text;
+}
+
 function decoderFor(label: string): TextDecoder | null {
   try {
     return new TextDecoder(label);
@@ -66,8 +90,12 @@ export function decodeTextBytes(bytes: Uint8Array): DecodedText | null {
   } catch {
     // Not UTF-8: only HTML has a legacy rule to fall back on.
   }
-  const head = new TextDecoder('windows-1252').decode(bytes.subarray(0, 1024));
+  const head = decodeWindows1252(bytes.subarray(0, 1024));
   if (!HTML_START.test(head) && !META_CHARSET.test(head)) return null;
-  const decoder = declaredEncoding(head) ?? new TextDecoder('windows-1252');
-  return { text: decoder.decode(bytes), encoding: decoder.encoding };
+  const declared = declaredEncoding(head);
+  // ISO-8859-1 and ASCII labels mean windows-1252 on the web (WHATWG).
+  if (declared === null || declared.encoding === 'windows-1252') {
+    return { text: decodeWindows1252(bytes), encoding: 'windows-1252' };
+  }
+  return { text: declared.decode(bytes), encoding: declared.encoding };
 }
