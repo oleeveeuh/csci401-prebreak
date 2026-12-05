@@ -101,6 +101,13 @@ Missing evidence is an honest outcome, so it is reported, not forced into a
 retry. Related jurisdictions (for example, a sphere-of-influence city
 for an annexation path) are passed in with a reason, the way PB-029 takes them.
 
+Both identity checks use the shared rules in `src/schemas/place-identity.ts`
+(code review fix): APNs ignore separators and case but keep leading zeros,
+and jurisdiction names use `sameJurisdiction` (see
+[zoning-planning.md](zoning-planning.md#jurisdiction-validation-per-source)),
+so a source for "County of Fresno" is the subject's county "Fresno County"
+and "City of Sanger" is "Sanger". The state is still a plain text match.
+
 ## Legal and calibration judge
 
 The judge sees each non-deterministic conclusion with its cited evidence:

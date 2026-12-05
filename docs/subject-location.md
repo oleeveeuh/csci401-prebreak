@@ -64,11 +64,11 @@ The recognized shape is the common US line
 City, county, and permitting jurisdiction are named **only** by an injected
 authoritative resolver or a deterministic supplied-data rule:
 
-| Aspect                  | Authoritative answer         | Supplied-data fallback (no answer)                                                                                                                                                                 |
-| ----------------------- | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| county                  | resolver value, level county | supplied county → resolved (basis `supplied-data-rule`); otherwise `unavailable`/`not-found`                                                                                                       |
-| city                    | resolver value, level city   | address-line city, or a supplied `City of X` label → resolved with an unverified caveat; conflicting city inputs → `conflicted` with both candidates; nothing supplied → `unavailable`/`not-found` |
-| permitting jurisdiction | resolver value + level       | jurisdiction equals supplied county → county-level by rule; any other supplied jurisdiction → `ambiguous` with city/county candidates preserved; nothing → `unavailable`                           |
+| Aspect                  | Authoritative answer         | Supplied-data fallback (no answer)                                                                                                                                                                                                                                                              |
+| ----------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| county                  | resolver value, level county | supplied county → resolved (basis `supplied-data-rule`); otherwise `unavailable`/`not-found`                                                                                                                                                                                                    |
+| city                    | resolver value, level city   | address-line city, or a supplied `City of X` label → resolved with an unverified caveat; conflicting city inputs → `conflicted` with both candidates; nothing supplied → `unavailable`/`not-found`                                                                                              |
+| permitting jurisdiction | resolver value + level       | jurisdiction equals supplied county (shared `sameJurisdiction` rule: `County of Fresno` and `Fresno Co.` equal `Fresno County`; `City of Fresno` does not) → county-level by rule; any other supplied jurisdiction → `ambiguous` with city/county candidates preserved; nothing → `unavailable` |
 
 Conflicts (address state vs declared state, address city vs jurisdiction,
 coordinates vs the resolver's placement) are recorded explicitly with both

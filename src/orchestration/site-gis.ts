@@ -30,6 +30,7 @@ import { IsoDate } from '../schemas/project-input.js';
 import { ConflictRecord, EvidenceItem, ProposedFact, SourceRecord } from '../schemas/evidence.js';
 import { AuthorityLevel, getField, type ValueKind } from '../schemas/field-catalog.js';
 import { RequestId } from '../schemas/research-request.js';
+import { sameApn } from '../schemas/place-identity.js';
 import { evidenceRecordId, readEvidenceStore, SourceExportMetadata } from '../evidence/store.js';
 import {
   artifactHash,
@@ -389,11 +390,9 @@ function sameValue(kind: ValueKind, a: string, b: string): boolean {
   }
 }
 
-/** The same parcel number, ignoring punctuation and case ("0123-456-789" = "0123456789"). */
-export function sameApn(a: string, b: string): boolean {
-  const canon = (s: string) => s.replace(/[^a-z0-9]/gi, '').toLowerCase();
-  return canon(a) !== '' && canon(a) === canon(b);
-}
+// The one shared parcel-number rule, so every stage agrees on what the same
+// parcel is (code review fix); re-exported for PB-026/PB-027 callers.
+export { sameApn };
 
 /**
  * Why a result does not prove it refers to PB-024's parcel, or undefined when

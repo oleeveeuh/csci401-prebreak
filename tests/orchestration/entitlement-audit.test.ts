@@ -542,6 +542,42 @@ describe('PB-041: read-only evidence verifier', () => {
     expect(codes(related)).not.toContain('escalate:jurisdiction-mismatch');
   });
 
+  // Code review fix: the subject's own county or city spelled differently is
+  // not another jurisdiction; another county still is.
+  it('does not escalate a source naming the subject county or city another way', async () => {
+    for (const [i, name, escalated] of [
+      [0, 'County of Example', false],
+      [1, 'Example Co.', false],
+      [2, 'example county, ca', false],
+      [3, 'Example', false],
+      [4, 'Exampleton County', true],
+    ] as const) {
+      const task = buildTask(`pb041-spelling-${i}`);
+      store(task, [
+        {
+          id: `ev-spelling-${i}`,
+          fieldId: PLAN,
+          value: 'Low Density Residential',
+          source: lookupSource(`src-spelling-${i}`, { jurisdiction: name }),
+        },
+      ]);
+      const { relativePath } = audit(task, await verify(task));
+      expect(
+        codes(review(task, relativePath)).includes('escalate:jurisdiction-mismatch'),
+        name,
+      ).toBe(escalated);
+    }
+  });
+
+  it('escalates an APN that differs only by a dropped leading zero', async () => {
+    const task = buildTask('pb041-apn-zero');
+    store(task, [
+      { id: 'ev-apn-zero', fieldId: APN, value: '123-456-789', source: lookupSource('src-apn') },
+    ]);
+    const { relativePath } = audit(task, await verify(task));
+    expect(codes(review(task, relativePath))).toContain('escalate:parcel-identity-mismatch');
+  });
+
   it('never changes the evidence store or the verification record', async () => {
     const { task, verificationPath } = await standardTask('pb041-readonly');
     const { relativePath } = audit(task, verificationPath, [recommend(PLAN, ['ev-plan'])]);

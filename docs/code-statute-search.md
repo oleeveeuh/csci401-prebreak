@@ -131,11 +131,11 @@ ever filled in from `retrievedOn`.
 
 ## Jurisdiction checks
 
-| Source level       | Accepted when                                                                                                                                   |
-| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `city`, `county`   | Its name matches the permitting jurisdiction, the county, or a `relatedJurisdictions` entry (after stripping "City of", "Town of", "County of") |
-| `state`            | Its name maps to the subject's state (`California`, `CA`, and `US-CA` all match)                                                                |
-| `federal`, `other` | Always (regional agencies are hard to verify by name)                                                                                           |
+| Source level       | Accepted when                                                                                                                                        |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `city`, `county`   | Its name matches the permitting jurisdiction, the county, or a `relatedJurisdictions` entry (shared `sameJurisdiction` rule; see zoning-planning.md) |
+| `state`            | Its name maps to the subject's state (`California`, `CA`, and `US-CA` all match)                                                                     |
+| `federal`, `other` | Always (regional agencies are hard to verify by name)                                                                                                |
 
 A rejected source's provisions go to `rejected`, and its searches are dropped,
 since they aren't places the engine looked for this subject.

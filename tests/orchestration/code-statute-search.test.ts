@@ -180,6 +180,47 @@ describe('PB-029 ① local codes and state law', () => {
     );
   });
 
+  // Code review fix: equivalent spellings match; a city and a county of one name do not.
+  function relatedSourceAs(jurisdiction: { name: string; level: string }): CodeStatuteResolver {
+    const base = fixtureCodeStatuteResolver({ mode: 'related' }) as CodeStatuteResolver;
+    return {
+      name: 'spelling',
+      version: '1',
+      resolve: async (query) => {
+        const out = (await base.resolve(query)) as { sources: Record<string, unknown>[] };
+        out.sources[1] = { ...out.sources[1], jurisdiction };
+        return out;
+      },
+    };
+  }
+
+  it('accepts "Example Co." and "County of Example" as the county "Example County"', async () => {
+    const { ws, locationPath } = await setup('l-county-spelling');
+    for (const name of ['Example Co.', 'County of Example', 'example county, ca']) {
+      const out = await searchCodesAndStatutes(
+        ws,
+        'l-county-spelling',
+        opts(locationPath, { resolver: relatedSourceAs({ name, level: 'county' }) }),
+      );
+      expect(found(out.result).rejected, name).toEqual([]);
+    }
+  });
+
+  it('does not accept a county for a related city of the same name', async () => {
+    const { ws, locationPath } = await setup('l-related-level');
+    const out = await searchCodesAndStatutes(
+      ws,
+      'l-related-level',
+      opts(locationPath, {
+        resolver: relatedSourceAs({ name: 'Neighborton', level: 'county' }),
+        relatedJurisdictions: [
+          { name: 'City of Neighborton', level: 'city', reason: 'sphere-of-influence city' },
+        ],
+      }),
+    );
+    expect(found(out.result).rejected.map((r) => r.locator)).toEqual(['Sec. 90.10']);
+  });
+
   it('rejects another city’s code and another state’s statute', async () => {
     const { ws, locationPath } = await setup('l-mixed');
     const out = await searchCodesAndStatutes(

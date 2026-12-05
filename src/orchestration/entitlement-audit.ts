@@ -51,7 +51,7 @@ import {
   type ClaimVerdict,
   type ClaimVerificationRecord,
 } from '../schemas/verification.js';
-import { sameApn } from './site-gis.js';
+import { sameApn, sameJurisdiction, type JurisdictionRef } from '../schemas/place-identity.js';
 import {
   artifactHash,
   canonicalJson,
@@ -704,25 +704,30 @@ export function reviewAuditEvidence(
   }
 
   // Jurisdiction identity: a source governing somewhere else needs a person.
+  // Compared by the shared jurisdiction rule, so "County of Fresno" on a
+  // source is the subject's county "Fresno County" and "City of Sanger" is
+  // "Sanger" — not a false escalation (code review fix). The state stays a
+  // plain text match.
   const subject = context.request.subject;
-  const allowed = new Set(
-    [
-      subject.jurisdiction,
-      subject.county,
-      subject.state,
-      ...(options.relatedJurisdictions ?? []).map((r) => r.name),
-    ]
-      .filter((name): name is string => typeof name === 'string' && name.trim() !== '')
-      .map((name) => name.trim().toLowerCase()),
-  );
+  const present = (name: string | null | undefined): name is string =>
+    typeof name === 'string' && name.trim() !== '';
+  const allowed: JurisdictionRef[] = [
+    ...(present(subject.jurisdiction) ? [subject.jurisdiction] : []),
+    ...(present(subject.county) ? [{ name: subject.county, level: 'county' as const }] : []),
+    ...(options.relatedJurisdictions ?? []).filter((r) => present(r.name)),
+  ];
+  const allowedState = present(subject.state) ? subject.state.trim().toLowerCase() : null;
+  const isAllowed = (name: string): boolean =>
+    name.trim().toLowerCase() === allowedState ||
+    allowed.some((ref) => sameJurisdiction(name, ref));
   const sources = new Map<string, SourceRecord>(state.sources.map((s) => [s.sourceId, s]));
   for (const field of audit.fields) {
     for (const id of field.evidenceIds) {
       const source = sources.get(evidence.get(id)!.fact.sourceId);
       if (
         source?.jurisdiction &&
-        allowed.size > 0 &&
-        !allowed.has(source.jurisdiction.trim().toLowerCase())
+        (allowed.length > 0 || allowedState !== null) &&
+        !isAllowed(source.jurisdiction)
       )
         drafts.push({
           code: 'jurisdiction-mismatch',

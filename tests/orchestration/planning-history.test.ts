@@ -508,6 +508,68 @@ describe('PB-030 non-found outcomes', () => {
     expect(out.result.kind).toBe('unavailable');
   });
 
+  // Code review fix: one parcel or jurisdiction spelled differently.
+  function spellingOutput(echoApn: string, jurisdiction: { name: string; level: string }) {
+    return {
+      kind: 'found',
+      echoApn,
+      echoAddress: null,
+      sources: [
+        {
+          citation: 'Synthetic (fictional)',
+          publisher: 'p',
+          authority: 'agency-database',
+          jurisdiction,
+          outputSource: { sourceType: 't', title: 't', locator: 'fixture://x', primary: true },
+        },
+      ],
+      records: [
+        {
+          fieldId: 'history.permits',
+          sourceIndex: 0,
+          caseRef: 'BLD-1',
+          description: 'Permit (fictional)',
+          supportingPassage: 'BLD-1 issued (fictional).',
+        },
+      ],
+    };
+  }
+
+  it('accepts an echoed APN with other separators, never a dropped leading zero', async () => {
+    const { ws, locationPath } = await setup('h-apn-spelling');
+    const city = { name: 'City of Example', level: 'city' };
+    for (const [echo, kind] of [
+      ['0123.456.789', 'found'],
+      ['012-345-6789', 'found'],
+      ['123456789', 'wrong-jurisdiction'],
+    ] as const) {
+      const out = await lookupPlanningHistory(
+        ws,
+        'h-apn-spelling',
+        opts(locationPath, { resolver: staticResolver(spellingOutput(echo, city)) }),
+      );
+      expect(out.result.kind, echo).toBe(kind);
+    }
+  });
+
+  it('accepts county spellings of the county aspect "Example County"', async () => {
+    const { ws, locationPath } = await setup('h-county-spelling');
+    for (const [jurisdiction, accepted] of [
+      [{ name: 'County of Example', level: 'county' }, true],
+      [{ name: 'example co., ca', level: 'county' }, true],
+      [{ name: 'Fresno County', level: 'county' }, false],
+    ] as const) {
+      const out = await lookupPlanningHistory(
+        ws,
+        'h-county-spelling',
+        opts(locationPath, {
+          resolver: staticResolver(spellingOutput('0123-456-789', jurisdiction)),
+        }),
+      );
+      expect(out.proposals.evidence.length > 0, jurisdiction.name).toBe(accepted);
+    }
+  });
+
   it('checks an address-only subject by its echoed address', async () => {
     const { ws, locationPath } = await setup('h-address', { apn: null });
     const ok = await lookupPlanningHistory(ws, 'h-address', opts(locationPath));
