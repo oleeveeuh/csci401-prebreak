@@ -398,6 +398,11 @@ describe('PB-066: the Lead loop driver', () => {
       verifiedOn: ON,
     });
     expect(stopped.outcome).toBe('budget-exhausted');
+    // Code review fix: the request cap's stop also saves what compiled.
+    expect(stopped.researchResultPath).toMatch(/^output\/research-result-/);
+    const partial = readSavedResult(ws, taskId, stopped.researchResultPath!);
+    expect(partial.attemptedFieldIds).toEqual([ZONING_NAME]);
+    expect(partial.remainingFieldIds).toEqual([APN]);
     const launchesAfterStop = first.launches.length;
     expect(launchesAfterStop).toBeGreaterThanOrEqual(1);
 
@@ -541,6 +546,43 @@ describe('PB-066: the Lead loop driver', () => {
     const resumed = await runLeadResearch(ws, { ...options, runtime: again.runtime });
     expect(again.launches).toEqual([]);
     expect(resumed.reopenedFieldIds).toBeUndefined();
+  });
+
+  it('code review fix: a finished run does not blame the budget for a field it failed', async () => {
+    const taskId = 'review-finished-not-budget';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    const { runtime: base } = scriptedRuntime(taskId);
+    const runtime: HarnessRuntime = {
+      ...base,
+      get tools() {
+        return base.tools;
+      },
+      get denials() {
+        return base.denials;
+      },
+      async launchSubagent(request: SubagentRequest): Promise<SubagentResult> {
+        if (request.task.includes(`Field: ${APN}.`)) {
+          throw new HarnessRuntimeError('the agent failed', 'subagent-failed');
+        }
+        return base.launchSubagent(request);
+      },
+    };
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.remainingFieldIds).toEqual([APN]);
+    expect(saved.summary).toContain(`${APN}: the run did not complete this field.`);
+    expect(saved.summary).not.toContain('the run budget ran out');
   });
 
   it('stops before any launch when the signal is already aborted, and resumes', async () => {
@@ -846,7 +888,19 @@ describe('PB-066: the Lead loop driver', () => {
     expect(result.outcome).toBe('budget-exhausted');
     expect(launched).toHaveLength(2);
     expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
-    expect(result.researchResultPath).toBeUndefined();
+    // Code review fix: the field that finished before the budget ran out is
+    // saved as a typed result, and the refused field is reported remaining
+    // with the budget as its reason (it used to be lost: no result at all).
+    expect(result.researchResultPath).toMatch(/^output\/research-result-/);
+    const partial = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(partial.dossierPatches.flatMap((patch) => patch.facts).map((f) => f.fieldId)).toEqual([
+      ZONING_NAME,
+    ]);
+    expect(partial.attemptedFieldIds).toEqual([ZONING_NAME]);
+    expect(partial.remainingFieldIds).toEqual([APN]);
+    expect(partial.summary).toContain(
+      `${APN}: the run budget ran out before this field was completed.`,
+    );
     // Nothing was sent for the refused launch, so its attempt is undone (the
     // stop drops the open step; a resumed run reopens it, attempts left).
     const refused = readLeadPlan(ws)!.steps.find((step) => step.fieldId === APN)!;
@@ -918,6 +972,12 @@ describe('PB-066: the Lead loop driver', () => {
     expect(history.join('\n')).toContain(
       `${ZONING_NAME}: the run budget ran out partway through the launch; the attempt counts`,
     );
+    // Nothing compiled before the budget ran out, so no result is saved, and
+    // the run says so (code review fix: a budget stop compiles too).
+    expect(result.researchResultPath).toBeUndefined();
+    expect(result.compilationLimitations).toEqual([
+      'no packet compiled into a finding; no research result was saved',
+    ]);
   });
 
   it('PB-073: verifies a number as its typed value, reviews a whole-passage quotation, and checks a list per item', async () => {

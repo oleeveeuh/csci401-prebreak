@@ -22,7 +22,8 @@
  * After each round, and at the end: the Lead's saved packets are ingested
  * into the evidence store (`readSavedPacketsAndIngest` — its first driver),
  * field coverage is finalized, claims are verified against the run's
- * extraction, and a finished run compiles and saves the research result.
+ * extraction, and a finished or budget-exhausted run compiles and saves the
+ * research result for what compiled.
  *
  * PB-069: with a `runBudget` (the Lead command's wiring,
  * src/orchestration/lead-command.ts) the Lead step, the runtime, and the
@@ -235,7 +236,8 @@ export interface LeadResearchResult {
   steps: number;
   rounds: number;
   coverage: Record<CoverageState, number>;
-  /** The saved research result, when the run finished. */
+  /** The saved research result, when the run finished or stopped on its
+   * budget with at least one compiled field. */
   researchResultPath?: string;
   /** The last verification record, when verification ran. */
   verificationPath?: string;
@@ -573,7 +575,13 @@ function resultSummary(
   compiled: number,
   uncompiled: readonly UncompiledField[],
   notCompleted: readonly string[],
+  budgetExhausted: boolean,
 ): string {
+  // A partial result from a budget stop says so (code review fix): its
+  // missing fields were cut off by the budget, not judged unanswerable.
+  const notCompletedReason = budgetExhausted
+    ? 'the run budget ran out before this field was completed'
+    : 'the run did not complete this field';
   const parts = [
     `Lead research run over task ${taskId}: ${compiled} field(s) compiled from the packets ` +
       'the Workspace Lead accepted and ingested, each value typed in code; values are ' +
@@ -583,7 +591,7 @@ function resultSummary(
     parts.push(
       `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
       ...uncompiled.map((entry) => `${entry.fieldId}: ${entry.reason}.`),
-      ...notCompleted.map((fieldId) => `${fieldId}: the run did not complete this field.`),
+      ...notCompleted.map((fieldId) => `${fieldId}: ${notCompletedReason}.`),
     );
   }
   return parts.join(' ');
@@ -827,7 +835,12 @@ export async function runLeadResearch(
   }
   let researchResultPath: string | undefined;
   let compilationLimitations: string[] | undefined;
-  if (outcome === 'finished') {
+  // A budget-exhausted run saves what compiled too (code review fix): its
+  // coverage is finalized like a finished run's, so fields that completed
+  // and compiled before the budget ran out are kept, not lost, and the rest
+  // are reported remaining. An interrupted run saves nothing: Ctrl+C means
+  // stop, and its coverage is not finalized.
+  if (outcome === 'finished' || outcome === 'budget-exhausted') {
     const preparedInput = compilePreparedInput(workspacePath, options.taskId);
     // PB-070 decision: save what compiled. A completed field that could not
     // be compiled becomes remaining in coverage (the export requires every
@@ -866,6 +879,7 @@ export async function runLeadResearch(
           preparedInput.decisions.length,
           preparedInput.uncompiled,
           notCompleted,
+          outcome === 'budget-exhausted',
         ),
         dossierPatches: prepared.dossierPatches,
         supportingPaths: [...new Set([...prepared.supportingPaths, extractionPath])],
