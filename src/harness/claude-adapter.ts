@@ -306,8 +306,20 @@ export interface ClaudeLoopObservation {
   requestBytes?: number;
   /** The model the launch runs on. */
   model?: string;
-  /** kind 'turn' ended: the usage measured for that turn (failed: everything spent so far). */
+  /**
+   * kind 'turn' ended: the usage measured for that turn alone. A failed turn
+   * that was sent carries what the provider reported for it, and no token or
+   * cost fields (unknown, never zero) when it reported none; a turn refused
+   * before it was sent carries zero, since nothing was spent (code review fix).
+   */
   usage?: UsageSnapshot;
+  /**
+   * kind 'turn' failed: everything the launch measured so far, the failed
+   * turn included. Its token and cost fields are absent when the failed turn
+   * was sent but reported no usage: the launch total is then unknown, as the
+   * run budget (which records the reservation) also treats it (code review fix).
+   */
+  launchUsage?: UsageSnapshot;
   /** kind 'tool-call': the tool's registered name. */
   tool?: string;
   /** kind 'tool-call' ended: the call's wall-clock time. */
@@ -585,6 +597,26 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       elapsedMs: Math.max(0, Date.now() - startedAt),
       estimatedCostUsd: totals.estimatedCostUsd,
     });
+    // (code review fix) What the launch has measured once a failed turn's own
+    // usage is added. A turn sent without reported usage leaves the launch's
+    // tokens and cost unknown: they are omitted rather than reported as the
+    // earlier turns alone, which would count the failed turn as zero.
+    const launchUsageWith = (failedTurn: UsageSnapshot | undefined): UsageSnapshot => {
+      const soFar = usageSoFar();
+      if (
+        failedTurn?.inputTokens === undefined ||
+        failedTurn.outputTokens === undefined ||
+        failedTurn.estimatedCostUsd === undefined
+      ) {
+        return { toolCalls: soFar.toolCalls, elapsedMs: soFar.elapsedMs };
+      }
+      return {
+        ...soFar,
+        inputTokens: soFar.inputTokens! + failedTurn.inputTokens,
+        outputTokens: soFar.outputTokens! + failedTurn.outputTokens,
+        estimatedCostUsd: soFar.estimatedCostUsd! + failedTurn.estimatedCostUsd,
+      };
+    };
     const stopForLimit = (what: string): ClaudeRequestError =>
       new ClaudeRequestError(
         `Claude tool loop stopped at its per-launch ${what}; the usage spent so far is recorded; no retry`,
@@ -645,6 +677,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       let turnUsage: UsageSnapshot | undefined;
       let message: z.infer<typeof Message>;
       let rawContent: unknown;
+      const turnStartedAt = Date.now();
       try {
         const turn = await this.requestTurn({
           model,
@@ -694,8 +727,26 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         totals.outputTokens += turnUsage!.outputTokens ?? 0;
         totals.estimatedCostUsd += turnUsage!.estimatedCostUsd ?? 0;
       } catch (cause) {
-        // PB-074: the turn failed; the observation carries the failure kind
-        // and everything spent so far, never the provider's text.
+        // (code review fix) requestTurn wraps every failure after the request
+        // was sent in a ClaudeRequestError carrying the provider's measured
+        // usage, if any. Anything else (closed runtime, input cap, budget
+        // refusal, beforeRequest) was refused before sending: nothing spent.
+        const sent = cause instanceof ClaudeRequestError;
+        const turnElapsedMs = Math.max(0, Date.now() - turnStartedAt);
+        const failedTurnUsage: UsageSnapshot = sent
+          ? (cause.usage ?? { toolCalls: 0, elapsedMs: turnElapsedMs })
+          : {
+              inputTokens: 0,
+              outputTokens: 0,
+              toolCalls: 0,
+              elapsedMs: turnElapsedMs,
+              estimatedCostUsd: 0,
+            };
+        const launchUsage = launchUsageWith(failedTurnUsage);
+        // PB-074: the turn failed; the observation carries the failure kind,
+        // the turn's own usage (as a completed turn does, so a per-turn sink
+        // never counts earlier turns twice), and the launch's usage so far;
+        // never the provider's text.
         this.observeLoop({
           kind: 'turn',
           phase: 'failed',
@@ -710,7 +761,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
               : cause instanceof Error && cause.message === DEADLINE_PASSED
                 ? 'timeout'
                 : 'subagent-failed',
-          usage: usageSoFar(),
+          usage: failedTurnUsage,
+          launchUsage,
         });
         // A run-budget refusal after earlier turns were sent is not a launch
         // that sent nothing: it carries what the launch already spent, so the
@@ -720,6 +772,17 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
             `${cause.message}; ${turns} earlier ${turns === 1 ? 'turn was' : 'turns were'} already sent in this launch`,
             sessionId,
             usageSoFar(),
+          );
+        }
+        // (code review fix) A failed launch reports the launch's usage, not
+        // only the failed request's: the earlier turns were spent too.
+        if (sent) {
+          throw new ClaudeRequestError(
+            cause.message,
+            cause.reservedCostUsd,
+            launchUsage,
+            cause.kind,
+            cause.httpStatus,
           );
         }
         throw cause;
