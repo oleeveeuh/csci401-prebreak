@@ -424,10 +424,11 @@ the per-launch bounds alone.
 
 ### The research result (PB-070)
 
-A finished run compiles a finding for every completed field whose accepted
-packet is `evidenced` (`compilePreparedInput` in `lead-run.ts`). The value
-is typed in code by `readFieldReading` (`src/evidence/finding-rules.ts`),
-the same rule the evaluation runner uses, never taken from the model alone:
+A finished or `budget-exhausted` run compiles a finding for every completed
+field whose accepted packet is `evidenced` (`compilePreparedInput` in
+`lead-run.ts`). The value is typed in code by `readFieldReading`
+(`src/evidence/finding-rules.ts`), the same rule the evaluation runner uses,
+never taken from the model alone:
 
 - Text, date, boolean, range, and location fields read as the stages' values
   read. A number must parse as a number.
@@ -449,6 +450,17 @@ then finalization), because the export requires every completed field to
 carry a finding. The result's summary lists every remaining field with its
 reason, and so do the run's `compilationLimitations` and receipt. A run
 with nothing compiled saves no result.
+
+**A budget stop saves what compiled too** (code review fix). Before, a
+`budget-exhausted` run saved no result, so fields that had already finished
+and compiled were lost from the output. A budget stop finalizes coverage
+like a finished run, so it now saves the same partial result: the compiled
+fields, and every other requested field as remaining. The summary names a
+field the run never completed as cut off by the budget ("the run budget ran
+out before this field was completed"), and the receipt records the outcome
+and stop reason. A resumed run reopens those fields and saves a new result.
+An `interrupted` run still saves nothing: Ctrl+C means stop, and its
+coverage is not finalized.
 
 **Resuming a stopped run.** At the end of every run, each unfinished field
 is marked `remaining`. A resumed run first reopens the fields the earlier
