@@ -28,6 +28,11 @@
  *                           (one bounded model call per claim, on the same budget)
  *   --allow-rerun           live mode only: run again although an earlier live run of
  *                           this case sent requests; still needs a new authorization
+ *
+ * Live mode records every authorization that paid for a run in a ledger that does
+ * not depend on --out: ~/.csci401-prebreak/live-authorizations (or the directory in
+ * PREBREAK_LIVE_LEDGER). An authorization in it is never spent twice, and the
+ * authorization's date must be today's Pacific date whatever --run-date says.
  *   --git-head <hash>       record this instead of running `git rev-parse HEAD`
  *
  * Ctrl+C during a run stops it before its next model request: the run record
@@ -48,6 +53,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { loadEnvFile } from 'node:process';
 import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { URL, fileURLToPath } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
@@ -270,10 +276,16 @@ if (live) {
           redactRoots: [projectRoot],
           captureContent,
         });
+  const ledgerDir = resolve(
+    process.env['PREBREAK_LIVE_LEDGER'] ??
+      join(homedir(), '.csci401-prebreak', 'live-authorizations'),
+  );
+  console.log(`live-run ledger: ${ledgerDir}`);
   liveOptions = {
     runtime: observedRuntime,
     authorization,
     authorizationBytes,
+    ledgerDir,
     provider: {
       adapter: {
         name: runtime.info.packageName,

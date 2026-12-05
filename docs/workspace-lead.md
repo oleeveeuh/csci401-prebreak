@@ -144,7 +144,15 @@ where the first stopped because everything it needs is on disk.
 - **The demonstration specialist gets only the `read` tool.** Real research
   tools come with the specialist tickets.
 - **A stale lock** (`plan/lead.lock`) is left only by a crashed call. The
-  error message says so; remove it once no call is running.
+  error message says so; remove it once no call is running. A lock left on
+  this machine by a process that no longer exists is reclaimed
+  automatically. Reclaiming is serialized by `plan/lead.lock.reclaim`
+  (exclusive create): a call replaces the lock only while holding it, and
+  only if the lock still holds the stale content it inspected, so two calls
+  that found the same stale lock cannot both run (code review fix). A crash
+  in the instant between creating and removing that file leaves it behind;
+  the error names it, and it is removed by hand like a stale lock. A release
+  removes the lock only while it is still the call's own.
 
 ### Routing (initial plan)
 
@@ -171,9 +179,12 @@ dropped).
 
 > Code: `scripts/run-lead-research.mjs` (arguments, key, authorization file,
 > attempt marker, receipt, Ctrl+C), `src/orchestration/lead-command.ts` (the
-> wiring), `lead-run.ts` (the loop driver), `lead-dispatch.ts` (one launch per
-> field), `lead-launch-limits.ts` (every per-launch number and the cost
-> arithmetic), `lead-run-budget.ts` (the one run budget).
+> wiring, and PB-074's workspace-from-a-request-file creation), `lead-run.ts`
+> (the loop driver), `lead-dispatch.ts` (one launch per field),
+> `lead-launch-limits.ts` (every per-launch number and the cost
+> arithmetic), `lead-run-budget.ts` (the one run budget), and
+> `model-call-observer.ts` (`observeLeadToolLoop`, PB-074's per-turn and
+> per-tool-call trace events).
 
 As merged in PB-066 the command could not send a request: launches carried
 two of the six loop bounds, no tool was registered, and the runtime was
@@ -186,6 +197,47 @@ npm run lead:run -- <workspace> --bundle <dir> --dry-run [--authorization <file>
 npm run lead:run -- <workspace> --bundle <dir> --authorization <file> \
   [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
 ```
+
+### Starting from a request file (PB-074)
+
+`--request <file>` creates the workspace from a PB-008 research request, so
+a run can begin without a hand-built workspace:
+
+```
+npm run lead:run -- <workspace-root> --request <file> [--bundle <dir>] \
+  --dry-run [--authorization <file>]
+npm run lead:run -- <workspace-root> --request <file> [--bundle <dir>] \
+  --authorization <file> [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
+```
+
+The positional argument is then the **root** the workspace directory is
+created under (`<root>/task-<sha256(taskId)>`); the root must exist. The
+request's documents resolve against `--bundle`, which defaults to the
+request file's own directory and may be omitted when the request lists
+none. The created workspace is the PB-010 stakeholder format, adopted by
+the Lead untouched (the evaluation runner advances coverage in its own
+workspaces, which this command refuses to double-drive). Creation is
+all-or-nothing: every validation runs before any write, and a workspace
+that already exists is refused — never overwritten, never resumed. After
+creation the command behaves exactly as it does for a hand-built workspace.
+
+A Sanger site request with no documents lives on its own in
+`examples/lead/sanger-site-no-documents/` — deliberately outside the
+evaluation case's `requests/` folder, which the evaluation runner loads in
+full.
+
+### Tracing (optional, PB-074)
+
+With `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` (and optionally
+`LANGFUSE_BASE_URL`) set — in the environment or the gitignored `.env` — a
+live run exports one `lead-run` trace per run (see `docs/diagnostics.md`):
+every launch, every turn of every launch, every tool call with its
+permission outcome, every support review, and the checkpoints. Absolute
+paths never enter the export; a dry run sends nothing and exports nothing;
+with no keys configured the run behaves exactly as it does without tracing.
+`LANGFUSE_CAPTURE_CONTENT=true` additionally exports each support review's
+prompt and reply (path-redacted and bounded); launch turns stay
+metadata-only.
 
 ### The authorization
 
@@ -228,7 +280,9 @@ The Lead's plan-backed budget, the Claude runtime, and the support reviewer
 draw on one allowance (`LeadRunBudget`). The runtime and the reviewer record
 each turn into it — that record is the one place a turn is counted — and the
 Lead step does not count a launch again (it adds only the time between turns
-spent running tools). The totals live in the plan, the request counters in
+spent running tools). The totals live in the plan (the final review's
+included, saved after it runs; see "Verification and the reviewer"), the
+request counters in
 `research/lead-run-ledger.json`; a resumed drive continues both, and its
 authorization bounds the totals so far, not only the new spending.
 
@@ -282,7 +336,8 @@ page texts are kept at `research/captured-text/<sha256>.json`. The `web_fetch`
 reply shows the first page that has text, with a `pdf` section: the page,
 the pages that have text, `nextPage`, and the locator to cite (`page:<n>`).
 `read` on the saved copy takes `page` (or `find`, which jumps to the first
-page containing a phrase) and windows within that page. A PDF with no text
+page with a line containing a phrase, matched as the page's window matches
+it, so the window then shows the match) and windows within that page. A PDF with no text
 layer is reported as such (`web_fetch`: `pdf.status` `no-text`; `read`:
 refused `no-text-layer`), and one over the extraction limits (more than 100
 pages, too much text, too slow, encrypted, corrupt) is refused with the
@@ -295,6 +350,20 @@ Verification after each round runs without the support reviewer. The final
 verification — for a finished or budget-exhausted run, not an interrupted or
 failed one — runs with it, on the run's budget, with a 2,048-token cap: each
 claim is reviewed once.
+
+**The review's spend is saved to the plan (code review fix).** The review
+runs after the last Lead step, and only Lead steps saved the plan's budget,
+so its tokens and cost reached the run budget (and its requests the ledger)
+but not `plan/lead-plan.json`: a resumed run continued from totals without
+the review. The driver now measures the final verification's spend and, when
+it sent at least one review request, saves the plan once more: the budget
+becomes the run budget's state (totals and any exhaustion), and a history
+entry ("the final verification's support review was charged to the run
+budget") records the requests, input and output tokens, and cost. Without a
+run budget, a reviewer that reports `spending` (like `ClaudeSupportReviewer`)
+is charged to the plan's budget the way a launch is, and a limit it crosses
+is saved as the plan's exhaustion. A reviewer that reports nothing, or a run
+whose final verification sends no review, adds no entry.
 
 **What the verifier gets (PB-073).** Every verification in a Lead run gets
 the inputs the evaluation runner gives it:
@@ -320,12 +389,14 @@ the inputs the evaluation runner gives it:
 (PB-059's rule). Each fact naming one item is checked as that one-item list
 on its own line, and the reviewer is shown that one item; only a fact quoting
 the whole list is checked against the whole list. Each item verifies on its
-own. The field itself does not yet: the verifier anchors a packet's value by
-comparing it as text with its facts' values, and an agent's list packet holds
-a JSON list that no single item fact carries. That rule belongs to the
-verifier and is left for its own card; until then a list an agent found ends
-`unsupported` with the note "the packet value is not carried by any proposed
-fact", while its result finding still compiles (PB-070).
+own, and so does the field: for a list field whose packet value is a JSON
+list that no one fact carries whole, the verifier anchors each item instead.
+Every item must be carried by its own reviewed fact (a fact that states a
+value and is not set aside); an item no such fact carries fails the anchor
+and the field is `unsupported`. The field's verdict is then the worst of its
+facts' verdicts, so one item that fails review holds the whole list back. A
+field of any other kind is still anchored as text, even when its value looks
+like JSON.
 
 ### What stops a run
 
@@ -348,7 +419,9 @@ it (`RunBudgetRefusal`: its reservation does not fit the run's remaining
 budget or the adapter's request and cost caps) also undoes its attempt, and
 the run stops as `budget-exhausted` with the field remaining (PB-071).
 Before, the field was retried with the next role, dropped, and the run
-reported `finished`.
+reported `finished`. A refusal partway through a launch, after earlier turns
+were sent and paid for, carries their usage (`usageSoFar`); that attempt
+counts, and the run still stops as `budget-exhausted`.
 
 ### The receipt
 
@@ -373,10 +446,11 @@ the per-launch bounds alone.
 
 ### The research result (PB-070)
 
-A finished run compiles a finding for every completed field whose accepted
-packet is `evidenced` (`compilePreparedInput` in `lead-run.ts`). The value
-is typed in code by `readFieldReading` (`src/evidence/finding-rules.ts`),
-the same rule the evaluation runner uses, never taken from the model alone:
+A finished or `budget-exhausted` run compiles a finding for every completed
+field whose accepted packet is `evidenced` (`compilePreparedInput` in
+`lead-run.ts`). The value is typed in code by `readFieldReading`
+(`src/evidence/finding-rules.ts`), the same rule the evaluation runner uses,
+never taken from the model alone:
 
 - Text, date, boolean, range, and location fields read as the stages' values
   read. A number must parse as a number.
@@ -397,8 +471,43 @@ compiled is moved back to `remaining` in coverage (through `reopenFields`,
 then finalization), because the export requires every completed field to
 carry a finding. The result's summary lists every remaining field with its
 reason, and so do the run's `compilationLimitations` and receipt. A run
-with nothing compiled saves no result. A resumed run reopens remaining
-fields, so an uncompiled field can be researched again.
+with nothing compiled saves no result.
+
+**A budget stop saves what compiled too** (code review fix). Before, a
+`budget-exhausted` run saved no result, so fields that had already finished
+and compiled were lost from the output. A budget stop finalizes coverage
+like a finished run, so it now saves the same partial result: the compiled
+fields, and every other requested field as remaining. The summary names a
+field the run never completed as cut off by the budget ("the run budget ran
+out before this field was completed"), and the receipt records the outcome
+and stop reason. A resumed run reopens those fields and saves a new result.
+An `interrupted` run still saves nothing: Ctrl+C means stop, and its
+coverage is not finalized.
+
+**Resuming a stopped run.** At the end of every run, each unfinished field
+is marked `remaining`. A resumed run first reopens the fields the earlier
+run stopped on rather than finished: a field whose step is still `planned`
+(the driver's caps stopped before launching it), `done` (its finding did not
+compile), or `dropped` by a budget stop (which drops every open step), as
+long as it has attempts left. A step is otherwise dropped only once its
+attempts are spent. Each goes back to `pending` and
+`planned`, the plan records the revision, and the run's
+`reopenedFieldIds` names them. A field dropped after its last attempt stays
+dropped; `retryField` is still the way to grant it another attempt.
+
+**Retried fields compile and verify from the adopted packet.** The evidence
+store keeps every attempt's facts. The result compiles only the facts of the
+packet the run adopted (its latest attempt), and verification is told which
+earlier packets that attempt replaced (`supersededPacketIds`), so an audit
+correction's new value is neither blocked by the old one nor left
+unverifiable.
+
+### Scoring a run (PB-075)
+
+`node scripts/score-lead-run.mjs <workspace> [reference.json]` scores the
+saved result with the evaluation runs' scorer, through the receipt's
+`researchResultPath` and `verificationPath`, and lists where each answer's
+source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
 
 ### Refused sources and hand-supplied documents (PB-076)
 

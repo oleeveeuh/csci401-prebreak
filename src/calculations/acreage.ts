@@ -21,6 +21,7 @@
  * Derivation string stays exactly 'arithmetic-from-cited-inputs' (Zod enum
  * in evidence.ts); the version is returned to callers, not persisted.
  */
+import { floorWhole } from './units.js';
 import { readEvidenceStore } from '../evidence/store.js';
 
 /** Caller version label — embed in Finding.Derived.method when building DossierPatch. */
@@ -129,7 +130,9 @@ export function readAssemblageAcres(workspacePath: string, taskId: string): Acre
  * Prefer this over Math.floor(acres * (n/d)) when the density is a rational
  * like 1/20 — the intermediate product (acres * numerator) stays integer-safe
  * and avoids float rounding past a boundary (e.g., 300 * (1/3) ≈ 100.000...1
- * rounds down when it should be exactly 100).
+ * rounds down when it should be exactly 100). A density passed as a decimal
+ * (numerator 1/49, denominator 1) still carries float error, so the floor
+ * treats a result within that error of a whole number as whole (floorWhole).
  */
 export function calcMaxUnitsRatio(
   totalAcres: number,
@@ -141,5 +144,5 @@ export function calcMaxUnitsRatio(
       `calcMaxUnitsRatio: inputs must be non-negative (acres=${totalAcres}, numerator=${numerator}, denominator=${denominator})`,
     );
   }
-  return Math.floor((totalAcres * numerator) / denominator);
+  return floorWhole((totalAcres * numerator) / denominator);
 }

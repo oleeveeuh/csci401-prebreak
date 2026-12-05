@@ -140,6 +140,13 @@ export interface SubagentRequest {
   limits: SubagentLimits;
   /** When present, the adapter attempts to parse finalText as JSON and validate it. */
   outputSchema?: z.ZodType<unknown>;
+  /**
+   * PB-074: optional stable correlation tag echoed on the runtime's
+   * tool-loop observations (ClaudeLoopObservation.loopTag), so a caller can
+   * nest a launch's turns and tool calls under that launch's execution in a
+   * trace. Never sent to the provider, never logged, never validated.
+   */
+  loopTag?: string;
 }
 
 /**
@@ -356,6 +363,30 @@ export class HarnessRuntimeError extends Error {
 }
 
 /**
+ * A launch the caller stopped before sending anything, because the run was
+ * interrupted (Ctrl+C). A loop over fields stops at it instead of recording
+ * the field as failed and counting a request that was never sent.
+ */
+export class LaunchInterrupted extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LaunchInterrupted';
+  }
+}
+
+/**
+ * True when a launch error means nothing was sent: an interrupt, or a run
+ * budget refusal before the launch's first request. Such a launch is not a
+ * model request and has no usage to count (code review fix).
+ */
+export function launchSentNothing(error: unknown): boolean {
+  return (
+    error instanceof LaunchInterrupted ||
+    (error instanceof RunBudgetRefusal && error.usageSoFar === undefined)
+  );
+}
+
+/**
  * A request refused BEFORE it was sent because the run cannot pay for it:
  * its reservation does not fit the run's remaining budget or the adapter's
  * configured request and cost caps. Unlike a per-launch limit or an oversized
@@ -363,8 +394,15 @@ export class HarnessRuntimeError extends Error {
  * as budget-exhausted rather than retrying the field (PB-071).
  */
 export class RunBudgetRefusal extends HarnessRuntimeError {
-  constructor(message: string, sessionId?: string) {
+  /**
+   * What the launch had already sent and spent when a later request was
+   * refused; absent when the refusal came before anything was sent.
+   */
+  readonly usageSoFar: UsageSnapshot | undefined;
+
+  constructor(message: string, sessionId?: string, usageSoFar?: UsageSnapshot) {
     super(message, 'budget-exceeded', sessionId);
     this.name = 'RunBudgetRefusal';
+    this.usageSoFar = usageSoFar;
   }
 }

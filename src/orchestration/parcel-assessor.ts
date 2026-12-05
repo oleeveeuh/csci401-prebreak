@@ -34,7 +34,9 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { parseAreaToAcres, parseNumberText } from '../calculations/units.js';
 import { getField } from '../schemas/field-catalog.js';
+import { canonicalApn, jurisdictionKey, sameJurisdiction } from '../schemas/place-identity.js';
 import {
   artifactHash,
   canonicalJson,
@@ -362,14 +364,14 @@ function buildFactAndEvidence(
     value: candidate.value,
   });
   // parcel.gross_acres: assessors report acreage; normalize so readAssemblageAcres
-  // can sum without depending on the GIS layer being present.
-  const grossAcresNumeric = fieldId === 'parcel.gross_acres' ? parseFloat(candidate.value) : NaN;
+  // can sum without depending on the GIS layer being present. Square feet and
+  // hectares convert; text that is not one number and one unit gets no
+  // normalized value (readAssemblageAcres then reports missing-value).
+  const grossAcres = fieldId === 'parcel.gross_acres' ? parseAreaToAcres(candidate.value) : null;
   const fact = ProposedFact.parse({
     factId,
     value: candidate.value,
-    ...(Number.isFinite(grossAcresNumeric)
-      ? { normalizedValue: { numeric: grossAcresNumeric, unit: 'acre' } }
-      : {}),
+    ...(grossAcres !== null ? { normalizedValue: { numeric: grossAcres, unit: 'acre' } } : {}),
     supportingPassage: candidate.supportingPassage ?? `${fieldId} from ${source.publisher}`,
     ...(candidate.supportingLocator !== undefined
       ? { supportingLocator: candidate.supportingLocator }
@@ -394,8 +396,15 @@ function buildFactAndEvidence(
  * Canonical form used only to decide whether two source values truly disagree.
  * Raw values are still stored in facts/evidence; this is comparison-only.
  *
- * - number fields: compare numerically (parseFloat) so "2.30" == "2.3"
+ * - parcel.gross_acres: compare as acres, so "0.5" == "21,780 sq ft"
+ * - number fields: compare numerically so "2.30" == "2.3" and "1,200" == "1200"
+ *   (text that is not a whole number compares as trimmed lowercase text)
  * - date fields:   compare exact strings — assessor dates must be identical
+ * - parcel.apn:     separators and case ignored ("0123-456-789" == "0123456789"),
+ *   leading zeros kept (see canonicalApn) (code review fix)
+ * - parcel.county / parcel.city: "County of Fresno" == "Fresno County" ==
+ *   "Fresno Co.", "City of Sanger" == "Sanger" (see jurisdictionIdentity)
+ *   (code review fix)
  * - all others:    trim whitespace and lowercase (catches "Smith" vs "SMITH ")
  *
  * For field IDs not in the catalog the fallback is trim+lowercase, which is
@@ -404,12 +413,33 @@ function buildFactAndEvidence(
  */
 function canonicalizeForConflict(fieldId: string, value: string): string {
   const field = getField(fieldId);
+  if (fieldId === 'parcel.apn') return canonicalApn(value);
+  if (fieldId === 'parcel.county') return jurisdictionKey(value, 'county');
+  if (fieldId === 'parcel.city') return jurisdictionKey(value, 'city');
+  if (fieldId === 'parcel.gross_acres') {
+    const acres = parseAreaToAcres(value);
+    if (acres !== null) return String(acres);
+  }
   if (field?.valueKind === 'number') {
-    const n = parseFloat(value);
-    return Number.isFinite(n) ? String(n) : value;
+    const n = parseNumberText(value);
+    return n !== null ? String(n) : value.trim().toLowerCase();
   }
   if (field?.valueKind === 'date') return value;
   return value.trim().toLowerCase();
+}
+
+/** The longest disputed value quoted in a conflict description. */
+const QUOTED_VALUE_CHARS = 200;
+/** ConflictRecord.description's limit. */
+const DESCRIPTION_CHARS = 4096;
+
+/** Describe a disagreement within the record's limit, however long the values. */
+function describeConflict(sourceCount: number, fieldId: string, values: string[]): string {
+  const quoted = values.map((value) =>
+    value.length > QUOTED_VALUE_CHARS ? `${value.slice(0, QUOTED_VALUE_CHARS)}…` : value,
+  );
+  const text = `${sourceCount} official sources disagree on ${fieldId}: ${quoted.join(' vs ')}`;
+  return text.length > DESCRIPTION_CHARS ? `${text.slice(0, DESCRIPTION_CHARS - 1)}…` : text;
 }
 
 /**
@@ -426,6 +456,10 @@ function processField(
 ): { facts: ProposedFact[]; evidence: EvidenceItem[]; conflict: ConflictRecord | null } {
   const facts: ProposedFact[] = [];
   const evidence: EvidenceItem[] = [];
+  // Values that produced evidence, by evidence id: a candidate whose source
+  // is missing records nothing, and a repeated row (same source, same value)
+  // is the same evidence, so neither can make a conflict on its own.
+  const recorded = new Map<string, string>();
   for (const candidate of candidates) {
     const source = sourceRecords[candidate.sourceIndex];
     if (source === undefined) continue;
@@ -437,12 +471,16 @@ function processField(
       recordedAt,
       confidenceRationale,
     );
+    if (recorded.has(evidenceItem.evidenceId)) continue;
+    recorded.set(evidenceItem.evidenceId, candidate.value);
     facts.push(fact);
     evidence.push(evidenceItem);
   }
-  const uniqueValues = new Set(candidates.map((c) => canonicalizeForConflict(fieldId, c.value)));
+  const uniqueValues = new Set(
+    [...recorded.values()].map((value) => canonicalizeForConflict(fieldId, value)),
+  );
   if (uniqueValues.size > 1) {
-    const sortedIds = evidence.map((e) => e.evidenceId).sort();
+    const sortedIds = [...recorded.keys()].sort();
     const conflictId = evidenceRecordId('conflict', taskId, { fieldId, evidenceIds: sortedIds });
     return {
       facts,
@@ -451,7 +489,7 @@ function processField(
         conflictId,
         subjectId: fieldId,
         evidenceIds: sortedIds,
-        description: `${candidates.length} official sources disagree on ${fieldId}: ${[...uniqueValues].join(' vs ')}`,
+        description: describeConflict(recorded.size, fieldId, [...uniqueValues]),
         recordedAt,
       }),
     };
@@ -479,7 +517,11 @@ function matchesPb024(fieldId: string, assessorValue: string, pb024Value: string
     return assessorValue.slice(0, 5) === pb024Value.slice(0, 5);
   }
   if (fieldId === 'parcel.city') {
-    return assessorValue.trim().toLowerCase() === pb024Value.trim().toLowerCase();
+    // "City of Sanger" on the roll is PB-024's "Sanger" (code review fix).
+    return sameJurisdiction(
+      { name: assessorValue, level: 'city' },
+      { name: pb024Value, level: 'city' },
+    );
   }
   if (fieldId === 'parcel.state') {
     const a = toStateCode(assessorValue);
@@ -712,9 +754,9 @@ function processFound(
 
     if (existingAcres !== null) {
       const conflicting = grossCandidates.find((c) => {
-        const n = parseFloat(c.value);
+        const n = parseAreaToAcres(c.value);
         return (
-          !isNaN(n) &&
+          n !== null &&
           existingAcres !== 0 &&
           Math.abs(n - existingAcres) / existingAcres > ACRES_CONFLICT_THRESHOLD
         );

@@ -5,7 +5,11 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
-import { ClaudeHarnessRuntime, ClaudeRequestError } from '../../src/harness/claude-adapter.js';
+import {
+  ClaudeHarnessRuntime,
+  ClaudeRequestError,
+  type ClaudeLoopObservation,
+} from '../../src/harness/claude-adapter.js';
 import { ClaudeConfig } from '../../src/harness/claude-config.js';
 import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
 import type { SubagentLimits, SubagentRequest, TypedTool } from '../../src/harness/types.js';
@@ -296,8 +300,10 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       2,
     ],
     [
-      'total-token limit of 110',
-      { ...LIMITS, maxTotalTokens: 110 },
+      // Turn 1 reserves 4,698 tokens and spends 110, so turn 2's reservation
+      // no longer fits: it is refused before it is sent (review fix).
+      'total-token limit of 4750',
+      { ...LIMITS, maxTotalTokens: 4750 },
       [
         turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })]),
         turn(2, [toolUse('toolu_2', 'lookup_planning', { query: 'b' })]),
@@ -306,8 +312,10 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       1,
     ],
     [
-      'cost limit of $0.0003',
-      { ...LIMITS, maxTotalCostUsd: 0.0003 },
+      // Turn 1 reserves $0.02578; what it spent plus turn 2's reservation
+      // does not fit, so turn 2 is refused before it is sent (review fix).
+      'cost limit of $0.026',
+      { ...LIMITS, maxTotalCostUsd: 0.026 },
       [
         turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })]),
         turn(2, [toolUse('toolu_2', 'lookup_planning', { query: 'b' })]),
@@ -577,5 +585,255 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       PermissionDeniedError,
     );
     expect(fetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('PB-074: the tool loop is observable, content-free', () => {
+  it('reports every turn and tool call, echoing the request loopTag', async () => {
+    const lookup = lookupTool('lookup_planning');
+    const other = lookupTool('fetch_record', { record: 7 });
+    const fetch = scriptedFetch([
+      turn(1, [
+        toolUse('toolu_1', 'lookup_planning', { query: 'R-2' }),
+        toolUse('toolu_2', 'fetch_record', { query: '7' }),
+      ]),
+      turn(2, [{ type: 'text', text: '{"answer":"done"}' }]),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning', 'fetch_record') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    for (const tool of [lookup, other]) rt.registerTool(tool);
+    await rt.start();
+    const result = await rt.launchSubagent(
+      launch({ toolAllowlist: ['lookup_planning', 'fetch_record'], loopTag: 'lead:f1:attempt-1' }),
+    );
+    expect(result.structured).toEqual({ answer: 'done' });
+
+    // Order: turn 1 starts and its request completes, then the two tool calls
+    // the reply asked for run, then turn 2 starts and completes. Every
+    // observation echoes the launch's loopTag, names the role and session,
+    // and carries no prompt, reply, or input.
+    expect(observations.map((o) => `${o.kind}:${o.phase}:${o.index}`)).toEqual([
+      'turn:started:1',
+      'turn:completed:1',
+      'tool-call:started:1',
+      'tool-call:completed:1',
+      'tool-call:started:2',
+      'tool-call:completed:2',
+      'turn:started:2',
+      'turn:completed:2',
+    ]);
+    for (const observation of observations) {
+      expect(observation.loopTag).toBe('lead:f1:attempt-1');
+      expect(observation.role).toBe('analyst');
+      expect(observation.sessionId).toMatch(/^claude-/);
+      expect(JSON.stringify(observation)).not.toContain('zoning');
+      if (observation.kind === 'turn') expect(observation.model).toBe('claude-sonnet-5-5');
+    }
+    const [firstTurn, firstTurnEnd, firstToolStart, firstTool, , secondTool] = observations;
+    expect(firstTurn!.requestBytes).toBeGreaterThan(0);
+    expect(firstToolStart!.tool).toBe('lookup_planning');
+    expect(firstTool!.tool).toBe('lookup_planning');
+    expect(firstTool!.elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(secondTool!.tool).toBe('fetch_record');
+    expect(firstTurnEnd!.usage).toMatchObject({ inputTokens: 100, outputTokens: 10 });
+    const last = observations[observations.length - 1]!;
+    expect(last.usage).toMatchObject({ inputTokens: 200, outputTokens: 20, toolCalls: 0 });
+  });
+
+  it('reports a denied call with its reason, and the model still sees only the denial', async () => {
+    const fetch = scriptedFetch([
+      turn(1, [toolUse('toolu_1', 'fetch_record', { query: '7' })]),
+      turn(2, [{ type: 'text', text: '{"answer":"done"}' }]),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning', 'fetch_record') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    rt.registerTool(lookupTool('fetch_record'));
+    await rt.start();
+    await rt.launchSubagent(launch({ toolAllowlist: ['lookup_planning'] }));
+    const denied = observations.filter((o) => o.phase === 'denied');
+    expect(denied).toHaveLength(1);
+    expect(denied[0]).toMatchObject({
+      kind: 'tool-call',
+      index: 1,
+      tool: 'fetch_record',
+      denialReason: 'tool-not-allowlisted',
+    });
+  });
+
+  it('reports a failed turn with the failure kind and the usage spent so far', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () =>
+        new Response(JSON.stringify({ error: { type: 'overloaded_error' } }), { status: 529 }),
+    );
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    await rt.start();
+    await expect(rt.launchSubagent(launch())).rejects.toMatchObject({ httpStatus: 529 });
+    const failed = observations.filter((o) => o.phase === 'failed');
+    expect(failed).toHaveLength(1);
+    expect(failed[0]).toMatchObject({ kind: 'turn', index: 1, failureKind: 'harness-unavailable' });
+    expect(failed[0]!.usage).toBeDefined();
+  });
+
+  it('a throwing observer never affects the run', async () => {
+    const lookup = lookupTool('lookup_planning');
+    const fetch = scriptedFetch([turn(1, [{ type: 'text', text: '{"answer":"done"}' }])]);
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: () => {
+        throw new Error('broken recorder');
+      },
+    });
+    rt.registerTool(lookup);
+    await rt.start();
+    const result = await rt.launchSubagent(launch());
+    expect(result.structured).toEqual({ answer: 'done' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('observations without a loopTag carry loopTag undefined', async () => {
+    const fetch = scriptedFetch([turn(1, [{ type: 'text', text: '{"answer":"done"}' }])]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    await rt.start();
+    await rt.launchSubagent(launch());
+    expect(observations.length).toBeGreaterThan(0);
+    for (const observation of observations) expect(observation.loopTag).toBeUndefined();
+  });
+});
+
+describe('code review fix: a failed turn reports its own usage and the launch so far', () => {
+  function observedRuntime(
+    fetch: typeof globalThis.fetch,
+    observations: ClaudeLoopObservation[],
+    config: Parameters<typeof ClaudeConfig.parse>[0] = { maxRequests: 25 },
+  ) {
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse(config),
+      permissions: { roleToolPolicies: policiesFor('lookup_planning') },
+      loopObserver: (observation) => observations.push(observation),
+    });
+    rt.registerTool(lookupTool('lookup_planning'));
+    return rt;
+  }
+  const failedTurn = (observations: ClaudeLoopObservation[]) => {
+    const failed = observations.filter((o) => o.kind === 'turn' && o.phase === 'failed');
+    expect(failed).toHaveLength(1);
+    return failed[0]!;
+  };
+
+  it('a sent turn with no reported usage is unknown, never zero or the earlier turns alone', async () => {
+    let call = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      call += 1;
+      if (call === 1)
+        return new Response(
+          JSON.stringify(turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'R-2' })])),
+          { status: 200 },
+        );
+      return new Response(JSON.stringify({ error: { type: 'overloaded_error' } }), {
+        status: 529,
+      });
+    });
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = observedRuntime(fetch, observations);
+    await rt.start();
+    const error = await rt.launchSubagent(launch()).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(ClaudeRequestError);
+    expect(error).toMatchObject({ httpStatus: 529, kind: 'harness-unavailable' });
+    const failed = failedTurn(observations);
+    expect(failed.index).toBe(2);
+    // The turn's own usage: sent, nothing reported, so tokens and cost are unknown.
+    expect(failed.usage).toBeDefined();
+    expect(failed.usage!.inputTokens).toBeUndefined();
+    expect(failed.usage!.outputTokens).toBeUndefined();
+    expect(failed.usage!.estimatedCostUsd).toBeUndefined();
+    // The launch's total is unknown too: turn 1 alone would count turn 2 as zero.
+    expect(failed.launchUsage).toBeDefined();
+    expect(failed.launchUsage!.toolCalls).toBe(1);
+    expect(failed.launchUsage!.inputTokens).toBeUndefined();
+    expect(failed.launchUsage!.estimatedCostUsd).toBeUndefined();
+    const launchError = error as ClaudeRequestError;
+    expect(launchError.usage?.inputTokens).toBeUndefined();
+    expect(launchError.usage?.estimatedCostUsd).toBeUndefined();
+  });
+
+  it('a sent turn that reported usage carries it, and the launch adds the earlier turns', async () => {
+    // Turn 2 is paid for but rejected (stop_reason max_tokens): its usage counts.
+    const fetch = scriptedFetch([
+      turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'R-2' })]),
+      message({
+        stop_reason: 'max_tokens',
+        content: [{ type: 'text', text: '{"answer":' }],
+        usage: { input_tokens: 250, output_tokens: 25 },
+      }),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    const rt = observedRuntime(fetch, observations);
+    await rt.start();
+    const error = await rt.launchSubagent(launch()).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(ClaudeRequestError);
+    const completed = observations.find((o) => o.kind === 'turn' && o.phase === 'completed')!;
+    const failed = failedTurn(observations);
+    expect(failed.usage).toMatchObject({ inputTokens: 250, outputTokens: 25 });
+    const turnCost = failed.usage!.estimatedCostUsd!;
+    const firstCost = completed.usage!.estimatedCostUsd!;
+    expect(turnCost).toBeGreaterThan(0);
+    expect(failed.launchUsage).toMatchObject({ inputTokens: 350, outputTokens: 35, toolCalls: 1 });
+    expect(failed.launchUsage!.estimatedCostUsd).toBeCloseTo(firstCost + turnCost, 9);
+    // The launch's error carries the whole launch, not only the failed request.
+    const launchError = error as ClaudeRequestError;
+    expect(launchError.usage).toMatchObject({ inputTokens: 350, outputTokens: 35, toolCalls: 1 });
+    expect(launchError.usage!.estimatedCostUsd).toBeCloseTo(firstCost + turnCost, 9);
+  });
+
+  it('a turn refused before sending spent nothing; the launch keeps the earlier turns', async () => {
+    const fetch = scriptedFetch([
+      turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'R-2' })]),
+    ]);
+    const observations: ClaudeLoopObservation[] = [];
+    // The runtime's own cap allows one request, so turn 2 is refused unsent.
+    const rt = observedRuntime(fetch, observations, { maxRequests: 1 });
+    await rt.start();
+    const error = await rt.launchSubagent(launch()).catch((cause: unknown) => cause);
+    expect(error).toBeInstanceOf(RunBudgetRefusal);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const failed = failedTurn(observations);
+    expect(failed).toMatchObject({ index: 2, failureKind: 'budget-exceeded' });
+    expect(failed.usage).toMatchObject({ inputTokens: 0, outputTokens: 0, estimatedCostUsd: 0 });
+    expect(failed.launchUsage).toMatchObject({ inputTokens: 100, outputTokens: 10, toolCalls: 1 });
+    expect(failed.launchUsage!.estimatedCostUsd).toBeGreaterThan(0);
   });
 });

@@ -27,7 +27,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { ClaudeHarnessRuntime } from '../harness/claude-adapter.js';
 import {
   ClaudeSupportReviewer,
@@ -43,9 +43,12 @@ import { getField } from '../schemas/field-catalog.js';
 import { parseResearchRequest } from '../schemas/research-request.js';
 import { DocumentManifest } from '../schemas/document-manifest.js';
 import { SPECIALIST_ROLES, type SpecialistRole } from '../schemas/workspace-lead.js';
+import { buildDocumentManifestFromRequest } from './document-manifest.js';
+import { initializeStakeholderWorkspace } from './stakeholder-workspace.js';
 import { makeResearchTools } from '../tools/research-tools.js';
 import { ReplyAllowance } from '../tools/text-window.js';
 import { APPLICATION_TOOL_CLASSES } from '../tools/application-tool-classes.js';
+import { observeLeadToolLoop, observeSupportReviewer } from './model-call-observer.js';
 import {
   AGENT_TOOLS,
   agentLaunchRequest,
@@ -135,7 +138,20 @@ export interface LeadRunOptions {
   runDate: IsoDate;
   runId?: string;
   now?: () => Date;
+  /**
+   * PB-074: when set, the run is traced through this recorder — every
+   * launch, turn, tool call, and review becomes a diagnostic event, and a
+   * Langfuse sink (the CLI's opt-in) exports them as one trace. Events carry
+   * no key material and no absolute path (redacted against the workspace).
+   */
   diagnostics?: DiagnosticRecorder;
+  /**
+   * PB-074: opt in to exporting the support reviewer's prompts and replies
+   * through the recorder's content channel (LANGFUSE_CAPTURE_CONTENT in the
+   * CLI). Launch turns stay content-free either way — the conversation
+   * itself never leaves the adapter's event pipeline. Off by default.
+   */
+  captureContent?: boolean;
   /** Tests MUST inject a model transport; production uses globalThis.fetch. */
   modelFetch?: typeof globalThis.fetch;
   /** Tests: the support reviewer's transport (default: the child bridge). */
@@ -241,6 +257,9 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
   const { request, manifest } = readWorkspaceInputs(options.workspacePath);
   const workspace = resolve(options.workspacePath);
   const model = leadModel(options.authorization);
+  // The trace's run identity, resolved exactly as driveLeadRun resolves it,
+  // so the turn/tool-call events land on the same trace as the Lead step's.
+  const traceRunId = options.runId ?? `lead-${options.runDate}`;
   const { limits: budgetLimits, maxRequests } = budgetLimitsFromAuthorization(
     options.authorization,
     options.elapsedMs,
@@ -262,6 +281,20 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
       maxInputBytes: LEAD_RUNTIME.maxInputBytes,
     },
     ...(options.modelFetch !== undefined ? { fetch: options.modelFetch } : {}),
+    // PB-074: with a recorder, every turn and tool call of every launch is
+    // an event; the launch itself is the Lead step's delegation events.
+    ...(options.diagnostics !== undefined
+      ? {
+          loopObserver: observeLeadToolLoop({
+            recorder: options.diagnostics,
+            model,
+            runId: traceRunId,
+            taskId: request.taskId,
+            redactRoots: [workspace],
+            ...(options.now !== undefined ? { now: () => options.now!().getTime() } : {}),
+          }),
+        }
+      : {}),
   });
   const replyAllowance = new ReplyAllowance();
   // PB-076: every refused fetch is recorded with the launch it belonged to.
@@ -322,6 +355,19 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
       ...(options.reviewerTransport !== undefined ? { transport: options.reviewerTransport } : {}),
     });
   }
+  // PB-074: with a recorder, every review call is a generation on the same
+  // trace (content included only through the opt-in capture channel).
+  const observedReviewer =
+    supportReviewer === undefined || options.diagnostics === undefined
+      ? supportReviewer
+      : observeSupportReviewer(supportReviewer, {
+          recorder: options.diagnostics,
+          model,
+          getRunId: () => traceRunId,
+          redactRoots: [workspace],
+          ...(options.captureContent === true ? { captureContent: true } : {}),
+          ...(options.now !== undefined ? { now: () => options.now!().getTime() } : {}),
+        });
   const holdback =
     supportReviewer === undefined
       ? { requests: 0, costUsd: 0 }
@@ -333,7 +379,7 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
     runtime,
     runBudget,
     budgetLimits,
-    supportReviewer,
+    supportReviewer: observedReviewer,
     holdback,
     replyAllowance,
     refusals,
@@ -506,6 +552,82 @@ export function leadReceipt(
 
 export async function closeLeadRun(prepared: PreparedLeadRun): Promise<void> {
   await prepared.runtime.close();
+}
+
+// ─── Workspace from a request file (PB-074) ──────────────────────────────────
+
+export interface LeadWorkspaceFromRequestOptions {
+  /** The request file: a PB-008 research request as JSON. */
+  requestPath: string;
+  /** The root the workspace directory is created under. The workspace lands
+   * at `<root>/task-<sha256(taskId)>`; an existing one is never overwritten
+   * (the initializer's non-recursive reservation refuses it). */
+  workspaceRoot: string;
+  /** The caller's input bundle the request's documents resolve against.
+   * Defaults to the request file's own directory; a request with no
+   * documents needs nothing from it. */
+  bundleRoot?: string;
+  /** Injectable clock for the manifest and workspace stamps. */
+  now?: () => Date;
+}
+
+export type LeadWorkspaceFromRequestResult =
+  { ok: true; workspacePath: string; taskId: string } | { ok: false; message: string };
+
+/**
+ * Create the PB-010 stakeholder workspace a Lead run starts from, directly
+ * from a request file and an optional bundle of documents — the same
+ * initialization the evaluation runner performs for its own requests, minus
+ * every driver: the workspace's field coverage stays untouched, so the Lead
+ * adopts it (the evaluation runner advances coverage and this command
+ * refuses such a workspace). All validation happens before any write; a
+ * workspace that already exists is refused, never overwritten or resumed.
+ */
+export function createLeadWorkspaceFromRequest(
+  options: LeadWorkspaceFromRequestOptions,
+): LeadWorkspaceFromRequestResult {
+  const render = (
+    errors: ReadonlyArray<{ path: ReadonlyArray<string | number>; message: string }>,
+  ): string => errors.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
+  let raw: string;
+  try {
+    raw = readFileSync(options.requestPath, 'utf8');
+  } catch (cause) {
+    return {
+      ok: false,
+      message: `cannot read the request file: ${cause instanceof Error ? cause.message : String(cause)}`,
+    };
+  }
+  let request: unknown;
+  try {
+    request = parseResearchRequest(JSON.parse(raw));
+  } catch (cause) {
+    return {
+      ok: false,
+      message: `the request file is not a valid research request: ${cause instanceof Error ? cause.message : String(cause)}`,
+    };
+  }
+  const bundleRoot = resolve(options.bundleRoot ?? dirname(resolve(options.requestPath)));
+  const built = buildDocumentManifestFromRequest(request, bundleRoot, {
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  });
+  if (!built.ok)
+    return { ok: false, message: `the document manifest failed: ${render(built.errors)}` };
+  const initialized = initializeStakeholderWorkspace(
+    request,
+    built.manifest,
+    resolve(options.workspaceRoot),
+    {
+      ...(options.now !== undefined ? { now: options.now } : {}),
+    },
+  );
+  if (!initialized.ok)
+    return { ok: false, message: `the workspace was not created: ${render(initialized.errors)}` };
+  return {
+    ok: true,
+    workspacePath: initialized.workspacePath,
+    taskId: initialized.taskId,
+  };
 }
 
 // ─── Dry run ─────────────────────────────────────────────────────────────────

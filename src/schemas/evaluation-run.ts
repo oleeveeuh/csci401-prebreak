@@ -164,10 +164,11 @@ export const SynthesisFieldOutcome = z.strictObject({
 
 export const SynthesisRecord = z.strictObject({
   step: Text(128),
-  status: z.enum(['completed', 'failed', 'skipped']),
+  /** `interrupted`: the run stopped at one of the step's launches. */
+  status: z.enum(['completed', 'failed', 'skipped', 'interrupted']),
   dryRun: z.boolean(),
   outcomes: z.array(SynthesisFieldOutcome),
-  /** Launches attempted, when the step reports them. */
+  /** Launches sent, when the step reports them (a launch refused before sending is not one). */
   requests: z.number().int().nonnegative().nullable(),
   usage: z
     .strictObject({

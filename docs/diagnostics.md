@@ -106,18 +106,19 @@ The **parent orchestrator owns persistence**. Subagents return structured
 outcomes through their declared contracts and gain no filesystem or
 evidence-write privileges for logging.
 
-| Boundary                             | Recorder                                                                                                                    |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| Launch attempted / refused / failed  | the parent's orchestration module (lead-step, case-scout, specialist runners)                                               |
-| Permission decisions                 | the runtime's denial recorder → `audit/denials.jsonl` (audit); the parent adds a diagnostic event with the normalized error |
-| Budget decisions                     | the parent (BudgetController results land on events + checkpoints)                                                          |
-| Tool calls                           | unchanged: denials are audit records; allowed calls stay inside the child's session                                         |
-| Reply received / validation rejected | the parent, with the reply's usage and a normalized error                                                                   |
-| Artifact publication                 | the parent (packet, scout result, verification record, release snapshot)                                                    |
-| Evidence handoff                     | the parent prepares; `appendEvidence` records `evidence.append.*`                                                           |
-| Checkpoint publication               | the parent only (subagents never write checkpoints)                                                                         |
-| Retry / resume                       | `runLeadStep` (`lead.step.resumed`, `lead.recovery.applied`); the retry itself remains an audit record in the plan          |
-| Completion / failure                 | the parent, on the run's structured result                                                                                  |
+| Boundary                             | Recorder                                                                                                                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Launch attempted / refused / failed  | the parent's orchestration module (lead-step, case-scout, specialist runners)                                                                                                                                                                     |
+| Permission decisions                 | the runtime's denial recorder → `audit/denials.jsonl` (audit); the parent adds a diagnostic event with the normalized error                                                                                                                       |
+| Budget decisions                     | the parent (BudgetController results land on events + checkpoints)                                                                                                                                                                                |
+| Tool calls                           | unchanged: denials are audit records; allowed calls stay inside the child's session. PB-074: a traced Lead run also emits `lead.launch.tool-call-*` events per model-requested call (name, permission outcome, timing; never the input or result) |
+| Reply received / validation rejected | the parent, with the reply's usage and a normalized error                                                                                                                                                                                         |
+| Artifact publication                 | the parent (packet, scout result, verification record, release snapshot)                                                                                                                                                                          |
+| Evidence handoff                     | the parent prepares; `appendEvidence` records `evidence.append.*`                                                                                                                                                                                 |
+| Checkpoint publication               | the parent only (subagents never write checkpoints)                                                                                                                                                                                               |
+| Retry / resume                       | `runLeadStep` (`lead.step.resumed`, `lead.recovery.applied`); the retry itself remains an audit record in the plan                                                                                                                                |
+| Completion / failure                 | the parent, on the run's structured result                                                                                                                                                                                                        |
+| Per-turn model calls (PB-074)        | `lead-command` wraps the Claude runtime's loop observer: `lead.launch.turn-*` per Messages request of every launch                                                                                                                                |
 
 Both sides record meaningfully different facts where they both act (e.g. a
 denial exists in `audit/denials.jsonl` AND as a `permission-denied`
@@ -379,6 +380,33 @@ they never carry prompts, passages, replies, or rationales unless
 `LANGFUSE_CAPTURE_CONTENT=true` opts the run into the content channel
 (above). The CLI loads the
 gitignored `.env` in every mode and flushes before exit.
+
+The Lead research CLI wires the same export (PB-074): with keys configured,
+every live `pnpm lead:run` exports one `lead-run` trace per run (session =
+task id; tags `live` + `lead` + revision). The trace shows every launch (the
+Lead step's delegation and checkpoint events), every **turn** of every
+launch as a `lead-turn-model-call` generation (model, timing, measured
+token/cost usage — one generation per Messages request), every
+**tool call** with its permission outcome (`lead.launch.tool-call-*` event
+spans nested under the launch's execution), and every support **review** as
+a `support-review-model-call` generation. Events carry no key material and
+no absolute path (redacted against the workspace). A dry run sends nothing,
+so it exports nothing; with no keys configured the run behaves exactly as
+it does without the block. Content capture exports the support review's
+prompt and reply only — a launch's conversation stays inside the adapter,
+whose event pipeline is content-free by construction.
+
+A failed turn's generation carries **that turn's own usage**, as a completed
+turn's does, so the trace never counts the launch's earlier turns twice: the
+provider's measured usage when it reported one (an invalid or rejected reply,
+measured cost above the reservation, a run-budget crossing after the reply);
+no token or cost fields — unknown, never zero — when the request was sent but
+reported none (HTTP error, timeout); and zero when the turn was refused
+before it was sent. What the launch measured so far, the failed turn
+included, rides in the event's `detail.launchUsage`, with its tokens and cost
+likewise absent when the failed turn's are unknown. This matches the run
+budget, which records the measured usage or, when none was reported, the
+reservation (code review fix).
 
 Known limitations of the export: it ships after the fact per flush (not a
 live tail); a POST whose response is lost after a successful write can

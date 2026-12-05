@@ -669,6 +669,32 @@ describe('PB-024 subject-location normalization', () => {
     expect(aspect('permittingJurisdiction').outcome).toBe('unavailable');
   });
 
+  // Code review fix: the jurisdiction-equals-county rule compares by the
+  // shared name rule — county spellings match, a labeled city never does.
+  it('reads a county-spelled jurisdiction as the supplied county, never a labeled city', async () => {
+    for (const [i, jurisdiction, countyLevel] of [
+      [0, 'County of Example', true],
+      [1, 'Example Co.', true],
+      [2, 'Example', false],
+      [3, 'City of Example', false],
+    ] as const) {
+      const taskId = `loc-county-rule-${i}`;
+      const ws = locationWorkspace(taskId, {
+        address: '100 Main Street, Example, CA 90000',
+        jurisdiction,
+        county: 'Example County',
+      });
+      const run = await normalizeSubjectLocation(ws, taskId, {
+        resolver: fixtureJurisdictionResolver({ mode: 'unavailable' }),
+        ...CLOCK,
+      });
+      const permitting = run.result.aspects.find((a) => a.aspect === 'permittingJurisdiction')!;
+      expect(permitting.outcome === 'resolved' && permitting.level === 'county', jurisdiction).toBe(
+        countyLevel,
+      );
+    }
+  });
+
   it('verifies the published artifact and rejects tampering or task mismatch', async () => {
     const ws = locationWorkspace('loc-verify', { address: '100 Main Street, Example, CA 90000' });
     const run = await normalizeSubjectLocation(ws, 'loc-verify', CLOCK);

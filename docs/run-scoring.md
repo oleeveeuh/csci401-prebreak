@@ -73,8 +73,19 @@ The scores are kept separate on purpose.
   | `not-attempted`               | The field is remaining, or was not requested                                                    |
   | `no-reference`                | The reference does not cover the field                                                          |
 
-  Text ignores case and spacing, and lists ignore order. Numbers, ranges,
-  and coordinates agree within 1% (`numberTolerance`).
+  Text ignores case and spacing, and lists ignore order. Numbers and ranges
+  agree within 1% (`numberTolerance`), except counts and years
+  (`EXACT_NUMBER_FIELDS`: `standards.max_units`, `standards.max_stories`,
+  `land_use.housing_element_capacity`, `assessment.year`), which must be
+  equal. Locations agree within 100 m (`locationToleranceMeters`), measured
+  as great-circle distance. Before the code review fix, coordinates used 1%
+  of their degrees, which let points about 110 km apart agree, and 100 and
+  101 units agreed.
+
+  The reference format checks each value's kind against the field catalog
+  (a `text` value for a list field could never agree, so it scored every
+  answer as wrong), and a `conflicting` entry needs at least two different
+  values.
 
 - **Support**, from PB-038, without looking at the reference: the best
   verdict among the cited evidence (`verified`, `contradicted`,
@@ -158,6 +169,45 @@ every task with `scoreSavedRun`, using the task's PB-038 record for support.
 - `limitations` lists what a reader needs before quoting the numbers: a
   fictional reference, a dry run (synthesis planned, not launched), a run
   that did not complete.
+
+## Scoring a Lead research run (PB-075)
+
+```bash
+pnpm build
+node scripts/score-lead-run.mjs <workspace> /private/sanger-reference.json [classifications.json]
+```
+
+`<workspace>` is the workspace `lead:run` drove. A Lead run writes no
+evaluation run record, so `scoreLeadRun(workspace, { referencePath })`
+(`src/evaluation/score-lead-run.ts`) reads its receipt,
+`research/lead-receipt.json`, which names the saved result and the last
+verification record, and scores them with `scoreSavedRun` unchanged. The
+summary lines and the comparison table are the ones an evaluation run gets,
+so a research run reads side by side with the paid evaluation runs.
+
+- **Where each answer came from.** After the table, one row per field the
+  result answers with a value names where its cited sources came from:
+  `fetched by an agent` (in the run-time capture manifest,
+  `research/captured/manifest.json`, with the URL fetched), `supplied by hand`
+  (a document supplied with the request), `the request`, or `not a saved
+document` (a citation no saved bytes back). A document reference counts only
+  when its ID and SHA-256 both match the manifest entry.
+- **Nothing binds the reference to the run.** A Lead run records no case or
+  reference, so the reference's hash and case are printed and a limitation
+  says to check the request's subject against it. The reference stays out of
+  the repository, as for evaluation runs.
+- **Refusals** (`LeadRunNotScorable`, exit code 1): a workspace that does not
+  exist, one with no receipt (not a Lead run, or one that exited without a
+  receipt), and a run that saved no result, with the receipt's reason (the
+  error, the last compilation limitation, or the stop reason).
+- `limitations` also says when the run did not finish, when its last
+  verification ran without the support reviewer, and which completed fields
+  were left out of the result.
+
+PB-076 will record sources that refuse automated download and accept a copy
+supplied by hand. Until it lands, `supplied by hand` means a document
+supplied with the request; a hand-supplied copy recorded another way would
+show as `not a saved document` until this reader learns its record.
 
 ## Failure injection and recovery
 

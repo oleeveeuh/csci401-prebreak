@@ -355,12 +355,23 @@ to confirm (the same shape `prepareEvidenceOutput` requires). Rules:
 - The mapping must target evidence of the subject field.
 - The `value.kind` must equal the catalog field's `valueKind`; a mismatch →
   failed check → `unsupported`.
-- `text` must appear in the cited passage; `number` must appear as its plain
-  decimal form (`25` matches `25 feet`); `date` must appear in ISO form.
-  Anything else → `unsupported`.
+- `text` must appear in the cited passage as a whole token; `number` must
+  appear as one of the passage's own numbers, read with thousands
+  separators (`25` matches `25 feet`, `10000` matches `10,000`, and `1`
+  does not match `10`, `1.5`, or `R-1`); `date` must appear in ISO form, as
+  a whole token. Anything else → `unsupported`.
 - `boolean`, `list`, `range`, and `location` have no deterministic text
   form: the check passes only under an explicit support review, never on
   containment; without a reviewer → `unverifiable`.
+
+**Whole-token matching** (`src/evidence/value-match.ts`). Every
+containment test the verifier makes — a fact's value inside its passage, a
+typed value inside a passage or re-derived record, a packet value or list
+item inside a fact's value — requires the value to stand as its own token:
+the characters on either side may not continue it (a letter or digit, or a
+`-`, `.`, `,`, or `/` joining it to one). A plain substring test let `1`
+verify against a record reading `10`, `R-1` against `R-10`, and a list item
+`R` against `PR overlay`.
 
 There is no string-to-typed-value guessing anywhere; the sponsor's Q2
 provisional value shapes are honored exactly.
@@ -373,7 +384,12 @@ provisional value shapes are honored exactly.
   it on read.
 - **Single proposal** (`source-consistency`): more than one packet proposing
   for one field is an ambiguity verification refuses to paper over →
-  `unverifiable`.
+  `unverifiable`. The one exception is a packet the caller names in
+  `supersededPacketIds`: one a later attempt at the same field replaced (a
+  Lead retry or audit correction). It is set aside with the evidence for
+  its facts, a subject note says so, and the record lists it; a field's
+  last remaining packet is never set aside. The list is part of the
+  verification identity.
 - **Status form** (`catalog-rule`): each status must carry its required
   support, re-checked independently of packet validation — `not-found` names
   what was searched and admits the limit; `unavailable` names the holding
@@ -386,7 +402,9 @@ provisional value shapes are honored exactly.
   about the world, and reading holding sources is PB-039's job. Their
   subjects stay `unverifiable` even when every form check passes.
 - **Value anchor** (`catalog-rule`): an `evidenced`/`derived` packet's value
-  must restate one of its own proposed facts (else `unsupported`); the
+  must restate one of its own proposed facts, as a whole token (else
+  `unsupported`); for a `list` field whose JSON value no one fact carries,
+  each item must be carried by its own counted fact instead; the
   subject's verdict then follows THAT fact's verification outcome — never
   ahead of it, never upgraded by anchoring alone. Quotations set aside as
   claiming no value are not anchors (PB-057): when a packet value is carried
