@@ -27,6 +27,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
+import { decodeTextBytes } from '../documents/text-decoding.js';
 import { PdfPageReply, selectPdfPage, type CapturedPdfReader } from '../documents/captured-pdf.js';
 import {
   DEFAULT_WINDOW_BYTES,
@@ -254,7 +255,8 @@ export function makeReadWorkspaceTool(
       void _path;
       void _page;
       return fitWindowedReply(
-        new TextDecoder('utf-8').decode(bytes),
+        // The rule extraction uses too, so a quoted passage matches.
+        decodeTextBytes(bytes)?.text ?? new TextDecoder('utf-8').decode(bytes),
         windowRequest,
         {
           windowBytes,

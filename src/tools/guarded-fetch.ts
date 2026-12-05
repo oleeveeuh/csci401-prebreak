@@ -21,6 +21,7 @@ import { request as httpsRequest } from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
 import { Readable, pipeline } from 'node:stream';
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
+import { decodeTextBytes } from '../documents/text-decoding.js';
 
 /** Why a guarded request was refused. The list is closed: every reason is
  * safe to show to a model and safe to record. */
@@ -391,6 +392,15 @@ const refused = (reason: GuardRefusalReason, detail: string): GuardedResponse =>
   detail: detail.slice(0, 512),
 });
 
+/**
+ * Text for the model, decoded by the rule extraction uses (HTML in a legacy
+ * encoding included), so a quoted passage matches the saved copy. Other
+ * text that is not UTF-8 is decoded leniently, as before.
+ */
+function textOf(bytes: Uint8Array): string {
+  return decodeTextBytes(bytes)?.text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+}
+
 /** Release an unread response body so keep-alive sockets are not pinned. */
 async function discardBody(response: Response): Promise<void> {
   try {
@@ -545,7 +555,8 @@ export async function guardedFetch(
     byteLength: total,
     bytes,
     fetchedAt,
-    text: textable ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : null,
+    // The rule extraction uses too, so a quoted passage matches the saved copy.
+    text: textable ? textOf(bytes) : null,
     captured: receipt ?? null,
   };
 }
