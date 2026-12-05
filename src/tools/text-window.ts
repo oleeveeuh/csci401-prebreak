@@ -48,7 +48,8 @@ export const WindowRequest = z.strictObject({
   /** Character offset inside `startLine` for a line longer than one window. */
   startChar: z.number().int().nonnegative().optional(),
   /** Show the window around the first line at or after startLine containing
-   * this text (case-insensitive), and list the lines that contain it. */
+   * this text (case-insensitive, within one line), and list the lines that
+   * contain it. The window shows the match, or its note says why it cannot. */
   find: z.string().trim().min(1).max(200).optional(),
 });
 export type WindowRequest = z.infer<typeof WindowRequest>;
@@ -100,6 +101,77 @@ function sliceToBytes(text: string, from: number, maxBytes: number): string {
 }
 
 /**
+ * Case folding for `find`, the same for the search and for locating the
+ * match on screen (code review fix): `toLowerCase` of a whole string maps a
+ * word-final capital sigma differently from that letter alone, so a needle
+ * and a line could disagree; folding both sigmas to one letter makes the
+ * fold the same per character as for the whole string.
+ */
+const fold = (text: string): string => text.toLowerCase().replace(/ς/g, 'σ');
+
+/** Whether `line` contains the (already folded) needle. */
+const lineHas = (line: string, needle: string): boolean => fold(line).includes(needle);
+
+/**
+ * Whether `text` has a line containing `find`, matched exactly as a window's
+ * `find` matches (code review fix): a PDF page chosen for `find` must be one
+ * whose window can then show the match, so a phrase that occurs only across
+ * a line break does not select a page.
+ */
+export function textHasFindMatch(text: string, find: string): boolean {
+  const needle = fold(find);
+  return splitLines(text).some((line) => lineHas(line, needle));
+}
+
+/**
+ * Where the folded needle first occurs in `line`, in the line's own
+ * character offsets (code review fix): lower-casing can lengthen a character
+ * ("İ" becomes two), so an offset in the folded line is not an offset in the
+ * line shown, and a window positioned by it could miss the match.
+ */
+function locateMatch(line: string, needle: string): { at: number; end: number } {
+  let folded = '';
+  const origin: number[] = [];
+  for (let index = 0; index < line.length;) {
+    const width = line.codePointAt(index)! > 0xffff ? 2 : 1;
+    const lower = fold(line.slice(index, index + width));
+    for (let k = 0; k < lower.length; k += 1) origin.push(index);
+    folded += lower;
+    index += width;
+  }
+  const found = folded.indexOf(needle);
+  if (found < 0) return { at: 0, end: 0 };
+  const lastStart = origin[found + needle.length - 1]!;
+  const lastWidth = line.codePointAt(lastStart)! > 0xffff ? 2 : 1;
+  return { at: origin[found]!, end: lastStart + lastWidth };
+}
+
+/**
+ * Where to start a window inside a long line so the match [at, end) is in
+ * it (code review fix): context before the match is counted in bytes, not
+ * characters, so multi-byte text or a small window still reaches the match.
+ * Up to CONTEXT_CHARS_BEFORE_MATCH characters of context are kept while the
+ * match still fits in `room` bytes; a match longer than the room starts the
+ * window at the match itself.
+ */
+function startBeforeMatch(line: string, at: number, end: number, room: number): number {
+  let start = at;
+  let used = bytesOf(line.slice(at, end));
+  for (let chars = 0; start > 0 && chars < CONTEXT_CHARS_BEFORE_MATCH; chars += 1) {
+    const pair =
+      start >= 2 &&
+      /[\uDC00-\uDFFF]/.test(line[start - 1]!) &&
+      /[\uD800-\uDBFF]/.test(line[start - 2]!);
+    const width = pair ? 2 : 1;
+    const size = bytesOf(line.slice(start - width, start));
+    if (used + size > room) break;
+    used += size;
+    start -= width;
+  }
+  return start;
+}
+
+/**
  * One window of `text`: numbered lines (`<n>\t<line>`) within `maxBytes` of
  * shown text, starting at the request's line (or around its `find` match).
  */
@@ -115,17 +187,26 @@ export function windowText(
   let startChar = request.startChar ?? 0;
   let matchLines: number[] | undefined;
   let note: string | undefined;
+  /** The first `find` match, in the match line's own character offsets. */
+  let match: { line: number; at: number; end: number } | undefined;
 
   if (request.find !== undefined) {
-    const needle = request.find.toLowerCase();
+    const needle = fold(request.find);
     matchLines = [];
     for (let index = startLine - 1; index < lines.length; index += 1) {
-      if (lines[index]!.toLowerCase().includes(needle)) {
+      if (lineHas(lines[index]!, needle)) {
         matchLines.push(index + 1);
         if (matchLines.length >= MAX_MATCH_LINES) break;
       }
     }
     if (matchLines.length === 0) {
+      // Matching is within one line (code review fix): say so when the
+      // phrase is there only across a line break or with other spacing, so
+      // "does not occur" is not read as the text lacking it.
+      const squash = (value: string): string => fold(value.replace(/\s+/g, ' ').trim());
+      const acrossLines = squash(lines.slice(startLine - 1).join(' ')).includes(
+        squash(request.find),
+      );
       return {
         text: '',
         window: {
@@ -135,18 +216,38 @@ export function windowText(
           totalBytes,
           next: null,
           matchLines,
-          note: `"${request.find.slice(0, 100)}" does not occur at or after line ${startLine}`,
+          note: acrossLines
+            ? `"${request.find.slice(0, 100)}" occurs at or after line ${startLine} only across ` +
+              'a line break or with different spacing; find matches text within one line, ' +
+              'so search for a shorter phrase'
+            : `"${request.find.slice(0, 100)}" does not occur at or after line ${startLine}`,
         },
       };
     }
     const first = matchLines[0]!;
     const matchLine = lines[first - 1]!;
-    if (bytesOf(matchLine) > maxBytes) {
-      // The match sits inside a long line: start just before it.
+    match = { line: first, ...locateMatch(matchLine, needle) };
+    // The room the window loop below gives the match line: its number, a
+    // TAB, and a newline come out of the window too (code review fix).
+    const lineRoom = maxBytes - bytesOf(`${first}\t`) - 1;
+    if (bytesOf(matchLine) > lineRoom) {
+      // The match sits inside a line longer than the window: start inside
+      // it, close enough before the match that the match is shown.
       startLine = first;
-      startChar = Math.max(0, matchLine.toLowerCase().indexOf(needle) - CONTEXT_CHARS_BEFORE_MATCH);
+      startChar = startBeforeMatch(matchLine, match.at, match.end, lineRoom);
     } else {
-      startLine = Math.max(1, first - CONTEXT_LINES_BEFORE_MATCH);
+      // Context lines go before the match only while the match line still
+      // fits after them (code review fix): long context lines used to fill
+      // the window and push the match out of it.
+      let used = maxBytes - lineRoom + bytesOf(matchLine);
+      startLine = first;
+      const earliest = Math.max(1, first - CONTEXT_LINES_BEFORE_MATCH);
+      for (let before = first - 1; before >= earliest; before -= 1) {
+        const row = bytesOf(`${before}\t`) + bytesOf(lines[before - 1]!) + 1;
+        if (used + row > maxBytes) break;
+        used += row;
+        startLine = before;
+      }
       startChar = 0;
     }
   }
@@ -176,6 +277,10 @@ export function windowText(
         next: { startLine, startChar },
         ...(matchLines !== undefined ? { matchLines } : {}),
         note:
+          // A reported match the reply cannot show says so (code review fix).
+          (match !== undefined
+            ? `find matched line ${match.line} (see matchLines), but it cannot be shown: `
+            : '') +
           'this launch has no room left in its conversation for more text; ' +
           'reply now with your Research Packet from what you have already read',
       },
@@ -183,6 +288,8 @@ export function windowText(
   }
 
   const shown: string[] = [];
+  /** The characters of the match line this window shows, if it shows any. */
+  let matchShown: { from: number; to: number } | undefined;
   let used = 0;
   let line = startLine;
   let next: TextWindow['next'] = null;
@@ -195,12 +302,14 @@ export function windowText(
     if (bytesOf(rest) <= room) {
       shown.push(`${prefix}${rest}`);
       used += bytesOf(prefix) + bytesOf(rest) + 1;
+      if (line === match?.line) matchShown = { from, to: full.length };
       continue;
     }
     if (shown.length === 0) {
       // A line longer than the whole window: show part of it.
       const part = sliceToBytes(full, from, Math.max(1, room));
       shown.push(`${prefix}${part}`);
+      if (line === match?.line) matchShown = { from, to: from + part.length };
       next = { startLine: line, startChar: from + part.length };
       note = `line ${line} continues past this window (it is ${full.length} characters long)`;
     } else {
@@ -209,6 +318,23 @@ export function windowText(
     break;
   }
   const endLine = next === null ? totalLines : next.startChar > 0 ? line : line - 1;
+  if (match !== undefined) {
+    // Say how much of the match the window holds (code review fix): a reply
+    // that reports a match never leaves the agent assuming it is on screen.
+    const at = `find matched line ${match.line} at characters ${match.at}-${match.end}`;
+    const length = lines[match.line - 1]!.length;
+    if (matchShown === undefined || matchShown.from > match.at || matchShown.to <= match.at) {
+      note = `${at}, but this window could not show it`;
+    } else if (matchShown.to < match.end) {
+      note =
+        `${at}; the match is longer than this window, which shows characters ` +
+        `${matchShown.from}-${matchShown.to} of that line; next continues it`;
+    } else if (matchShown.from > 0 || matchShown.to < length) {
+      note =
+        `${at}; that line is ${length} characters long, so this window shows only ` +
+        `characters ${matchShown.from}-${matchShown.to} of it`;
+    }
+  }
   return {
     text: shown.join('\n'),
     window: {

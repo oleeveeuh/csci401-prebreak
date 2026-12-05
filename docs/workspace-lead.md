@@ -332,7 +332,8 @@ page texts are kept at `research/captured-text/<sha256>.json`. The `web_fetch`
 reply shows the first page that has text, with a `pdf` section: the page,
 the pages that have text, `nextPage`, and the locator to cite (`page:<n>`).
 `read` on the saved copy takes `page` (or `find`, which jumps to the first
-page containing a phrase) and windows within that page. A PDF with no text
+page with a line containing a phrase, matched as the page's window matches
+it, so the window then shows the match) and windows within that page. A PDF with no text
 layer is reported as such (`web_fetch`: `pdf.status` `no-text`; `read`:
 refused `no-text-layer`), and one over the extraction limits (more than 100
 pages, too much text, too slow, encrypted, corrupt) is refused with the
