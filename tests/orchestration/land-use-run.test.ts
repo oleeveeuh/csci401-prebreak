@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { appendEvidence, readEvidenceStore } from '../../src/evidence/store.js';
 import { ClaudeHarnessRuntime } from '../../src/harness/claude-adapter.js';
+import { LaunchInterrupted, RunBudgetRefusal } from '../../src/harness/types.js';
 import {
   BudgetController,
   resolveBudgetLimits,
@@ -243,5 +244,93 @@ describe('PB-032 synthesis step (dispatch slice for the run driver)', () => {
     } finally {
       await runtime.close();
     }
+  });
+});
+
+describe('review fix: a launch that sent nothing is not a request', () => {
+  it('stops at an interrupted launch without counting it or failing the field', async () => {
+    const { w, handoffs } = await prepared('run-review-interrupt');
+    const fetch = scriptedFetch();
+    const inner = new ClaudeHarnessRuntime(w.ws, {
+      apiKey: 'test-only',
+      fetch,
+      config: { maxRequests: 10, maxInputBytes: 32_768 },
+    });
+    await inner.start({ taskId: w.taskId });
+    let calls = 0;
+    const runtime = Object.assign(Object.create(inner) as ClaudeHarnessRuntime, {
+      launchSubagent: async (request: Parameters<ClaudeHarnessRuntime['launchSubagent']>[0]) => {
+        calls += 1;
+        if (calls === 2) throw new LaunchInterrupted('aborted before a launch');
+        return inner.launchSubagent(request);
+      },
+    });
+    try {
+      const synthesis = await runLandUseSynthesis(
+        w.ws,
+        w.taskId,
+        { handoffs, runtime },
+        { fieldIds: FIELDS, producedAt: PRODUCED_AT, recordedAt: RECORDED_AT, limits: LIMITS },
+      );
+      expect(synthesis.interrupted).toBe(true);
+      expect(synthesis.outcomes.map((o) => o.kind)).toEqual(['adopted']);
+      expect(synthesis.usage).toMatchObject({ requests: 1, inputTokens: 500, incomplete: false });
+      expect(fetch).toHaveBeenCalledTimes(1);
+    } finally {
+      await inner.close();
+    }
+  });
+
+  it('does not count a launch the run budget refused before sending', async () => {
+    const { w, handoffs } = await prepared('run-review-refused');
+    const runtime = {
+      launchSubagent: async () => {
+        throw new RunBudgetRefusal('Claude request exceeds the remaining run budget');
+      },
+    } as unknown as ClaudeHarnessRuntime;
+    const synthesis = await runLandUseSynthesis(
+      w.ws,
+      w.taskId,
+      { handoffs, runtime },
+      {
+        fieldIds: ['land_use.base_zoning_code'],
+        producedAt: PRODUCED_AT,
+        recordedAt: RECORDED_AT,
+        limits: LIMITS,
+      },
+    );
+    expect(synthesis.interrupted).toBe(false);
+    expect(synthesis.outcomes).toEqual([
+      expect.objectContaining({ kind: 'failed', stage: 'launch' }),
+    ]);
+    expect(synthesis.usage).toMatchObject({ requests: 0, incomplete: false });
+  });
+
+  it('counts a launch refused after earlier turns, with what it spent', async () => {
+    const { w, handoffs } = await prepared('run-review-midlaunch');
+    const spent = {
+      inputTokens: 900,
+      outputTokens: 100,
+      toolCalls: 0,
+      elapsedMs: 5,
+      estimatedCostUsd: 0.01,
+    };
+    const runtime = {
+      launchSubagent: async () => {
+        throw new RunBudgetRefusal('the third turn did not fit', undefined, spent);
+      },
+    } as unknown as ClaudeHarnessRuntime;
+    const synthesis = await runLandUseSynthesis(
+      w.ws,
+      w.taskId,
+      { handoffs, runtime },
+      {
+        fieldIds: ['land_use.base_zoning_code'],
+        producedAt: PRODUCED_AT,
+        recordedAt: RECORDED_AT,
+        limits: LIMITS,
+      },
+    );
+    expect(synthesis.usage).toMatchObject({ requests: 1, inputTokens: 900, incomplete: false });
   });
 });

@@ -38,7 +38,11 @@ import {
   type LookupWorkspace,
 } from '../helpers/land-use-fixtures.js';
 import { ScriptedRuntime, tempRoots, type ScriptedReply } from '../helpers/lead-fixtures.js';
-import type { SubagentRequest } from '../../src/harness/types.js';
+import {
+  LaunchInterrupted,
+  RunBudgetRefusal,
+  type SubagentRequest,
+} from '../../src/harness/types.js';
 // @ts-expect-error plain ESM
 import { fixtureStandardsResolver } from '../../scripts/fixture-standards.mjs';
 
@@ -861,5 +865,82 @@ describe('[J] deterministic density ingestion', () => {
     // deterministic-skipped → attempted (the field was resolved deterministically)
     expect(result.attemptedFieldIds).toContain('standards.max_density');
     expect(result.remainingFieldIds).not.toContain('standards.max_density');
+  });
+});
+
+describe('review fix: a launch that sent nothing is not a request', () => {
+  async function ready(taskId: string) {
+    const w = await prepareLookupWorkspace(taskId, { requestedFieldIds: STANDARDS_FIELDS });
+    const law = await runStandardsLaw(w);
+    appendEvidence(w.ws, law.proposals);
+    return { w, law };
+  }
+
+  it('stops at an interrupted launch, leaving that field and the rest remaining', async () => {
+    const { w, law } = await ready('pb033-review-interrupt');
+    const inner = scriptedRuntime(w);
+    await inner.start();
+    let calls = 0;
+    const runtime: StandardsSynthesisInputs['runtime'] = {
+      launchSubagent: async (request) => {
+        calls += 1;
+        if (calls === 1) throw new LaunchInterrupted('aborted before a launch');
+        return inner.launchSubagent(request);
+      },
+    };
+    const result = await runStandardsSynthesis(
+      w.ws,
+      w.taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(STANDARDS_FIELDS),
+    );
+    expect(result.interrupted).toBe(true);
+    expect(calls).toBe(1);
+    expect(result.outcomes).toEqual([]);
+    expect(result.remainingFieldIds).toEqual(STANDARDS_FIELDS);
+  });
+
+  it('marks a launch refused by the run budget before sending as not sent', async () => {
+    const { w, law } = await ready('pb033-review-refused');
+    const runtime: StandardsSynthesisInputs['runtime'] = {
+      launchSubagent: async () => {
+        throw new RunBudgetRefusal('Claude request exceeds the remaining run budget');
+      },
+    };
+    const result = await runStandardsSynthesis(
+      w.ws,
+      w.taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_height']),
+    );
+    expect(result.interrupted).toBe(false);
+    expect(result.outcomes).toEqual([
+      expect.objectContaining({ kind: 'failed', stage: 'launch', notSent: true }),
+    ]);
+    expect(result.outcomes[0]).not.toHaveProperty('usage');
+  });
+
+  it('does not mark a refusal after earlier turns as not sent', async () => {
+    const { w, law } = await ready('pb033-review-midlaunch');
+    const spent = {
+      inputTokens: 900,
+      outputTokens: 100,
+      toolCalls: 0,
+      elapsedMs: 5,
+      estimatedCostUsd: 0.01,
+    };
+    const runtime: StandardsSynthesisInputs['runtime'] = {
+      launchSubagent: async () => {
+        throw new RunBudgetRefusal('the third turn did not fit', undefined, spent);
+      },
+    };
+    const result = await runStandardsSynthesis(
+      w.ws,
+      w.taskId,
+      { handoffs: { law }, runtime },
+      baseOptions(['standards.max_height']),
+    );
+    expect(result.outcomes[0]).not.toHaveProperty('notSent');
+    expect(result.outcomes[0]).toMatchObject({ usage: { inputTokens: 900 } });
   });
 });
