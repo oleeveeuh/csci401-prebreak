@@ -151,8 +151,13 @@ export interface ScoreRunInput {
   /** PB-038's record for that store; without it, support is `not-checked`. */
   verification?: ClaimVerificationRecord;
   classifications?: DisagreementClassification[];
-  /** Relative tolerance for numbers, ranges, and coordinates. Default 0.01 (1%). */
+  /**
+   * Relative tolerance for numbers and ranges. Default 0.01 (1%). Counts and
+   * years (EXACT_NUMBER_FIELDS) must be equal.
+   */
   numberTolerance?: number;
+  /** Distance within which two locations agree. Default 100 m. */
+  locationToleranceMeters?: number;
 }
 
 // ─── Value comparison ────────────────────────────────────────────────────────
@@ -161,14 +166,64 @@ const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
 const near = (a: number, b: number, tol: number) =>
   a === b || Math.abs(a - b) <= tol * Math.max(Math.abs(a), Math.abs(b));
 
-/** Whether two typed values agree, ignoring case and spacing in text. */
-export function valuesAgree(a: FindingValue, b: FindingValue, tolerance = 0.01): boolean {
+/**
+ * Number fields that are counts or years: 100 units and 101 units, or 2023
+ * and 2024, are different answers, not 1% apart (code review fix).
+ */
+export const EXACT_NUMBER_FIELDS: ReadonlySet<string> = new Set([
+  'assessment.year',
+  'standards.max_units',
+  'standards.max_stories',
+  'land_use.housing_element_capacity',
+]);
+
+/** Default distance within which two locations agree. */
+export const DEFAULT_LOCATION_TOLERANCE_M = 100;
+
+const EARTH_RADIUS_M = 6_371_008.8;
+
+/** Great-circle distance in meters (haversine). */
+export function metersBetween(
+  a: { lat: number; lon: number },
+  b: { lat: number; lon: number },
+): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export interface AgreementOptions {
+  /** Numbers and ranges must be equal (counts and years). */
+  exact?: boolean;
+  /** Distance within which two locations agree; default 100 m. */
+  locationToleranceMeters?: number;
+}
+
+/**
+ * Whether two typed values agree, ignoring case and spacing in text. Numbers
+ * and ranges agree within a relative tolerance (exactly, for counts);
+ * locations agree within a distance. A relative tolerance on degrees let
+ * points about 110 km apart agree at California's longitudes (code review
+ * fix).
+ */
+export function valuesAgree(
+  a: FindingValue,
+  b: FindingValue,
+  tolerance = 0.01,
+  options: AgreementOptions = {},
+): boolean {
   if (a.kind !== b.kind) return false;
+  const numbersAgree = (x: number, y: number) =>
+    options.exact === true ? x === y : near(x, y, tolerance);
   switch (a.kind) {
     case 'text':
       return norm(a.value) === norm((b as typeof a).value);
     case 'number':
-      return near(a.value, (b as typeof a).value, tolerance);
+      return numbersAgree(a.value, (b as typeof a).value);
     case 'boolean':
     case 'date':
       return a.value === (b as typeof a).value;
@@ -179,11 +234,14 @@ export function valuesAgree(a: FindingValue, b: FindingValue, tolerance = 0.01):
     }
     case 'range': {
       const o = (b as typeof a).value;
-      return near(a.value.min, o.min, tolerance) && near(a.value.max, o.max, tolerance);
+      return numbersAgree(a.value.min, o.min) && numbersAgree(a.value.max, o.max);
     }
     case 'location': {
       const o = (b as typeof a).value;
-      return near(a.value.lat, o.lat, tolerance) && near(a.value.lon, o.lon, tolerance);
+      return (
+        metersBetween(a.value, o) <=
+        (options.locationToleranceMeters ?? DEFAULT_LOCATION_TOLERANCE_M)
+      );
     }
   }
 }
@@ -217,10 +275,11 @@ function accuracyOf(
   values: FindingValue[],
   ref: ReferenceEntry | undefined,
   tol: number,
+  agreement: AgreementOptions,
 ): Accuracy {
   if (ref === undefined || ref.outcome === 'not-addressed') return 'no-reference';
   if (status === 'remaining' || status === 'not-reported') return 'not-attempted';
-  const matches = (v: FindingValue) => ref.values.some((r) => valuesAgree(v, r, tol));
+  const matches = (v: FindingValue) => ref.values.some((r) => valuesAgree(v, r, tol, agreement));
   if (ref.outcome === 'value') {
     if (status === 'conflicting')
       return values.some(matches) ? 'conflict-includes-reference' : 'disagree';
@@ -229,7 +288,7 @@ function accuracyOf(
   }
   if (ref.outcome === 'conflicting') {
     if (status === 'conflicting')
-      return ref.values.every((r) => values.some((v) => valuesAgree(v, r, tol)))
+      return ref.values.every((r) => values.some((v) => valuesAgree(v, r, tol, agreement)))
         ? 'agree'
         : 'disagree';
     if (VALUE_STATUSES.has(status)) return 'disagree';
@@ -350,7 +409,12 @@ export function scoreRun(input: ScoreRunInput): RunScorecard {
       : [];
     const sourceIds = f?.sourceIds ?? [];
     const ref = refs.get(fieldId);
-    const accuracy = accuracyOf(status, values, ref, tol);
+    const accuracy = accuracyOf(status, values, ref, tol, {
+      exact: EXACT_NUMBER_FIELDS.has(fieldId),
+      ...(input.locationToleranceMeters !== undefined
+        ? { locationToleranceMeters: input.locationToleranceMeters }
+        : {}),
+    });
     const perSource = checked
       ? sourceIds.map((id) => verdictsFor(fieldId, id, input.state!, verdicts))
       : [];

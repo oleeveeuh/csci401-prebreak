@@ -3,6 +3,7 @@
  * output against hand-written fictional references; one end-to-end test
  * scores a real saved fixture run, verified by PB-038.
  */
+import { getField } from '../../src/schemas/field-catalog.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,8 @@ import {
   scoreRun,
   scoreSavedRun,
   valuesAgree,
+  metersBetween,
+  EXACT_NUMBER_FIELDS,
   type ScoreRunInput,
 } from '../../src/evaluation/score-run.js';
 import { RunReference, type ReferenceEntry } from '../../src/schemas/run-scoring.js';
@@ -55,7 +58,13 @@ const text = (value: string) => ({ kind: 'text' as const, value });
 const entry = (fieldId: string, outcome: ReferenceEntry['outcome'], values: string[] = []) => ({
   fieldId,
   outcome,
-  values: values.map(text),
+  // A list field's reference value is a one-item list (the reference format
+  // checks each value's kind against the catalog).
+  values: values.map((value) =>
+    getField(fieldId)?.valueKind === 'list'
+      ? { kind: 'list' as const, value: [value] }
+      : text(value),
+  ),
   referenceLocator: `Fictional report, row ${fieldId}`,
 });
 const reference = (entries: ReturnType<typeof entry>[], referenceAsOf = '2026-09-01') =>
@@ -461,5 +470,126 @@ describe('PB-044: scoring a saved run end to end', () => {
     // Lookup sources are outside the saved documents, so nothing is verified yet (PB-039).
     expect(card.scores!.support.verified).toBe(0);
     expect(JSON.stringify(readEvidenceStore(ws, TASK))).toBe(storeBefore);
+  });
+});
+
+describe('review fix: tolerances that fit the value', () => {
+  /** The sponsor example plus evidenced numeric findings from its assessor source. */
+  function withFindings(findings: { fieldId: string; value: unknown }[]) {
+    const output = JSON.parse(JSON.stringify(EXAMPLE)) as {
+      dossierPatches: { facts: unknown[] }[];
+      attemptedFieldIds: string[];
+    };
+    for (const { fieldId, value } of findings) {
+      output.dossierPatches[0]!.facts.push({
+        fieldId,
+        status: 'evidenced',
+        value,
+        sourceIds: ['county-assessor'],
+        inputFactIds: [],
+        candidates: [],
+        documentTypes: [],
+      });
+      output.attemptedFieldIds.push(fieldId);
+    }
+    return output;
+  }
+  const valueEntry = (fieldId: string, value: unknown) => ({
+    fieldId,
+    outcome: 'value' as const,
+    values: [value],
+    referenceLocator: `Fictional report, row ${fieldId}`,
+  });
+  const scoreWith = (findings: { fieldId: string; value: unknown }[], entries: unknown[]) => {
+    const output = withFindings(findings);
+    return scoreRun({
+      requestedFieldIds: [...output.attemptedFieldIds, ...EXAMPLE.remainingFieldIds],
+      output,
+      reference: RunReference.parse({
+        formatVersion: 'run-reference-1',
+        caseId: 'sponsor-example',
+        description: 'Fictional reference for the tolerance fixes',
+        referenceAsOf: '2026-09-01',
+        fictional: true,
+        entries,
+      }),
+    });
+  };
+
+  it('compares locations by distance: about 46 km apart disagree, 30 m apart agree', () => {
+    const here = { lat: 34.05, lon: -118.25 };
+    // 0.5° of longitude at 34°N is about 46 km; 1% of 118.25° allowed it.
+    const far = { lat: 34.05, lon: -118.75 };
+    const near = { lat: 34.0502, lon: -118.2502 };
+    const location = (value: { lat: number; lon: number }) => ({
+      kind: 'location' as const,
+      value,
+    });
+    expect(metersBetween(here, far)).toBeGreaterThan(45_000);
+    expect(valuesAgree(location(here), location(far))).toBe(false);
+    expect(valuesAgree(location(here), location(near))).toBe(true);
+    expect(valuesAgree(location(here), location(near), 0.01, { locationToleranceMeters: 10 })).toBe(
+      false,
+    );
+    const card = scoreWith(
+      [{ fieldId: 'parcel.location', value: location(here) }],
+      [valueEntry('parcel.location', location(far))],
+    );
+    expect(row(card, 'parcel.location').accuracy).toBe('disagree');
+  });
+
+  it('requires counts and years to be equal, and keeps 1% for measures', () => {
+    const number = (value: number) => ({ kind: 'number' as const, value });
+    const card = scoreWith(
+      [
+        { fieldId: 'standards.max_units', value: number(101) },
+        { fieldId: 'assessment.year', value: number(2024) },
+        { fieldId: 'parcel.gross_acres', value: number(10.05) },
+      ],
+      [
+        valueEntry('standards.max_units', number(100)),
+        valueEntry('assessment.year', number(2023)),
+        valueEntry('parcel.gross_acres', number(10)),
+      ],
+    );
+    expect(row(card, 'standards.max_units').accuracy).toBe('disagree');
+    expect(row(card, 'assessment.year').accuracy).toBe('disagree');
+    expect(row(card, 'parcel.gross_acres').accuracy).toBe('agree');
+    expect(EXACT_NUMBER_FIELDS.has('standards.max_units')).toBe(true);
+  });
+
+  it('refuses a reference value of the wrong kind for its field', () => {
+    const parsed = RunReference.safeParse({
+      formatVersion: 'run-reference-1',
+      caseId: 'sponsor-example',
+      description: 'Fictional',
+      referenceAsOf: '2026-09-01',
+      fictional: true,
+      entries: [valueEntry('title.easements', { kind: 'text', value: 'Utility easement' })],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe('title.easements takes list values, not text');
+  });
+
+  it('refuses a conflicting entry whose values are the same value', () => {
+    const parsed = RunReference.safeParse({
+      formatVersion: 'run-reference-1',
+      caseId: 'sponsor-example',
+      description: 'Fictional',
+      referenceAsOf: '2026-09-01',
+      fictional: true,
+      entries: [
+        {
+          fieldId: 'land_use.base_zoning_code',
+          outcome: 'conflicting',
+          values: [text('R-4'), text(' r-4 ')],
+          referenceLocator: 'Fictional report',
+        },
+      ],
+    });
+    expect(parsed.success).toBe(false);
+    expect(parsed.error?.issues[0]?.message).toBe(
+      'a conflicting entry needs at least 2 different values',
+    );
   });
 });

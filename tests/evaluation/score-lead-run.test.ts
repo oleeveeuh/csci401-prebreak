@@ -3,6 +3,7 @@
  * scorer. The workspace comes from an offline Lead run (stub model, loopback
  * pages); the reference is fictional and written to a temporary directory.
  */
+import { getField } from '../../src/schemas/field-catalog.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -66,7 +67,11 @@ function writeReference(entries: unknown[]): string {
 const entry = (fieldId: string, value: string) => ({
   fieldId,
   outcome: 'value',
-  values: [{ kind: 'text', value }],
+  values: [
+    getField(fieldId)?.valueKind === 'list'
+      ? { kind: 'list', value: [value] }
+      : { kind: 'text', value },
+  ],
   referenceLocator: 'fictional report, p. 1',
 });
 
