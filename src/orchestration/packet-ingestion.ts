@@ -90,6 +90,16 @@ export type PlanningHistoryResultInput = {
   proposals: unknown;
 };
 
+export type SiteParcelResultInput = {
+  kind: 'site-parcel-result';
+  /**
+   * EvidenceBatch produced by siteParcelProposals(result, support, artifacts,
+   * artifactPaths). The caller maps the raw SiteParcelResearchResult → batch
+   * before ingestion; this module owns only the PB-021 write.
+   */
+  proposals: unknown;
+};
+
 export type CaseScoutResultInput = {
   kind: 'case-scout-result';
   /**
@@ -116,6 +126,7 @@ export type IngestInput =
   | PhysicalServicesResultInput
   | DocumentResearchResultInput
   | PlanningHistoryResultInput
+  | SiteParcelResultInput
   | CaseScoutResultInput
   | SavedPacketsInput;
 
@@ -156,6 +167,15 @@ export type PlanningHistoryResultIngestResult = {
   conflicts: ConflictRecord[];
 };
 
+export type SiteParcelResultIngestResult = {
+  kind: 'site-parcel-result';
+  relativePath: string;
+  batchId: string;
+  repeated: boolean;
+  /** ConflictRecords present in the stored state after this write. */
+  conflicts: ConflictRecord[];
+};
+
 export type CaseScoutResultIngestResult = {
   kind: 'case-scout-result';
   relativePath: string;
@@ -182,6 +202,7 @@ export type IngestResult =
   | PhysicalServicesResultIngestResult
   | DocumentResearchResultIngestResult
   | PlanningHistoryResultIngestResult
+  | SiteParcelResultIngestResult
   | CaseScoutResultIngestResult
   | SavedPacketsIngestResult;
 
@@ -189,8 +210,8 @@ export type IngestResult =
  * Append one research batch to the PB-021 evidence store for the given task.
  *
  * For 'stage-proposals', 'document-research-result', 'planning-history-result',
- * and 'case-scout-result': calls appendEvidence and returns the result plus
- * ConflictRecords now held in the store.
+ * 'site-parcel-result', and 'case-scout-result': calls appendEvidence and
+ * returns the result plus ConflictRecords now held in the store.
  *
  * For 'land-use-result': reads the store to verify the assignment's evidence
  * IDs are already present (throws PreconditionError if any are missing), then
@@ -285,6 +306,17 @@ export function ingestResearchBatch(
     const result = appendEvidence(workspacePath, input.proposals);
     return {
       kind: 'planning-history-result',
+      relativePath: result.relativePath,
+      batchId: result.batchId,
+      repeated: result.repeated,
+      conflicts: result.state.conflicts,
+    };
+  }
+
+  if (input.kind === 'site-parcel-result') {
+    const result = appendEvidence(workspacePath, input.proposals);
+    return {
+      kind: 'site-parcel-result',
       relativePath: result.relativePath,
       batchId: result.batchId,
       repeated: result.repeated,

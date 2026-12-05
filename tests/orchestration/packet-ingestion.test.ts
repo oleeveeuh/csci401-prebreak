@@ -676,6 +676,59 @@ describe('planning-history-result', () => {
 });
 
 // ---------------------------------------------------------------------------
+// site-parcel-result (PB-065)
+// ---------------------------------------------------------------------------
+
+describe('site-parcel-result', () => {
+  it('appends batch and stored items are readable via readEvidenceStore', async () => {
+    const w = await prepareServicesWorkspace('sp-ingest-ok');
+
+    const r = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'site-parcel-result',
+      proposals: minimalProposalBatch(w.taskId, 'sp1'),
+    });
+    expect(r.kind).toBe('site-parcel-result');
+    if (r.kind !== 'site-parcel-result') return;
+    expect(r.repeated).toBe(false);
+    expect(readEvidenceStore(w.ws, w.taskId).evidence.length).toBeGreaterThan(0);
+  });
+
+  it('duplicate write is a no-op', async () => {
+    const w = await prepareServicesWorkspace('sp-ingest-dup');
+    const batch = minimalProposalBatch(w.taskId, 'sp2');
+
+    ingestResearchBatch(w.ws, w.taskId, { kind: 'site-parcel-result', proposals: batch });
+    const txCount = transactionFiles(w.ws).length;
+
+    const r2 = ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'site-parcel-result',
+      proposals: batch,
+    });
+    if (r2.kind !== 'site-parcel-result') throw new Error('unexpected kind');
+    expect(r2.repeated).toBe(true);
+    expect(transactionFiles(w.ws)).toHaveLength(txCount);
+  });
+
+  it('malformed input leaves prior evidence unchanged', async () => {
+    const w = await prepareServicesWorkspace('sp-ingest-bad');
+    ingestResearchBatch(w.ws, w.taskId, {
+      kind: 'site-parcel-result',
+      proposals: minimalProposalBatch(w.taskId, 'sp-good'),
+    });
+    const before = readEvidenceStore(w.ws, w.taskId);
+
+    expect(() =>
+      ingestResearchBatch(w.ws, w.taskId, {
+        kind: 'site-parcel-result',
+        proposals: { bad: true },
+      }),
+    ).toThrow();
+
+    expect(readEvidenceStore(w.ws, w.taskId).evidence).toEqual(before.evidence);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // case-scout-result
 // ---------------------------------------------------------------------------
 

@@ -146,9 +146,15 @@ and its usage extraction is untested against a model.
   window starts, and a per-launch reply allowance shrinks replies to what
   the conversation can still hold (`src/tools/text-window.ts`).
 
-PB-035 document research and PB-037 scouts currently request file/web tools.
-The loop above is the path they will run on once their tools are registered
-typed tools (PB-063) and their Lead integration lands. The Workspace Lead's
+PB-035 document research and PB-037 scouts request file/web tools, and since
+PB-065 every specialist runner launches on this loop: the site-parcel
+researcher (PB-031), the document researcher (PB-035), the planning-history
+researcher (PB-036), and the case scouts (PB-037) each launch with every loop
+bound, sized from the runner's own PB-014 budget by
+`specialistLaunchLimits` (`src/orchestration/specialist-launch-limits.ts`), and
+each is proven on this adapter over a stub transport with its valid result
+accepted (`tests/integration/claude-research-agents.test.ts`; the land-use and
+physical-services specialists already had such tests). The Workspace Lead's
 own research command (`npm run lead:run`) runs on it since PB-069; see
 [workspace-lead.md](workspace-lead.md).
 

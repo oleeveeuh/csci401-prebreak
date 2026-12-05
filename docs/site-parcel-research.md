@@ -201,9 +201,11 @@ the packets cited, their facts, evidence items (confidence assigned HERE from
 the canonical source kind — subject-supplied `low`, artifact-derived
 `medium` — never self-reported), the packets' conflict records, and explicit
 export metadata per cited source. **The caller** appends the batch through
-`appendEvidence`; identical repeats collapse onto the original transaction.
-Stored proposals remain unverified: they do not advance PB-011 coverage, do
-not complete any field, and never trigger a PB-019 export.
+`appendEvidence` — directly, or through PB-039's
+`ingestResearchBatch('site-parcel-result', …)` (PB-065) when a driver
+coordinates the write; identical repeats collapse onto the original
+transaction. Stored proposals remain unverified: they do not advance PB-011
+coverage, do not complete any field, and never trigger a PB-019 export.
 
 ## Failure and budget behavior
 
@@ -213,10 +215,12 @@ not complete any field, and never trigger a PB-019 export.
 - Returns `rejected` / `delegation-failed` / `budget-limited` for everything
   the agent did. A refused `child-agent` launch still reports and records its
   measured usage.
-- The delegation is bounded by the budget's remaining `maxElapsedMs` (plus an
-  optional `maxOutputTokens`); measured usage is recorded through
-  `BudgetController` after the reply, and the `budget` report preserves
-  consumed totals, per-limit remaining, and the limit that stopped work.
+- The delegation is bounded by the budget's remaining wall clock (plus an
+  optional `maxOutputTokens`) and, since PB-065, carries every Claude tool
+  loop bound (`specialistLaunchLimits`), each lowered to what the budget
+  still has; measured usage is recorded through `BudgetController` after the
+  reply, and the `budget` report preserves consumed totals, per-limit
+  remaining, and the limit that stopped work.
 
 ## Verification
 
@@ -238,6 +242,10 @@ Tests are credential-free:
   delegation), parcel-matched GIS citations, the pending and coverage-gap
   disclosures, the PB-021 handoff and store collapse, existing-evidence
   conflicts, budget gating, child-agent refusal, and the rejection paths;
+- `tests/integration/claude-research-agents.test.ts` (PB-065) — the
+  researcher launched on the Claude runtime over a stub transport, its valid
+  result accepted, and the batch stored through PB-039's
+  `site-parcel-result` kind;
 - `tests/orchestration/task-artifacts.test.ts` — the existence probe behind
   repeat detection, which PB-031's repeat test exposed as misreporting a
   missing file under an existing directory;
