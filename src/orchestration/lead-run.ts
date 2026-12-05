@@ -51,7 +51,7 @@ import { z } from 'zod';
 import { IsoDate } from '../schemas/project-input.js';
 import type { BudgetLimits } from '../schemas/run-record.js';
 import { LeadPlan, stepMaxAttempts } from '../schemas/workspace-lead.js';
-import type { CoverageState } from '../schemas/field-coverage.js';
+import type { CoverageState, FieldCoverage } from '../schemas/field-coverage.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
 import { finalizeFieldCoverage } from './field-completion.js';
@@ -70,7 +70,16 @@ import {
 import type { TypedValueMapping } from '../schemas/verification.js';
 import { deterministicDensityRederiver } from './standards-stage.js';
 import { CAPTURED_MANIFEST_PATH } from '../schemas/source-capture.js';
+import { readCapturedManifest } from './source-capture.js';
 import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
+import {
+  REFUSED_FETCHES_PATH,
+  type RefusedFetchRecord,
+  waitingOnDocumentFields,
+  type WaitingOnDocument,
+} from '../schemas/refused-fetch.js';
+import { readRefusedFetches } from './fetch-refusals.js';
+import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
 import { loadLeadState } from './lead-state.js';
 import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from './lead-plan.js';
@@ -227,6 +236,10 @@ export interface LeadResearchOptions {
   /** PB-069: checked before every step; false stops the run as
    * budget-exhausted instead of launching what it cannot pay for. */
   canAffordLaunch?: () => boolean;
+  /** PB-076: the run's refusal recorder, passed to each step so a launch
+   * whose source refused the download ends the field waiting on a
+   * document. The durable record is on disk either way. */
+  refusals?: FetchRefusalRecorder;
   verifiedOn: IsoDate;
   maxRounds?: number;
   signal?: AbortSignal;
@@ -253,6 +266,12 @@ export interface LeadResearchResult {
    * silent); those fields are remaining in coverage (PB-070).
    */
   compilationLimitations?: string[];
+  /** Every fetch a source refused during the run, in refusal order
+   * (PB-076); omitted when the run recorded none. */
+  refusedFetches?: RefusedFetchRecord[];
+  /** Fields still waiting on a hand-supplied document, each with the
+   * refused URLs that put it there (PB-076); omitted when none. */
+  waitingOnDocument?: WaitingOnDocument[];
   /**
    * Fields this run reopened because an earlier run stopped on them (its
    * caps left them unresearched, or their finding did not compile); absent
@@ -290,6 +309,33 @@ function zoneCodeFromStore(state: ReturnType<typeof readEvidenceStore>): string 
   return values.size === 1 ? [...values][0] : undefined;
 }
 
+/**
+ * The URL-named limitation reason for a field waiting on a hand-supplied
+ * document (PB-076): the run recorded refused fetches for it and it ended
+ * `requires-document`. Undefined when the field is not waiting on a
+ * document — the caller keeps its own reason then.
+ */
+function waitingOnDocumentReason(
+  coverage: FieldCoverage,
+  fieldId: string,
+  refusalEntries: readonly RefusedFetchRecord[],
+): string | undefined {
+  const record = coverage.records.find((candidate) => candidate.fieldId === fieldId);
+  if (record?.findingStatus !== 'requires-document') return undefined;
+  const waiting = waitingOnDocumentFields(refusalEntries).find(
+    (candidate) => candidate.fieldId === fieldId,
+  );
+  if (waiting === undefined || waiting.urls.length === 0) return undefined;
+  const refusal = refusalEntries.find((entry) => entry.url === waiting.urls[0]);
+  return (
+    `waiting on a document: ${waiting.urls[0]} was refused by its source` +
+    (refusal !== undefined
+      ? ` (${refusal.reason}${refusal.status !== undefined ? ` ${refusal.status}` : ''})`
+      : '') +
+    '; supply the document by hand, then run the follow-up pass'
+  );
+}
+
 /** Compile the prepared research result from what ingestion adopted.
  * Deterministic over the evidence store's own packets: an `evidenced`
  * packet becomes its field's finding, with the ingested evidence and the
@@ -309,6 +355,9 @@ function compilePreparedInput(
   const { request } = readTaskContext(workspacePath, taskId);
   const state = readEvidenceStore(resolve(workspacePath), taskId);
   const coverage = readFieldCoverage(workspacePath);
+  // PB-076: what the run's sources refused, so a waiting field's reason
+  // names the URL instead of reading as "not found".
+  const refusalEntries = readRefusedFetches(resolve(workspacePath), taskId).entries;
   const completed = new Set(
     coverage.records.filter((record) => record.state === 'completed').map((r) => r.fieldId),
   );
@@ -335,7 +384,10 @@ function compilePreparedInput(
       continue;
     }
     if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
-      refuse(`the packet's ${packet.resolutionStatus} status is not compiled into the result`);
+      refuse(
+        waitingOnDocumentReason(coverage, fieldId, refusalEntries) ??
+          `the packet's ${packet.resolutionStatus} status is not compiled into the result`,
+      );
       continue;
     }
     const field = getField(fieldId);
@@ -575,12 +627,14 @@ function verificationTypedValues(workspacePath: string, taskId: string): TypedVa
 /**
  * The result's summary: what compiled, and every requested field the result
  * leaves out with the reason (PB-070: a partial result states its gaps).
+ * Sources a person supplied by hand are named (PB-076).
  */
 function resultSummary(
   taskId: string,
   compiled: number,
   uncompiled: readonly UncompiledField[],
   notCompleted: readonly string[],
+  suppliedByHand: readonly { displayName: string; url: string; by: string }[],
   budgetExhausted: boolean,
 ): string {
   // A partial result from a budget stop says so (code review fix): its
@@ -598,6 +652,14 @@ function resultSummary(
       `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
       ...uncompiled.map((entry) => `${entry.fieldId}: ${entry.reason}.`),
       ...notCompleted.map((fieldId) => `${fieldId}: ${notCompletedReason}.`),
+    );
+  }
+  if (suppliedByHand.length > 0) {
+    parts.push(
+      'Sources supplied by hand:',
+      ...suppliedByHand.map(
+        (source) => `"${source.displayName}" (${source.url}), supplied by hand by ${source.by}.`,
+      ),
     );
   }
   return parts.join(' ');
@@ -883,6 +945,7 @@ export async function runLeadResearch(
       ...(options.runId !== undefined ? { runId: options.runId } : {}),
       ...(options.diagnostics !== undefined ? { diagnostics: options.diagnostics } : {}),
       ...(runBudget !== undefined ? { sharedBudget: runBudget.budget } : {}),
+      ...(options.refusals !== undefined ? { refusals: options.refusals } : {}),
     });
     saveLedger();
     if (!step.ok) {
@@ -1033,6 +1096,14 @@ export async function runLeadResearch(
       const notCompleted = request.requestedFieldIds.filter(
         (fieldId) => !compiledIds.has(fieldId) && !uncompiledIds.has(fieldId),
       );
+      // PB-076: the result names the sources a person supplied by hand.
+      const suppliedByHand = readCapturedManifest(resolve(workspacePath), options.taskId)
+        .entries.filter((entry) => entry.supplied !== undefined)
+        .map((entry) => ({
+          displayName: entry.displayName,
+          url: entry.finalUrl,
+          by: entry.supplied!.by,
+        }));
       const prepared = prepareEvidenceOutput(workspacePath, options.taskId, {
         patchId: preparedInput.patchId,
         decisions: preparedInput.decisions,
@@ -1044,6 +1115,7 @@ export async function runLeadResearch(
           preparedInput.decisions.length,
           preparedInput.uncompiled,
           notCompleted,
+          suppliedByHand,
           outcome === 'budget-exhausted',
         ),
         dossierPatches: prepared.dossierPatches,
@@ -1069,6 +1141,29 @@ export async function runLeadResearch(
   if (lastSummary !== undefined) {
     for (const record of readFieldCoverage(workspacePath).records) coverage[record.state] += 1;
   }
+  // PB-076: every refused fetch, and the fields still waiting on a
+  // hand-supplied document, ride on the result (and so into the receipt).
+  let refusedFetches: RefusedFetchRecord[] | undefined;
+  let waitingOnDocument: WaitingOnDocument[] | undefined;
+  if (existsSync(join(resolve(workspacePath), REFUSED_FETCHES_PATH))) {
+    const entries = readRefusedFetches(workspacePath, options.taskId).entries;
+    if (entries.length > 0) {
+      refusedFetches = entries;
+      const coveragePath = join(resolve(workspacePath), 'coverage/field-coverage.json');
+      const coverageNow = existsSync(coveragePath) ? readFieldCoverage(workspacePath) : undefined;
+      waitingOnDocument = waitingOnDocumentFields(entries).filter((waiting) => {
+        const record = coverageNow?.records.find(
+          (candidate) => candidate.fieldId === waiting.fieldId,
+        );
+        return (
+          record === undefined ||
+          record.state !== 'completed' ||
+          record.findingStatus === 'requires-document'
+        );
+      });
+      if (waitingOnDocument.length === 0) waitingOnDocument = undefined;
+    }
+  }
   return {
     outcome,
     steps,
@@ -1081,6 +1176,8 @@ export async function runLeadResearch(
     ...(verificationPath !== undefined ? { verificationPath } : {}),
     ...(ingestionBatchId !== undefined ? { ingestionBatchId } : {}),
     ...(compilationLimitations !== undefined ? { compilationLimitations } : {}),
+    ...(refusedFetches !== undefined ? { refusedFetches } : {}),
+    ...(waitingOnDocument !== undefined ? { waitingOnDocument } : {}),
     ...(resumed.length > 0 ? { reopenedFieldIds: resumed } : {}),
   };
 }

@@ -28,11 +28,12 @@ import {
   openSync,
   readFileSync,
   renameSync,
+  statSync,
   writeSync,
 } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import {
   CAPTURED_DIR,
@@ -73,6 +74,8 @@ export interface CaptureInput {
   publisher?: string;
   asOf?: IsoDate;
   licence?: string;
+  /** Present only when a person supplied the bytes by hand (PB-076). */
+  supplied?: { how: 'supplied by hand'; by: string; at: string };
 }
 
 export interface CaptureOptions {
@@ -193,6 +196,7 @@ export function captureSource(
     sizeBytes: input.bytes.byteLength,
     sha256,
     storedPath,
+    ...(input.supplied !== undefined ? { supplied: input.supplied } : {}),
   });
   if (!parsedRecord.success) {
     const issue = parsedRecord.error.issues[0];
@@ -283,4 +287,131 @@ export function captureSink(
       cite: captureCitation(outcome.record, taskId),
     };
   };
+}
+
+// ─── Hand-supplied sources (PB-076) ──────────────────────────────────────────
+
+/** The content type implied by a saved file's extension; null when the
+ * extension maps to nothing capture accepts. */
+const EXTENSION_CONTENT_TYPES: readonly { suffixes: string[]; contentType: string }[] = [
+  { suffixes: ['.pdf'], contentType: 'application/pdf' },
+  { suffixes: ['.html', '.htm'], contentType: 'text/html' },
+  { suffixes: ['.xhtml'], contentType: 'application/xhtml+xml' },
+  { suffixes: ['.md', '.markdown'], contentType: 'text/markdown' },
+  { suffixes: ['.csv'], contentType: 'text/csv' },
+  { suffixes: ['.json'], contentType: 'application/json' },
+  { suffixes: ['.xml'], contentType: 'application/xml' },
+  { suffixes: ['.txt'], contentType: 'text/plain' },
+];
+
+export function contentTypeForExtension(fileName: string): string | null {
+  const lower = fileName.toLowerCase();
+  const match = EXTENSION_CONTENT_TYPES.find((entry) =>
+    entry.suffixes.some((suffix) => lower.endsWith(suffix)),
+  );
+  return match?.contentType ?? null;
+}
+
+/** What supplying a document by hand declares: the file a person saved in
+ * a browser, its original URL, who supplied it, and (implicitly) now. */
+export interface SuppliedSourceInput {
+  /** Absolute path of the file the person saved. */
+  filePath: string;
+  /** The original URL the bytes came from. */
+  url: string;
+  /** Who supplied it (a name or handle; recorded verbatim). */
+  suppliedBy: string;
+  /** The content type when the extension is ambiguous; derived from the
+   * file extension otherwise. */
+  contentType?: string;
+  displayName?: string;
+  publisher?: string;
+  asOf?: IsoDate;
+  licence?: string;
+}
+
+export type SuppliedSourceOutcome =
+  | { ok: true; record: CapturedSourceRecordType; manifestPath: string; repeated: boolean }
+  | { ok: false; reason: string };
+
+/**
+ * Add a document a person saved in a browser to the workspace as a
+ * captured source (PB-076). The bytes go through the same content-
+ * addressed store as a fetch, so extraction and verification treat the
+ * copy exactly like a captured page; the record carries the original URL,
+ * the words "supplied by hand", who supplied it, and when — and its
+ * retrieval time is the saved file's modification time, the same
+ * convention the Sanger bundle used. Identical bytes are stored once: a
+ * repeat of an earlier capture (by fetch or by hand) returns the existing
+ * record with `repeated`.
+ */
+export function addSuppliedSource(
+  workspacePath: string,
+  taskId: string,
+  input: SuppliedSourceInput,
+  options: CaptureOptions = {},
+): SuppliedSourceOutcome {
+  let bytes: Uint8Array;
+  try {
+    bytes = readFileSync(input.filePath);
+  } catch (cause) {
+    return {
+      ok: false,
+      reason: `cannot read the supplied file ${input.filePath}: ${
+        cause instanceof Error ? cause.message : String(cause)
+      }; nothing was saved`,
+    };
+  }
+  let retrievedAt: string;
+  try {
+    retrievedAt = statSync(input.filePath).mtime.toISOString();
+  } catch {
+    retrievedAt = (options.now ?? (() => new Date()))().toISOString();
+  }
+  const contentType = input.contentType ?? contentTypeForExtension(input.filePath);
+  if (contentType === null) {
+    return {
+      ok: false,
+      reason:
+        'the supplied file has an extension capture does not accept (pdf, html, xhtml, ' +
+        'md, csv, json, xml, txt); nothing was saved',
+    };
+  }
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(input.url);
+  } catch {
+    return {
+      ok: false,
+      reason: `the original URL "${input.url}" does not parse; nothing was saved`,
+    };
+  }
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    return {
+      ok: false,
+      reason: `the original URL must be http(s), got ${parsedUrl.protocol}; nothing was saved`,
+    };
+  }
+  if (bytes.byteLength === 0) {
+    return { ok: false, reason: 'the supplied file is empty; nothing was saved' };
+  }
+  const suppliedAt = (options.now ?? (() => new Date()))().toISOString();
+  const outcome = captureSource(
+    workspacePath,
+    taskId,
+    {
+      bytes,
+      url: input.url.slice(0, 2048),
+      finalUrl: input.url.slice(0, 2048),
+      contentType,
+      fetchedAt: retrievedAt,
+      displayName: input.displayName ?? basename(input.filePath).slice(0, 256),
+      ...(input.publisher !== undefined ? { publisher: input.publisher } : {}),
+      ...(input.asOf !== undefined ? { asOf: input.asOf } : {}),
+      ...(input.licence !== undefined ? { licence: input.licence } : {}),
+      supplied: { how: 'supplied by hand', by: input.suppliedBy.slice(0, 128), at: suppliedAt },
+    },
+    options,
+  );
+  return outcome;
 }

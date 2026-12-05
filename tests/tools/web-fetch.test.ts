@@ -268,6 +268,36 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(captured).toHaveLength(0);
   });
 
+  it('PB-076: a refusal carries the HTTP status, recorded before the reply goes back', async () => {
+    const server = await startLoopback({
+      '/denied': { status: 403, headers: { 'content-type': 'text/plain' }, body: 'denied' },
+      '/gone': { status: 404, headers: { 'content-type': 'text/plain' }, body: 'gone' },
+    });
+    servers.push(server);
+    const recorded: { url: string; reason: string; status?: number }[] = [];
+    const { run } = tool({
+      refusals: (refusal) =>
+        recorded.push({
+          url: refusal.url,
+          reason: refusal.reason,
+          ...(refusal.status !== undefined ? { status: refusal.status } : {}),
+        }),
+    });
+    const denied = (await run({ url: `${server.url}/denied` })) as {
+      outcome: string;
+      reason: string;
+      status?: number;
+    };
+    expect(denied).toMatchObject({ outcome: 'refused', reason: 'http-error', status: 403 });
+    const gone = (await run({ url: `${server.url}/gone` })) as { status?: number };
+    expect(gone).toMatchObject({ outcome: 'refused', reason: 'http-error', status: 404 });
+    // The sink saw both, with the status.
+    expect(recorded).toEqual([
+      { url: `${server.url}/denied`, reason: 'http-error', status: 403 },
+      { url: `${server.url}/gone`, reason: 'http-error', status: 404 },
+    ]);
+  });
+
   it('follows a redirect hop and re-checks it', async () => {
     const server = await startLoopback({
       '/jump': { status: 302, headers: { location: '/final' }, body: '' },

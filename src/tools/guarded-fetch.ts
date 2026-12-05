@@ -77,6 +77,17 @@ export type CaptureSink = (
   capture: GuardedCapture,
 ) => void | CaptureReceipt | Promise<void | CaptureReceipt>;
 
+/** Where a refused request is recorded before the refusal is returned to
+ * the model (PB-076). A failing sink fails the request, like a failing
+ * capture sink: the refusal is the run's evidence, never dropped silently. */
+export type RefusalSink = (refusal: {
+  tool: GuardedCapture['kind'];
+  url: string;
+  reason: GuardRefusalReason;
+  status?: number;
+  detail: string;
+}) => void;
+
 export interface GuardedFetchOptions {
   maxBytes: number;
   timeoutMs: number;
@@ -452,15 +463,23 @@ export type GuardedResponse =
       /** The sink's receipt, when it returned one (PB-069). */
       captured: CaptureReceipt | null;
     }
-  | { outcome: 'refused'; reason: GuardRefusalReason; detail: string };
+  | {
+      outcome: 'refused';
+      reason: GuardRefusalReason;
+      detail: string;
+      /** The HTTP status behind an `http-error` refusal, when there was
+       * one (PB-076: the run records it). */
+      status?: number;
+    };
 
 /** A refusal with its detail bounded: the tools' output schemas cap detail
  * at 512 characters, and a crafted header or URL must not turn a graceful
  * refusal into a thrown validation error (PB-063 review). */
-const refused = (reason: GuardRefusalReason, detail: string): GuardedResponse => ({
+const refused = (reason: GuardRefusalReason, detail: string, status?: number): GuardedResponse => ({
   outcome: 'refused',
   reason,
   detail: detail.slice(0, 512),
+  ...(status !== undefined ? { status } : {}),
 });
 
 /**
@@ -527,7 +546,11 @@ export async function guardedFetch(
       const location = response.headers.get('location');
       if (location === null) {
         await discardBody(response);
-        return refused('http-error', `HTTP ${response.status} without a Location header`);
+        return refused(
+          'http-error',
+          `HTTP ${response.status} without a Location header`,
+          response.status,
+        );
       }
       let next: URL;
       try {
@@ -553,7 +576,7 @@ export async function guardedFetch(
   }
   if (response.status < 200 || response.status >= 300) {
     await discardBody(response);
-    return refused('http-error', `HTTP ${response.status}`);
+    return refused('http-error', `HTTP ${response.status}`, response.status);
   }
   const contentType = response.headers.get('content-type')?.split(';')[0]?.trim() ?? null;
   if (contentType === null || isAllowedContentType(contentType) === undefined) {

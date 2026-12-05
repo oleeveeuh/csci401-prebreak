@@ -32,6 +32,8 @@ import { BudgetController, BudgetError, type BudgetRemaining } from './budget-co
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import { LeadConfigurationError } from './lead-dispatch.js';
+import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
+import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import {
   emitEvent,
   normalizeFailure,
@@ -137,6 +139,15 @@ export interface LeadStepOptions {
    * (tool execution between turns). The saved plan still carries its state.
    */
   sharedBudget?: BudgetController;
+  /**
+   * PB-076: the run's refusal recorder. When a delegated field's launch
+   * had a fetch the source refused (a 403, a blocked content type, an
+   * oversized reply), the field does not retry as merely not-found: it
+   * ends completed as `requires-document`, with the URL in the run's
+   * refused-fetch record. The dispatcher stamps each refusal with the
+   * launch; this option is how the step reads them back.
+   */
+  refusals?: FetchRefusalRecorder;
 }
 
 const describeCause = (cause: unknown): string =>
@@ -1021,9 +1032,29 @@ async function runLocked(
   // Revise the plan from what came back.
   const status = packet.resolutionStatus;
   const attemptsLeft = attempt < stepMaxAttempts(step, plan);
+  // PB-076: a source the launch found but that refused the download (an
+  // http 4xx access refusal, a blocked content type, an oversized reply)
+  // is not "not found": the field ends waiting on a document — completed
+  // as `requires-document`, with the URL in research/refused-fetches.json.
+  // A completing packet wins: if the agent answered the field from another
+  // source, the refusal is recorded but changes nothing.
+  const refusedAndWait = (options.refusals?.forLaunch(fieldId, attempt) ?? []).filter((entry) =>
+    refusalWaitsOnDocument(entry.reason, entry.status),
+  );
   if (FINAL_STATUSES.has(status)) {
     coverage = transitionField(coverage, fieldId, 'completed', status as FindingStatus);
     step.status = 'done';
+  } else if (refusedAndWait.length > 0) {
+    coverage = transitionField(coverage, fieldId, 'completed', 'requires-document');
+    step.status = 'done';
+    step.note =
+      `${refusedAndWait.length} fetch(es) were refused during this launch ` +
+      `(${refusedAndWait[0]!.reason}${refusedAndWait[0]!.status !== undefined ? ` ${refusedAndWait[0]!.status}` : ''}); ` +
+      'a document is needed; supply it by hand and run the follow-up pass'.slice(0, 1024);
+    changes.push(
+      `${fieldId}: ${refusedAndWait.length} refused fetch(es) recorded in research/refused-fetches.json; ` +
+        'marked requires-document',
+    );
   } else if (RETRY_STATUSES.has(status)) {
     if (attemptsLeft) {
       const role = nextRole(step.role);

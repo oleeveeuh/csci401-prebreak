@@ -26,7 +26,7 @@
  */
 import type { TypedTool } from '../harness/types.js';
 import { capturedPdfReader } from '../documents/captured-pdf.js';
-import { type CaptureSink } from './guarded-fetch.js';
+import { type CaptureSink, type RefusalSink } from './guarded-fetch.js';
 import { makeReadWorkspaceTool } from './read-workspace.js';
 import { conversationBytesOf, type ReplyAllowance } from './text-window.js';
 import { makeWebFetchTool, type WebFetchToolOptions } from './web-fetch.js';
@@ -37,6 +37,8 @@ export interface ResearchToolsetOptions {
   workspaceRoot: string;
   /** Where fetched bytes go before any content is returned (PB-064 seam). */
   capture: CaptureSink;
+  /** Where a refused fetch or search is recorded (PB-076 seam). */
+  refusals?: RefusalSink;
   webFetch?: Omit<WebFetchToolOptions, 'capture' | 'allowLoopback'>;
   webSearch?: Omit<WebSearchToolOptions, 'capture' | 'allowLoopback'>;
   read?: { maxBytes?: number };
@@ -59,6 +61,7 @@ export function makeResearchTools(options: ResearchToolsetOptions): TypedTool[] 
   const search = makeWebSearchTool({
     capture: options.capture,
     allowLoopback,
+    ...(options.refusals !== undefined ? { refusals: options.refusals } : {}),
     ...(options.webSearch ?? {}),
   });
   const allowance = options.allowance;
@@ -85,6 +88,7 @@ export function makeResearchTools(options: ResearchToolsetOptions): TypedTool[] 
     makeWebFetchTool({
       capture: options.capture,
       allowLoopback,
+      ...(options.refusals !== undefined ? { refusals: options.refusals } : {}),
       ...(options.webFetch ?? {}),
       ...shared,
       pdfPages,

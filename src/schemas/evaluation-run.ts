@@ -248,6 +248,9 @@ export const TaskRecord = z.strictObject({
         retrievedAt: Text(64),
         sha256: Sha256Hex,
         sizeBytes: z.number().int().positive(),
+        // Present (true) only for a document a person supplied by hand
+        // (PB-076); omitted for a source the run fetched itself.
+        suppliedByHand: z.boolean().optional(),
       }),
     )
     .default([]),

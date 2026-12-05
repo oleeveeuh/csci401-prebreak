@@ -82,6 +82,8 @@ import {
   readLeadPlan,
 } from './lead-plan.js';
 import { captureSink, readCapturedManifest } from './source-capture.js';
+import { FetchRefusalRecorder, readRefusedFetches } from './fetch-refusals.js';
+import { waitingOnDocumentFields, type WaitingOnDocument } from '../schemas/refused-fetch.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
 
 /** The adapter's own maxima (ClaudeConfig): an authorization above them is
@@ -185,6 +187,11 @@ export interface PreparedLeadRun {
   supportReviewer: PassageSupportReviewer | undefined;
   holdback: { requests: number; costUsd: number };
   replyAllowance: ReplyAllowance;
+  /** PB-076: records every refused fetch, stamped with its launch. */
+  refusals: FetchRefusalRecorder;
+  /** PB-076: the follow-up pass's last-word task edit (how to cite
+   * hand-supplied documents); absent for a plain run. */
+  taskDecorator?: (task: string) => string;
 }
 
 /**
@@ -290,6 +297,8 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
       : {}),
   });
   const replyAllowance = new ReplyAllowance();
+  // PB-076: every refused fetch is recorded with the launch it belonged to.
+  const refusals = new FetchRefusalRecorder(workspace, request.taskId, options.now);
   if (options.testing?.registerNoTools !== true) {
     // Captures share extraction's 100-document bound with the intake documents.
     const intake = manifest?.entries.length ?? 0;
@@ -304,6 +313,7 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
           ...(options.now !== undefined ? { now: options.now } : {}),
         },
       ),
+      refusals: (refusal) => refusals.record(refusal),
       allowance: replyAllowance,
       ...(options.testing?.allowLoopback === true ? { allowLoopback: true } : {}),
       ...(options.testing?.searchEndpointPrefix !== undefined
@@ -372,6 +382,7 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
     supportReviewer: observedReviewer,
     holdback,
     replyAllowance,
+    refusals,
   };
 }
 
@@ -422,6 +433,8 @@ export async function driveLeadRun(
     model,
     holdback,
     replyAllowance: prepared.replyAllowance,
+    refusals: prepared.refusals,
+    ...(prepared.taskDecorator !== undefined ? { taskDecorator: prepared.taskDecorator } : {}),
     ...(run.testing?.limitsOverride !== undefined
       ? { limitsOverride: run.testing.limitsOverride }
       : {}),
@@ -440,6 +453,7 @@ export async function driveLeadRun(
       runBudget,
       canAffordLaunch,
       dispatch,
+      refusals: prepared.refusals,
       ...(prepared.supportReviewer !== undefined
         ? { supportReviewer: prepared.supportReviewer }
         : {}),
@@ -491,6 +505,27 @@ export function leadReceipt(
     };
   }
   const result = end.result;
+  // PB-076: the receipt says which sources refused a fetch, which fields
+  // still wait on a hand-supplied document, and which sources were
+  // supplied by hand — the record a person reads to decide what to supply.
+  let suppliedSources: Record<string, unknown>[] | undefined;
+  try {
+    const supplied = readCapturedManifest(
+      resolve(prepared.options.workspacePath),
+      prepared.taskId,
+    ).entries.filter((entry) => entry.supplied !== undefined);
+    if (supplied.length > 0) {
+      suppliedSources = supplied.map((entry) => ({
+        documentId: entry.documentId,
+        displayName: entry.displayName,
+        url: entry.finalUrl,
+        suppliedBy: entry.supplied!.by,
+        suppliedAt: entry.supplied!.at,
+      }));
+    }
+  } catch {
+    // The receipt still records what the run itself reported.
+  }
   return {
     ...base,
     outcome: result.outcome,
@@ -502,6 +537,11 @@ export function leadReceipt(
     ...(result.compilationLimitations !== undefined
       ? { compilationLimitations: result.compilationLimitations }
       : {}),
+    ...(result.refusedFetches !== undefined ? { refusedFetches: result.refusedFetches } : {}),
+    ...(result.waitingOnDocument !== undefined
+      ? { waitingOnDocument: result.waitingOnDocument }
+      : {}),
+    ...(suppliedSources !== undefined ? { suppliedSources } : {}),
     ...(result.researchResultPath !== undefined
       ? { researchResultPath: result.researchResultPath }
       : {}),
@@ -637,6 +677,8 @@ export interface LeadDryRun {
     };
   };
   capturedSources: number;
+  /** PB-076: fields still waiting on a hand-supplied document. */
+  waitingOnDocument: WaitingOnDocument[];
   existingPlan: boolean;
   lines: string[];
 }
@@ -743,10 +785,19 @@ export function planLeadDryRun(
     };
   }
   let capturedSources: number;
+  let waitingOnDocument: WaitingOnDocument[];
   try {
     capturedSources = readCapturedManifest(resolve(workspacePath), request.taskId).entries.length;
   } catch {
     capturedSources = 0;
+  }
+  // PB-076: fields whose refused fetches wait on a hand-supplied document.
+  try {
+    waitingOnDocument = waitingOnDocumentFields(
+      readRefusedFetches(resolve(workspacePath), request.taskId).entries,
+    );
+  } catch {
+    waitingOnDocument = [];
   }
   const lines: string[] = [];
   lines.push(
@@ -799,6 +850,16 @@ export function planLeadDryRun(
   }
   if (capturedSources > 0)
     lines.push(`Captured sources already in the workspace: ${capturedSources}.`);
+  if (waitingOnDocument.length > 0) {
+    lines.push('Fields waiting on a hand-supplied document (PB-076):');
+    for (const waiting of waitingOnDocument) {
+      lines.push(`  ${waiting.fieldId}: ${waiting.urls.join(', ')}`);
+    }
+    lines.push(
+      'Save the document in a browser, add it with `npm run lead:supply`, then run ' +
+        '`npm run lead:follow-up` under its own authorization.',
+    );
+  }
   return {
     taskId: request.taskId,
     model,
@@ -812,6 +873,7 @@ export function planLeadDryRun(
     fromLimits,
     ...(underAuthorization !== undefined ? { underAuthorization } : {}),
     capturedSources,
+    waitingOnDocument,
     existingPlan: plan !== undefined,
     lines,
   };
