@@ -7,7 +7,8 @@
  * actually uses (a host cannot answer the check with a public address and
  * the connection with a private one), no URL credentials, manual redirects re-checked
  * hop by hop (never more than maxRedirects, never an https→http downgrade),
- * a closed content-type allowlist (PDF comes back as bytes, not text), and a
+ * a closed content-type allowlist (PDF comes back as bytes, not text, and a
+ * body is judged a PDF by its %PDF- header, not only by its label), and a
  * hard byte limit an oversized reply cannot pass (a partial read is refused,
  * never truncated). It hands the captured bytes to the injected sink BEFORE
  * the caller returns anything, so a tool never returns content that was not
@@ -46,6 +47,9 @@ export interface GuardedCapture {
   requestedUrl: string;
   finalUrl: string;
   status: number;
+  /** The type the bytes are handled as: the declared Content-Type (before
+   * parameters), or application/pdf for a body that is a PDF whatever its
+   * label said (code review fix). */
   contentType: string | null;
   byteLength: number;
   bytes: Uint8Array;
@@ -95,17 +99,84 @@ export type Resolver = (hostname: string) => Promise<{ address: string; family: 
 
 const systemResolve: Resolver = (hostname) => lookup(hostname, { all: true, verbatim: true });
 
-/** The content types a research tool may hand over. PDF is bytes-only. */
-const ALLOWED_CONTENT_TYPES: readonly { prefix: string; text: boolean }[] = [
+/** The content types a research tool may hand over. PDF is bytes-only.
+ * A `pdfOnly` type is accepted only when the body turns out to be a PDF. */
+const ALLOWED_CONTENT_TYPES: readonly { prefix: string; text: boolean; pdfOnly?: true }[] = [
   { prefix: 'text/', text: true },
   { prefix: 'application/json', text: true },
   { prefix: 'application/xml', text: true },
   { prefix: 'application/xhtml+xml', text: true },
   { prefix: 'application/pdf', text: false },
+  // Many public-agency sites (and S3 buckets, whose default label is
+  // binary/octet-stream) serve their PDFs as generic binary. Accept that
+  // label only when the bytes are a PDF; any other binary stays refused
+  // (code review fix).
+  { prefix: 'application/octet-stream', text: false, pdfOnly: true },
+  { prefix: 'binary/octet-stream', text: false, pdfOnly: true },
 ];
 
-const isAllowedContentType = (contentType: string): { text: boolean } | undefined =>
+const isAllowedContentType = (
+  contentType: string,
+): (typeof ALLOWED_CONTENT_TYPES)[number] | undefined =>
   ALLOWED_CONTENT_TYPES.find((entry) => contentType.toLowerCase().startsWith(entry.prefix));
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+const PDF_LEADING_WHITESPACE = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x20]);
+
+/** Does `%PDF-` begin at `at`? */
+const pdfMagicAt = (bytes: Uint8Array, at: number): boolean =>
+  PDF_MAGIC.every((byte, index) => bytes[at + index] === byte);
+
+/**
+ * Is this body unmistakably a PDF, whatever its label? `%PDF-` must open the
+ * body, after at most a UTF-8 byte-order mark and whitespace (both seen on
+ * PDFs served by scripts). Deliberately stricter than the 1024-byte header
+ * window below: a text page that merely MENTIONS "%PDF-" near its top must
+ * stay text (code review fix).
+ */
+function startsAsPdf(bytes: Uint8Array): boolean {
+  let at = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (at < 1024 && PDF_LEADING_WHITESPACE.has(bytes[at]!)) at += 1;
+  return pdfMagicAt(bytes, at);
+}
+
+/** Does a body declared as PDF carry a PDF header? The rule PDF readers and
+ * the document manifest's identity check apply: `%PDF-` within the first
+ * 1024 bytes. */
+function carriesPdfHeader(bytes: Uint8Array): boolean {
+  for (let at = 0; at < 1024 && at + PDF_MAGIC.length <= bytes.length; at += 1) {
+    if (pdfMagicAt(bytes, at)) return true;
+  }
+  return false;
+}
+
+/**
+ * The content type the guard hands a body over as, judged from the declared
+ * type AND the bytes (code review fix). Servers often mislabel PDFs: one
+ * labelled text/plain or text/html would otherwise be decoded as text and
+ * reach the model (and capture) as garbage, and one labelled
+ * application/octet-stream would be refused. So a body that opens with
+ * `%PDF-` is a PDF whatever its label, and a generic binary label is
+ * accepted only for such a body. Conversely, a body labelled application/pdf
+ * with no PDF header (typically an HTML error or login page served at the
+ * PDF's URL) is refused rather than captured: saved as a PDF it would be a
+ * recorded source nothing can read, and re-labelling it as text would guess
+ * at what the server meant.
+ */
+function handledContentType(
+  declared: string,
+  bytes: Uint8Array,
+): { ok: true; contentType: string; text: boolean } | { ok: false; detail: string } {
+  if (startsAsPdf(bytes)) return { ok: true, contentType: 'application/pdf', text: false };
+  const entry = isAllowedContentType(declared)!;
+  if (entry.pdfOnly === true) {
+    return { ok: false, detail: `${declared} is accepted only for a PDF, and the body is not one` };
+  }
+  if (entry.prefix === 'application/pdf' && !carriesPdfHeader(bytes)) {
+    return { ok: false, detail: `${declared} declared, but the body carries no %PDF- header` };
+  }
+  return { ok: true, contentType: declared, text: entry.text };
+}
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -532,7 +603,11 @@ export async function guardedFetch(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const textable = isAllowedContentType(contentType)!.text;
+  // Judged before capture, so a mislabelled body is captured (and stored,
+  // and extracted) as what it is, and a refused one is never captured
+  // (code review fix).
+  const handled = handledContentType(contentType, bytes);
+  if (!handled.ok) return refused('disallowed-content-type', handled.detail);
   const fetchedAt = new Date().toISOString();
   // Capture before anything is returned: the sink's failure fails the whole
   // request, so no content ever reaches a model unsaved (PB-063, PB-064 seam).
@@ -541,7 +616,7 @@ export async function guardedFetch(
     requestedUrl,
     finalUrl: currentUrl.toString(),
     status: response.status,
-    contentType,
+    contentType: handled.contentType,
     byteLength: total,
     bytes,
     fetchedAt,
@@ -551,12 +626,12 @@ export async function guardedFetch(
     requestedUrl,
     finalUrl: currentUrl.toString(),
     status: response.status,
-    contentType,
+    contentType: handled.contentType,
     byteLength: total,
     bytes,
     fetchedAt,
     // The rule extraction uses too, so a quoted passage matches the saved copy.
-    text: textable ? textOf(bytes) : null,
+    text: handled.text ? textOf(bytes) : null,
     captured: receipt ?? null,
   };
 }
