@@ -278,7 +278,9 @@ The Lead's plan-backed budget, the Claude runtime, and the support reviewer
 draw on one allowance (`LeadRunBudget`). The runtime and the reviewer record
 each turn into it — that record is the one place a turn is counted — and the
 Lead step does not count a launch again (it adds only the time between turns
-spent running tools). The totals live in the plan, the request counters in
+spent running tools). The totals live in the plan (the final review's
+included, saved after it runs; see "Verification and the reviewer"), the
+request counters in
 `research/lead-run-ledger.json`; a resumed drive continues both, and its
 authorization bounds the totals so far, not only the new spending.
 
@@ -346,6 +348,20 @@ Verification after each round runs without the support reviewer. The final
 verification — for a finished or budget-exhausted run, not an interrupted or
 failed one — runs with it, on the run's budget, with a 2,048-token cap: each
 claim is reviewed once.
+
+**The review's spend is saved to the plan (code review fix).** The review
+runs after the last Lead step, and only Lead steps saved the plan's budget,
+so its tokens and cost reached the run budget (and its requests the ledger)
+but not `plan/lead-plan.json`: a resumed run continued from totals without
+the review. The driver now measures the final verification's spend and, when
+it sent at least one review request, saves the plan once more: the budget
+becomes the run budget's state (totals and any exhaustion), and a history
+entry ("the final verification's support review was charged to the run
+budget") records the requests, input and output tokens, and cost. Without a
+run budget, a reviewer that reports `spending` (like `ClaudeSupportReviewer`)
+is charged to the plan's budget the way a launch is, and a limit it crosses
+is saved as the plan's exhaustion. A reviewer that reports nothing, or a run
+whose final verification sends no review, adds no entry.
 
 **What the verifier gets (PB-073).** Every verification in a Lead run gets
 the inputs the evaluation runner gives it:

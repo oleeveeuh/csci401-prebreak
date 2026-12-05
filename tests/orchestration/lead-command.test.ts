@@ -967,6 +967,11 @@ describe('PB-069: one budget, each turn counted once', () => {
     const sums = sumTurns(prepared.runBudget);
     expect(end.figures.inputTokens).toBe(sums.inputTokens);
     expect(sums.inputTokens).toBe(1_500 * model.turns.length + 700 * 2);
+    // Code review fix: the plan's saved totals include the final review.
+    const plan = readLeadPlan(ws)!;
+    expect(plan.budget).toEqual(prepared.runBudget.budget.resumeState());
+    expect(plan.budget.totals.inputTokens).toBe(sums.inputTokens);
+    expect(plan.history.at(-1)!.changes[0]).toMatch(/^support review: 2 request\(s\), 1400 input/);
   });
 });
 
