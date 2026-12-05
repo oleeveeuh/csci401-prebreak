@@ -48,7 +48,9 @@ export const CapturedSourceRecord = z.strictObject({
   licence: Nonblank.max(1024),
   /** When the bytes were fetched: a full ISO-8601 timestamp. */
   retrievedAt: z.string().datetime(),
-  /** The response's content type (before parameters). */
+  /** The response's content type (before parameters), as the fetch guard
+   * handled it: a body that is a PDF is recorded as application/pdf even
+   * when the server labelled it text or octet-stream (code review fix). */
   contentType: Nonblank.max(256),
   sizeBytes: z.number().int().positive(),
   sha256: Sha256Hex,

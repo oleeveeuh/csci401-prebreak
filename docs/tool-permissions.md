@@ -239,7 +239,15 @@ loop, under every gate above:
   (DNS-resolved hops included), no URL credentials, manual redirects
   re-checked per hop (limit, no https→http downgrade), a closed
   content-type allowlist with PDF as bytes, and a hard byte limit an
-  oversized reply cannot pass.
+  oversized reply cannot pass. A PDF is recognised by its bytes as well as
+  its label: a body that opens with `%PDF-` (after at most a UTF-8 BOM and
+  whitespace) is handled, captured, and extracted as `application/pdf` even
+  when the server labelled it `text/*` or JSON/XML; `application/octet-stream`
+  and `binary/octet-stream` are accepted only for such a body; and a body
+  labelled `application/pdf` with no `%PDF-` header in its first 1024 bytes
+  (typically an error or login page) is refused as `disallowed-content-type`
+  and never captured. The `contentType` reported and recorded is the type
+  the bytes were handled as.
 
 Every fetched byte goes to the injected capture sink **before** any content
 is returned, so the model never sees content that was not captured for
