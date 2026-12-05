@@ -6,12 +6,21 @@
  * automatically, but only when it is certainly stale: written on this
  * machine by a process that no longer exists. Anything uncertain (another
  * machine, an unreadable lock, a live process) stays locked.
+ *
+ * Reclaiming is serialized (code review fix). Two calls that both found the
+ * same stale lock used to both delete and recreate it: the second deleted
+ * the first one's fresh lock, and both ran. Now a call reclaims only while
+ * holding `plan/lead.lock.reclaim` (exclusive create), and only if the lock
+ * still holds exactly the stale content it inspected. A release removes the
+ * lock only while it is still this call's own.
  */
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { join } from 'node:path';
 
 export const LEAD_LOCK_FILE = 'plan/lead.lock';
+/** Held only while a stale lock is being replaced. */
+export const LEAD_LOCK_RECLAIM_FILE = 'plan/lead.lock.reclaim';
 
 interface LockContent {
   pid: number;
@@ -54,8 +63,10 @@ function readLock(path: string): LockContent | undefined {
   return undefined;
 }
 
-function tryCreate(path: string, now: () => Date): 'created' | 'exists' | Error {
-  const content: LockContent = { pid: process.pid, hostname: hostname(), at: now().toISOString() };
+const sameLock = (a: LockContent | undefined, b: LockContent): boolean =>
+  a !== undefined && a.pid === b.pid && a.hostname === b.hostname && a.at === b.at;
+
+function tryCreate(path: string, content: LockContent): 'created' | 'exists' | Error {
   try {
     writeFileSync(path, `${JSON.stringify(content)}\n`, { flag: 'wx' });
     return 'created';
@@ -65,14 +76,25 @@ function tryCreate(path: string, now: () => Date): 'created' | 'exists' | Error 
   }
 }
 
+/** Test seam: runs after a stale lock is judged stale, before it is replaced. */
+export interface LeadLockHooks {
+  afterStaleCheck?: () => void;
+}
+
 /** Take the workspace lock, reclaiming it if the process that left it is gone. */
 export function acquireLeadLock(
   workspacePath: string,
   now: () => Date = () => new Date(),
+  hooks: LeadLockHooks = {},
 ): LockResult {
   const path = join(workspacePath, LEAD_LOCK_FILE);
-  const release = () => rmSync(path, { force: true });
-  let created = tryCreate(path, now);
+  const mine: LockContent = { pid: process.pid, hostname: hostname(), at: now().toISOString() };
+  // Remove the lock only while it is still ours: a release must never
+  // delete a lock another call took after ours was lost.
+  const release = () => {
+    if (sameLock(readLock(path), mine)) rmSync(path, { force: true });
+  };
+  let created = tryCreate(path, mine);
   let reclaimed: LockContent | undefined;
   if (created === 'exists') {
     const holder = readLock(path);
@@ -91,12 +113,10 @@ export function acquireLeadLock(
             : `another Lead call holds the workspace lock (process ${holder.pid} on ${holder.hostname}, since ${holder.at})`,
       };
     }
-    rmSync(path, { force: true });
-    created = tryCreate(path, now);
-    // Another call may have reclaimed it first; then it is held.
-    if (created === 'exists') {
-      return { ok: false, code: 'locked', message: 'another Lead call reclaimed the lock first' };
-    }
+    hooks.afterStaleCheck?.();
+    const replaced = replaceStaleLock(workspacePath, path, holder, mine);
+    if (replaced !== 'created') return replaced;
+    created = 'created';
     reclaimed = holder;
   }
   if (created instanceof Error) {
@@ -107,4 +127,50 @@ export function acquireLeadLock(
     };
   }
   return reclaimed === undefined ? { ok: true, release } : { ok: true, release, reclaimed };
+}
+
+/**
+ * Replace a stale lock under the reclaim mutex, and only if the lock file
+ * still holds the stale content that was inspected. Another call that got
+ * there first has replaced it with its own (live) lock, which is held.
+ */
+function replaceStaleLock(
+  workspacePath: string,
+  path: string,
+  stale: LockContent,
+  mine: LockContent,
+): 'created' | Extract<LockResult, { ok: false }> {
+  const mutexPath = join(workspacePath, LEAD_LOCK_RECLAIM_FILE);
+  const mutex = tryCreate(mutexPath, mine);
+  if (mutex === 'exists') {
+    return {
+      ok: false,
+      code: 'locked',
+      message: `another Lead call is reclaiming the stale lock; if no call is running, a crash left ${LEAD_LOCK_RECLAIM_FILE} behind: remove it and retry`,
+    };
+  }
+  if (mutex instanceof Error) {
+    return {
+      ok: false,
+      code: 'write-failed',
+      message: `cannot create the reclaim lock: ${describeCause(mutex)}`,
+    };
+  }
+  try {
+    if (!sameLock(readLock(path), stale)) {
+      return { ok: false, code: 'locked', message: 'another Lead call reclaimed the lock first' };
+    }
+    rmSync(path, { force: true });
+    const created = tryCreate(path, mine);
+    if (created === 'created') return 'created';
+    return created === 'exists'
+      ? { ok: false, code: 'locked', message: 'another Lead call took the lock first' }
+      : {
+          ok: false,
+          code: 'write-failed',
+          message: `cannot create the lock: ${describeCause(created)}`,
+        };
+  } finally {
+    rmSync(mutexPath, { force: true });
+  }
 }
