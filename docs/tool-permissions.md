@@ -253,7 +253,16 @@ TAB), so a line shown is the `line:<n>` locator claim verification resolves.
 The reply's `window` gives the total lines and bytes and `next` (the
 `startLine`/`startChar` for the next window, or null at the end); `read`
 takes `startLine`, `startChar`, and `find` (jump to the first line containing
-a phrase, with `matchLines` listing others). Files up to 8 MB can be read,
+a phrase, with `matchLines` listing others). `find` is case-insensitive and
+matches within one line; a phrase found only across a line break is reported
+as such, not as a match. When `find` reports a match, the window shows the
+matched line: context lines before it are dropped before the match is, and a
+match inside a line longer than the window is shown by starting the window
+inside that line (`startChar`), counting context in bytes so multi-byte text
+still reaches it, with a `note` giving the match's characters and the part of
+the line shown. A match longer than the window starts the window at the
+match, and `next` continues it; a reply with no room left says the match
+exists but cannot be shown. Files up to 8 MB can be read,
 one window at a time. When the sink saves the bytes (the PB-064 store,
 `captureSink`), the `web_fetch` reply carries `captured`: the saved copy's
 workspace path — read it with `read` for later windows instead of fetching
