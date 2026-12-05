@@ -142,7 +142,15 @@ where the first stopped because everything it needs is on disk.
 - **The demonstration specialist gets only the `read` tool.** Real research
   tools come with the specialist tickets.
 - **A stale lock** (`plan/lead.lock`) is left only by a crashed call. The
-  error message says so; remove it once no call is running.
+  error message says so; remove it once no call is running. A lock left on
+  this machine by a process that no longer exists is reclaimed
+  automatically. Reclaiming is serialized by `plan/lead.lock.reclaim`
+  (exclusive create): a call replaces the lock only while holding it, and
+  only if the lock still holds the stale content it inspected, so two calls
+  that found the same stale lock cannot both run (code review fix). A crash
+  in the instant between creating and removing that file leaves it behind;
+  the error names it, and it is removed by hand like a stale lock. A release
+  removes the lock only while it is still the call's own.
 
 ### Routing (initial plan)
 
