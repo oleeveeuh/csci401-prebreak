@@ -111,3 +111,19 @@ export function parseAreaToAcres(text: string): number | null {
   const result = normalizeAreaToAcres(value, unit);
   return result.kind === 'ok' ? result.acres : null;
 }
+
+/** Relative slack for floating-point error in a product that should be whole. */
+const WHOLE_SLACK = 1e-9;
+
+/**
+ * Floor a computed count, treating a product within floating-point error of
+ * a whole number as that number. 49 × (1/49) is 0.9999999999999999 and
+ * 0.29 × 100 is 28.999999999999996 in floating point; Math.floor made them 0
+ * and 28 (code review fix). A genuinely fractional count still floors.
+ */
+export function floorWhole(value: number): number {
+  const nearest = Math.round(value);
+  return Math.abs(value - nearest) <= WHOLE_SLACK * Math.max(1, Math.abs(value))
+    ? nearest
+    : Math.floor(value);
+}

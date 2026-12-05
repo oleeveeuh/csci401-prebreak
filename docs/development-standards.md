@@ -30,6 +30,10 @@ model call is made.
 
 - `calcMaxUnits(densityUnitsPerAcre, grossAcres)` — floors `density × acres`.
 - `calcBuildableArea(far, lotSqft)` — floors `far × lotSqft`.
+- Both, and `calcMaxUnitsRatio`, floor with `floorWhole`: a product within
+  floating-point error of a whole number counts as that number. Before the
+  code review fix, 49 acres at 1 unit per 49 acres gave 0 units
+  (`49 × (1/49)` is 0.9999999999999999) and a FAR of 0.29 on 100 sq ft gave 28.
 
 Both functions throw `RangeError` on negative inputs.
 

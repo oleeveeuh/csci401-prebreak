@@ -7,9 +7,12 @@
  * produces ProposedFact records. These functions are the arithmetic only.
  */
 
+import { floorWhole } from './units.js';
+
 /**
  * Maximum residential unit count from density and gross acreage.
- * Floors to nearest integer; fractional units cannot be built.
+ * Floors to an integer (fractional units cannot be built), treating a product
+ * within floating-point error of a whole number as that number.
  */
 export function calcMaxUnits(densityUnitsPerAcre: number, grossAcres: number): number {
   if (densityUnitsPerAcre < 0 || grossAcres < 0) {
@@ -17,7 +20,7 @@ export function calcMaxUnits(densityUnitsPerAcre: number, grossAcres: number): n
       `calcMaxUnits: inputs must be non-negative (density=${densityUnitsPerAcre}, acres=${grossAcres})`,
     );
   }
-  return Math.floor(densityUnitsPerAcre * grossAcres);
+  return floorWhole(densityUnitsPerAcre * grossAcres);
 }
 
 /**
@@ -30,5 +33,5 @@ export function calcBuildableArea(far: number, lotSqft: number): number {
       `calcBuildableArea: inputs must be non-negative (far=${far}, lotSqft=${lotSqft})`,
     );
   }
-  return Math.floor(far * lotSqft);
+  return floorWhole(far * lotSqft);
 }
