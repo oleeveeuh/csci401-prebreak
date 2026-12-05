@@ -330,6 +330,26 @@ export function observeLeadToolLoop(
           ? { requestBytes: observation.requestBytes }
           : {}),
         ...(observation.failureKind !== undefined ? { failureKind: observation.failureKind } : {}),
+        // (code review fix) A failed turn's event usage is that turn's own,
+        // so the generation is costed once; what the launch measured so far
+        // rides in the detail instead. Unknown fields stay absent, never zero.
+        ...(observation.launchUsage !== undefined
+          ? {
+              launchUsage: {
+                toolCalls: observation.launchUsage.toolCalls,
+                elapsedMs: observation.launchUsage.elapsedMs,
+                ...(observation.launchUsage.inputTokens !== undefined
+                  ? { inputTokens: observation.launchUsage.inputTokens }
+                  : {}),
+                ...(observation.launchUsage.outputTokens !== undefined
+                  ? { outputTokens: observation.launchUsage.outputTokens }
+                  : {}),
+                ...(observation.launchUsage.estimatedCostUsd !== undefined
+                  ? { estimatedCostUsd: observation.launchUsage.estimatedCostUsd }
+                  : {}),
+              },
+            }
+          : {}),
       };
       if (observation.phase === 'started') {
         emitEvent(

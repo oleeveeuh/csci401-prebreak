@@ -396,6 +396,18 @@ it does without the block. Content capture exports the support review's
 prompt and reply only — a launch's conversation stays inside the adapter,
 whose event pipeline is content-free by construction.
 
+A failed turn's generation carries **that turn's own usage**, as a completed
+turn's does, so the trace never counts the launch's earlier turns twice: the
+provider's measured usage when it reported one (an invalid or rejected reply,
+measured cost above the reservation, a run-budget crossing after the reply);
+no token or cost fields — unknown, never zero — when the request was sent but
+reported none (HTTP error, timeout); and zero when the turn was refused
+before it was sent. What the launch measured so far, the failed turn
+included, rides in the event's `detail.launchUsage`, with its tokens and cost
+likewise absent when the failed turn's are unknown. This matches the run
+budget, which records the measured usage or, when none was reported, the
+reservation (code review fix).
+
 Known limitations of the export: it ships after the fact per flush (not a
 live tail); a POST whose response is lost after a successful write can
 duplicate spans on retry, so deterministic IDs do not make delivery exactly

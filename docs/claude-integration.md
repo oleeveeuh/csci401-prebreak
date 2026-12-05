@@ -128,6 +128,13 @@ and its usage extraction is untested against a model.
   reservation). A refusal partway through a launch, after earlier turns were
   sent, carries their usage (`RunBudgetRefusal.usageSoFar`), so the caller
   can tell spent work from a launch that sent nothing.
+  A launch whose turn fails after it was sent reports the launch's usage on
+  its `ClaudeRequestError`: the earlier turns plus the failed turn's measured
+  usage, or, when the failed turn reported none, no token or cost fields
+  (unknown, never the earlier turns alone as if the failed turn cost
+  nothing). The loop observer's failed-turn observation carries the turn's
+  own usage and this launch total separately (`launchUsage`; code review
+  fix).
 - The `maxInputBytes` cap applies before every turn to the system prompt, the
   tool definitions, and the whole message history. **Decision recorded
   (PB-062): an overflowing conversation is refused (`budget-exceeded`),
