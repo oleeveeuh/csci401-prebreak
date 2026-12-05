@@ -467,7 +467,11 @@ function otlpSpan(
           final.detail !== null &&
           (final.detail as Record<string, unknown>).callType === 'support-review'
           ? 'support-review-model-call'
-          : 'synthesis-model-call'
+          : typeof final.detail === 'object' &&
+              final.detail !== null &&
+              (final.detail as Record<string, unknown>).callType === 'lead-turn'
+            ? 'lead-turn-model-call'
+            : 'synthesis-model-call'
         : (span.name ?? span.id),
     kind: 1,
     startTimeUnixNano: unixNanoOf(span.start),

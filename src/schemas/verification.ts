@@ -283,6 +283,12 @@ export const ClaimVerificationRecord = z.strictObject({
    * Without one, a value computed in code stays unverifiable.
    */
   rederiver: SupportReviewerIdentity.optional(),
+  /**
+   * Packets the caller declared replaced by a later attempt at the same
+   * field (a Lead retry), sorted. They and their facts were set aside, not
+   * verified; present only when the caller named any.
+   */
+  supersededPacketIds: z.array(Id).optional(),
   /** The run's date, caller-supplied; never defaulted from the wall clock. */
   verifiedOn: IsoDate,
   subjects: z.array(SubjectVerification).default([]),
@@ -318,6 +324,7 @@ export function claimVerificationId(inputs: {
   reviewer: SupportReviewerIdentity | null;
   recordReader?: SupportReviewerIdentity | null;
   rederiver?: SupportReviewerIdentity | null;
+  supersededPacketIds?: readonly string[];
   verifiedOn: string;
 }): string {
   const digest = createHash('sha256')
@@ -333,6 +340,10 @@ export function claimVerificationId(inputs: {
         ...(inputs.recordReader ? { recordReader: inputs.recordReader } : {}),
         // Likewise for the re-deriver (PB-057).
         ...(inputs.rederiver ? { rederiver: inputs.rederiver } : {}),
+        // Likewise for superseded packets: only when the caller named any.
+        ...(inputs.supersededPacketIds !== undefined && inputs.supersededPacketIds.length > 0
+          ? { supersededPacketIds: inputs.supersededPacketIds }
+          : {}),
         verifiedOn: inputs.verifiedOn,
       }),
     )

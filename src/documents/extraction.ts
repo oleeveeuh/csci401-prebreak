@@ -2,6 +2,7 @@
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Worker } from 'node:worker_threads';
+import { decodeTextBytes } from './text-decoding.js';
 import { z } from 'zod';
 import { DocumentManifestEntry, type DocumentManifest } from '../schemas/document-manifest.js';
 import { RequestId } from '../schemas/research-request.js';
@@ -76,7 +77,8 @@ export const DocumentExtraction = z.strictObject({
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
   method: z.strictObject({
-    name: z.enum(['none', 'utf8-lines', 'pdfjs-text']),
+    /** `charset-lines`: text in a legacy encoding, named in `version` (code review fix). */
+    name: z.enum(['none', 'utf8-lines', 'charset-lines', 'pdfjs-text']),
     version: z.string(),
     adapterVersion: z.literal(1),
   }),
@@ -246,7 +248,18 @@ export async function extractDocument(
     result.method = { name: 'utf8-lines', version: '1', adapterVersion: 1 };
     let text: string;
     try {
-      text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      // The shared rule (text-decoding.ts): UTF-8, or for an HTML page its
+      // declared or default legacy encoding.
+      const decoded = decodeTextBytes(bytes);
+      if (decoded === null) throw new Error('not valid UTF-8');
+      text = decoded.text;
+      if (decoded.encoding !== 'utf-8') {
+        result.method = {
+          name: 'charset-lines',
+          version: `1:${decoded.encoding}`,
+          adapterVersion: 1,
+        };
+      }
       if (text.includes('\0')) throw new Error('NUL bytes in text');
       if (baseline.format === 'json') JSON.parse(text);
     } catch (error) {

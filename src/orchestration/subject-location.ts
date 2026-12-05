@@ -34,6 +34,7 @@ import {
   type DerivationMethod,
 } from '../schemas/evidence.js';
 import { RequestId, type ResearchRequest } from '../schemas/research-request.js';
+import { sameJurisdiction } from '../schemas/place-identity.js';
 import {
   artifactHash,
   canonicalJson,
@@ -615,11 +616,14 @@ export async function normalizeSubjectLocation(
   }
   // A supplied jurisdiction identical to the supplied county is the one
   // deterministic county-level rule available without an authoritative source.
+  // Compared by the shared rule on the jurisdiction as supplied, so "County of
+  // Fresno" / "Fresno Co." is the county "Fresno County", while "City of
+  // Fresno" — a city by its own label — is not (code review fix).
   const jurisdictionMatchesCounty =
     jurisdictionName !== null &&
     subject.county !== undefined &&
     subject.county !== null &&
-    stripPlacePrefix(subject.county).toLowerCase() === jurisdictionName.toLowerCase();
+    sameJurisdiction(subject.jurisdiction!, { name: subject.county, level: 'county' });
 
   // 2. Resolution: injected authoritative source first, deterministic
   //    supplied-data rules as the fallback. An adapter that throws (a

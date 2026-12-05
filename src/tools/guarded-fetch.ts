@@ -3,9 +3,12 @@
  *
  * One place enforces every outbound rule, for every hop of every request:
  * only http(s), only public addresses (DNS resolves to a global IP; loopback
- * only when a test opts in), no URL credentials, manual redirects re-checked
+ * only when a test opts in), checked again on the address the connection
+ * actually uses (a host cannot answer the check with a public address and
+ * the connection with a private one), no URL credentials, manual redirects re-checked
  * hop by hop (never more than maxRedirects, never an https→http downgrade),
- * a closed content-type allowlist (PDF comes back as bytes, not text), and a
+ * a closed content-type allowlist (PDF comes back as bytes, not text, and a
+ * body is judged a PDF by its %PDF- header, not only by its label), and a
  * hard byte limit an oversized reply cannot pass (a partial read is refused,
  * never truncated). It hands the captured bytes to the injected sink BEFORE
  * the caller returns anything, so a tool never returns content that was not
@@ -14,7 +17,12 @@
  * No engine code may fetch a URL except through this module.
  */
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { request as httpRequest } from 'node:http';
+import { request as httpsRequest } from 'node:https';
+import { isIP, type LookupFunction } from 'node:net';
+import { Readable, pipeline } from 'node:stream';
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib';
+import { decodeTextBytes } from '../documents/text-decoding.js';
 
 /** Why a guarded request was refused. The list is closed: every reason is
  * safe to show to a model and safe to record. */
@@ -39,6 +47,9 @@ export interface GuardedCapture {
   requestedUrl: string;
   finalUrl: string;
   status: number;
+  /** The type the bytes are handled as: the declared Content-Type (before
+   * parameters), or application/pdf for a body that is a PDF whatever its
+   * label said (code review fix). */
   contentType: string | null;
   byteLength: number;
   bytes: Uint8Array;
@@ -73,20 +84,99 @@ export interface GuardedFetchOptions {
   /** Tests only: allow http(s) to the loopback addresses (127.0.0.1, ::1). */
   allowLoopback: boolean;
   capture: CaptureSink;
+  /**
+   * Injectable transport for tests. Without it the guard's own pinned
+   * transport connects only to addresses that pass the same check at connect
+   * time; an injected transport does its own DNS and is not pinned.
+   */
   fetchImpl?: typeof globalThis.fetch;
+  /** Tests only: the DNS resolver, used by the check and by the connection. */
+  resolve?: Resolver;
 }
 
-/** The content types a research tool may hand over. PDF is bytes-only. */
-const ALLOWED_CONTENT_TYPES: readonly { prefix: string; text: boolean }[] = [
+/** Resolve a hostname to every address it answers with. */
+export type Resolver = (hostname: string) => Promise<{ address: string; family: number }[]>;
+
+const systemResolve: Resolver = (hostname) => lookup(hostname, { all: true, verbatim: true });
+
+/** The content types a research tool may hand over. PDF is bytes-only.
+ * A `pdfOnly` type is accepted only when the body turns out to be a PDF. */
+const ALLOWED_CONTENT_TYPES: readonly { prefix: string; text: boolean; pdfOnly?: true }[] = [
   { prefix: 'text/', text: true },
   { prefix: 'application/json', text: true },
   { prefix: 'application/xml', text: true },
   { prefix: 'application/xhtml+xml', text: true },
   { prefix: 'application/pdf', text: false },
+  // Many public-agency sites (and S3 buckets, whose default label is
+  // binary/octet-stream) serve their PDFs as generic binary. Accept that
+  // label only when the bytes are a PDF; any other binary stays refused
+  // (code review fix).
+  { prefix: 'application/octet-stream', text: false, pdfOnly: true },
+  { prefix: 'binary/octet-stream', text: false, pdfOnly: true },
 ];
 
-const isAllowedContentType = (contentType: string): { text: boolean } | undefined =>
+const isAllowedContentType = (
+  contentType: string,
+): (typeof ALLOWED_CONTENT_TYPES)[number] | undefined =>
   ALLOWED_CONTENT_TYPES.find((entry) => contentType.toLowerCase().startsWith(entry.prefix));
+
+const PDF_MAGIC = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
+const PDF_LEADING_WHITESPACE = new Set([0x09, 0x0a, 0x0c, 0x0d, 0x20]);
+
+/** Does `%PDF-` begin at `at`? */
+const pdfMagicAt = (bytes: Uint8Array, at: number): boolean =>
+  PDF_MAGIC.every((byte, index) => bytes[at + index] === byte);
+
+/**
+ * Is this body unmistakably a PDF, whatever its label? `%PDF-` must open the
+ * body, after at most a UTF-8 byte-order mark and whitespace (both seen on
+ * PDFs served by scripts). Deliberately stricter than the 1024-byte header
+ * window below: a text page that merely MENTIONS "%PDF-" near its top must
+ * stay text (code review fix).
+ */
+function startsAsPdf(bytes: Uint8Array): boolean {
+  let at = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  while (at < 1024 && PDF_LEADING_WHITESPACE.has(bytes[at]!)) at += 1;
+  return pdfMagicAt(bytes, at);
+}
+
+/** Does a body declared as PDF carry a PDF header? The rule PDF readers and
+ * the document manifest's identity check apply: `%PDF-` within the first
+ * 1024 bytes. */
+function carriesPdfHeader(bytes: Uint8Array): boolean {
+  for (let at = 0; at < 1024 && at + PDF_MAGIC.length <= bytes.length; at += 1) {
+    if (pdfMagicAt(bytes, at)) return true;
+  }
+  return false;
+}
+
+/**
+ * The content type the guard hands a body over as, judged from the declared
+ * type AND the bytes (code review fix). Servers often mislabel PDFs: one
+ * labelled text/plain or text/html would otherwise be decoded as text and
+ * reach the model (and capture) as garbage, and one labelled
+ * application/octet-stream would be refused. So a body that opens with
+ * `%PDF-` is a PDF whatever its label, and a generic binary label is
+ * accepted only for such a body. Conversely, a body labelled application/pdf
+ * with no PDF header (typically an HTML error or login page served at the
+ * PDF's URL) is refused rather than captured: saved as a PDF it would be a
+ * recorded source nothing can read, and re-labelling it as text would guess
+ * at what the server meant.
+ */
+function handledContentType(
+  declared: string,
+  bytes: Uint8Array,
+): { ok: true; contentType: string; text: boolean } | { ok: false; detail: string } {
+  if (startsAsPdf(bytes)) return { ok: true, contentType: 'application/pdf', text: false };
+  const entry = isAllowedContentType(declared)!;
+  if (entry.pdfOnly === true) {
+    return { ok: false, detail: `${declared} is accepted only for a PDF, and the body is not one` };
+  }
+  if (entry.prefix === 'application/pdf' && !carriesPdfHeader(bytes)) {
+    return { ok: false, detail: `${declared} declared, but the body carries no %PDF- header` };
+  }
+  return { ok: true, contentType: declared, text: entry.text };
+}
 
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
 
@@ -149,6 +239,131 @@ export function isPublicAddress(address: string): boolean {
   return false;
 }
 
+/** The loopback addresses a test may opt in to: exactly 127.0.0.1 and ::1
+ * (disguised spellings such as ::ffff:7f00:1 stay refused). */
+function isLoopbackAddress(address: string): boolean {
+  if (address === '127.0.0.1') return true;
+  if (isIP(address) !== 6) return false;
+  const groups = expandIPv6(address);
+  return groups !== null && groups.slice(0, 7).every((g) => g === 0) && groups[7] === 1;
+}
+
+/** May the guard connect to this address under these options? */
+const acceptable = (address: string, options: Pick<GuardedFetchOptions, 'allowLoopback'>) =>
+  isPublicAddress(address) || (options.allowLoopback && isLoopbackAddress(address));
+
+/** A connection refused at connect time because its address is not allowed. */
+class AddressRefusal extends Error {
+  constructor(readonly detail: string) {
+    super(detail);
+    this.name = 'AddressRefusal';
+  }
+}
+
+/**
+ * The connection's DNS lookup, vetted. The hop check resolves a hostname
+ * before the request; a second, unchecked lookup at connect time could get a
+ * different answer (DNS rebinding: public for the check, 127.0.0.1 or
+ * 169.254.169.254 for the socket). This lookup is the one the socket uses,
+ * and it refuses unless EVERY address it hands over is allowed.
+ */
+function vettedLookup(resolve: Resolver, options: GuardedFetchOptions): LookupFunction {
+  return (hostname, lookupOptions, callback) => {
+    resolve(hostname).then(
+      (entries) => {
+        if (entries.length === 0) {
+          callback(
+            Object.assign(new Error(`no address for ${hostname}`), { code: 'ENOTFOUND' }),
+            '',
+          );
+          return;
+        }
+        const bad = entries.find((entry) => !acceptable(entry.address, options));
+        if (bad !== undefined) {
+          callback(
+            new AddressRefusal(`${hostname} resolves to ${bad.address} at connect time`),
+            '',
+          );
+          return;
+        }
+        if (lookupOptions.all === true) {
+          callback(null, entries);
+        } else {
+          callback(null, entries[0]!.address, entries[0]!.family);
+        }
+      },
+      (cause: unknown) => {
+        callback(cause instanceof Error ? cause : new Error(String(cause)), '');
+      },
+    );
+  };
+}
+
+/** Undo a Content-Encoding the server applied (fetch did this before). */
+function decoded(body: Readable, encoding: string | null): Readable {
+  const name = encoding?.trim().toLowerCase() ?? '';
+  const decoder =
+    name === 'gzip' || name === 'x-gzip'
+      ? createGunzip()
+      : name === 'deflate'
+        ? createInflate()
+        : name === 'br'
+          ? createBrotliDecompress()
+          : null;
+  if (decoder === null) return body;
+  return pipeline(body, decoder, () => {
+    // Errors surface on the decoder, which the reader sees.
+  });
+}
+
+/**
+ * The guard's own transport: one GET over node:http(s) whose socket connects
+ * only through the vetted lookup. TLS still verifies the certificate against
+ * the URL's hostname. Literal-IP hosts skip DNS; the hop check judged them.
+ */
+function pinnedFetch(
+  url: URL,
+  init: { signal: AbortSignal; headers: Record<string, string> },
+  lookupFn: LookupFunction,
+): Promise<Response> {
+  return new Promise((resolveResponse, reject) => {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const request = send(
+      url,
+      { method: 'GET', headers: init.headers, signal: init.signal, lookup: lookupFn, agent: false },
+      (incoming) => {
+        try {
+          const headers = new Headers();
+          for (let index = 0; index + 1 < incoming.rawHeaders.length; index += 2) {
+            headers.append(incoming.rawHeaders[index]!, incoming.rawHeaders[index + 1]!);
+          }
+          const status = incoming.statusCode ?? 0;
+          if (status === 204 || status === 205 || status === 304) {
+            incoming.resume();
+            resolveResponse(new Response(null, { status, headers }));
+            return;
+          }
+          const encoding = headers.get('content-encoding');
+          const body = decoded(incoming, encoding);
+          if (body !== incoming) {
+            // The declared length and encoding describe the encoded bytes.
+            headers.delete('content-encoding');
+            headers.delete('content-length');
+          }
+          resolveResponse(
+            new Response(Readable.toWeb(body) as ReadableStream<Uint8Array>, { status, headers }),
+          );
+        } catch (cause) {
+          incoming.destroy();
+          reject(cause instanceof Error ? cause : new Error(String(cause)));
+        }
+      },
+    );
+    request.on('error', reject);
+    request.end();
+  });
+}
+
 /** Expand an IPv6 literal to its eight 16-bit groups, handling `::` and a
  * trailing embedded IPv4; null when the literal does not parse. */
 function expandIPv6(address: string): number[] | null {
@@ -199,20 +414,20 @@ async function checkHop(rawUrl: string, options: GuardedFetchOptions): Promise<H
   // Literal IPs are judged directly; hostnames resolve, and EVERY resolved
   // address must be public (a host on any private net is refused).
   if (isIP(address) !== 0) {
-    return isPublicAddress(address)
+    return acceptable(address, options)
       ? { ok: true, url }
       : { ok: false, reason: 'private-address', detail: address };
   }
   let resolved: { address: string }[];
   try {
-    resolved = await lookup(address, { all: true, verbatim: true });
+    resolved = await (options.resolve ?? systemResolve)(address);
   } catch {
     return { ok: false, reason: 'dns-failure', detail: address };
   }
   if (resolved.length === 0) {
     return { ok: false, reason: 'dns-failure', detail: hostname };
   }
-  const firstPrivate = resolved.find((entry) => !isPublicAddress(entry.address));
+  const firstPrivate = resolved.find((entry) => !acceptable(entry.address, options));
   if (firstPrivate !== undefined) {
     return {
       ok: false,
@@ -248,6 +463,15 @@ const refused = (reason: GuardRefusalReason, detail: string): GuardedResponse =>
   detail: detail.slice(0, 512),
 });
 
+/**
+ * Text for the model, decoded by the rule extraction uses (HTML in a legacy
+ * encoding included), so a quoted passage matches the saved copy. Other
+ * text that is not UTF-8 is decoded leniently, as before.
+ */
+function textOf(bytes: Uint8Array): string {
+  return decodeTextBytes(bytes)?.text ?? new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+}
+
 /** Release an unread response body so keep-alive sockets are not pinned. */
 async function discardBody(response: Response): Promise<void> {
   try {
@@ -263,7 +487,11 @@ export async function guardedFetch(
   rawUrl: string,
   options: GuardedFetchOptions,
 ): Promise<GuardedResponse> {
-  const fetchImpl = options.fetchImpl ?? globalThis.fetch;
+  const connectLookup = vettedLookup(options.resolve ?? systemResolve, options);
+  const send = (url: URL, init: { signal: AbortSignal; headers: Record<string, string> }) =>
+    options.fetchImpl !== undefined
+      ? options.fetchImpl(url, { ...init, redirect: 'manual' })
+      : pinnedFetch(url, init, connectLookup);
   const requestedUrl = rawUrl;
   let currentUrl: URL;
   const firstHop = await checkHop(requestedUrl, options);
@@ -275,16 +503,22 @@ export async function guardedFetch(
       return refused('too-many-redirects', `more than ${options.maxRedirects} redirects`);
     }
     try {
-      response = await fetchImpl(currentUrl, {
-        redirect: 'manual',
+      response = await send(currentUrl, {
         signal: AbortSignal.timeout(options.timeoutMs),
         headers: {
           accept:
             'text/*, application/json, application/xhtml+xml, application/xml, application/pdf',
+          'accept-encoding': 'gzip, deflate, br',
+          'user-agent': 'node',
         },
       });
     } catch (cause) {
-      const timedOut = cause instanceof Error && cause.name === 'TimeoutError';
+      if (cause instanceof AddressRefusal) {
+        return refused('private-address', cause.detail);
+      }
+      // The only abort signal is the request's timeout.
+      const timedOut =
+        cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError');
       return timedOut
         ? refused('timeout', `no response within ${options.timeoutMs} ms`)
         : refused('network-error', currentUrl.hostname);
@@ -369,7 +603,11 @@ export async function guardedFetch(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  const textable = isAllowedContentType(contentType)!.text;
+  // Judged before capture, so a mislabelled body is captured (and stored,
+  // and extracted) as what it is, and a refused one is never captured
+  // (code review fix).
+  const handled = handledContentType(contentType, bytes);
+  if (!handled.ok) return refused('disallowed-content-type', handled.detail);
   const fetchedAt = new Date().toISOString();
   // Capture before anything is returned: the sink's failure fails the whole
   // request, so no content ever reaches a model unsaved (PB-063, PB-064 seam).
@@ -378,7 +616,7 @@ export async function guardedFetch(
     requestedUrl,
     finalUrl: currentUrl.toString(),
     status: response.status,
-    contentType,
+    contentType: handled.contentType,
     byteLength: total,
     bytes,
     fetchedAt,
@@ -388,11 +626,12 @@ export async function guardedFetch(
     requestedUrl,
     finalUrl: currentUrl.toString(),
     status: response.status,
-    contentType,
+    contentType: handled.contentType,
     byteLength: total,
     bytes,
     fetchedAt,
-    text: textable ? new TextDecoder('utf-8', { fatal: false }).decode(bytes) : null,
+    // The rule extraction uses too, so a quoted passage matches the saved copy.
+    text: handled.text ? textOf(bytes) : null,
     captured: receipt ?? null,
   };
 }

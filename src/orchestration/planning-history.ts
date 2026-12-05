@@ -37,6 +37,7 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { sameApn, sameJurisdiction } from '../schemas/place-identity.js';
 import type { AuthorityLevel } from '../schemas/field-catalog.js';
 import {
   artifactHash,
@@ -380,19 +381,6 @@ function emptyProposals(taskId: string): PlanningHistoryProposals {
   return { taskId, sources: [], facts: [], evidence: [], conflicts: [], exportSources: [] };
 }
 
-// Same rules as PB-028's private helpers, so both stages compare names alike.
-function normalizeApn(apn: string): string {
-  return apn.replace(/[-\s]/g, '').toUpperCase();
-}
-
-function normalizeJurisdictionName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/^(city|town|county)\s+of\s+/i, '');
-}
-
 // Agencies write the same number as "VAR 2017-002" and "VAR-2017-002".
 function normalizeCaseRef(ref: string): string {
   return ref.replace(/[^a-z0-9]/gi, '').toUpperCase();
@@ -426,11 +414,12 @@ function checkSiteSource(
 ): string | null {
   const level = spec.jurisdiction.level;
   if (level !== 'city' && level !== 'county') return null;
-  const name = normalizeJurisdictionName(spec.jurisdiction.name);
+  // The same shared rule as PB-028, levels included: "County of Fresno" is the
+  // county aspect "Fresno", but never the city of Fresno (code review fix).
   const accepted = [permitting, county]
     .filter((a): a is AspectResolution => a?.outcome === 'resolved' && a.value !== null)
-    .map((a) => normalizeJurisdictionName(a.value!));
-  if (accepted.includes(name)) return null;
+    .map((a) => ({ name: a.value!, level: a.aspect === 'county' ? 'county' : a.level }));
+  if (accepted.some((ref) => sameJurisdiction(spec.jurisdiction, ref))) return null;
   return (
     `source jurisdiction "${spec.jurisdiction.name}" (${level}) matches neither permitting ` +
     `jurisdiction "${permitting.value ?? '(unresolved)'}" nor county "${county?.value ?? '(unresolved)'}"`
@@ -440,11 +429,7 @@ function checkSiteSource(
 function checkComparableSource(spec: HistorySourceSpec, record: ComparableRecord): string | null {
   const level = spec.jurisdiction.level;
   if (level !== 'city' && level !== 'county') return null;
-  if (
-    normalizeJurisdictionName(spec.jurisdiction.name) ===
-    normalizeJurisdictionName(record.jurisdiction.name)
-  )
-    return null;
+  if (sameJurisdiction(spec.jurisdiction, record.jurisdiction)) return null;
   return (
     `source jurisdiction "${spec.jurisdiction.name}" does not keep records for ` +
     `comparable jurisdiction "${record.jurisdiction.name}"`
@@ -723,7 +708,8 @@ function checkEcho(
   echoAddress: string | null,
 ): Extract<PlanningHistoryResult, { kind: 'wrong-jurisdiction' }> | null {
   if (query.apn !== null) {
-    if (echoApn !== null && normalizeApn(echoApn) === normalizeApn(query.apn)) return null;
+    // Any separators and case, as in PB-028 (code review fix).
+    if (echoApn !== null && sameApn(echoApn, query.apn)) return null;
     return {
       kind: 'wrong-jurisdiction',
       expected: query.apn,

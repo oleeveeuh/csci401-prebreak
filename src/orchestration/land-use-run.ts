@@ -27,11 +27,14 @@ import { z } from 'zod';
 import { resolve } from 'node:path';
 import { IsoDate, Jurisdiction } from '../schemas/project-input.js';
 import { getField } from '../schemas/field-catalog.js';
-import type {
-  SubagentLimits,
-  SubagentRequest,
-  SubagentResult,
-  UsageSnapshot,
+import {
+  LaunchInterrupted,
+  RunBudgetRefusal,
+  launchSentNothing,
+  type SubagentLimits,
+  type SubagentRequest,
+  type SubagentResult,
+  type UsageSnapshot,
 } from '../harness/types.js';
 import {
   buildLandUseRequest,
@@ -119,7 +122,12 @@ export interface LandUseSynthesis {
   taskId: string;
   dryRun: boolean;
   outcomes: LandUseFieldOutcome[];
-  /** Launches attempted and the usage the runtime reported for them. */
+  /**
+   * True when the run was interrupted at a launch: the loop stopped there,
+   * and that field and the ones after it have no outcome.
+   */
+  interrupted: boolean;
+  /** Launches sent and the usage the runtime reported for them. */
   usage: {
     requests: number;
     inputTokens: number;
@@ -135,6 +143,9 @@ function describe(error: unknown): string {
 }
 
 function usageOf(error: unknown): UsageSnapshot | undefined {
+  // A run-budget refusal partway through a launch carries what the launch
+  // already spent as usageSoFar (code review fix).
+  if (error instanceof RunBudgetRefusal) return error.usageSoFar;
   const usage = (error as { usage?: unknown } | null)?.usage;
   return typeof usage === 'object' && usage !== null ? (usage as UsageSnapshot) : undefined;
 }
@@ -217,6 +228,7 @@ export async function runLandUseSynthesis(
     });
   };
 
+  let interrupted = false;
   for (const fieldId of options.fieldIds) {
     const field = getField(fieldId);
     const built = buildLandUseAssignment(inputs.handoffs, {
@@ -305,12 +317,21 @@ export async function runLandUseSynthesis(
       );
     }
     let run: SubagentResult;
-    usage.requests += 1;
     try {
       run = await inputs.runtime!.launchSubagent(request);
     } catch (error) {
+      // Interrupted before sending: stop here. Nothing was sent, so this is
+      // neither a request nor a failed field (code review fix).
+      if (error instanceof LaunchInterrupted) {
+        interrupted = true;
+        break;
+      }
+      // A launch refused before its first request sent nothing to count.
       const reported = usageOf(error);
-      add(reported);
+      if (!launchSentNothing(error)) {
+        usage.requests += 1;
+        add(reported);
+      }
       outcomes.push({
         fieldId,
         kind: 'failed',
@@ -329,6 +350,7 @@ export async function runLandUseSynthesis(
       });
       continue;
     }
+    usage.requests += 1;
     add(run.usage);
     if (run.structuredParseError !== undefined) {
       outcomes.push({
@@ -447,5 +469,5 @@ export async function runLandUseSynthesis(
       });
     }
   }
-  return { taskId, dryRun: options.dryRun, outcomes, usage };
+  return { taskId, dryRun: options.dryRun, outcomes, interrupted, usage };
 }

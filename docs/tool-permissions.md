@@ -239,7 +239,15 @@ loop, under every gate above:
   (DNS-resolved hops included), no URL credentials, manual redirects
   re-checked per hop (limit, no https→http downgrade), a closed
   content-type allowlist with PDF as bytes, and a hard byte limit an
-  oversized reply cannot pass.
+  oversized reply cannot pass. A PDF is recognised by its bytes as well as
+  its label: a body that opens with `%PDF-` (after at most a UTF-8 BOM and
+  whitespace) is handled, captured, and extracted as `application/pdf` even
+  when the server labelled it `text/*` or JSON/XML; `application/octet-stream`
+  and `binary/octet-stream` are accepted only for such a body; and a body
+  labelled `application/pdf` with no `%PDF-` header in its first 1024 bytes
+  (typically an error or login page) is refused as `disallowed-content-type`
+  and never captured. The `contentType` reported and recorded is the type
+  the bytes were handled as.
 
 Every fetched byte goes to the injected capture sink **before** any content
 is returned, so the model never sees content that was not captured for
@@ -253,7 +261,16 @@ TAB), so a line shown is the `line:<n>` locator claim verification resolves.
 The reply's `window` gives the total lines and bytes and `next` (the
 `startLine`/`startChar` for the next window, or null at the end); `read`
 takes `startLine`, `startChar`, and `find` (jump to the first line containing
-a phrase, with `matchLines` listing others). Files up to 8 MB can be read,
+a phrase, with `matchLines` listing others). `find` is case-insensitive and
+matches within one line; a phrase found only across a line break is reported
+as such, not as a match. When `find` reports a match, the window shows the
+matched line: context lines before it are dropped before the match is, and a
+match inside a line longer than the window is shown by starting the window
+inside that line (`startChar`), counting context in bytes so multi-byte text
+still reaches it, with a `note` giving the match's characters and the part of
+the line shown. A match longer than the window starts the window at the
+match, and `next` continues it; a reply with no room left says the match
+exists but cannot be shown. Files up to 8 MB can be read,
 one window at a time. When the sink saves the bytes (the PB-064 store,
 `captureSink`), the `web_fetch` reply carries `captured`: the saved copy's
 workspace path — read it with `read` for later windows instead of fetching
@@ -288,14 +305,18 @@ the model-callable research set is read-only.
 2. **Role is caller-supplied metadata.** The runtime enforces role → tools;
    verifying _which orchestration component_ claims a role is orchestration's
    responsibility (budget controller + run records today).
-3. **DNS rebinding between check and connect (PB-063).** The guard resolves
-   every hostname and refuses any private address, but the connection itself
-   is opened by `fetch` using the hostname, so a hostile DNS server could in
-   principle re-resolve to a private address between the check and the
-   connection. Redirect hops are re-checked, and the default endpoint is a
-   fixed public host; pinning connections to the validated address (connect
-   -level) is the follow-up if research ever targets user-influenced
-   hostnames.
+3. **DNS rebinding between check and connect (PB-063; closed by the code
+   review fix).** The guard resolves every hostname and refuses any private
+   address. Before the fix the connection was opened by `fetch`, which
+   resolved the hostname again, so a hostile DNS server could answer the
+   check with a public address and the connection with a private one. The
+   guard now opens connections itself (`node:http`/`node:https`) through a
+   vetted `lookup`: the address the socket connects to passes the same check
+   at connect time, every address in the answer must pass, and TLS still
+   verifies the certificate against the URL's hostname. It decodes gzip,
+   deflate, and br replies as `fetch` did, with the byte limit on the decoded
+   bytes. A transport injected for tests (`fetchImpl`) does its own DNS and
+   is not pinned.
 4. **`write`/`edit`/`bash` remain available** to explicitly constructed
    custom policies (e.g. a future Lead-side plan writer that needs shell
    backing). Any such policy must re-justify them in review; the default

@@ -2,8 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
 import { LangfuseDiagnosticRecorder } from '../../src/orchestration/diagnostics-langfuse.js';
 import type { GenerationContent } from '../../src/orchestration/diagnostics.js';
+import { z } from 'zod';
+import { ClaudeHarnessRuntime } from '../../src/harness/claude-adapter.js';
+import { ClaudeConfig } from '../../src/harness/claude-config.js';
+import { InMemoryDiagnosticRecorder } from '../../src/orchestration/diagnostics.js';
 import {
   observeEvaluationRuntime,
+  observeLeadToolLoop,
   observeSupportReviewer,
 } from '../../src/orchestration/model-call-observer.js';
 
@@ -416,6 +421,123 @@ describe('evaluation model-call observers', () => {
     expect(generations[1]).toMatchObject({
       side: 'output',
       content: { status: 'completed', outcome: 'supports', rationale: 'the passage states it' },
+    });
+  });
+});
+
+describe('code review fix: a failed Lead turn event carries its own usage', () => {
+  it('a sent turn with no reported usage exports unknown usage; the launch so far is in detail', async () => {
+    // Turn 1 asks for a tool and is measured; turn 2 fails with HTTP 529.
+    let call = 0;
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      call += 1;
+      if (call > 1) return new Response('{}', { status: 529 });
+      return new Response(
+        JSON.stringify({
+          id: 'msg_fake',
+          type: 'message',
+          role: 'assistant',
+          model: 'claude-sonnet-5-5',
+          stop_reason: 'tool_use',
+          content: [{ type: 'tool_use', id: 'toolu_1', name: 'lookup', input: { q: 'x' } }],
+          usage: { input_tokens: 100, output_tokens: 10 },
+        }),
+        { status: 200 },
+      );
+    });
+    const recorder = new InMemoryDiagnosticRecorder();
+    const rt = new ClaudeHarnessRuntime('/unused', {
+      apiKey: 'test-only',
+      fetch,
+      config: ClaudeConfig.parse({ maxRequests: 25 }),
+      permissions: {
+        roleToolPolicies: [
+          { role: 'workspace-lead', tools: ['read', 'inspect_workspace', 'subagent'] },
+          { role: 'analyst', tools: ['read', 'lookup'] },
+        ],
+      },
+      loopObserver: observeLeadToolLoop({ recorder, model: 'claude-sonnet-5-5', runId: RUN_ID }),
+    });
+    rt.registerTool({
+      name: 'lookup',
+      description: 'test lookup',
+      mutability: 'read-only',
+      inputSchema: z.strictObject({ q: z.string() }),
+      outputSchema: z.unknown(),
+      execute: async () => ({ ok: true }),
+    });
+    await rt.start();
+    await expect(
+      rt.launchSubagent({
+        role: 'analyst',
+        systemPrompt: 'Use the tool.',
+        task: 'Look it up.',
+        delegationDepth: 1,
+        toolAllowlist: ['lookup'],
+        loopTag: 'lead:f1:attempt-1',
+        limits: {
+          maxElapsedMs: 60_000,
+          maxRequests: 5,
+          maxToolCalls: 5,
+          maxTotalTokens: 100_000,
+          maxTotalCostUsd: 5,
+        },
+      }),
+    ).rejects.toMatchObject({ httpStatus: 529 });
+    const completed = recorder.all.find((e) => e.code === 'lead.launch.turn-completed')!;
+    const failed = recorder.all.find((e) => e.code === 'lead.launch.turn-failed')!;
+    expect(completed.usage).toMatchObject({ inputTokens: 100, outputTokens: 10 });
+    // The failed generation must not re-count turn 1, nor claim turn 2 cost zero.
+    expect(failed.usage).toBeDefined();
+    expect(failed.usage!.inputTokens).toBeUndefined();
+    expect(failed.usage!.outputTokens).toBeUndefined();
+    expect(failed.usage!.estimatedCostUsd).toBeUndefined();
+    const launchUsage = (failed.detail as Record<string, unknown>).launchUsage as Record<
+      string,
+      unknown
+    >;
+    expect(launchUsage).toMatchObject({ toolCalls: 1 });
+    expect(launchUsage.inputTokens).toBeUndefined();
+    expect(launchUsage.estimatedCostUsd).toBeUndefined();
+  });
+
+  it('a measured failed turn exports its own usage, the launch total in detail', () => {
+    const recorder = new InMemoryDiagnosticRecorder();
+    observeLeadToolLoop({ recorder, model: 'claude-sonnet-5-5' })({
+      kind: 'turn',
+      phase: 'failed',
+      role: 'analyst',
+      loopTag: 'lead:f1:attempt-1',
+      sessionId: 'claude-session',
+      index: 2,
+      failureKind: 'subagent-failed',
+      usage: {
+        inputTokens: 250,
+        outputTokens: 25,
+        toolCalls: 0,
+        elapsedMs: 5,
+        estimatedCostUsd: 0.2,
+      },
+      launchUsage: {
+        inputTokens: 350,
+        outputTokens: 35,
+        toolCalls: 1,
+        elapsedMs: 9,
+        estimatedCostUsd: 0.3,
+      },
+    });
+    const [event] = recorder.all;
+    expect(event!.usage).toMatchObject({
+      inputTokens: 250,
+      outputTokens: 25,
+      estimatedCostUsd: 0.2,
+    });
+    expect((event!.detail as Record<string, unknown>).launchUsage).toEqual({
+      inputTokens: 350,
+      outputTokens: 35,
+      toolCalls: 1,
+      elapsedMs: 9,
+      estimatedCostUsd: 0.3,
     });
   });
 });

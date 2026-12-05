@@ -791,11 +791,21 @@ async function runLocked(
     if (cause instanceof RunBudgetRefusal) {
       // The run cannot pay for the next request (PB-071): its reservation
       // does not fit what the run has left. That is the run's budget running
-      // out, not a failed field, so the attempt is undone and the run stops
-      // as budget-exhausted instead of retrying and dropping the field.
-      step.attempts -= 1;
-      step.status = 'planned';
-      changes.push(`${fieldId}: the run budget cannot pay for the launch; the attempt is undone`);
+      // out, not a failed field, so the run stops as budget-exhausted instead
+      // of retrying and dropping the field. A launch refused before it sent
+      // anything is undone. One refused partway, after earlier turns were
+      // sent and paid for, keeps its attempt: the work was spent.
+      if (cause.usageSoFar === undefined) {
+        step.attempts -= 1;
+        step.status = 'planned';
+        changes.push(`${fieldId}: the run budget cannot pay for the launch; the attempt is undone`);
+      } else {
+        step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
+        step.note = `the run budget ran out partway through the launch: ${cause.message.slice(0, 400)}`;
+        changes.push(
+          `${fieldId}: the run budget ran out partway through the launch; the attempt counts (${step.status})`,
+        );
+      }
       return stop(
         'budget-exhausted',
         `budget exhausted: the run cannot pay for the next request (${cause.message})`,

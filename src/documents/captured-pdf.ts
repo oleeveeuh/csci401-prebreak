@@ -39,6 +39,7 @@ import {
   capturedManifestEntry,
   contentTypeToFormat,
 } from '../schemas/source-capture.js';
+import { textHasFindMatch } from '../tools/text-window.js';
 import { extractDocument, type ExtractionOptions } from './extraction.js';
 
 /** Where the page texts of captured PDFs are kept, by the PDF's sha256. */
@@ -236,9 +237,12 @@ export function selectPdfPage(
   let matchPages: number[] | undefined;
   let findInPage = false;
   if (pageNumber === undefined && request.find !== undefined) {
-    const needle = request.find.toLowerCase();
+    // A page matches as the page's window matches, line by line (code review
+    // fix): a phrase found only across a page's line break chose a page whose
+    // window then reported no match.
+    const find = request.find;
     matchPages = pages.pages
-      .filter((page) => page.text.toLowerCase().includes(needle))
+      .filter((page) => textHasFindMatch(page.text, find))
       .map((page) => page.page)
       .slice(0, 20);
     if (matchPages.length === 0) {

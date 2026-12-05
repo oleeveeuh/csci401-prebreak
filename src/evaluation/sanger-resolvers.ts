@@ -37,6 +37,7 @@ import type {
   ZoningSourceSpec,
 } from '../orchestration/zoning-planning.js';
 import { documentRef } from '../schemas/document-research.js';
+import { sameJurisdiction } from '../schemas/place-identity.js';
 import type { SavedRecordDerivation, SavedRecordReader } from '../evidence/verify-claims.js';
 import {
   loadUseTable,
@@ -137,14 +138,12 @@ const digitsOf = (apn: string): string => apn.replace(/\D/g, '');
 const siteApn = (apn: string | null) =>
   apn === null ? undefined : SANGER_APNS.find((known) => digitsOf(known) === digitsOf(apn));
 
+// The shared rule, so "Fresno Co." and "fresno county, ca" are Fresno County
+// here too (code review fix). The query names a county, so a bare "Fresno"
+// counts as one.
 function isFresnoCounty(name: string | null): boolean {
   if (name === null) return true;
-  const plain = name
-    .trim()
-    .toLowerCase()
-    .replace(/^county of\s+/, '')
-    .replace(/\s+county$/, '');
-  return plain === 'fresno';
+  return sameJurisdiction({ name, level: 'county' }, { name: 'Fresno', level: 'county' });
 }
 
 // ─── Arithmetic ──────────────────────────────────────────────────────────────

@@ -40,6 +40,7 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { parseNumberText } from '../calculations/units.js';
 import { getField } from '../schemas/field-catalog.js';
 import {
   artifactHash,
@@ -50,10 +51,10 @@ import {
 } from './task-artifacts.js';
 import { evidenceRecordId, SourceExportMetadata } from '../evidence/store.js';
 import type { AuthorityLevel } from '../schemas/field-catalog.js';
+import { sameApn, sameJurisdiction } from '../schemas/place-identity.js';
 import {
   normalizeAddressLine,
   readSubjectLocation,
-  stripPlacePrefix,
   type AspectResolution,
 } from './subject-location.js';
 
@@ -402,21 +403,6 @@ function emptyProposals(taskId: string): ZoningPlanningProposals {
   return { taskId, sources: [], facts: [], evidence: [], conflicts: [], exportSources: [] };
 }
 
-/** Normalize an APN for echo-check comparison: remove dashes and whitespace. */
-function normalizeApn(apn: string): string {
-  return apn.replace(/[-\s]/g, '').toUpperCase();
-}
-
-/**
- * Normalize a jurisdiction name for comparison.
- * Strips the "City of" / "Town of" prefix so "City of Example" == "Example",
- * matching how the fixture resolver and subject-location supplied-data rules
- * canonicalize names.
- */
-function normalizeJurisdictionName(name: string): string {
-  return stripPlacePrefix(name.trim().toLowerCase().replace(/\s+/g, ' '));
-}
-
 /**
  * Derive AuthorityLevel from the source's jurisdiction level — the final
  * internal rule recorded in docs/adr/0001-output-contract.md: city →
@@ -449,21 +435,22 @@ function validateSourceJurisdiction(
   permittingAspect: AspectResolution,
   countyAspect: AspectResolution | undefined,
 ): { valid: boolean; reason: string } {
-  const srcName = normalizeJurisdictionName(spec.jurisdiction.name);
   const srcLevel = spec.jurisdiction.level;
+  // Equivalent spellings ("County of Fresno" / "Fresno County" / "Fresno
+  // Co.", "City of Sanger" / "Sanger") compare equal, but a city and a county
+  // of the same name never do: each side carries its level (code review fix).
+  const source = spec.jurisdiction;
 
-  const permittingValue =
-    permittingAspect.outcome === 'resolved' && permittingAspect.value !== null
-      ? normalizeJurisdictionName(permittingAspect.value)
-      : null;
-
-  const matchesPermitting = permittingValue !== null && srcName === permittingValue;
+  const matchesPermitting =
+    permittingAspect.outcome === 'resolved' &&
+    permittingAspect.value !== null &&
+    sameJurisdiction(source, { name: permittingAspect.value, level: permittingAspect.level });
 
   if (fieldId === ASSESSOR_ZONING_FIELD && srcLevel === 'county') {
     // County-level source for assessor_zoning: accept if name matches county aspect.
     if (countyAspect?.outcome === 'resolved' && countyAspect.value !== null) {
-      const countyValue = normalizeJurisdictionName(countyAspect.value);
-      if (srcName === countyValue) return { valid: true, reason: '' };
+      if (sameJurisdiction(source, { name: countyAspect.value, level: 'county' }))
+        return { valid: true, reason: '' };
       // Also accept if it matches permitting jurisdiction (county-level permitting).
       if (matchesPermitting) return { valid: true, reason: '' };
       return {
@@ -582,8 +569,9 @@ function buildFactAndEvidence(
 function canonicalizeForConflict(fieldId: string, value: string): string {
   const field = getField(fieldId);
   if (field?.valueKind === 'number') {
-    const n = parseFloat(value);
-    return Number.isFinite(n) ? String(n) : value;
+    // A whole number only: parseFloat read "1,200" as 1 (code review fix).
+    const n = parseNumberText(value);
+    return n !== null ? String(n) : value.trim().toLowerCase();
   }
   if (field?.valueKind === 'date') return value;
   if (field?.valueKind === 'boolean') return value.trim().toLowerCase();
@@ -828,8 +816,10 @@ export async function lookupZoningPlanning(
   const { echoApn, echoAddress } = resolverOutput;
 
   if (query.apn !== null) {
-    // APN path: echoApn must be non-null and match after normalizing dashes/whitespace.
-    if (echoApn === null || normalizeApn(echoApn) !== normalizeApn(query.apn)) {
+    // APN path: echoApn must be non-null and name the same parcel. Separators
+    // of any kind and case are ignored ("0123.456.789" is "0123-456-789"), not
+    // only dashes and spaces (code review fix).
+    if (echoApn === null || !sameApn(echoApn, query.apn)) {
       return publishZoning(root, taskId, requestSha256, options, {
         kind: 'wrong-jurisdiction',
         expected: query.apn,

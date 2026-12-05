@@ -22,7 +22,8 @@
  * After each round, and at the end: the Lead's saved packets are ingested
  * into the evidence store (`readSavedPacketsAndIngest` — its first driver),
  * field coverage is finalized, claims are verified against the run's
- * extraction, and a finished run compiles and saves the research result.
+ * extraction, and a finished or budget-exhausted run compiles and saves the
+ * research result for what compiled.
  *
  * PB-069: with a `runBudget` (the Lead command's wiring,
  * src/orchestration/lead-command.ts) the Lead step, the runtime, and the
@@ -49,7 +50,7 @@ import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { IsoDate } from '../schemas/project-input.js';
 import type { BudgetLimits } from '../schemas/run-record.js';
-import { LeadPlan } from '../schemas/workspace-lead.js';
+import { LeadPlan, stepMaxAttempts } from '../schemas/workspace-lead.js';
 import type { CoverageState } from '../schemas/field-coverage.js';
 import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
@@ -69,16 +70,23 @@ import {
 import type { TypedValueMapping } from '../schemas/verification.js';
 import { deterministicDensityRederiver } from './standards-stage.js';
 import { CAPTURED_MANIFEST_PATH } from '../schemas/source-capture.js';
-import { parseResearchPacket } from '../schemas/research-packet.js';
+import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import { LEAD_PACKETS_DIR } from './lead-state.js';
 import { loadLeadState } from './lead-state.js';
-import { LEAD_PLAN_FILE, saveLeadPlan } from './lead-plan.js';
+import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from './lead-plan.js';
+import { acquireLeadLock } from './lead-lock.js';
 import { runLeadStep, type LeadStepSummary } from './lead-step.js';
 import type { LeadDispatch } from './lead-dispatch.js';
 import { canonicalJson, readTaskContext } from './task-artifacts.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
 import { ClaudeModel } from '../harness/claude-config.js';
 import { readLeadRunLedger, saveLeadRunLedger, type LeadRunBudget } from './lead-run-budget.js';
+import {
+  BudgetController,
+  BudgetError,
+  type BudgetResumeState,
+  type UsageTotals,
+} from './budget-controller.js';
 
 /** Where the CLI's run guards live, relative to the workspace. */
 export const LEAD_ATTEMPT_FILE = 'research/lead-attempt.json';
@@ -234,7 +242,8 @@ export interface LeadResearchResult {
   steps: number;
   rounds: number;
   coverage: Record<CoverageState, number>;
-  /** The saved research result, when the run finished. */
+  /** The saved research result, when the run finished or stopped on its
+   * budget with at least one compiled field. */
   researchResultPath?: string;
   /** The last verification record, when verification ran. */
   verificationPath?: string;
@@ -244,6 +253,12 @@ export interface LeadResearchResult {
    * silent); those fields are remaining in coverage (PB-070).
    */
   compilationLimitations?: string[];
+  /**
+   * Fields this run reopened because an earlier run stopped on them (its
+   * caps left them unresearched, or their finding did not compile); absent
+   * on a fresh run or when none were.
+   */
+  reopenedFieldIds?: string[];
   /** Why the run stopped, in words (PB-069). */
   stopReason?: string;
   /** True when the final verification ran with the support reviewer. */
@@ -314,27 +329,11 @@ function compilePreparedInput(
       refuse('stored conflicts are not compiled by the deterministic builder');
       continue;
     }
-    // The packets live as files (sha256(fieldId)-attempt.json); the latest
-    // attempt per field is what ingestion adopted.
-    const fieldHash = createHash('sha256').update(fieldId).digest('hex');
-    const attempts = existsSync(join(resolve(workspacePath), LEAD_PACKETS_DIR))
-      ? readdirSync(join(resolve(workspacePath), LEAD_PACKETS_DIR))
-          .filter((name) => name.startsWith(`${fieldHash}-`) && name.endsWith('.json'))
-          .map((name) => Number(name.slice(fieldHash.length + 1, -'.json'.length)))
-      : [];
-    if (attempts.length === 0) {
+    const packet = latestPacket(workspacePath, fieldId);
+    if (packet === undefined) {
       refuse('no saved packet for this completed field');
       continue;
     }
-    const attempt = Math.max(...attempts);
-    const packet = parseResearchPacket(
-      JSON.parse(
-        readFileSync(
-          join(resolve(workspacePath), LEAD_PACKETS_DIR, `${fieldHash}-${attempt}.json`),
-          'utf8',
-        ),
-      ),
-    );
     if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
       refuse(`the packet's ${packet.resolutionStatus} status is not compiled into the result`);
       continue;
@@ -354,7 +353,14 @@ function compilePreparedInput(
       refuse(`the packet's value typed as ${value.kind}, but the field is ${field.valueKind}`);
       continue;
     }
-    const items = state.evidence.filter((item) => item.subjectId === fieldId);
+    // Only the adopted packet's evidence: the store keeps every attempt's
+    // facts, and a retried field's earlier attempt (an audit correction, or
+    // a packet left by a crash) must not collide with the value adopted now.
+    // Ingestion scopes each fact id to its packet (`<fact>@<packetId>`).
+    const adopted = adoptedFactIds(state, packet);
+    const items = state.evidence.filter(
+      (item) => item.subjectId === fieldId && adopted(item.fact.factId),
+    );
     if (items.length === 0) {
       refuse("no ingested evidence carries the packet's value");
       continue;
@@ -432,6 +438,131 @@ function compilePreparedInput(
 }
 
 /**
+ * Reopen, for a resumed run, the fields an earlier run stopped on rather
+ * than finished. At the end of a run every unfinished field is marked
+ * remaining in coverage, so the next run's reconciliation would read them
+ * as final and drop them. A field is stopped, not final, when coverage says
+ * remaining and its step still has attempts left: still planned (the
+ * driver's caps stopped before launching it), done (its finding did not
+ * compile, PB-070), or dropped by a budget stop (which drops every open
+ * step, attempts left or not). A step is otherwise dropped only once its
+ * attempts are spent, and such a field stays dropped. Each reopened field
+ * goes back to pending and planned, within its own attempt limit. Returns
+ * the reopened field IDs (none for a fresh run).
+ */
+function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] {
+  const plan = readLeadPlan(workspacePath);
+  if (plan === undefined) return [];
+  const coverage = readFieldCoverage(workspacePath);
+  const remaining = new Set(
+    coverage.records.filter((record) => record.state === 'remaining').map((r) => r.fieldId),
+  );
+  const stopped = plan.steps.filter(
+    (step) =>
+      remaining.has(step.fieldId) &&
+      (step.status === 'planned' || step.status === 'done' || step.status === 'dropped') &&
+      step.attempts < stepMaxAttempts(step, plan),
+  );
+  if (stopped.length === 0) return [];
+  const lock = acquireLeadLock(workspacePath, now);
+  if (!lock.ok) throw new LeadRunError(`cannot resume the run: ${lock.message}`);
+  try {
+    const fieldIds = stopped.map((step) => step.fieldId);
+    reopenFields(workspacePath, fieldIds);
+    const reopened = new Set(fieldIds);
+    const revision = plan.revision + 1;
+    saveLeadPlan(
+      workspacePath,
+      LeadPlan.parse({
+        ...plan,
+        steps: plan.steps.map((step) =>
+          reopened.has(step.fieldId)
+            ? {
+                ...step,
+                status: 'planned',
+                note: 'reopened by a resumed run: an earlier run stopped before finishing it',
+              }
+            : step,
+        ),
+        revision,
+        history: [
+          ...plan.history,
+          {
+            revision,
+            at: (now ?? (() => new Date()))().toISOString(),
+            reason: 'a resumed run reopened the fields an earlier run stopped on',
+            changes: fieldIds.map((fieldId) => `${fieldId}: reopened (remaining -> pending)`),
+          },
+        ],
+      }),
+    );
+    return fieldIds;
+  } finally {
+    lock.release();
+  }
+}
+
+/**
+ * The packet ingestion adopted for a field: its latest attempt. The packets
+ * live as files (sha256(fieldId)-attempt.json).
+ */
+function latestPacket(workspacePath: string, fieldId: string): ResearchPacket | undefined {
+  const dir = join(resolve(workspacePath), LEAD_PACKETS_DIR);
+  if (!existsSync(dir)) return undefined;
+  const fieldHash = createHash('sha256').update(fieldId).digest('hex');
+  const attempts = readdirSync(dir)
+    .filter((name) => name.startsWith(`${fieldHash}-`) && name.endsWith('.json'))
+    .map((name) => Number(name.slice(fieldHash.length + 1, -'.json'.length)));
+  if (attempts.length === 0) return undefined;
+  const attempt = Math.max(...attempts);
+  return parseResearchPacket(
+    JSON.parse(readFileSync(join(dir, `${fieldHash}-${attempt}.json`), 'utf8')),
+  );
+}
+
+/**
+ * Stored packets a later attempt at the same field replaced: every stored
+ * packet for a field except the one adopted, when the adopted one is stored.
+ * Verification sets them aside, so a retried field (an audit correction, or
+ * a packet left by a crash) is verified on the attempt that replaced them.
+ */
+function supersededPackets(workspacePath: string, taskId: string): string[] {
+  const state = readEvidenceStore(resolve(workspacePath), taskId);
+  const superseded: string[] = [];
+  for (const fieldId of new Set(state.packets.map((entry) => entry.catalogRowId))) {
+    if (fieldId === undefined) continue;
+    const stored = state.packets.filter((entry) => entry.catalogRowId === fieldId);
+    if (stored.length < 2) continue;
+    const adopted = latestPacket(workspacePath, fieldId);
+    if (adopted === undefined || !stored.some((entry) => entry.packetId === adopted.packetId)) {
+      continue;
+    }
+    superseded.push(
+      ...stored.filter((entry) => entry.packetId !== adopted.packetId).map((e) => e.packetId),
+    );
+  }
+  return superseded.sort();
+}
+
+/**
+ * Which stored fact ids belong to the adopted packet: the ids its ingested
+ * record carries, or, when that record is not in the store, ids scoped to
+ * its packet id the way ingestion scopes them.
+ */
+function adoptedFactIds(
+  state: ReturnType<typeof readEvidenceStore>,
+  packet: ResearchPacket,
+): (factId: string) => boolean {
+  const stored = state.packets.find((entry) => entry.packetId === packet.packetId);
+  if (stored !== undefined) {
+    const ids = new Set(stored.proposedFacts.map((fact) => fact.factId));
+    return (factId) => ids.has(factId);
+  }
+  const suffix = `@${packet.packetId.slice(0, 64)}`;
+  return (factId) => factId.endsWith(suffix);
+}
+
+/**
  * The typed values verification checks the run's claims against (PB-073):
  * those of every completed field that compiles, by the same rule the result
  * uses. Before any field is completed there are none.
@@ -450,7 +581,13 @@ function resultSummary(
   compiled: number,
   uncompiled: readonly UncompiledField[],
   notCompleted: readonly string[],
+  budgetExhausted: boolean,
 ): string {
+  // A partial result from a budget stop says so (code review fix): its
+  // missing fields were cut off by the budget, not judged unanswerable.
+  const notCompletedReason = budgetExhausted
+    ? 'the run budget ran out before this field was completed'
+    : 'the run did not complete this field';
   const parts = [
     `Lead research run over task ${taskId}: ${compiled} field(s) compiled from the packets ` +
       'the Workspace Lead accepted and ingested, each value typed in code; values are ' +
@@ -460,7 +597,7 @@ function resultSummary(
     parts.push(
       `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
       ...uncompiled.map((entry) => `${entry.fieldId}: ${entry.reason}.`),
-      ...notCompleted.map((fieldId) => `${fieldId}: the run did not complete this field.`),
+      ...notCompleted.map((fieldId) => `${fieldId}: ${notCompletedReason}.`),
     );
   }
   return parts.join(' ');
@@ -472,6 +609,116 @@ function capturedManifestHash(workspacePath: string): string | undefined {
   const path = join(resolve(workspacePath), CAPTURED_MANIFEST_PATH);
   if (!existsSync(path)) return undefined;
   return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+/** What a support reviewer reports it has spent (ClaudeSupportReviewer's
+ * `spending`), or undefined when it reports nothing. */
+interface ReviewSpending {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  incomplete: boolean;
+}
+
+function reviewSpending(reviewer: PassageSupportReviewer | undefined): ReviewSpending | undefined {
+  if (reviewer === undefined || !('spending' in reviewer)) return undefined;
+  const spending: unknown = (reviewer as { spending?: unknown }).spending;
+  if (typeof spending !== 'object' || spending === null) return undefined;
+  const fields = spending as Record<string, unknown>;
+  const count = (value: unknown): number =>
+    typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+  return {
+    requests: count(fields['requests']),
+    inputTokens: count(fields['inputTokens']),
+    outputTokens: count(fields['outputTokens']),
+    estimatedCostUsd: count(fields['estimatedCostUsd']),
+    incomplete: fields['incomplete'] === true,
+  };
+}
+
+/** The final review's spend, measured around the final verification. */
+interface FinalReviewSpend {
+  /** Support-review requests the final verification sent. */
+  requests: number;
+  /** What they used: tokens, cost, and time. */
+  delta: UsageTotals;
+  /** The run budget's state after the review, when the review charged the
+   * run's one budget (PB-069); absent when the reviewer's own `spending`
+   * is the only record, and the plan is charged with `delta`. */
+  budget?: BudgetResumeState;
+  /** The reviewer counted a reservation for a call with no reported usage. */
+  incomplete?: boolean;
+}
+
+/**
+ * Save the final review's spend into the Lead plan, as one plan revision with
+ * a history entry (code review fix). The plan's budget is what the plan
+ * reports the run spent and what a resumed run continues, but only Lead
+ * steps saved it — the final verification's support review runs after the
+ * last step, so its tokens and cost reached the run budget in memory (and its
+ * requests the ledger) but never the plan. A resumed run then started from
+ * totals without the review, and could spend that much again under the same
+ * ceiling.
+ */
+function recordFinalReviewSpend(
+  workspacePath: string,
+  spend: FinalReviewSpend,
+  now: () => Date,
+): void {
+  if (spend.requests <= 0) return;
+  const plan = readLeadPlan(workspacePath);
+  if (plan === undefined) return;
+  let budget = spend.budget;
+  if (budget === undefined) {
+    // No run budget: charged the way a launch's usage is, so a crossed limit
+    // is recorded as the run's exhaustion, as it would be for a launch.
+    const saved = plan.budget;
+    const controller = new BudgetController(plan.limits, {
+      now,
+      resumeFrom:
+        saved.exhaustion === undefined
+          ? { totals: saved.totals }
+          : { totals: saved.totals, exhaustion: saved.exhaustion },
+    });
+    try {
+      controller.record(spend.delta);
+    } catch (cause) {
+      if (!(cause instanceof BudgetError) || cause.kind !== 'budget-exceeded') throw cause;
+    }
+    budget = controller.resumeState();
+  }
+  const { delta } = spend;
+  const lock = acquireLeadLock(workspacePath, now);
+  if (!lock.ok) throw new LeadRunError(`cannot save the final review's spend: ${lock.message}`);
+  try {
+    const revision = plan.revision + 1;
+    saveLeadPlan(
+      workspacePath,
+      LeadPlan.parse({
+        ...plan,
+        budget,
+        revision,
+        history: [
+          ...plan.history,
+          {
+            revision,
+            at: now().toISOString(),
+            reason: "the final verification's support review was charged to the run budget",
+            changes: [
+              `support review: ${spend.requests} request(s), ${delta.inputTokens} input and ` +
+                `${delta.outputTokens} output tokens, $${delta.estimatedCostUsd.toFixed(6)}` +
+                (spend.incomplete === true
+                  ? ' (reservations counted where the provider reported no usage)'
+                  : ''),
+            ],
+          },
+        ],
+      }),
+    );
+  } finally {
+    lock.release();
+  }
 }
 
 /** Drive Lead steps until the plan is done or the one run budget is spent. */
@@ -531,6 +778,9 @@ export async function runLeadResearch(
       saveLeadPlan(workspacePath, LeadPlan.parse(next));
     }
   }
+  // A resumed run picks up the fields an earlier run stopped on: those its
+  // own caps left unresearched, and those whose finding did not compile.
+  const resumed = reopenStoppedFields(workspacePath, options.now);
   // PB-069: the one run budget continues the plan's totals and the ledger's
   // request counters, so a resumed run spends from the same allowance.
   const runBudget = options.runBudget;
@@ -587,6 +837,9 @@ export async function runLeadResearch(
     // values computed in code, and a saved-record reader when the caller
     // injected one.
     const typedValueMappings = verificationTypedValues(workspacePath, options.taskId);
+    // Packets a retry replaced are set aside, so the field is verified on
+    // the attempt the result compiles from.
+    const supersededPacketIds = supersededPackets(workspacePath, options.taskId);
     const verification = verifyTaskClaims(workspacePath, {
       taskId: options.taskId,
       extractionPath,
@@ -594,6 +847,7 @@ export async function runLeadResearch(
       ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
       ...(options.recordReader !== undefined ? { recordReader: options.recordReader } : {}),
       rederiver: deterministicDensityRederiver(),
+      ...(supersededPacketIds.length > 0 ? { supersededPacketIds } : {}),
       verifiedOn: options.verifiedOn,
     });
     verificationPath = verification.recordRelativePath;
@@ -688,8 +942,57 @@ export async function runLeadResearch(
   lastRound = lastSummary?.round ?? lastRound;
   // The final verification, for every way a run ends: with the reviewer,
   // except after an interrupt (Ctrl+C means stop spending).
+  // The final review's spend is measured around it and saved into the plan
+  // (code review fix): from the run budget when the review charged it, from
+  // the reviewer's own `spending` otherwise.
+  const budgetBefore = runBudget?.snapshot();
+  const reviewerBefore = reviewSpending(options.supportReviewer);
+  const reviewStartedAt = Date.now();
   await ingestAndVerify(outcome !== 'interrupted');
   saveLedger();
+  if (runBudget !== undefined && budgetBefore !== undefined) {
+    const after = runBudget.snapshot();
+    recordFinalReviewSpend(
+      workspacePath,
+      {
+        requests: after.counters.reviewRequests - budgetBefore.counters.reviewRequests,
+        delta: {
+          inputTokens: after.totals.inputTokens - budgetBefore.totals.inputTokens,
+          outputTokens: after.totals.outputTokens - budgetBefore.totals.outputTokens,
+          toolCalls: after.totals.toolCalls - budgetBefore.totals.toolCalls,
+          elapsedMs: after.totals.elapsedMs - budgetBefore.totals.elapsedMs,
+          estimatedCostUsd:
+            Math.round(
+              (after.totals.estimatedCostUsd - budgetBefore.totals.estimatedCostUsd) * 1e6,
+            ) / 1e6,
+        },
+        budget: runBudget.budget.resumeState(),
+      },
+      options.now ?? (() => new Date()),
+    );
+  } else if (reviewerBefore !== undefined) {
+    const after = reviewSpending(options.supportReviewer);
+    if (after !== undefined) {
+      recordFinalReviewSpend(
+        workspacePath,
+        {
+          requests: after.requests - reviewerBefore.requests,
+          delta: {
+            inputTokens: Math.max(0, after.inputTokens - reviewerBefore.inputTokens),
+            outputTokens: Math.max(0, after.outputTokens - reviewerBefore.outputTokens),
+            toolCalls: 0,
+            elapsedMs: Math.max(0, Date.now() - reviewStartedAt),
+            estimatedCostUsd:
+              Math.round(
+                Math.max(0, after.estimatedCostUsd - reviewerBefore.estimatedCostUsd) * 1e6,
+              ) / 1e6,
+          },
+          incomplete: after.incomplete,
+        },
+        options.now ?? (() => new Date()),
+      );
+    }
+  }
   if (lastSummary?.done === true) {
     // End of the run: unfinished fields become remaining (the run's own
     // finality), and the findings are checked against the request.
@@ -697,13 +1000,18 @@ export async function runLeadResearch(
   }
   let researchResultPath: string | undefined;
   let compilationLimitations: string[] | undefined;
-  if (outcome === 'finished') {
+  // A budget-exhausted run saves what compiled too (code review fix): its
+  // coverage is finalized like a finished run's, so fields that completed
+  // and compiled before the budget ran out are kept, not lost, and the rest
+  // are reported remaining. An interrupted run saves nothing: Ctrl+C means
+  // stop, and its coverage is not finalized.
+  if (outcome === 'finished' || outcome === 'budget-exhausted') {
     const preparedInput = compilePreparedInput(workspacePath, options.taskId);
     // PB-070 decision: save what compiled. A completed field that could not
     // be compiled becomes remaining in coverage (the export requires every
     // completed field to carry a finding), and the result's summary and the
     // receipt state each such field with its reason. A resumed run reopens
-    // remaining fields, so an uncompiled field can be researched again.
+    // it (reopenStoppedFields), so it can be researched again.
     if (preparedInput.uncompiled.length > 0) {
       reopenFields(
         workspacePath,
@@ -736,6 +1044,7 @@ export async function runLeadResearch(
           preparedInput.decisions.length,
           preparedInput.uncompiled,
           notCompleted,
+          outcome === 'budget-exhausted',
         ),
         dossierPatches: prepared.dossierPatches,
         supportingPaths: [...new Set([...prepared.supportingPaths, extractionPath])],
@@ -772,5 +1081,6 @@ export async function runLeadResearch(
     ...(verificationPath !== undefined ? { verificationPath } : {}),
     ...(ingestionBatchId !== undefined ? { ingestionBatchId } : {}),
     ...(compilationLimitations !== undefined ? { compilationLimitations } : {}),
+    ...(resumed.length > 0 ? { reopenedFieldIds: resumed } : {}),
   };
 }

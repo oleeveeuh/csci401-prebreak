@@ -31,8 +31,18 @@ later inspection by the recorded hash. Derived text is not factual verification.
 
 ## Supported subset and outcomes
 
-Supported: text-bearing PDF; strict UTF-8 plain text, Markdown, CSV and JSON.
-Invalid UTF-8, NUL-bearing text and malformed JSON are corrupt. Unsupported
+Supported: text-bearing PDF; strict UTF-8 plain text, Markdown, CSV and JSON;
+and an HTML page in a legacy encoding (code review fix). Text is decoded by one
+rule shared with `web_fetch` and `read_workspace`
+(`src/documents/text-decoding.ts`), so a passage a model quotes matches the
+extracted text: a byte-order mark decides; otherwise valid UTF-8 is UTF-8;
+otherwise, only when the first 1024 bytes look like HTML (a doctype,
+`<html>`, or `<meta charset>`), the page's declared encoding or
+windows-1252, as browsers do. Such a result records method `charset-lines`
+with the encoding in its version (`1:windows-1252`). A page whose non-Latin
+legacy encoding is declared only in its HTTP header falls back to
+windows-1252, because a captured page keeps its bytes but not its headers.
+Other invalid UTF-8, NUL-bearing text and malformed JSON are corrupt. Unsupported
 Office/CAD and image formats stay visible and unattempted. OCR is not implemented.
 
 | Status                                                 | Meaning                                                                                                  |

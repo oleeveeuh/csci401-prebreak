@@ -37,7 +37,7 @@ skip fields that are not needed.
 | Resolver returns `unavailable`                                                              | Publish `unavailable`; return empty proposals                                                                                                              |
 | Resolver returns `ambiguous`                                                                | Publish `ambiguous` (candidates preserved); return empty proposals                                                                                         |
 | Resolver returns `split-zoned`                                                              | Publish `split-zoned` (zones + description preserved); return empty proposals                                                                              |
-| `echoApn` ≠ normalized `query.apn` when APN is supplied                                     | Publish `wrong-jurisdiction`; return empty proposals                                                                                                       |
+| `echoApn` ≠ `query.apn` (separators and case ignored) when APN is supplied                  | Publish `wrong-jurisdiction`; return empty proposals                                                                                                       |
 | `echoApn` is null when APN is supplied                                                      | Publish `wrong-jurisdiction`; return empty proposals                                                                                                       |
 | `echoAddress` does not match `normalizeAddressLine(query.address)` when address-only        | Publish `wrong-jurisdiction`; return empty proposals                                                                                                       |
 | Field in `OUT_OF_SCOPE_FIELDS` (27 fields)                                                  | `outOfScope "not in the PB-028 checklist; owner unconfirmed"`                                                                                              |
@@ -183,15 +183,35 @@ Planning sources must match the `permittingJurisdiction` aspect from PB-024.
 `land_use.assessor_zoning` additionally accepts county-level sources matching
 the `county` aspect.
 
-Matching uses `normalizeJurisdictionName`, which:
+Matching uses `sameJurisdiction` from `src/schemas/place-identity.ts`, the
+one name rule every stage shares (PB-024, PB-025, PB-028, PB-029, PB-030, and
+the entitlement audit). It compares names only; stored values are never
+rewritten. Each name is reduced to a place name plus a level:
 
-1. Strips leading/trailing whitespace
-2. Collapses internal whitespace
-3. Strips the `"City of"` / `"Town of"` prefix (case-insensitive)
-4. Lowercases
+1. Trim, lowercase, and collapse whitespace.
+2. Keep only the part before the first comma, so a state qualifier
+   (`"fresno county, ca"`) is dropped. The inverted index form
+   `"Fresno, County of"` is read as `"County of Fresno"`.
+3. A label in the name sets the level and is removed: `"County of X"`,
+   `"X County"`, `"X Co."`, `"X Cnty"` → county; `"City of X"`,
+   `"Town of X"` → city.
+4. With no label, the declared level is used: a source's
+   `jurisdiction.level`, the aspect's `level`, and `county` for the county
+   aspect.
 
-So `"City of Example"` matches `"Example"`, the value the fixture resolver
-returns for `permittingJurisdiction.value`.
+Two names match when their place names are equal and:
+
+- both have a level and the levels are equal; or
+- one has no level at all (a bare, undeclared `"Fresno"`): it is read as a
+  place name and matches unless the other's own text says "county".
+
+So `"Fresno County"`, `"County of Fresno"`, `"fresno county, ca"`, and
+`"Fresno Co."` all match the county aspect `"Fresno"`, and `"City of
+Example"` matches `"Example"`, the value the fixture resolver returns for
+`permittingJurisdiction.value`. A city and a county of the same name never
+match: a county-level source named `"Fresno"` is not the city-level
+permitting jurisdiction `"Fresno"`, and `"City of Fresno"` is not `"County
+of Fresno"`. `"Union City"` keeps its `City` (only prefixes mark a city).
 
 Candidates from sources with a non-matching jurisdiction are rejected and
 recorded in `ZoningPlanningResult.found.rejectedCandidates`. They do not
@@ -202,9 +222,15 @@ goes to `outOfScope "all candidates rejected: jurisdiction mismatch"`.
 
 When the resolver returns `kind: 'found'`:
 
-- **APN supplied**: `echoApn` must be non-null. After stripping dashes and
-  whitespace and uppercasing both sides, `echoApn` must equal `query.apn`.
-  Null or mismatch → `wrong-jurisdiction` artifact.
+- **APN supplied**: `echoApn` must be non-null and `sameApn(echoApn,
+query.apn)` (`src/schemas/place-identity.ts`): every character that is not
+  an ASCII letter or digit is removed and the rest uppercased, so
+  `"0123-456-789"`, `"0123456789"`, `"0123 456 789"`, `"0123.456.789"`, and
+  `"012-345-6789"` are one parcel. Leading zeros are kept: in fixed-width APN
+  schemes they are digits of the book number, so `"0123456789"` and
+  `"123456789"` may be different parcels; a false refusal a person can review
+  is safer than accepting the wrong parcel. Null or mismatch →
+  `wrong-jurisdiction` artifact.
 - **Address-only** (no APN): `echoAddress` must be non-null. Both sides are
   run through `normalizeAddressLine`; the normalized forms must match.
   Null, unnormalizable, or mismatching → `wrong-jurisdiction` artifact.

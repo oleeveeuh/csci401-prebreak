@@ -62,7 +62,7 @@ export interface WebSearchToolOptions {
   maxRedirects?: number;
   /** Tests only: allow requests to the loopback addresses. */
   allowLoopback?: boolean;
-  /** Injectable transport for tests; production uses globalThis.fetch. */
+  /** Injectable transport for tests; production uses the guard's pinned transport. */
   fetchImpl?: typeof globalThis.fetch;
 }
 

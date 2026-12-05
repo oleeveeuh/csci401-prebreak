@@ -42,6 +42,8 @@ import {
 } from '../../src/orchestration/lead-launch-limits.js';
 import { ClaudeHarnessRuntime } from '../../src/harness/claude-adapter.js';
 import { documentSourceId } from '../../src/schemas/document-research.js';
+import { LangfuseDiagnosticRecorder } from '../../src/orchestration/diagnostics-langfuse.js';
+import type { LangfuseOtlpBody } from '../../src/orchestration/diagnostics-langfuse.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
 import { readCapturedManifest } from '../../src/orchestration/source-capture.js';
@@ -613,6 +615,116 @@ describe('PB-065: a scout candidate source becomes a finding in the research res
   });
 });
 
+describe('PB-074: the optional trace', () => {
+  it('shows every launch, turn, tool call, and review on one trace, with no key, path, or reply content', async () => {
+    const taskId = 'pb074-trace';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING, APN]);
+    const server = await startPages();
+    const model = scriptedModel({ server, taskId });
+    const bodies: string[] = [];
+    // The Langfuse recorder as the CLI builds it, with the network captured:
+    // every POST body is kept for the assertions below.
+    const recorder = new LangfuseDiagnosticRecorder({
+      publicKey: 'pk-lf-test',
+      secretKey: 'sk-lf-test',
+      fetch: async (_url, init) => {
+        bodies.push(String(init?.body));
+        return new Response('{}', { status: 200 });
+      },
+      redactRoots: [ws, bundle],
+      batchSize: 1000,
+      maxBuffered: 1000,
+      trace: { name: 'lead-run', sessionId: taskId, tags: ['live', 'lead'] },
+    });
+    const reviewer = countingReviewer();
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, {
+        supportReviewer: reviewer,
+        diagnostics: recorder,
+        runId: `lead-${ON}`,
+      }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+    expect(end.outcome).toBe('finished');
+
+    // Two launches, each with a fetch turn and a reply turn; one claim each
+    // was reviewed.
+    expect(end.figures.launches).toBe(2);
+    expect(model.turns).toHaveLength(4);
+    expect(end.figures.toolCalls).toBe(2);
+    expect(reviewer.calls).toHaveLength(2);
+
+    const stats = await recorder.flush();
+    expect(stats.dropped).toBe(0);
+    expect(stats.rejected).toBe(0);
+    expect(stats.sent).toBeGreaterThan(0);
+
+    // Flatten every exported OTLP span.
+    const spans = bodies
+      .flatMap((body) => JSON.parse(body) as LangfuseOtlpBody)
+      .flatMap((parsed) => parsed.resourceSpans)
+      .flatMap((resource) => resource.scopeSpans)
+      .flatMap((scope) => scope.spans) as {
+      traceId: string;
+      name: string;
+      attributes: { key: string; value: Record<string, unknown> }[];
+    }[];
+    const attr = (
+      span: { attributes: { key: string; value: Record<string, unknown> }[] },
+      key: string,
+    ) => span.attributes.find((attribute) => attribute.key === key)?.value;
+
+    // One trace per run: every span of the run shares the run's trace id.
+    expect(new Set(spans.map((span) => span.traceId))).toHaveLength(1);
+
+    // Launches: the Lead step's delegation events exported as spans.
+    const launchSpans = spans.filter((span) =>
+      span.attributes.some(
+        (attribute) =>
+          attribute.key === 'langfuse.observation.metadata.event' &&
+          JSON.stringify(attribute.value).includes('lead.step.delegation-started'),
+      ),
+    );
+    expect(launchSpans).toHaveLength(2);
+
+    // Turns: one generation per Messages request, model and usage named.
+    const turnSpans = spans.filter((span) => span.name === 'lead-turn-model-call');
+    expect(turnSpans).toHaveLength(4);
+    for (const span of turnSpans) {
+      expect(attr(span, 'langfuse.observation.model.name')).toEqual({
+        stringValue: 'claude-sonnet-5-5',
+      });
+      expect(JSON.stringify(span.attributes)).toContain('usage_details');
+    }
+    // Tool calls: one event observation per executed call, named by code.
+    const toolSpans = spans.filter((span) => span.name === 'lead.launch.tool-call-completed');
+    expect(toolSpans).toHaveLength(2);
+    // Reviews: the wrapped reviewer exported as generations on the same trace.
+    const reviewSpans = spans.filter((span) => span.name === 'support-review-model-call');
+    expect(reviewSpans).toHaveLength(2);
+
+    // Safety: no key material, no absolute path, no model content.
+    const raw = bodies.join('\n');
+    expect(raw).not.toContain('test-only-dummy-key');
+    expect(raw).not.toContain('pk-lf-test');
+    expect(raw).not.toContain('sk-lf-test');
+    expect(raw).not.toContain(ws);
+    expect(raw).not.toContain(bundle);
+    expect(raw).not.toContain(ZONING_LINE);
+    expect(raw).not.toContain(ZONING_VALUE);
+    expect(raw).not.toContain('Research one site-dossier field');
+
+    // Content capture off by default: no generation carried an input side of
+    // prompt text (the content channel never delivered one).
+    for (const span of [...turnSpans, ...reviewSpans]) {
+      const input = attr(span, 'langfuse.observation.input');
+      expect(JSON.stringify(input)).not.toContain('systemPrompt');
+    }
+  });
+});
+
 describe('PB-069: a wiring error is not a spent budget', () => {
   it('refuses a run with no tool registered before anything is sent', async () => {
     const taskId = 'pb069-no-tools';
@@ -914,6 +1026,11 @@ describe('PB-069: one budget, each turn counted once', () => {
     const sums = sumTurns(prepared.runBudget);
     expect(end.figures.inputTokens).toBe(sums.inputTokens);
     expect(sums.inputTokens).toBe(1_500 * model.turns.length + 700 * 2);
+    // Code review fix: the plan's saved totals include the final review.
+    const plan = readLeadPlan(ws)!;
+    expect(plan.budget).toEqual(prepared.runBudget.budget.resumeState());
+    expect(plan.budget.totals.inputTokens).toBe(sums.inputTokens);
+    expect(plan.history.at(-1)!.changes[0]).toMatch(/^support review: 2 request\(s\), 1400 input/);
   });
 });
 

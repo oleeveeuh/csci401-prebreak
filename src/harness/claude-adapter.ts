@@ -62,6 +62,9 @@ import {
   type UsageSnapshot,
 } from './types.js';
 
+/** Dollar amounts kept to nine decimals, so repeated sums do not drift. */
+const roundUsd = (value: number): number => Math.round(value * 1e9) / 1e9;
+
 /**
  * The run-level budget the adapter reports to. PB-014's BudgetController
  * satisfies this structurally; the adapter does not import orchestration code.
@@ -280,6 +283,53 @@ const LoopLimits = z.strictObject({
   maxTotalCostUsd: z.number().positive(),
 });
 
+/**
+ * PB-074: one content-free observation of a tool-loop boundary, delivered to
+ * the runtime's optional `loopObserver`. Turn observations cover each
+ * Messages request of a launch (the whole conversation is one turn's input);
+ * tool-call observations cover each model-requested tool call, permission
+ * outcome included. Nothing here ever carries a prompt, a reply, or tool
+ * input — only names, counts, bytes, timing, and measured usage.
+ */
+export interface ClaudeLoopObservation {
+  kind: 'turn' | 'tool-call';
+  phase: 'started' | 'completed' | 'failed' | 'denied';
+  /** The launch role, as requested. */
+  role: string;
+  /** Echoed from the request's loopTag, when the caller set one. */
+  loopTag: string | undefined;
+  /** The launch's session id (generated before the first request). */
+  sessionId: string;
+  /** 1-based: the turn (kind 'turn') or the tool call (kind 'tool-call'). */
+  index: number;
+  /** kind 'turn' started: the whole request's UTF-8 bytes (system, tools, conversation). */
+  requestBytes?: number;
+  /** The model the launch runs on. */
+  model?: string;
+  /**
+   * kind 'turn' ended: the usage measured for that turn alone. A failed turn
+   * that was sent carries what the provider reported for it, and no token or
+   * cost fields (unknown, never zero) when it reported none; a turn refused
+   * before it was sent carries zero, since nothing was spent (code review fix).
+   */
+  usage?: UsageSnapshot;
+  /**
+   * kind 'turn' failed: everything the launch measured so far, the failed
+   * turn included. Its token and cost fields are absent when the failed turn
+   * was sent but reported no usage: the launch total is then unknown, as the
+   * run budget (which records the reservation) also treats it (code review fix).
+   */
+  launchUsage?: UsageSnapshot;
+  /** kind 'tool-call': the tool's registered name. */
+  tool?: string;
+  /** kind 'tool-call' ended: the call's wall-clock time. */
+  elapsedMs?: number;
+  /** kind 'tool-call' denied: the policy's denial reason. */
+  denialReason?: string;
+  /** kind 'turn' failed: the adapter's failure kind (never provider text). */
+  failureKind?: string;
+}
+
 /** Opt-in provider selection; existing DeepSeek entry points stay unchanged. */
 export function createClaudeRuntimeFromEnv(
   workspaceRoot: string,
@@ -304,6 +354,13 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
   private closed = false;
   private requests = 0;
   private reservedUsd = 0;
+  /**
+   * Reservations of requests sent but not yet charged to the run budget.
+   * The budget learns a request's cost only after its reply, so requests in
+   * flight together are subtracted from what the budget says remains: two
+   * concurrent launches cannot both spend the same allowance.
+   */
+  private inFlight = { costUsd: 0, tokens: 0 };
   private readonly active = new Set<AbortController>();
 
   constructor(
@@ -318,6 +375,12 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       beforeRequest?: (attempt: ClaudeAttempt) => void;
       /** The run budget (PB-014) to check before each request and record usage into after. */
       budget?: ClaudeUsageBudget;
+      /**
+       * PB-074: receives one content-free observation per tool-loop turn and
+       * per model-requested tool call. Unlike beforeRequest, an observer
+       * failure is swallowed: diagnostics never affect a paid run.
+       */
+      loopObserver?: (observation: ClaudeLoopObservation) => void;
     } = {},
   ) {
     this.config = ClaudeConfig.parse(options.config ?? {});
@@ -330,6 +393,14 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
   }
   get denials() {
     return this.permissions.denials;
+  }
+  /** Deliver one tool-loop observation; an observer failure is swallowed. */
+  private observeLoop(observation: ClaudeLoopObservation): void {
+    try {
+      this.options.loopObserver?.(observation);
+    } catch {
+      // Diagnostics are fail-open: a broken observer never affects the run.
+    }
   }
   /**
    * `reservedCostUsd` is what counts against `maxTotalCostUsd`: each settled
@@ -526,6 +597,26 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       elapsedMs: Math.max(0, Date.now() - startedAt),
       estimatedCostUsd: totals.estimatedCostUsd,
     });
+    // (code review fix) What the launch has measured once a failed turn's own
+    // usage is added. A turn sent without reported usage leaves the launch's
+    // tokens and cost unknown: they are omitted rather than reported as the
+    // earlier turns alone, which would count the failed turn as zero.
+    const launchUsageWith = (failedTurn: UsageSnapshot | undefined): UsageSnapshot => {
+      const soFar = usageSoFar();
+      if (
+        failedTurn?.inputTokens === undefined ||
+        failedTurn.outputTokens === undefined ||
+        failedTurn.estimatedCostUsd === undefined
+      ) {
+        return { toolCalls: soFar.toolCalls, elapsedMs: soFar.elapsedMs };
+      }
+      return {
+        ...soFar,
+        inputTokens: soFar.inputTokens! + failedTurn.inputTokens,
+        outputTokens: soFar.outputTokens! + failedTurn.outputTokens,
+        estimatedCostUsd: soFar.estimatedCostUsd! + failedTurn.estimatedCostUsd,
+      };
+    };
     const stopForLimit = (what: string): ClaudeRequestError =>
       new ClaudeRequestError(
         `Claude tool loop stopped at its per-launch ${what}; the usage spent so far is recorded; no retry`,
@@ -546,51 +637,166 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         throw stopForLimit(`total-token limit of ${limits.maxTotalTokens}`);
       if (totals.estimatedCostUsd >= limits.maxTotalCostUsd)
         throw stopForLimit(`cost limit of $${limits.maxTotalCostUsd}`);
+      // The next turn must fit what the launch has left at its reservation,
+      // not only start under the limit: a turn may cost up to its reservation.
+      const inputBasis = JSON.stringify(messages) + JSON.stringify(tools);
+      const nextReserve = claudeRequestEstimate(model, request.systemPrompt, inputBasis, maxTokens);
+      const nextTokens = claudeReservedTokens(request.systemPrompt, inputBasis, maxTokens);
+      if (totals.estimatedCostUsd + nextReserve > limits.maxTotalCostUsd)
+        throw stopForLimit(
+          `cost limit of $${limits.maxTotalCostUsd}: the next turn reserves $${roundUsd(nextReserve)} and $${roundUsd(totals.estimatedCostUsd)} is spent`,
+        );
+      if (
+        totals.inputTokens +
+          totals.outputTokens +
+          nextTokens.inputTokens +
+          nextTokens.outputTokens >
+        limits.maxTotalTokens
+      )
+        throw stopForLimit(
+          `total-token limit of ${limits.maxTotalTokens}: the next turn reserves ${nextTokens.inputTokens + nextTokens.outputTokens} tokens`,
+        );
 
-      const { message, usage, rawContent } = await this.requestTurn({
-        model,
-        maxTokens,
-        elapsedLimit: remainingMs,
-        systemPrompt: request.systemPrompt,
-        // The input cap is checked before EVERY turn over the whole
-        // conversation (system, tools, and all messages so far); an
-        // overflowing conversation is refused, never truncated (PB-062).
-        // The system prompt itself is counted once, by requestTurn.
-        inputBasis: JSON.stringify(messages) + JSON.stringify(tools),
-        messages,
-        tools,
-        accept: (reply, ctx) => {
-          if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
-          if (
-            !reply.content.every((block) =>
-              ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(block.type),
+      // PB-074: the turn's input bytes, computed only for the observer (the
+      // same three strings requestTurn caps and reserves on).
+      if (this.options.loopObserver !== undefined) {
+        this.observeLoop({
+          kind: 'turn',
+          phase: 'started',
+          role: request.role,
+          loopTag: request.loopTag,
+          sessionId,
+          index: turns + 1,
+          requestBytes: Buffer.byteLength(
+            request.systemPrompt + JSON.stringify(messages) + JSON.stringify(tools),
+            'utf8',
+          ),
+          model,
+        });
+      }
+      let turnUsage: UsageSnapshot | undefined;
+      let message: z.infer<typeof Message>;
+      let rawContent: unknown;
+      const turnStartedAt = Date.now();
+      try {
+        const turn = await this.requestTurn({
+          model,
+          maxTokens,
+          elapsedLimit: remainingMs,
+          systemPrompt: request.systemPrompt,
+          // The input cap is checked before EVERY turn over the whole
+          // conversation (system, tools, and all messages so far); an
+          // overflowing conversation is refused, never truncated (PB-062).
+          // The system prompt itself is counted once, by requestTurn.
+          inputBasis,
+          messages,
+          tools,
+          accept: (reply, ctx) => {
+            if (ctx.aborted || ctx.overTime) return 'incomplete-or-unexpected';
+            if (
+              !reply.content.every((block) =>
+                ['text', 'thinking', 'redacted_thinking', 'tool_use'].includes(block.type),
+              )
             )
-          )
+              return 'incomplete-or-unexpected';
+            if (reply.stop_reason === 'end_turn') {
+              if (reply.content.some((block) => block.type === 'tool_use'))
+                return 'incomplete-or-unexpected';
+              const finalText = reply.content
+                .filter((block) => block.type === 'text')
+                .map((block) => block.text ?? '')
+                .join('');
+              if (!finalText.trim()) return 'output';
+              return undefined;
+            }
+            if (reply.stop_reason === 'tool_use') {
+              if (!reply.content.some((block) => block.type === 'tool_use'))
+                return 'incomplete-or-unexpected';
+              return undefined;
+            }
             return 'incomplete-or-unexpected';
-          if (reply.stop_reason === 'end_turn') {
-            if (reply.content.some((block) => block.type === 'tool_use'))
-              return 'incomplete-or-unexpected';
-            const finalText = reply.content
-              .filter((block) => block.type === 'text')
-              .map((block) => block.text ?? '')
-              .join('');
-            if (!finalText.trim()) return 'output';
-            return undefined;
-          }
-          if (reply.stop_reason === 'tool_use') {
-            if (!reply.content.some((block) => block.type === 'tool_use'))
-              return 'incomplete-or-unexpected';
-            return undefined;
-          }
-          return 'incomplete-or-unexpected';
-        },
+          },
+        });
+        message = turn.message;
+        rawContent = turn.rawContent;
+        turnUsage = turn.usage;
+        turns += 1;
+        // requestTurn only returns a turn whose measured usage is complete, so
+        // the totals are exactly the sum of the turns.
+        totals.inputTokens += turnUsage!.inputTokens ?? 0;
+        totals.outputTokens += turnUsage!.outputTokens ?? 0;
+        totals.estimatedCostUsd += turnUsage!.estimatedCostUsd ?? 0;
+      } catch (cause) {
+        // (code review fix) requestTurn wraps every failure after the request
+        // was sent in a ClaudeRequestError carrying the provider's measured
+        // usage, if any. Anything else (closed runtime, input cap, budget
+        // refusal, beforeRequest) was refused before sending: nothing spent.
+        const sent = cause instanceof ClaudeRequestError;
+        const turnElapsedMs = Math.max(0, Date.now() - turnStartedAt);
+        const failedTurnUsage: UsageSnapshot = sent
+          ? (cause.usage ?? { toolCalls: 0, elapsedMs: turnElapsedMs })
+          : {
+              inputTokens: 0,
+              outputTokens: 0,
+              toolCalls: 0,
+              elapsedMs: turnElapsedMs,
+              estimatedCostUsd: 0,
+            };
+        const launchUsage = launchUsageWith(failedTurnUsage);
+        // PB-074: the turn failed; the observation carries the failure kind,
+        // the turn's own usage (as a completed turn does, so a per-turn sink
+        // never counts earlier turns twice), and the launch's usage so far;
+        // never the provider's text.
+        this.observeLoop({
+          kind: 'turn',
+          phase: 'failed',
+          role: request.role,
+          loopTag: request.loopTag,
+          sessionId,
+          index: turns + 1,
+          model,
+          failureKind:
+            cause instanceof HarnessRuntimeError
+              ? cause.kind
+              : cause instanceof Error && cause.message === DEADLINE_PASSED
+                ? 'timeout'
+                : 'subagent-failed',
+          usage: failedTurnUsage,
+          launchUsage,
+        });
+        // A run-budget refusal after earlier turns were sent is not a launch
+        // that sent nothing: it carries what the launch already spent, so the
+        // caller counts the attempt instead of undoing it.
+        if (cause instanceof RunBudgetRefusal && turns > 0 && cause.usageSoFar === undefined) {
+          throw new RunBudgetRefusal(
+            `${cause.message}; ${turns} earlier ${turns === 1 ? 'turn was' : 'turns were'} already sent in this launch`,
+            sessionId,
+            usageSoFar(),
+          );
+        }
+        // (code review fix) A failed launch reports the launch's usage, not
+        // only the failed request's: the earlier turns were spent too.
+        if (sent) {
+          throw new ClaudeRequestError(
+            cause.message,
+            cause.reservedCostUsd,
+            launchUsage,
+            cause.kind,
+            cause.httpStatus,
+          );
+        }
+        throw cause;
+      }
+      this.observeLoop({
+        kind: 'turn',
+        phase: 'completed',
+        role: request.role,
+        loopTag: request.loopTag,
+        sessionId,
+        index: turns,
+        model,
+        ...(turnUsage !== undefined ? { usage: turnUsage } : {}),
       });
-      turns += 1;
-      // requestTurn only returns a turn whose measured usage is complete, so
-      // the totals are exactly the sum of the turns.
-      totals.inputTokens += usage!.inputTokens ?? 0;
-      totals.outputTokens += usage!.outputTokens ?? 0;
-      totals.estimatedCostUsd += usage!.estimatedCostUsd ?? 0;
 
       if (message.stop_reason === 'end_turn') {
         const finalText = message.content
@@ -644,6 +850,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
             allowlisted,
             deadline,
             stopForDeadline,
+            index: totals.toolCalls,
+            loopTag: request.loopTag,
           }),
         );
       }
@@ -670,8 +878,35 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     deadline: number;
     /** Builds the deadline-stop error with the usage spent so far. */
     stopForDeadline: () => ClaudeRequestError;
+    /** PB-074: the 1-based tool-call index within the launch. */
+    index: number;
+    loopTag: string | undefined;
   }): Promise<unknown> {
     const { role, sessionId, call } = args;
+    const observedAt = Date.now();
+    /** One ending observation; never carries the tool's input or result. */
+    const observed = (phase: 'completed' | 'failed' | 'denied', denialReason?: string): void => {
+      this.observeLoop({
+        kind: 'tool-call',
+        phase,
+        role,
+        loopTag: args.loopTag,
+        sessionId,
+        index: args.index,
+        tool: call.name,
+        elapsedMs: Math.max(0, Date.now() - observedAt),
+        ...(denialReason !== undefined ? { denialReason } : {}),
+      });
+    };
+    this.observeLoop({
+      kind: 'tool-call',
+      phase: 'started',
+      role,
+      loopTag: args.loopTag,
+      sessionId,
+      index: args.index,
+      tool: call.name,
+    });
     const errorResult = (text: string): unknown => ({
       type: 'tool_result',
       tool_use_id: call.id,
@@ -684,6 +919,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       reason: DenialReason,
       category: ToolMutabilityClass | 'unknown',
     ): string => {
+      observed('denied', reason);
       try {
         this.permissions.deny(role, call.name, reason, category, sessionId);
       } catch (error) {
@@ -702,10 +938,12 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     }
     const tool = args.byName.get(call.name);
     if (tool?.execute === undefined) {
+      observed('failed');
       return errorResult(`tool "${call.name}" is not executable in this runtime`);
     }
     const parsedInput = tool.inputSchema.safeParse(call.input);
     if (!parsedInput.success) {
+      observed('failed');
       return errorResult(`tool "${call.name}" input failed schema validation`);
     }
     let output: unknown;
@@ -717,6 +955,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         args.deadline,
       );
     } catch (cause) {
+      observed('failed');
       if (cause instanceof Error && cause.message === DEADLINE_PASSED) throw args.stopForDeadline();
       // Fixed text: a tool's error text is not model-facing.
       return errorResult(`tool "${call.name}" execution failed`);
@@ -725,8 +964,10 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     try {
       content = JSON.stringify(output ?? null);
     } catch {
+      observed('failed');
       return errorResult(`tool "${call.name}" returned a result that cannot be serialized`);
     }
+    observed('completed');
     return { type: 'tool_result', tool_use_id: call.id, content };
   }
 
@@ -791,8 +1032,8 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
       const remaining = this.options.budget.remaining();
       elapsedLimit = Math.min(elapsedLimit, Math.floor(remaining.maxElapsedMs));
       if (
-        remaining.maxEstimatedCostUsd < reserve ||
-        remaining.maxTokens < reserved.inputTokens + reserved.outputTokens ||
+        remaining.maxEstimatedCostUsd - this.inFlight.costUsd < reserve ||
+        remaining.maxTokens - this.inFlight.tokens < reserved.inputTokens + reserved.outputTokens ||
         elapsedLimit <= 0
       ) {
         throw new RunBudgetRefusal(
@@ -820,6 +1061,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     });
     this.requests += 1;
     this.reservedUsd += reserve;
+    const inFlightTokens = reserved.inputTokens + reserved.outputTokens;
+    this.inFlight = {
+      costUsd: roundUsd(this.inFlight.costUsd + reserve),
+      tokens: this.inFlight.tokens + inFlightTokens,
+    };
     const startedAt = Date.now();
     const controller = new AbortController();
     this.active.add(controller);
@@ -931,6 +1177,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     } finally {
       clearTimeout(timeout);
       this.active.delete(controller);
+      // Released as the budget is charged, just below.
+      this.inFlight = {
+        costUsd: Math.max(0, roundUsd(this.inFlight.costUsd - reserve)),
+        tokens: Math.max(0, this.inFlight.tokens - inFlightTokens),
+      };
     }
     // Whatever happened, the run budget learns what this request cost.
     const budgetError = this.recordInBudget(usage, reserve, reserved, startedAt);

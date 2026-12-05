@@ -63,6 +63,24 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(new TextDecoder().decode(captured[0]!.bytes)).toBe('<html>zoning</html>');
   });
 
+  it('review fix: reads a legacy-encoded HTML page as its encoding', async () => {
+    const server = await startLoopback({
+      '/legacy': {
+        headers: { 'content-type': 'text/html; charset=windows-1252' },
+        body: Uint8Array.from(
+          [...'<html><p>Zone r\u00e9sidentielle \u2013 20 ft</p></html>'].map((c) =>
+            c === '\u2013' ? 0x96 : c.charCodeAt(0),
+          ),
+        ),
+      },
+    });
+    servers.push(server);
+    const { run } = tool();
+    const result = (await run({ url: `${server.url}/legacy` })) as { text: string };
+    expect(result.text).toContain('Zone résidentielle – 20 ft');
+    expect(result.text).not.toContain('\uFFFD');
+  });
+
   it('accepts JSON and captures it', async () => {
     const server = await startLoopback({
       '/data.json': { headers: { 'content-type': 'application/json' }, body: '{"a":1}' },

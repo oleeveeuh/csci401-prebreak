@@ -15,7 +15,7 @@
  */
 import { z } from 'zod';
 import { Id, IsoDate } from './project-input.js';
-import { isKnownFieldId } from './field-catalog.js';
+import { getField, isKnownFieldId } from './field-catalog.js';
 import { FindingValue } from './finding.js';
 
 const Text = (max: number) => z.string().trim().min(1).max(max);
@@ -63,7 +63,39 @@ export const ReferenceEntry = z
         path: ['fieldId'],
         message: `${entry.fieldId} is not in the catalog`,
       });
+    // A value of the wrong kind can never agree with the run, so it would
+    // score every answer as wrong instead of flagging the reference (code
+    // review fix).
+    const kind = getField(entry.fieldId)?.valueKind;
+    entry.values.forEach((value, index) => {
+      if (kind !== undefined && value.kind !== kind)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['values', index, 'kind'],
+          message: `${entry.fieldId} takes ${kind} values, not ${value.kind}`,
+        });
+    });
+    // Competing values must compete: ["A", "A"] is one value, and any run
+    // reporting A would match the whole conflict.
+    if (entry.outcome === 'conflicting') {
+      const distinct = new Set(entry.values.map((value) => canonicalValue(value)));
+      if (distinct.size < 2)
+        ctx.addIssue({
+          code: 'custom',
+          path: ['values'],
+          message: 'a conflicting entry needs at least 2 different values',
+        });
+    }
   });
+
+/** A value's identity for duplicate checks: text and lists ignore case and spacing. */
+function canonicalValue(value: FindingValue): string {
+  const norm = (text: string) => text.trim().replace(/\s+/gu, ' ').toLowerCase();
+  if (value.kind === 'text') return `text:${norm(value.value)}`;
+  if (value.kind === 'list')
+    return `list:${JSON.stringify([...new Set(value.value.map(norm))].sort())}`;
+  return `${value.kind}:${JSON.stringify(value.value)}`;
+}
 export type ReferenceEntry = z.infer<typeof ReferenceEntry>;
 
 /** `run-reference-1`: one reference for one case. */

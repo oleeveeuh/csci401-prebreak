@@ -27,6 +27,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { resolve, sep } from 'node:path';
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
+import { decodeTextBytes } from '../documents/text-decoding.js';
 import { PdfPageReply, selectPdfPage, type CapturedPdfReader } from '../documents/captured-pdf.js';
 import {
   DEFAULT_WINDOW_BYTES,
@@ -158,7 +159,10 @@ export function makeReadWorkspaceTool(
       'text is ONE window of the file, each line written as "<line number><TAB><line>"; ' +
       'window gives totalLines, totalBytes, and next (the startLine/startChar to ' +
       'pass for the next window, null at the end). Pass find to jump to the first ' +
-      'line containing a phrase (window.matchLines lists lines that contain it). ' +
+      'line containing a phrase, case-insensitive and within one line ' +
+      '(window.matchLines lists lines that contain it); the window shows the ' +
+      'match, starting inside a long line at window.startChar if needed, or ' +
+      'window.note says why it cannot. ' +
       'Quote a line without its number and tab. A PDF captured by web_fetch ' +
       '(research/captured/<sha256>.pdf) is read by page: pass page (default: the ' +
       'first page with text), or find to jump to the first page containing a ' +
@@ -254,7 +258,8 @@ export function makeReadWorkspaceTool(
       void _path;
       void _page;
       return fitWindowedReply(
-        new TextDecoder('utf-8').decode(bytes),
+        // The rule extraction uses too, so a quoted passage matches.
+        decodeTextBytes(bytes)?.text ?? new TextDecoder('utf-8').decode(bytes),
         windowRequest,
         {
           windowBytes,
