@@ -36,6 +36,7 @@ import {
 import { RequestId } from '../schemas/research-request.js';
 import { parseAreaToAcres, parseNumberText } from '../calculations/units.js';
 import { getField } from '../schemas/field-catalog.js';
+import { canonicalApn, jurisdictionKey, sameJurisdiction } from '../schemas/place-identity.js';
 import {
   artifactHash,
   canonicalJson,
@@ -399,6 +400,11 @@ function buildFactAndEvidence(
  * - number fields: compare numerically so "2.30" == "2.3" and "1,200" == "1200"
  *   (text that is not a whole number compares as trimmed lowercase text)
  * - date fields:   compare exact strings — assessor dates must be identical
+ * - parcel.apn:     separators and case ignored ("0123-456-789" == "0123456789"),
+ *   leading zeros kept (see canonicalApn) (code review fix)
+ * - parcel.county / parcel.city: "County of Fresno" == "Fresno County" ==
+ *   "Fresno Co.", "City of Sanger" == "Sanger" (see jurisdictionIdentity)
+ *   (code review fix)
  * - all others:    trim whitespace and lowercase (catches "Smith" vs "SMITH ")
  *
  * For field IDs not in the catalog the fallback is trim+lowercase, which is
@@ -407,6 +413,9 @@ function buildFactAndEvidence(
  */
 function canonicalizeForConflict(fieldId: string, value: string): string {
   const field = getField(fieldId);
+  if (fieldId === 'parcel.apn') return canonicalApn(value);
+  if (fieldId === 'parcel.county') return jurisdictionKey(value, 'county');
+  if (fieldId === 'parcel.city') return jurisdictionKey(value, 'city');
   if (fieldId === 'parcel.gross_acres') {
     const acres = parseAreaToAcres(value);
     if (acres !== null) return String(acres);
@@ -508,7 +517,11 @@ function matchesPb024(fieldId: string, assessorValue: string, pb024Value: string
     return assessorValue.slice(0, 5) === pb024Value.slice(0, 5);
   }
   if (fieldId === 'parcel.city') {
-    return assessorValue.trim().toLowerCase() === pb024Value.trim().toLowerCase();
+    // "City of Sanger" on the roll is PB-024's "Sanger" (code review fix).
+    return sameJurisdiction(
+      { name: assessorValue, level: 'city' },
+      { name: pb024Value, level: 'city' },
+    );
   }
   if (fieldId === 'parcel.state') {
     const a = toStateCode(assessorValue);

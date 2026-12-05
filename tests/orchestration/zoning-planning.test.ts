@@ -543,6 +543,90 @@ describe('PB-028 ⑤ tied to correct parcel and jurisdiction', () => {
     }
   });
 
+  // Code review fix: the same parcel or jurisdiction spelled differently.
+  function oneSourceResolver(
+    echoApn: string,
+    jurisdiction: { name: string; level: 'city' | 'county' | 'other' },
+    fieldId = 'land_use.base_zoning_code',
+  ): ZoningPlanningResolver {
+    return {
+      name: 'spelling-test',
+      version: '1',
+      resolve: async () => ({
+        kind: 'found',
+        echoApn,
+        echoAddress: null,
+        sources: [
+          {
+            citation: 'Src (fictional)',
+            publisher: 'Example Planning',
+            authority: 'municipal-code',
+            jurisdiction,
+            outputSource: { sourceType: 'zoning', title: 'Zoning', locator: 'l', primary: true },
+          },
+        ],
+        fields: { [fieldId]: [{ value: 'R-1', sourceIndex: 0, supportingPassage: 'Zone R-1.' }] },
+      }),
+    };
+  }
+
+  it('accepts an echoed APN with other separators; refuses a dropped leading zero', async () => {
+    const city = { name: 'City of Example', level: 'city' as const };
+    for (const [taskId, echo, kind] of [
+      ['z-apn-dots', '0123.456.789', 'found'],
+      ['z-apn-shift', '012-345-6789', 'found'],
+      ['z-apn-zero', '123-456-789', 'wrong-jurisdiction'],
+    ] as const) {
+      const ws = buildWorkspace(taskId);
+      const loc = await setupLocation(ws, taskId);
+      const out = await lookupZoningPlanning(
+        ws,
+        taskId,
+        defaultOptions(loc, oneSourceResolver(echo, city)),
+      );
+      expect(out.result.kind, echo).toBe(kind);
+    }
+  });
+
+  it('accepts "County of Example" / "Example Co." for the county aspect "Example County"', async () => {
+    for (const [taskId, name] of [
+      ['z-county-of', 'County of Example'],
+      ['z-county-co', 'Example Co.'],
+    ] as const) {
+      const ws = buildWorkspace(taskId);
+      const loc = await setupLocation(ws, taskId);
+      const out = await lookupZoningPlanning(
+        ws,
+        taskId,
+        defaultOptions(
+          loc,
+          oneSourceResolver('0123-456-789', { name, level: 'county' }, ASSESSOR_ZONING_FIELD),
+        ),
+      );
+      expect(out.result.kind).toBe('found');
+      expect(
+        out.proposals.evidence.map((e) => e.subjectId),
+        name,
+      ).toContain(ASSESSOR_ZONING_FIELD);
+    }
+  });
+
+  it('refuses a county-level source named like the city permitting jurisdiction', async () => {
+    const ws = buildWorkspace('z-county-named-city');
+    const loc = await setupLocation(ws, 'z-county-named-city');
+    const out = await lookupZoningPlanning(
+      ws,
+      'z-county-named-city',
+      defaultOptions(loc, oneSourceResolver('0123-456-789', { name: 'Example', level: 'county' })),
+    );
+    expect(out.result.kind).toBe('found');
+    expect(out.proposals.evidence).toHaveLength(0);
+    if (out.result.kind !== 'found') return;
+    expect(out.result.rejectedCandidates.map((r) => r.fieldId)).toEqual([
+      'land_use.base_zoning_code',
+    ]);
+  });
+
   it('publishes unavailable artifact when permittingJurisdiction not resolved', async () => {
     const ws = buildWorkspace('z-no-jurisdiction');
     // Use unavailable mode in jurisdiction resolver so permittingJurisdiction is unresolved

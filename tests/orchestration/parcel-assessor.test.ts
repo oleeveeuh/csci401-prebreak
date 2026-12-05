@@ -795,6 +795,69 @@ describe('lookupParcelAssessor — conflict value normalization', () => {
     );
     expect(conflict).toBeDefined();
   });
+
+  // Code review fix: one APN or jurisdiction spelled two ways is not a conflict.
+  async function conflictOn(taskId: string, fieldId: string, a: string, b: string) {
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver(fieldId, a, b),
+      locationPath,
+      ...CLOCK,
+    });
+    return outcome.proposals.conflicts.find((c) => c.subjectId === fieldId);
+  }
+
+  it('parcel.apn: separator style and case are not a conflict', async () => {
+    expect(await conflictOn('pa-apn-dots', 'parcel.apn', '0123-456-789', '0123.456.789')).toBe(
+      undefined,
+    );
+    expect(await conflictOn('pa-apn-shift', 'parcel.apn', '0123 456 789', '012-345-6789')).toBe(
+      undefined,
+    );
+  });
+
+  it('parcel.apn: a dropped leading zero or a different digit is still a conflict', async () => {
+    expect(await conflictOn('pa-apn-zero', 'parcel.apn', '0123456789', '123456789')).toBeDefined();
+    expect(
+      await conflictOn('pa-apn-diff', 'parcel.apn', '0123-456-789', '0123-456-788'),
+    ).toBeDefined();
+  });
+
+  it('parcel.county: "County of Fresno" and "Fresno Co." are not a conflict', async () => {
+    expect(
+      await conflictOn('pa-county-of', 'parcel.county', 'County of Fresno', 'fresno county, ca'),
+    ).toBeUndefined();
+    expect(
+      await conflictOn('pa-county-co', 'parcel.county', 'Fresno Co.', 'Fresno County'),
+    ).toBeUndefined();
+    expect(
+      await conflictOn('pa-county-diff', 'parcel.county', 'Fresno County', 'Tulare County'),
+    ).toBeDefined();
+  });
+
+  it('parcel.city: "City of Fresno" equals "Fresno" but not "Fresno County"', async () => {
+    expect(
+      await conflictOn('pa-city-of', 'parcel.city', 'City of Fresno', 'Fresno'),
+    ).toBeUndefined();
+    expect(
+      await conflictOn('pa-city-county', 'parcel.city', 'Fresno', 'Fresno County'),
+    ).toBeDefined();
+  });
+
+  it('parcel.city: "City of Example" on the roll matches PB-024\'s "Example"', async () => {
+    const taskId = 'pa-city-crosscheck';
+    const ws = buildWorkspace(taskId);
+    const locationPath = await runLocation(ws, taskId);
+    const outcome = await lookupParcelAssessor(ws, taskId, {
+      resolver: twoSourceResolver('parcel.city', 'City of Example', 'EXAMPLE'),
+      locationPath,
+      ...CLOCK,
+    });
+    expect(outcome.result.kind).toBe('found');
+    if (outcome.result.kind !== 'found') return;
+    expect(outcome.result.conflicts.filter((c) => c.fieldId === 'parcel.city')).toEqual([]);
+  });
 });
 
 // ─── Review-fix regressions (RishiSujit review on #39) ───────────────────────

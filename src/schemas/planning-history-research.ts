@@ -31,6 +31,7 @@ import { OpenQuestion } from './evidence.js';
 import { IsoDate, Jurisdiction } from './project-input.js';
 import { RequestId } from './research-request.js';
 import type { ResearchTask } from './research-packet.js';
+import { sameJurisdiction } from './place-identity.js';
 import { BudgetLimits } from './run-record.js';
 import { ExistingEvidenceContext, SubjectContext } from './site-parcel-research.js';
 
@@ -437,14 +438,6 @@ export type PlanningHistoryAssignment = z.infer<typeof PlanningHistoryAssignment
 /** Whitespace/punctuation-insensitive case-reference key (PB-030's own rule). */
 export const normalizeCaseRefKey = (caseRef: string): string =>
   caseRef.replace(/[^a-z0-9]/gi, '').toUpperCase();
-
-/** City/county-of-prefix-insensitive jurisdiction name (PB-028/PB-030's rule). */
-export const normalizeJurisdictionName = (name: string): string =>
-  name
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/^(city|town|county)\s+of\s+/i, '');
 
 /** The key one case record is filed under: normalized case reference + source index. */
 export const historyCaseKey = (caseRef: string, sourceIndex: number): string =>
@@ -987,8 +980,9 @@ export function validatePlanningHistoryResearchResult(
       criteria !== null &&
       criteria.jurisdictions !== undefined &&
       !criteria.jurisdictions.some(
-        (name) =>
-          normalizeJurisdictionName(name) === normalizeJurisdictionName(record.jurisdiction.name),
+        // The shared rule (code review fix): "Fresno County" is the record's
+        // "County of Fresno", but never a city of the same name.
+        (name) => sameJurisdiction(name, record.jurisdiction),
       )
     ) {
       issues.push(

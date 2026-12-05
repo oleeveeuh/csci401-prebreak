@@ -110,7 +110,7 @@ other evidence completes it.
 | Resolver throws                                                                                          | Publish `unavailable` (reason = error message)                             |
 | Resolver output fails validation (incl. a `sourceIndex` with no source, or an outcome without a passage) | Publish `unavailable`                                                      |
 | Resolver returns `not-found` / `unavailable` / `ambiguous`                                               | Publish the same kind; empty proposals                                     |
-| APN supplied and `echoApn` is null or differs (dashes/spaces ignored)                                    | Publish `wrong-jurisdiction`; empty proposals                              |
+| APN supplied and `echoApn` is null or differs (separators/case ignored)                                  | Publish `wrong-jurisdiction`; empty proposals                              |
 | Address only and `echoAddress` is null or differs after `normalizeAddressLine`                           | Publish `wrong-jurisdiction`; empty proposals                              |
 | Record field not in `history.*`, or not requested                                                        | `outOfScope`                                                               |
 | City/county source matches neither the permitting jurisdiction nor the county                            | Record goes to `rejected`; not proposed                                    |
@@ -186,5 +186,8 @@ no APN exercises the address echo. Tests are in
   not representable and were never requested.
 - The stage doesn't choose comparables. Picking which projects are relevant is
   PB-036's job; the resolver's `maxResults` is only an upper bound.
-- City and county name checks reuse PB-028's normalization (it strips
-  "City of", "Town of", and "County of" prefixes). It doesn't recognize aliases.
+- City and county name checks use the shared `sameJurisdiction` rule
+  described in [zoning-planning.md](zoning-planning.md#jurisdiction-validation-per-source):
+  "County of Fresno", "Fresno County", "Fresno Co.", and "fresno county, ca"
+  match; a city and a county of the same name don't. It doesn't recognize
+  other aliases.

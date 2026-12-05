@@ -437,6 +437,20 @@ describe('validatePlanningHistoryResearchResult', () => {
       ),
     ).toThrow();
 
+    // Code review fix: a criteria spelling of the same city is not "outside";
+    // a county of the same name is.
+    const spelled = (jurisdictions: string[]) => () =>
+      validatePlanningHistoryResearchResult(
+        withSelection,
+        support({
+          comparables: new Map([[historyCaseKey('DR-2021-117', 4), COMPARABLE]]),
+          assignment: assignment({ comparableCriteria: { maxCount: 5, jurisdictions } }),
+        }),
+      );
+    expect(spelled(['neighborton, ca'])).not.toThrow();
+    expect(spelled(['City of Neighborton'])).not.toThrow();
+    expect(spelled(['Neighborton County'])).toThrow(/outside the assignment/);
+
     // No criteria at all: no comparables.
     expect(() => validatePlanningHistoryResearchResult(withSelection, support())).toThrow(
       /comparableCriteria is null/,

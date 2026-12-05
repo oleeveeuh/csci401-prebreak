@@ -73,6 +73,19 @@ Numbers are read whole, never by their leading digits (code review fix;
   (`parseNumberText`: `"1,200"` equals `"1200"`, `"2.30"` equals `"2.3"`);
   `parcel.gross_acres` compares in acres, so `"0.5"` equals `"21,780 sq ft"`.
   Text that is not a whole number compares as trimmed lowercase text.
+- `parcel.apn` compares by `canonicalApn` (`src/schemas/place-identity.ts`,
+  code review fix): separators and case are ignored, so `"0123-456-789"`,
+  `"0123456789"`, `"0123 456 789"`, and `"012-345-6789"` are not a conflict.
+  Leading zeros are kept (`"0123456789"` and `"123456789"` still conflict):
+  they are book-number digits in fixed-width APN schemes, so dropping them
+  could merge two parcels.
+- `parcel.county` and `parcel.city` compare by the shared jurisdiction rule
+  (see [zoning-planning.md](zoning-planning.md#jurisdiction-validation-per-source)):
+  `"Fresno County"`, `"County of Fresno"`, `"Fresno Co."`, and
+  `"fresno county, ca"` agree, and the PB-024 `parcel.city` cross-check
+  accepts `"City of Sanger"` for `"Sanger"`. A value labeled as the other
+  level (`"Fresno County"` as a city) still conflicts.
+- Stored values are never rewritten; only the comparison is canonical.
 - A repeated row (same source, same value) is one evidence item, and a
   conflict description quotes each value up to 200 characters, within the
   record's 4096-character limit.

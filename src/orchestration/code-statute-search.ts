@@ -40,6 +40,7 @@ import {
   SourceRecord,
 } from '../schemas/evidence.js';
 import { RequestId } from '../schemas/research-request.js';
+import { jurisdictionKey, sameJurisdiction } from '../schemas/place-identity.js';
 import { getField, type AuthorityLevel } from '../schemas/field-catalog.js';
 import {
   artifactHash,
@@ -298,15 +299,6 @@ function emptyProposals(taskId: string): CodeStatuteProposals {
   return { taskId, sources: [], facts: [], evidence: [], exportSources: [] };
 }
 
-// Same rule as PB-028's private helper, so both stages compare names alike.
-function normalizeJurisdictionName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/^(city|town|county)\s+of\s+/i, '');
-}
-
 // "Sec. 17.20.040.A" and "Section 17.20.040(A)" are the same pin cite.
 function normalizeLocator(locator: string): string {
   return locator
@@ -368,13 +360,15 @@ function checkSource(
     return `state source "${name}" does not match the subject's state "${query.state ?? '(unknown)'}"`;
   }
   if (level !== 'city' && level !== 'county') return null;
+  // The same shared rule as PB-028, levels included: "Fresno Co." is the
+  // county aspect "Fresno", but never the city of Fresno (code review fix).
   const accepted = [
     ...[permitting, county]
       .filter((a): a is AspectResolution => a?.outcome === 'resolved' && a.value !== null)
-      .map((a) => a.value!),
-    ...query.relatedJurisdictions.map((r) => r.name),
-  ].map(normalizeJurisdictionName);
-  if (accepted.includes(normalizeJurisdictionName(name))) return null;
+      .map((a) => ({ name: a.value!, level: a.aspect === 'county' ? 'county' : a.level })),
+    ...query.relatedJurisdictions,
+  ];
+  if (accepted.some((ref) => sameJurisdiction(spec.jurisdiction, ref))) return null;
   return (
     `source jurisdiction "${name}" (${level}) is not the permitting jurisdiction, ` +
     `the county, or a related jurisdiction the caller named`
@@ -650,7 +644,7 @@ function findTextDisagreements(
   for (const entry of provisions) {
     if (entry.provision.status !== 'current') continue;
     const spec = specs[entry.provision.sourceIndex]!;
-    const key = `${normalizeJurisdictionName(spec.jurisdiction.name)}\u0000${normalizeLocator(entry.provision.locator)}`;
+    const key = `${jurisdictionKey(spec.jurisdiction.name, spec.jurisdiction.level)}\u0000${normalizeLocator(entry.provision.locator)}`;
     groups.set(key, [...(groups.get(key) ?? []), entry]);
   }
   const disagreements: FoundResult['textDisagreements'] = [];
