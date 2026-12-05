@@ -86,6 +86,22 @@ describe('document extraction', () => {
       });
     }
   });
+  it('review fix: extracts a legacy-encoded HTML page instead of calling it corrupt', async () => {
+    const page = Buffer.from(
+      [...'<!DOCTYPE html>\n<p>Front setback: 20 ft (r\u00e9sidentiel)</p>'].map((c) =>
+        c.charCodeAt(0),
+      ),
+    );
+    const { entry, bundle } = setup('page.txt', page);
+    const result = await extractDocument(entry, bundle);
+    expect(result).toMatchObject({
+      status: 'success',
+      method: { name: 'charset-lines', version: '1:windows-1252' },
+    });
+    expect(result.segments.map((s) => s.text)).toContain(
+      '<p>Front setback: 20 ft (résidentiel)</p>',
+    );
+  });
   it('detects changed bytes under the original manifest hash', async () => {
     const { entry, bundle } = setup('change.txt', 'old');
     writeFileSync(join(bundle, 'change.txt'), 'new');
