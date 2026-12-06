@@ -1,0 +1,44 @@
+# Prebreak — Deliverable 7: Final Handoff
+
+Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit · CSCI 401 Fall 2026 · Project 2
+
+> Shared submission page. Every D7 document is listed below. To add yours:
+>
+> 1. Put the source (Markdown or the doc you wrote it in) in `docs/d7/`, and
+>    the exported PDF in `docs/d7/pdf/`, using the exact file name in the
+>    table.
+> 2. In the same PR, change your row's status to **Done**, link the PDF, and
+>    put your name in the Owner column.
+> 3. Open a PR against `main`. Docs-only PRs are merged once CI passes.
+>
+> To render Markdown to PDF the same way as the existing files, open the
+> Markdown in any viewer and print to PDF. Matching styling is not required.
+
+## Status
+
+| #   | Document                                    | Covers                                                                                                                               | Owner | Status | File                                                                                                                              |
+| --- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | System_Overview_and_Architecture.pdf        | Problem and audience; features delivered; architecture and data flow diagrams; key design choices; known limits                      | _TBD_ | To do  | —                                                                                                                                 |
+| 2   | Setup_and_Deployment_Guide.pdf              | Prerequisites; `.env.example` (every variable); local run; data and seed setup; third-party setup; CI/CD; smoke test                 | _TBD_ | To do  | —                                                                                                                                 |
+| 3   | Operations_Runbook.pdf                      | Monitoring and logs; common incidents and fixes; backups and restore; key rotation; scaling; scheduled tasks; post-handoff ownership | _TBD_ | To do  | —                                                                                                                                 |
+| 4   | API_and_Data_Reference.pdf                  | Entry points (CLI commands); errors; schema/ERD; seed and test data                                                                  | _TBD_ | To do  | —                                                                                                                                 |
+| 5   | Testing_and_QA_Summary.pdf                  | What was tested, how, tools, results, how to run tests locally and in CI                                                             | Rishi | Done   | [PDF](d7/pdf/Testing_and_QA_Summary.pdf) · [source](d7/Testing_and_QA_Summary.md)                                                 |
+| 6   | Security/Privacy and Accessibility/UX notes | Short notes on both                                                                                                                  | Rishi | Done   | [PDF](d7/pdf/Security_Privacy_and_Accessibility_UX_Notes.pdf) · [source](d7/Security_Privacy_and_Accessibility_UX_Notes.md)       |
+| 7   | Backlog_Known_Issues_Roadmap.pdf            | What is done and not done; known issues; prioritized next steps                                                                      | Rishi | Done   | [PDF](d7/pdf/Backlog_Known_Issues_Roadmap.pdf) · [source](d7/Backlog_Known_Issues_Roadmap.md)                                     |
+| 8   | ChangeLog_and_Version_History.md            | Version history D3–D7; final release tagged `v1.0.0-d7`                                                                              | Rishi | Done   | [Markdown](d7/ChangeLog_and_Version_History.md) · [release](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7) |
+
+## Existing material to draw on
+
+Most of rows 1–4 can be assembled from docs already in the repo:
+
+- **System overview:** `README.md`, `docs/architecture.md`, `docs/adr/0001-output-contract.md`, the D3–D6 write-ups (`docs/deliverable-*.md`), `docs/workspace-lead.md`.
+- **Setup and deployment:** `.env.example`, `README.md`, `docs/ci.md`, `docs/claude-integration.md`, `docs/team-observability-setup.md`, `package.json` scripts.
+- **Operations runbook:** `docs/diagnostics.md`, `docs/retry-resume.md`, `docs/execution-budget.md`, `docs/evaluation-run.md`, `docs/team-observability-setup.md`; the known issues in `docs/d7/Backlog_Known_Issues_Roadmap.md` §4.
+- **API and data reference:** there is no HTTP API. The entry points are the `lead:*`, `evaluation:run` and `audit:run` scripts, and the data contracts are the zod schemas in `src/schemas/`. See also `docs/input-contract.md`, `docs/findings-and-catalog.md`, `docs/research-result-export.md`, `docs/evidence-store.md`.
+
+## Before submitting
+
+- [ ] Rows 1–4 are done and linked.
+- [ ] Everyone has checked their owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2. Some were taken from PR authors.
+- [ ] Every PDF opens and its file name matches the table.
+- [ ] If any document changes after the `v1.0.0-d7` tag, re-tag the final commit or add a `v1.0.1-d7` entry to the changelog.
