@@ -271,7 +271,15 @@ function scriptedModel(options: ScriptOptions) {
         producedAt: _at,
         ...research
       } = packet;
-      const text = JSON.stringify({ ...research, sources: [cite.source.sourceId] });
+      // A slipped copy of the passage list, as a live reply sent: the Lead
+      // rebuilds the list from the facts, so the packet still ingests.
+      const text = JSON.stringify({
+        ...research,
+        sources: [cite.source.sourceId],
+        supportingPassages: [
+          { factId: 'fact-1', sourceId: cite.source.sourceId, passage: target, locator: 'line:1' },
+        ],
+      });
       return reply(
         [
           {
@@ -529,7 +537,7 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(globalFetchCalls.every((url) => url.startsWith(server.url))).toBe(true);
   });
 
-  it('verifies a fenced reply that cites its page by source id and leaves out the Lead-owned fields', async () => {
+  it('verifies a fenced reply that cites its page by source id, leaves out the Lead-owned fields, and slips its passage copy', async () => {
     const taskId = 'lead-short-reply';
     const { ws, bundle } = buildWorkspace(taskId, [ZONING]);
     const server = await startPages();

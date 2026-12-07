@@ -240,6 +240,23 @@ function withLeadIdentity(
     return candidate;
   }
   const filled: Record<string, unknown> = { ...(candidate as Record<string, unknown>) };
+  // supportingPassages restates each fact's passage, and the evidence store
+  // refuses a packet whose copy differs in any character, so the Lead
+  // derives it: a model's slip in the copy failed a whole paid run.
+  if (Array.isArray(filled['proposedFacts'])) {
+    filled['supportingPassages'] = (filled['proposedFacts'] as unknown[]).flatMap((fact) => {
+      if (fact === null || typeof fact !== 'object') return [];
+      const f = fact as Record<string, unknown>;
+      return [
+        {
+          factId: f['factId'],
+          sourceId: f['sourceId'],
+          passage: f['supportingPassage'],
+          ...(f['supportingLocator'] !== undefined ? { locator: f['supportingLocator'] } : {}),
+        },
+      ];
+    });
+  }
   // A bare sourceId of a page this run captured stands for that page's
   // record; any other string is left for validation to refuse.
   if (Array.isArray(filled['sources'])) {

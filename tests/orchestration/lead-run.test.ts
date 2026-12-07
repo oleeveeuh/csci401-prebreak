@@ -1567,6 +1567,9 @@ describe('the specialist task text', () => {
     for (const status of ResolutionStatus.options) expect(task).toContain(`"${status}"`);
     expect(task).toContain('no code fence');
     expect(task).toContain('"questionId":"parcel.county:q1"');
-    expect(task).toMatch(/fills packetVersion, packetId, task, usage, and producedAt/);
+    expect(task).toMatch(
+      /fills packetVersion, packetId, task, usage, producedAt, and supportingPassages/,
+    );
+    expect(task).not.toContain('"supportingPassages"');
   });
 });
