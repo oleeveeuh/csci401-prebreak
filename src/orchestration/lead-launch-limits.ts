@@ -6,15 +6,15 @@
  * What one turn can reserve. The adapter reserves every Messages request
  * before it is sent (claudeReservedTokens): input tokens are twice the
  * request's UTF-8 bytes plus 1,024, and output is the full max_tokens. A
- * turn's input is capped at LEAD_RUNTIME.maxInputBytes (32,768), so with
+ * turn's input is capped at LEAD_RUNTIME.maxInputBytes (49,152), so with
  * Sonnet 5.5 ($2 / $10 per million) the most one turn can reserve is
  *
- *   input  2 × (32,768 + 1,024) = 67,584 tokens × $2/M  = $0.135168
+ *   input  2 × (49,152 + 1,024) = 100,352 tokens × $2/M = $0.200704
  *   output 4,096 tokens                    × $10/M      = $0.040960
- *   one turn                                             = $0.176128
+ *   one turn                                             = $0.241664
  *
  * and one launch (at most LEAD_LAUNCH.maxRequests = 5 turns) can reserve at
- * most 5 × $0.176128 = $0.88064. A support review (2,048 output tokens,
+ * most 5 × $0.241664 = $1.20832. A support review (2,048 output tokens,
  * 32,768 input bytes) reserves at most $0.135168 + $0.02048 = $0.155648.
  *
  * Every reservation is checked against the run's remaining ceiling before
@@ -60,10 +60,12 @@ export const LEAD_DEFAULT_MODEL: ClaudeModel = 'claude-sonnet-5-5';
 
 /** The runtime caps a Lead run's Claude runtime is built with. */
 export const LEAD_RUNTIME = {
-  /** Every turn, whole conversation included; the adapter's maximum. Kept
-   * at 32,768 for the first research run (decided on PB-069): the tools
-   * reply in windows that fit it. */
-  maxInputBytes: 32_768,
+  /** Every turn, whole conversation included; the adapter's maximum. Was
+   * 32,768 (PB-069). At that size a launch had about 14 KB left for tool
+   * replies once the first turn and per-turn overhead were counted, and the
+   * first paid runs' scouts ran out of room between finding a county map
+   * service and reading its query reply. */
+  maxInputBytes: 49_152,
   /** Output cap on every turn of a launch. */
   maxOutputTokens: 4_096,
   /** One launch's wall clock (the tool loop's deadline); the adapter's maximum. */
@@ -73,25 +75,26 @@ export const LEAD_RUNTIME = {
 /**
  * Per-launch loop bounds. Every launch carries all six (the tool loop
  * refuses a launch missing any). Why these values:
- * - maxRequests 7: search, find a map's REST service, query the parcel,
- *   query the layer at it, a window of a saved page, and the reply with the
- *   packet. Five ran out before the zoning query in the first paid runs.
- * - maxToolCalls 12: a turn may ask for several tools at once.
+ * - maxRequests 5: the first turn, three turns of tool calls, and the reply
+ *   with the packet. Each turn costs reply room (TURN_OVERHEAD_BYTES), so
+ *   more turns leave less room for what the tools return.
+ * - maxToolCalls 12: a turn may ask for several tools at once, so five turns
+ *   still cover a search, a map service, a parcel query, and a layer query.
  * - maxOutputTokens 4,096: a packet with two cited facts is about 1,000
  *   tokens; effort is low, so thinking is short. A reply cut off at the cap
  *   is paid for and refused, so the cap keeps four times that.
- * - maxTotalTokens 140,000: 7 turns × (about 16,000 input tokens at the
- *   32,768-byte cap + 4,096 output), rounded.
+ * - maxTotalTokens 150,000: 5 turns × (about 25,000 input tokens at the
+ *   49,152-byte cap + 4,096 output), rounded.
  * - maxTotalCostUsd $0.50: a measured-cost stop well above a typical
  *   launch; lowered to what remains of the run ceiling (see launchLimits).
  * - maxElapsedMs 120,000: the adapter's maximum; lowered to the run's
  *   remaining wall clock.
  */
 export const LEAD_LAUNCH = {
-  maxRequests: 7,
+  maxRequests: 5,
   maxToolCalls: 12,
   maxOutputTokens: LEAD_RUNTIME.maxOutputTokens,
-  maxTotalTokens: 140_000,
+  maxTotalTokens: 150_000,
   maxTotalCostUsd: 0.5,
   maxElapsedMs: LEAD_RUNTIME.maxElapsedMs,
 } as const satisfies Required<SubagentLimits>;

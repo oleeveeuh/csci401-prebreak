@@ -65,16 +65,24 @@ export const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = 
  * a map viewer's empty loading page.
  */
 const PARCEL_DATA_GUIDANCE =
-  'Parcel data is often behind a map viewer: fetching the viewer returns only ' +
-  'its loading page. Look for the ArcGIS REST service behind it instead (a URL ' +
-  'containing /arcgis/rest/services/ and MapServer or FeatureServer), read the ' +
-  "service's layer list with f=json, and query the layer with f=json by the " +
-  'parcel number or by a point inside the parcel. County systems often write ' +
-  'an APN without dashes. For flood zones, FEMA publishes the National Flood ' +
-  'Hazard Layer as an ArcGIS REST service. Ordinances are often published per ' +
-  'chapter or article; fetch the chapter that holds the district standards. ' +
-  'Use parallel tool calls when they are independent, so a few turns cover ' +
-  'the search.';
+  'Your working room is small: every tool reply counts against one ' +
+  'conversation of about 32 KB, so spend it carefully. Search at most twice; ' +
+  'search results are large. Parcel data is often behind a map viewer, and ' +
+  'fetching the viewer returns only its loading page. Find the ArcGIS REST ' +
+  'service behind it instead (a URL containing /rest/services/ and MapServer ' +
+  "or FeatureServer). Read a service's layer list (MapServer?f=json) once and " +
+  'pick the layer by its name and fields: a zoning-district layer has a zone ' +
+  'code field, unlike a county-boundary layer. Query with f=json, ' +
+  'returnGeometry=false, and outFields naming only the fields you need. Find ' +
+  'the parcel by its number (county systems often write an APN without ' +
+  'dashes). To get a point inside the parcel, query it with ' +
+  'returnExtentOnly=true: the reply is its bounding box in a few hundred ' +
+  'bytes. Use the box center as the point, and pass the same spatial ' +
+  'reference (inSR) when you query the other layer with ' +
+  'geometryType=esriGeometryPoint. Never guess coordinates. For flood zones, ' +
+  "FEMA's National Flood Hazard Layer is an ArcGIS REST service. Ordinances " +
+  'are often published per chapter or article; fetch the chapter that holds ' +
+  'the district standards. Use parallel tool calls when they are independent.';
 
 /** The system prompt per specialist role: the agent's own instructions,
  * not a demonstration placeholder. */
