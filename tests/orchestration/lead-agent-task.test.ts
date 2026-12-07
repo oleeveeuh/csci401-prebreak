@@ -252,6 +252,32 @@ describe('the Lead agent task text', () => {
     );
     expect(task).toContain('Documents supplied with the request: none.');
   });
+
+  it('gives each field the general value rules and only its own field rules', () => {
+    const taskFor = (fieldId: string) =>
+      realAgentTask(
+        { taskId: 't' },
+        { jurisdictions: ['CA'], availableDocumentIds: [] },
+        { fieldId },
+      );
+    const density = taskFor('standards.max_density');
+    expect(density).toContain('One value-bearing fact per value');
+    expect(density).toContain('quote that row as the fact');
+    expect(density).toContain('Use status "derived"');
+    expect(density).not.toContain('Shape__Area');
+
+    const acres = taskFor('parcel.gross_acres');
+    expect(acres).toContain('Shape__Area');
+    expect(acres).not.toContain('zone designation');
+
+    const setback = taskFor('standards.front_setback');
+    expect(setback).toContain('One value-bearing fact per value');
+    expect(setback).not.toContain('Shape__Area');
+    expect(setback).not.toContain('Use status "derived"');
+    expect(setback).not.toContain('An explicit "none"');
+
+    expect(taskFor('land_use.overlay_zones')).toContain('An explicit "none"');
+  });
 });
 
 /** Only what the model fills, per the template. */

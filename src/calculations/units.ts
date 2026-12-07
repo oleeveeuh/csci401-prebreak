@@ -102,14 +102,33 @@ const AREA_UNIT_ALIASES: Readonly<Record<string, string>> = {
  * unit, so an unreadable value is never summed as a wrong one.
  */
 export function parseAreaToAcres(text: string): number | null {
+  const area = parseAreaText(text);
+  if (area === null) return null;
+  const result = normalizeAreaToAcres(area.value, area.unit);
+  return result.kind === 'ok' ? result.acres : null;
+}
+
+/**
+ * Read an area written as text into its number and its AREA_UNIT_ALLOWLIST
+ * unit, as written: "21,780 sq ft" is 21780 'sq ft', "1 ha" is 1 'ha', and a
+ * bare number is acres. Null when the text is not one number and one known
+ * unit. The Lead's acreage derivation uses it to tell a value stated in
+ * acres from one it must convert.
+ */
+export function parseAreaText(text: string): { value: number; unit: string } | null {
   const match = AREA_TEXT.exec(text);
   if (match === null) return null;
   const value = Number(match[1]!.replaceAll(',', ''));
   if (!Number.isFinite(value)) return null;
-  const spelled = match[2]!.toLowerCase().replaceAll('.', ' ').replace(/\s+/gu, ' ').trim();
+  const unit = areaUnitOf(match[2]!);
+  return unit === null ? null : { value, unit };
+}
+
+/** The AREA_UNIT_ALLOWLIST spelling of a written area unit, or null when unknown. */
+export function areaUnitOf(written: string): string | null {
+  const spelled = written.toLowerCase().replaceAll('.', ' ').replace(/\s+/gu, ' ').trim();
   const unit = AREA_UNIT_ALIASES[spelled] ?? spelled;
-  const result = normalizeAreaToAcres(value, unit);
-  return result.kind === 'ok' ? result.acres : null;
+  return AREA_UNIT_ALLOWLIST.has(unit) ? unit : null;
 }
 
 /** Relative slack for floating-point error in a product that should be whole. */

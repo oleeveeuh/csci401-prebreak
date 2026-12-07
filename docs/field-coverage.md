@@ -103,6 +103,14 @@ When a run stops, for example because its execution budget (PB-014) runs
 out, `markUnfinishedRemaining(coverage)` moves every unfinished field to
 `remaining`.
 
+A Workspace Lead run goes one step further: a `completed` field is in the
+saved result only when its finding compiled and the final claim
+verification verified it. A field whose verdict is anything else
+(`unsupported`, `contradicted`, or `unverifiable`, including when the
+support review did not run) is moved back to `remaining` with the verdict
+as its reason, so the result's `attemptedFieldIds` are only verified
+findings. See [workspace-lead.md](workspace-lead.md#the-research-result-pb-070).
+
 ## Existing findings
 
 A request may carry `existingFindings`. The sponsor hasn't said yet whether a

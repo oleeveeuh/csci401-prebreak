@@ -50,6 +50,7 @@ import type { ResearchRequest } from '../schemas/research-request.js';
 import type { DocumentManifest } from '../schemas/document-manifest.js';
 import type { CapturedSourceRecord } from '../schemas/source-capture.js';
 import { getField } from '../schemas/field-catalog.js';
+import { valueFormatInstructions } from './lead-value-format.js';
 import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { DOMAIN_ROLES } from './lead-plan.js';
 import type { LeadState } from './lead-state.js';
@@ -431,7 +432,8 @@ export function realAgentTask(
   context: AgentTaskContext = {},
 ): string {
   const field = step.fieldId;
-  const label = getField(field)?.label;
+  const catalogField = getField(field);
+  const label = catalogField?.label;
   return [
     `Research one site-dossier field for task ${state.taskId}.`,
     `Field: ${field}.` + (label !== undefined ? ` (${clip(label, 200)})` : ''),
@@ -441,6 +443,7 @@ export function realAgentTask(
     PACKET_TEMPLATE_INSTRUCTIONS,
     'Use resolutionStatus "not-researched" if you did no research, and the honest status ' +
       'otherwise. Do not invent sources or values.',
+    valueFormatInstructions(field, catalogField?.valueKind === 'list'),
     CITATION_INSTRUCTIONS,
   ].join('\n');
 }

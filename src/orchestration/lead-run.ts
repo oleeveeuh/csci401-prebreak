@@ -56,7 +56,7 @@ import type { HarnessRuntime } from '../harness/types.js';
 import { getField } from '../schemas/field-catalog.js';
 import { finalizeFieldCoverage } from './field-completion.js';
 import { readFieldCoverage, reopenFields } from './field-coverage.js';
-import { readSavedPacketsAndIngest } from './packet-ingestion.js';
+import { ingestResearchBatch, readSavedPacketsAndIngest } from './packet-ingestion.js';
 import { extractWorkspaceDocuments } from '../documents/extraction.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readFieldReading } from '../evidence/finding-rules.js';
@@ -67,8 +67,20 @@ import {
   type PassageSupportReviewer,
   type SavedRecordReader,
 } from '../evidence/verify-claims.js';
-import type { TypedValueMapping } from '../schemas/verification.js';
-import { deterministicDensityRederiver } from './standards-stage.js';
+import {
+  parseClaimVerificationRecord,
+  setAsideCandidates,
+  type CandidateVerification,
+  type ClaimVerificationRecord,
+  type TypedValueMapping,
+  type VerificationCheck,
+} from '../schemas/verification.js';
+import type { EvidenceItem, ProposedFact } from '../schemas/evidence.js';
+import type { FindingValue } from '../schemas/finding.js';
+import { normalizeQuoted } from '../schemas/document-research.js';
+import { carriesValue } from '../evidence/value-match.js';
+import { zoneCodeKey } from './standards-stage.js';
+import { leadRederiver, planLeadDerivation, type AdoptedZoneCode } from './lead-derivations.js';
 import {
   CAPTURED_MANIFEST_PATH,
   suppliedByHand as isSuppliedByHand,
@@ -89,7 +101,7 @@ import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from './lead-plan.js';
 import { acquireLeadLock } from './lead-lock.js';
 import { runLeadStep, type LeadStepSummary } from './lead-step.js';
 import type { LeadDispatch } from './lead-dispatch.js';
-import { canonicalJson, readTaskContext } from './task-artifacts.js';
+import { canonicalJson, readArtifactJson, readTaskContext } from './task-artifacts.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
 import { ClaudeModel } from '../harness/claude-config.js';
 import { readLeadRunLedger, saveLeadRunLedger, type LeadRunBudget } from './lead-run-budget.js';
@@ -296,20 +308,34 @@ export interface UncompiledField {
 }
 
 /**
- * The zone code the Table 2-3 normalizer needs for min_lot_area and
- * max_density: the one value the store's evidence gives
- * `land_use.base_zoning_code`, or undefined when there is none, or more than
- * one, or a conflict.
+ * The zone code the Table 2-3 rules need for min_lot_area and max_density:
+ * the adopted `land_use.base_zoning_code` packet's value, with the adopted
+ * evidence item that states it. Only the adopted packet's facts count, so a
+ * retried field's earlier attempt cannot make the code ambiguous, and codes
+ * written "AE20" and "AE-20" are one code (`zoneCodeKey`). Undefined when
+ * the field has no evidenced packet, a stored conflict, or no adopted fact
+ * whose value is the code.
  */
-function zoneCodeFromStore(state: ReturnType<typeof readEvidenceStore>): string | undefined {
+function adoptedZoneCode(
+  workspacePath: string,
+  state: ReturnType<typeof readEvidenceStore>,
+): AdoptedZoneCode | undefined {
   const fieldId = 'land_use.base_zoning_code';
   if (state.conflicts.some((conflict) => conflict.subjectId === fieldId)) return undefined;
-  const values = new Set(
-    state.evidence
-      .filter((item) => item.subjectId === fieldId)
-      .map((item) => item.fact.value.trim()),
-  );
-  return values.size === 1 ? [...values][0] : undefined;
+  const packet = latestPacket(workspacePath, fieldId);
+  if (packet?.resolutionStatus !== 'evidenced' || packet.value === undefined) return undefined;
+  const adopted = adoptedFactIds(state, packet);
+  const key = zoneCodeKey(packet.value);
+  const stating = state.evidence
+    .filter(
+      (item) =>
+        item.subjectId === fieldId &&
+        adopted(item.fact.factId) &&
+        zoneCodeKey(item.fact.value) === key,
+    )
+    .sort((a, b) => (a.evidenceId < b.evidenceId ? -1 : a.evidenceId > b.evidenceId ? 1 : 0));
+  const evidence = stating[0];
+  return evidence === undefined ? undefined : { code: evidence.fact.value.trim(), evidence };
 }
 
 /**
@@ -339,21 +365,103 @@ function waitingOnDocumentReason(
   );
 }
 
-/** Compile the prepared research result from what ingestion adopted.
- * Deterministic over the evidence store's own packets: an `evidenced`
- * packet becomes its field's finding, with the ingested evidence and the
- * packet as the decision's references. The typed value comes from code
- * (`readFieldReading`, the rule the evaluation runner uses), never from the
- * model alone (PB-070). A completed field that cannot be compiled is
- * returned with its reason, never silently dropped. */
+/** A finding the Lead compiled, before the verification gate decides whether it is published. */
+interface CompiledField {
+  fieldId: string;
+  /** The finding decision handed to prepareEvidenceOutput. */
+  decision: {
+    finding: { fieldId: string; status: 'evidenced' | 'derived' } & Record<string, unknown>;
+  } & Record<string, unknown>;
+  /** Set when code computed the value: the computed evidence item and what it read. */
+  derivation?: { evidenceId: string; inputEvidenceIds: string[]; inputFieldIds: string[] };
+}
+
+/**
+ * A fact whose value is its whole quoted passage: it quotes the source as
+ * context and states no separate value of its own (PB-057's quotation).
+ */
+const quotesWholePassage = (fact: ProposedFact): boolean =>
+  fact.derivation === 'direct-source-quotation' &&
+  normalizeQuoted(fact.value) === normalizeQuoted(fact.supportingPassage);
+
+/**
+ * The same-value rule for a non-list field, or why it fails (undefined when
+ * the evidence agrees). Only value-bearing facts are compared as values:
+ * each one that code can type must type to the packet's value, and those
+ * code cannot type must be one value. A fact quoting its whole passage
+ * (context, LEAD_VALUE_FORMAT_INSTRUCTIONS) is not a second value: it must
+ * carry the packet's value (a text field's value in its words; any other
+ * kind, when the quotation types, typed the same), and verification checks
+ * it as it checks every fact.
+ */
+function sameValueDisagreement(
+  fieldId: string,
+  kind: string,
+  packetValue: string,
+  value: FindingValue,
+  items: readonly EvidenceItem[],
+  zoneCode: string | undefined,
+): string | undefined {
+  const read = (raw: string) => readFieldReading(fieldId, raw, zoneCode);
+  const differs = (raw: string): string | undefined => {
+    const reading = read(raw);
+    return !('refused' in reading) && canonicalJson(reading) !== canonicalJson(value)
+      ? `the evidence reads as ${JSON.stringify(reading.value)} but the packet's value reads as ` +
+          JSON.stringify(value.value)
+      : undefined;
+  };
+  const valueBearing = items.filter((item) => !quotesWholePassage(item.fact));
+  for (const item of valueBearing) {
+    const reason = differs(item.fact.value);
+    if (reason !== undefined) return reason;
+  }
+  const untyped = new Set(
+    valueBearing
+      .filter((item) => 'refused' in read(item.fact.value))
+      .map((item) => item.fact.value.trim()),
+  );
+  if (untyped.size > 1) {
+    return (
+      `the packet claims evidenced but the ingested evidence carries ${untyped.size} ` +
+      'different values; the disagreement is not compiled'
+    );
+  }
+  for (const item of items.filter((entry) => quotesWholePassage(entry.fact))) {
+    if (kind === 'text') {
+      if (!carriesValue(normalizeQuoted(item.fact.value), normalizeQuoted(packetValue))) {
+        return (
+          `the quoted evidence "${item.fact.value.slice(0, 120)}" does not state the packet's value ` +
+          `"${packetValue.slice(0, 120)}"; the disagreement is not compiled`
+        );
+      }
+      continue;
+    }
+    const reason = differs(item.fact.value);
+    if (reason !== undefined) return reason;
+  }
+  return undefined;
+}
+
+/** Compile the research result's findings from what ingestion adopted.
+ * Deterministic over the evidence store's own packets: an `evidenced` (or,
+ * for a value code computes, `derived`) packet becomes its field's finding,
+ * with the ingested evidence and the packet as the decision's references.
+ * The typed value comes from code (`readFieldReading`, the rule the
+ * evaluation runner uses, or a Lead derivation re-run during verification,
+ * lead-derivations.ts), never from the model alone (PB-070). A completed
+ * field that cannot be compiled is returned with its reason, never silently
+ * dropped. What compiles is not yet published: `gateOnVerification` decides
+ * that from the final verification record. */
 function compilePreparedInput(
   workspacePath: string,
   taskId: string,
 ): {
   patchId: string;
-  decisions: unknown[];
+  compiled: CompiledField[];
   uncompiled: UncompiledField[];
   verificationMappings: TypedValueMapping[];
+  /** Values computed in code whose evidence item the store does not hold yet. */
+  unstoredDerivations: EvidenceItem[];
 } {
   const { request } = readTaskContext(workspacePath, taskId);
   const state = readEvidenceStore(resolve(workspacePath), taskId);
@@ -364,10 +472,13 @@ function compilePreparedInput(
   const completed = new Set(
     coverage.records.filter((record) => record.state === 'completed').map((r) => r.fieldId),
   );
-  const zoneCode = zoneCodeFromStore(state);
-  const decisions: unknown[] = [];
+  const zone = adoptedZoneCode(workspacePath, state);
+  const zoneCode = zone?.code;
+  const storedIds = new Set(state.evidence.map((item) => item.evidenceId));
+  const compiled: CompiledField[] = [];
   const uncompiled: UncompiledField[] = [];
   const verificationMappings: TypedValueMapping[] = [];
+  const unstoredDerivations: EvidenceItem[] = [];
   for (const fieldId of request.requestedFieldIds) {
     // Only completed fields have a finding to compile; the rest are
     // already remaining in coverage.
@@ -386,7 +497,10 @@ function compilePreparedInput(
       refuse('no saved packet for this completed field');
       continue;
     }
-    if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
+    if (
+      (packet.resolutionStatus !== 'evidenced' && packet.resolutionStatus !== 'derived') ||
+      packet.value === undefined
+    ) {
       refuse(
         waitingOnDocumentReason(coverage, fieldId, refusalEntries) ??
           `the packet's ${packet.resolutionStatus} status is not compiled into the result`,
@@ -396,16 +510,6 @@ function compilePreparedInput(
     const field = getField(fieldId);
     if (field === undefined) {
       refuse('not a catalog field');
-      continue;
-    }
-    // The typed value comes from code, by the evaluation runner's rule.
-    const value = readFieldReading(fieldId, packet.value, zoneCode);
-    if ('refused' in value) {
-      refuse(`the packet's value "${packet.value}" could not be typed: ${value.refused}`);
-      continue;
-    }
-    if (value.kind !== field.valueKind) {
-      refuse(`the packet's value typed as ${value.kind}, but the field is ${field.valueKind}`);
       continue;
     }
     // Only the adopted packet's evidence: the store keeps every attempt's
@@ -420,56 +524,141 @@ function compilePreparedInput(
       refuse("no ingested evidence carries the packet's value");
       continue;
     }
+
+    // A value code computes from the cited inputs (density and minimum lot
+    // area from the zone code, acreage from a cited area): published from
+    // the computed item, which verification re-derives, never from the
+    // packet's own reading.
+    const plan = planLeadDerivation({ taskId, fieldId, packet, adopted: items, zone });
+    if (plan.kind === 'refused') {
+      refuse(plan.reason);
+      continue;
+    }
+    if (plan.kind === 'derived') {
+      const { derivation } = plan;
+      const computed = derivation.evidence;
+      if (!storedIds.has(computed.evidenceId)) {
+        unstoredDerivations.push(computed);
+        refuse('its computed value is not stored yet');
+        continue;
+      }
+      const derivedStatus = packet.resolutionStatus === 'derived';
+      if (derivedStatus && derivation.inputFieldIds.length === 0) {
+        refuse(
+          `the packet reports a derived value, but ${fieldId} is computed from its own cited ` +
+            'evidence, not from other findings; a derived finding names other findings as its ' +
+            'inputs (ADR 0001), so the packet must report it evidenced',
+        );
+        continue;
+      }
+      const base = {
+        fieldId,
+        value: derivation.value,
+        sourceIds: [computed.fact.sourceId],
+        candidates: [],
+        documentTypes: [],
+      };
+      compiled.push({
+        fieldId,
+        decision: {
+          finding: derivedStatus
+            ? {
+                ...base,
+                status: 'derived',
+                inputFactIds: derivation.inputFieldIds,
+                method: derivation.method,
+              }
+            : { ...base, status: 'evidenced', inputFactIds: [] },
+          evidenceIds: [computed.evidenceId],
+          packetIds: [packet.packetId],
+          valueMappings: derivedStatus
+            ? []
+            : [{ evidenceId: computed.evidenceId, value: derivation.value }],
+          rationale:
+            `Computed in code from the evidence the accepted packet ${packet.packetId} cites: ` +
+            `${derivation.method}. Verification re-derives it from the stored inputs.`,
+        },
+        derivation: {
+          evidenceId: computed.evidenceId,
+          inputEvidenceIds: derivation.inputEvidenceIds,
+          inputFieldIds: derivation.inputFieldIds,
+        },
+      });
+      verificationMappings.push({ evidenceId: computed.evidenceId, value: derivation.value });
+      continue;
+    }
+    if (packet.resolutionStatus === 'derived') {
+      refuse(
+        "the packet's derived status is not compiled: no rule code can re-run computes this " +
+          "field from the packet's cited evidence, so the value cannot be verified",
+      );
+      continue;
+    }
+
+    // The typed value comes from code, by the evaluation runner's rule. An
+    // empty list is an explicit "none found" (ADR 0001 allows it; it is
+    // published only when a fact stating the absence verifies).
+    const value = readFieldReading(fieldId, packet.value, zoneCode, { allowEmptyList: true });
+    if ('refused' in value) {
+      refuse(`the packet's value "${packet.value}" could not be typed: ${value.refused}`);
+      continue;
+    }
+    if (value.kind !== field.valueKind) {
+      refuse(`the packet's value typed as ${value.kind}, but the field is ${field.valueKind}`);
+      continue;
+    }
     // The export refuses findings whose evidence disagrees with the claimed
     // value. A list's evidence is one item per fact (PB-059): each must be
-    // an item of the typed list. Any other kind needs one evidence value,
-    // and when that value types on its own it must type to the packet's
-    // value; a value that does not type (a whole quoted passage) is a
-    // quotation, which verification checks (PB-066 review, PB-057).
+    // an item of the typed list (an empty list's facts state the absence).
+    // Any other kind follows the same-value rule (sameValueDisagreement).
     if (value.kind === 'list') {
-      const listed = new Set((value.value as string[]).map((entry) => entry.trim()));
-      const stray = items.find(
-        (item) =>
-          !listed.has(item.fact.value.trim()) && item.fact.value.trim() !== packet.value!.trim(),
-      );
+      const entries = value.value as string[];
+      const listed = new Set(entries.map((entry) => entry.trim()));
+      const stray =
+        entries.length === 0
+          ? undefined
+          : items.find(
+              (item) =>
+                !listed.has(item.fact.value.trim()) &&
+                item.fact.value.trim() !== packet.value!.trim(),
+            );
       if (stray !== undefined) {
         refuse(`the evidence value "${stray.fact.value}" is not an item of the packet's list`);
         continue;
       }
     } else {
-      const distinctValues = new Set(items.map((item) => item.fact.value));
-      if (distinctValues.size > 1) {
-        refuse(
-          `the packet claims ${packet.resolutionStatus} but the ingested evidence carries ` +
-            `${distinctValues.size} different values; the disagreement is not compiled`,
-        );
-        continue;
-      }
-      const evidenceValue = readFieldReading(fieldId, items[0]!.fact.value, zoneCode);
-      if (!('refused' in evidenceValue) && canonicalJson(evidenceValue) !== canonicalJson(value)) {
-        refuse(
-          `the evidence reads as ${JSON.stringify(evidenceValue.value)} but the packet's ` +
-            `value reads as ${JSON.stringify(value.value)}`,
-        );
+      const disagreement = sameValueDisagreement(
+        fieldId,
+        field.valueKind,
+        packet.value,
+        value,
+        items,
+        zoneCode,
+      );
+      if (disagreement !== undefined) {
+        refuse(disagreement);
         continue;
       }
     }
-    decisions.push({
-      finding: {
-        status: 'evidenced',
-        fieldId,
-        value,
-        sourceIds: [...new Set(items.map((item) => item.fact.sourceId))].sort(),
-        inputFactIds: [],
-        candidates: [],
-        documentTypes: [],
+    compiled.push({
+      fieldId,
+      decision: {
+        finding: {
+          status: 'evidenced',
+          fieldId,
+          value,
+          sourceIds: [...new Set(items.map((item) => item.fact.sourceId))].sort(),
+          inputFactIds: [],
+          candidates: [],
+          documentTypes: [],
+        },
+        evidenceIds: items.map((item) => item.evidenceId),
+        packetIds: [packet.packetId],
+        valueMappings: items.map((item) => ({ evidenceId: item.evidenceId, value })),
+        rationale:
+          `Compiled from the accepted packet ${packet.packetId}; evidence as ingested by the Lead; ` +
+          `code typed the packet's value as ${value.kind} ${JSON.stringify(value.value)}.`,
       },
-      evidenceIds: items.map((item) => item.evidenceId),
-      packetIds: [packet.packetId],
-      valueMappings: items.map((item) => ({ evidenceId: item.evidenceId, value })),
-      rationale:
-        `Compiled from the accepted packet ${packet.packetId}; evidence as ingested by the Lead; ` +
-        `code typed the packet's value as ${value.kind} ${JSON.stringify(value.value)}.`,
     });
     // PB-073: what verification checks each evidence item against. A list
     // is verified per item, against the place it was read (PB-059's rule):
@@ -489,7 +678,122 @@ function compilePreparedInput(
       }
     }
   }
-  return { patchId: `patch-${taskId}`, decisions, uncompiled, verificationMappings };
+  return {
+    patchId: `patch-${taskId}`,
+    compiled,
+    uncompiled,
+    verificationMappings,
+    unstoredDerivations,
+  };
+}
+
+/** The first failed check a verdict rests on, as a short parenthetical. */
+function failureNote(checks: readonly VerificationCheck[]): string {
+  const failed = checks.find((check) => !check.passed);
+  if (failed?.note === undefined) return '';
+  const note = failed.note.trim().replace(/\.$/, '');
+  return ` (${note.length > 300 ? `${note.slice(0, 297)}...` : note})`;
+}
+
+/**
+ * The verification gate: which compiled findings the saved result
+ * publishes. A finding is published only when the final verification
+ * verified what it rests on:
+ *
+ * - a value stated by the evidence: the field's subject verdict is
+ *   `verified` (every value-bearing fact verified, the packet's value is
+ *   anchored in one of them, and no check failed);
+ * - a value computed in code: its computed item verified by re-derivation,
+ *   and every input it read verified (a context quotation that claims no
+ *   value counts when it passed its source and wording checks); a `derived`
+ *   finding is published only when the findings it names as inputs are.
+ *
+ * Every other verdict leaves the field remaining, with the verdict and its
+ * first failed check as the reason. That includes `unverifiable` because
+ * the support review did not run — no reviewer configured, a failed review
+ * call, or the run budget refused the review: support was never confirmed,
+ * so the field is not published, and the reason says why (a resumed run
+ * reopens it).
+ */
+function gateOnVerification(
+  compiled: readonly CompiledField[],
+  record: ClaimVerificationRecord | undefined,
+): { published: CompiledField[]; held: UncompiledField[] } {
+  if (record === undefined) {
+    return {
+      published: [],
+      held: compiled.map((entry) => ({
+        fieldId: entry.fieldId,
+        reason: 'not published: no verification record was saved for this run',
+      })),
+    };
+  }
+  const subjects = new Map(record.subjects.map((subject) => [subject.subjectId, subject]));
+  const candidates = new Map<string, CandidateVerification>();
+  for (const subject of record.subjects) {
+    for (const candidate of subject.candidates) {
+      if (candidate.evidenceId !== undefined) candidates.set(candidate.evidenceId, candidate);
+    }
+  }
+  const held: UncompiledField[] = [];
+  const publishedIds = new Set<string>();
+  const reasonFor = (entry: CompiledField): string | undefined => {
+    if (entry.derivation === undefined) {
+      const subject = subjects.get(entry.fieldId);
+      if (subject === undefined) return 'not published: verification recorded no verdict for it';
+      if (subject.verdict === 'verified') return undefined;
+      const setAside = setAsideCandidates(subject);
+      return (
+        `not published: its verification verdict is ${subject.verdict}` +
+        failureNote([
+          ...subject.checks,
+          ...subject.candidates
+            .filter((candidate) => !setAside.has(candidate))
+            .flatMap((candidate) => candidate.checks),
+        ])
+      );
+    }
+    const computed = candidates.get(entry.derivation.evidenceId);
+    if (computed === undefined) {
+      return 'not published: verification recorded no verdict for its computed value';
+    }
+    if (computed.verdict !== 'verified') {
+      return (
+        `not published: its computed value's verification verdict is ${computed.verdict}` +
+        failureNote(computed.checks)
+      );
+    }
+    for (const evidenceId of entry.derivation.inputEvidenceIds) {
+      const input = candidates.get(evidenceId);
+      if (input === undefined) {
+        return `not published: verification recorded no verdict for its input ${evidenceId}`;
+      }
+      if (input.verdict !== 'verified' && input.claimsValue !== false) {
+        return (
+          `not published: its input ${evidenceId} has the verification verdict ${input.verdict}` +
+          failureNote(input.checks)
+        );
+      }
+    }
+    const missing = entry.derivation.inputFieldIds.filter(
+      (fieldId) => entry.decision.finding.status === 'derived' && !publishedIds.has(fieldId),
+    );
+    if (missing.length > 0) {
+      return `not published: the finding it is derived from (${missing.join(', ')}) is not published`;
+    }
+    return undefined;
+  };
+  // Derived findings last: they are published only beside their inputs.
+  const ordered = [
+    ...compiled.filter((entry) => entry.decision.finding.status !== 'derived'),
+    ...compiled.filter((entry) => entry.decision.finding.status === 'derived'),
+  ];
+  for (const entry of ordered) {
+    const reason = reasonFor(entry);
+    if (reason === undefined) publishedIds.add(entry.fieldId);
+    else held.push({ fieldId: entry.fieldId, reason });
+  }
+  return { published: compiled.filter((entry) => publishedIds.has(entry.fieldId)), held };
 }
 
 /**
@@ -628,6 +932,31 @@ function verificationTypedValues(workspacePath: string, taskId: string): TypedVa
 }
 
 /**
+ * Store the values code computes from the adopted packets' cited inputs
+ * (lead-derivations.ts), so verification can re-derive them. Idempotent:
+ * each computed item's ID is a function of its inputs, and only items the
+ * store does not hold are written.
+ */
+function storeLeadDerivations(workspacePath: string, taskId: string): void {
+  if (!existsSync(join(resolve(workspacePath), 'coverage/field-coverage.json'))) return;
+  const pending = compilePreparedInput(workspacePath, taskId).unstoredDerivations;
+  if (pending.length === 0) return;
+  ingestResearchBatch(workspacePath, taskId, {
+    kind: 'stage-proposals',
+    proposals: { taskId, evidence: pending },
+  });
+}
+
+/** The saved claim-verification record at a workspace-relative path. */
+function readVerificationRecord(
+  workspacePath: string,
+  relativePath: string | undefined,
+): ClaimVerificationRecord | undefined {
+  if (relativePath === undefined) return undefined;
+  return parseClaimVerificationRecord(readArtifactJson(workspacePath, relativePath));
+}
+
+/**
  * The result's summary: what compiled, and every requested field the result
  * leaves out with the reason (PB-070: a partial result states its gaps).
  * Sources a person supplied by hand are named (PB-076).
@@ -646,9 +975,13 @@ function resultSummary(
     ? 'the run budget ran out before this field was completed'
     : 'the run did not complete this field';
   const parts = [
-    `Lead research run over task ${taskId}: ${compiled} field(s) compiled from the packets ` +
-      'the Workspace Lead accepted and ingested, each value typed in code; values are ' +
-      'evidence-backed and verified claims where the reviewer confirmed support.',
+    `Lead research run over task ${taskId}: ${compiled} field(s) published from the packets ` +
+      'the Workspace Lead accepted and ingested, each value typed in code. A field is ' +
+      'published only when the final claim verification verified it: the support reviewer ' +
+      'confirmed the cited passages, or code re-derived a computed value from verified ' +
+      'inputs. A field whose verdict was anything else is remaining, with the verdict as ' +
+      'its reason, including one left unverifiable because the support review did not run ' +
+      '(no reviewer, a failed review call, or the run budget refused it).',
   ];
   if (uncompiled.length > 0 || notCompleted.length > 0) {
     parts.push(
@@ -896,6 +1229,9 @@ export async function runLeadResearch(
     await reextractIfCaptured();
     const ingested = readSavedPacketsAndIngest(workspacePath, options.taskId);
     if (ingested.batchId !== '') ingestionBatchId = ingested.batchId;
+    // Values code computes from the adopted packets' cited inputs are
+    // stored before verification, so it can re-derive them.
+    storeLeadDerivations(workspacePath, options.taskId);
     const reviewer = withReviewer ? options.supportReviewer : undefined;
     // PB-073: the verifier gets what the evaluation runner gives it: the
     // typed values of the findings compiled so far, the re-deriver for
@@ -911,7 +1247,7 @@ export async function runLeadResearch(
       ...(reviewer !== undefined ? { reviewer } : {}),
       ...(typedValueMappings.length > 0 ? { typedValueMappings } : {}),
       ...(options.recordReader !== undefined ? { recordReader: options.recordReader } : {}),
-      rederiver: deterministicDensityRederiver(),
+      rederiver: leadRederiver(),
       ...(supersededPacketIds.length > 0 ? { supersededPacketIds } : {}),
       verifiedOn: options.verifiedOn,
     });
@@ -1072,12 +1408,31 @@ export async function runLeadResearch(
   // are reported remaining. An interrupted run saves nothing: Ctrl+C means
   // stop, and its coverage is not finalized.
   if (outcome === 'finished' || outcome === 'budget-exhausted') {
-    const preparedInput = compilePreparedInput(workspacePath, options.taskId);
-    // PB-070 decision: save what compiled. A completed field that could not
-    // be compiled becomes remaining in coverage (the export requires every
-    // completed field to carry a finding), and the result's summary and the
-    // receipt state each such field with its reason. A resumed run reopens
-    // it (reopenStoppedFields), so it can be researched again.
+    const compiledRun = compilePreparedInput(workspacePath, options.taskId);
+    // The verification gate: only what the final verification verified is
+    // published; every other compiled field is held back with its verdict.
+    const gate = gateOnVerification(
+      compiledRun.compiled,
+      readVerificationRecord(workspacePath, verificationPath),
+    );
+    const order = new Map(
+      readTaskContext(workspacePath, options.taskId).request.requestedFieldIds.map(
+        (fieldId, index) => [fieldId, index] as const,
+      ),
+    );
+    const preparedInput = {
+      patchId: compiledRun.patchId,
+      decisions: gate.published.map((entry) => entry.decision),
+      uncompiled: [...compiledRun.uncompiled, ...gate.held].sort(
+        (a, b) => (order.get(a.fieldId) ?? 0) - (order.get(b.fieldId) ?? 0),
+      ),
+    };
+    // PB-070 decision: save what compiled and verified. A completed field
+    // that could not be compiled or published becomes remaining in coverage
+    // (the export requires every completed field to carry a finding), and
+    // the result's summary and the receipt state each such field with its
+    // reason. A resumed run reopens it (reopenStoppedFields), so it can be
+    // researched again.
     if (preparedInput.uncompiled.length > 0) {
       reopenFields(
         workspacePath,
