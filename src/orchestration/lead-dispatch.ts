@@ -158,7 +158,10 @@ export function realAgentTask(
     ...propertyLines(state.request),
     ...earlierFindingLines(state.packets ?? [], field),
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
-    `Readable documents: ${plan.availableDocumentIds.length > 0 ? plan.availableDocumentIds.join(', ') : 'none'}.`,
+    plan.availableDocumentIds.length > 0
+      ? `Readable documents: ${plan.availableDocumentIds.join(', ')}.`
+      : 'Readable documents: none. If you have web_search and web_fetch, find and fetch public ' +
+        'sources for this field before you reply; the property input is a lead, not a source.',
     'Reply with only one JSON object: no prose before or after it and no code fence. The Lead ' +
       'fills packetVersion, packetId, task, usage, producedAt, and supportingPassages (from your ' +
       'facts), so leave them out. Shape:',
@@ -199,6 +202,20 @@ const VALUE_RULES: Readonly<Record<string, string>> = {
 function fieldValueLines(field: string): string[] {
   const entry = getField(field);
   if (entry === undefined) return [];
+  // The standards normalizer types these fields only from a number with its
+  // unit ("35 feet"); the third full run lost three right answers sent as
+  // bare digits. The fact keeps the passage's own number, which
+  // verification finds inside "thirty-five (35) feet".
+  if (FEET_FIELDS.has(field)) {
+    return [
+      `Label: ${entry.label}. Value kind: ${entry.valueKind}.`,
+      'value is the number followed by the word feet (for example "35 feet"), with nothing ' +
+        "else. The proposed fact's value is that number as the passage writes it (for example " +
+        '"35"), its supportingPassage contains it, and its normalizedValue is ' +
+        '{"numeric":35,"unit":"feet"}. Put caveats and scope notes in ' +
+        'limitations.inputLimitations, never in value.',
+    ];
+  }
   return [
     `Label: ${entry.label}. Value kind: ${entry.valueKind}.`,
     `${VALUE_RULES[entry.valueKind] ?? VALUE_RULES['text']!} ` +
@@ -211,6 +228,12 @@ function fieldValueLines(field: string): string[] {
       'limitations.inputLimitations, never in value.',
   ];
 }
+const FEET_FIELDS: ReadonlySet<string> = new Set([
+  'standards.front_setback',
+  'standards.side_setback',
+  'standards.rear_setback',
+  'standards.max_height',
+]);
 const EARLIER_FINDINGS_MAX_CHARS = 2000;
 
 /**

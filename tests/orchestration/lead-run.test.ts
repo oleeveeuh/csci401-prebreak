@@ -26,6 +26,7 @@ import {
 } from '../../src/orchestration/lead-run.js';
 import { realAgentDispatch, realAgentTask } from '../../src/orchestration/lead-dispatch.js';
 import { ResolutionStatus } from '../../src/schemas/evidence.js';
+import { readFieldReading } from '../../src/evidence/finding-rules.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -1554,6 +1555,34 @@ describe('the specialist task text', () => {
     expect(uses).toContain('Give each item its own proposed fact');
     expect(acres).toContain("same string as one proposed fact's value");
     expect(task).toContain('limitations.inputLimitations, never in value');
+  });
+
+  it('asks for a setback or height with its unit, which code types, and the fact keeps the number', () => {
+    const plan = { jurisdictions: ['County of Example'], availableDocumentIds: [] };
+    const front = realAgentTask({ taskId: 't', request }, plan, {
+      fieldId: 'standards.front_setback',
+    });
+    expect(front).toContain(
+      'value is the number followed by the word feet (for example "35 feet")',
+    );
+    expect(front).not.toContain('digits only');
+    // Why the rule: a bare number does not type, the number with its unit does,
+    // and the fact's bare number is left to verification (it does not type).
+    expect(readFieldReading('standards.front_setback', '35')).toEqual({ refused: 'missing-unit' });
+    expect(readFieldReading('standards.front_setback', '35 feet')).toEqual({
+      kind: 'number',
+      value: 35,
+    });
+  });
+
+  it('tells a specialist with no documents to research public sources', () => {
+    expect(task).toContain('Readable documents: none. If you have web_search and web_fetch');
+    const withDocs = realAgentTask(
+      { taskId: 't', request },
+      { jurisdictions: ['County of Example'], availableDocumentIds: ['doc-1'] },
+      { fieldId: 'parcel.county' },
+    );
+    expect(withDocs).toContain('Readable documents: doc-1.');
   });
 
   it('names the property the field is about', () => {
