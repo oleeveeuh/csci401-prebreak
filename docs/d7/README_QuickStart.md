@@ -39,7 +39,8 @@ pnpm install --frozen-lockfile
 # 3. Verify the pinned harness installation — 15 PASS lines, no key, no network
 pnpm verify:harness
 
-# 4. Run the test suite (2,414 tests / 140 files) and build — still no keys
+# 4. Run the test suite (2,414 tests / 140 files at the tag; 2,494 / 146
+#    at main's head) and build — still no keys
 pnpm test && pnpm build
 
 # 5. Run the system: the Sanger evaluation dry run (no keys, no spend)
