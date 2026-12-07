@@ -128,8 +128,8 @@ pnpm verify:harness   # 15 checks: Node version, exact harness pin, composed
                       # headless profile, nine required capabilities, the
                       # workspace-write sandbox row, a clean SDK boot
 pnpm test             # the full suite — 2,414 tests across 140 files at the
-                      # tag (see the QA summary) — on the credential-free
-                      # mock runtime; no keys, no network
+                      # tag; 2,494 across 146 at main's head (QA summary) —
+                      # on the credential-free mock runtime; no keys, no network
 pnpm build            # production build to dist/
 ```
 
@@ -217,10 +217,12 @@ Expected: a workspace is created under `tmp/lead-runs/task-<hash>/`, the run
 plans and launches per-field agents (visible as they go), and it writes a
 typed run result, a spend receipt, and — with Langfuse configured — one
 `lead-run` trace. With no authorization file the run exits with a clear
-error; the date in the file must be today's date. Live runs to date: the two
-November 2026 runs cost about $0.50 each; the December 6 run — committed on
-the `results/sanger-lead-runs-2026-12-06` branch — cost $1.99 of the $5
-ceiling. Full command reference: `docs/workspace-lead.md`; scoring:
+error; the date in the file must be today's date. Live runs to date: two
+November 2026 runs at about $0.50 each; on December 6 the PB-068 exercise
+made 14 paid runs — every one inside its $5 ceiling (best $2.18; the two
+final-code runs, committed on the `results/sanger-lead-runs-2026-12-06`
+branch, each published 9 verified values at $2.00 and $2.24). See the QA
+summary §3.5. Full command reference: `docs/workspace-lead.md`; scoring:
 `pnpm audit:run` and `docs/run-scoring.md`.
 
 ### 5.4 Run your own research task

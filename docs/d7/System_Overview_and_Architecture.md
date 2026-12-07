@@ -116,7 +116,7 @@ PB-065/PB-069. Both are confined to `src/harness/`.
 | `src/evidence/`      | The immutable evidence ledger, packet ingestion, deterministic claim verification, value matching                                                                                                                                    |
 | `src/output/`        | Compilation of verified evidence into the PB-019 response; versioned snapshot readers                                                                                                                                                |
 | `scripts/`           | CLI entry points (`lead:run`, `evaluation:run`, `audit:run`, the demo scripts)                                                                                                                                                       |
-| `tests/`             | 140 test files; fixtures and helpers hold no tests                                                                                                                                                                                   |
+| `tests/`             | 140 test files at the tag; 146 at main's head; fixtures and helpers hold no tests                                                                                                                                                    |
 
 ### 3.3 Permission enforcement
 
@@ -229,10 +229,12 @@ Two ways to drive this pipeline:
    reservations count against one run budget (within one runtime — the
    shared-budget caveat is in the security notes, A.7); live runs require a
    dated authorization file that pays for exactly one run. Unknown usage is
-   never counted as zero. Decided ceiling: $5 and 160 requests per run; live
-   runs to date cost about $0.50 each (November 2026) and $1.99 (December
-   6, committed on the results branch). These are the team's own
-   enforcement limits, not a provider-side cap.
+   never counted as zero. Decided ceiling: $5 and 160 requests per run; the
+   December 6 PB-068 exercise made 14 paid runs — every one inside its $5
+   ceiling, the best at $2.18, with the two final-code runs each publishing
+   9 verified values (8 agreeing with the reference, none wrong) at $2.00
+   and $2.24 (QA summary §3.5). These are the team's own enforcement
+   limits, not a provider-side cap.
 5. **Honesty is a schema requirement.** Unresolved information is expressed
    as statuses (`not-found`, `unavailable`, `requires-document`) and
    `remainingFieldIds` — never as nulls or placeholders. Text is preserved
@@ -260,7 +262,11 @@ Stated plainly; the prioritized list with next steps is in
   sources a person collected and saved beforehand; it proves reading,
   citing, and assembling over real data, not independent discovery. The
   live Lead path is the discovery path, and it is young: bounded windows,
-  a conservative budget arithmetic, and a small number of real runs so far.
+  a conservative budget arithmetic, and a small number of real runs so far —
+  the December 6 exercise (14 paid runs, QA summary §3.5) had its two
+  final-code runs each verify 9 of the site's 22 requested fields at $2.00
+  and $2.24, with field-level results varying between runs on the same
+  code, so one run is not yet a stable measure.
 - **Permission enforcement has a documented residual risk.** Harness-native
   tools inside a live model session cannot be intercepted per-call on the
   pinned harness version; the exposure is bounded because no default policy
