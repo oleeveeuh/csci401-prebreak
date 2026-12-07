@@ -87,10 +87,16 @@ The scores are kept separate on purpose.
   answer as wrong), and a `conflicting` entry needs at least two different
   values.
 
-- **Support**, from PB-038, without looking at the reference: the best
-  verdict among the cited evidence (`verified`, `contradicted`,
-  `unsupported`, `unverifiable`). It is `not-checked` without a
-  verification record.
+- **Support**, from PB-038, without looking at the reference: the worst
+  verdict among the cited evidence, so a `contradicted` or `unsupported`
+  claim outranks a `verified` one (`contradicted`, then `unsupported`, then
+  `verified`, then `unverifiable`: an unchecked claim does not count against
+  a verified one). Only the evidence the verification judged counts:
+  evidence of a packet the record names superseded (a Lead retry replaced
+  it) is left out, as verification left it out, and so is a candidate that
+  does not set its subject's verdict (a quotation that states no value, or
+  an unverified request basis beside a verified fact). It is `not-checked`
+  without a verification record.
 - **Claim class**, which combines the two: `supported-and-correct`,
   `supported-but-wrong`, `supported-no-reference`, `correct-but-uncited`,
   `unsupported`, `unverifiable`.
@@ -185,13 +191,28 @@ verification record, and scores them with `scoreSavedRun` unchanged. The
 summary lines and the comparison table are the ones an evaluation run gets,
 so a research run reads side by side with the paid evaluation runs.
 
+- **Follow-up passes.** Each `lead:follow-up` pass writes its own receipt,
+  `research/lead-follow-up-receipt-<n>.json`, and a new result covering the
+  whole request. The scorer reads the latest receipt (highest `n`, the main
+  run's receipt counting as pass 0) that names a saved result, and the score
+  says which: `pass` (0 for the main run) and `receiptPath`, printed as
+  "Scored: the result of follow-up pass 2 (…)". A later pass that saved no
+  result is named in `limitations`.
+
 - **Where each answer came from.** After the table, one row per field the
   result answers with a value names where its cited sources came from:
   `fetched by an agent` (in the run-time capture manifest,
-  `research/captured/manifest.json`, with the URL fetched), `supplied by hand`
-  (a document supplied with the request), `the request`, or `not a saved
-document` (a citation no saved bytes back). A document reference counts only
-  when its ID and SHA-256 both match the manifest entry.
+  `research/captured/manifest.json`, with the URL fetched), `supplied by hand`,
+  `the request`, or `not a saved document` (a citation no saved bytes back).
+  A document reference counts only when its ID and SHA-256 both match the
+  manifest entry. `supplied by hand` covers a document in the intake
+  manifest (supplied with the request) and a capture-manifest entry with a
+  `supplied` record (PB-076, `lead:supply`): the latter is named by its
+  display name, the original URL, and who supplied it, and says when it was
+  handed in: `with the request` when the `supplied` record says so (its
+  `how` or `by` reads "with the request"), `after a refused fetch` when
+  `research/refused-fetches.json` records a refusal of the same URL, and
+  nothing more when neither record says.
 - **Nothing binds the reference to the run.** A Lead run records no case or
   reference, so the reference's hash and case are printed and a limitation
   says to check the request's subject against it. The reference stays out of
@@ -204,10 +225,10 @@ document` (a citation no saved bytes back). A document reference counts only
   verification ran without the support reviewer, and which completed fields
   were left out of the result.
 
-PB-076 will record sources that refuse automated download and accept a copy
-supplied by hand. Until it lands, `supplied by hand` means a document
-supplied with the request; a hand-supplied copy recorded another way would
-show as `not a saved document` until this reader learns its record.
+PB-076 records sources that refuse automated download and accepts a copy
+supplied by hand: the copy is a capture-manifest entry with a `supplied`
+record, so it is labelled `supplied by hand` (never `fetched by an agent`),
+and the follow-up pass that uses it is scored from its own receipt.
 
 ## Failure injection and recovery
 

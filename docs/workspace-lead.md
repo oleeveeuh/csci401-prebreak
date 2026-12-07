@@ -505,9 +505,9 @@ unverifiable.
 ### Scoring a run (PB-075)
 
 `node scripts/score-lead-run.mjs <workspace> [reference.json]` scores the
-saved result with the evaluation runs' scorer, through the receipt's
-`researchResultPath` and `verificationPath`, and lists where each answer's
-source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
+saved result with the evaluation runs' scorer, through the latest receipt's
+`researchResultPath` and `verificationPath` (a follow-up pass's receipt when
+one saved a result), and lists where each answer's source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
 
 ### Refused sources and hand-supplied documents (PB-076)
 
