@@ -24,7 +24,8 @@ import {
   writeAttemptMarker,
   writeReceipt,
 } from '../../src/orchestration/lead-run.js';
-import { realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
+import { realAgentDispatch, realAgentTask } from '../../src/orchestration/lead-dispatch.js';
+import { ResolutionStatus } from '../../src/schemas/evidence.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -1462,5 +1463,32 @@ describe('code review fix: the final review spend is saved to the plan', () => {
       verifiedOn: ON,
     });
     expect(reviewEntries(second.ws)).toHaveLength(0);
+  });
+});
+
+describe('the specialist task text', () => {
+  const request = {
+    objective: 'Research the site.',
+    subject: { apn: '332-100-04', county: 'Fresno County', state: 'CA' },
+    projectContext: { developmentIntent: 'One site.', notes: ['332-100-04 is the anchor parcel.'] },
+  } as unknown as Parameters<typeof realAgentTask>[0]['request'];
+  const task = realAgentTask(
+    { taskId: 'task-1', request },
+    { jurisdictions: ['County of Example'], availableDocumentIds: [] },
+    { fieldId: 'parcel.county' },
+  );
+
+  it('names the property the field is about', () => {
+    expect(task).toContain('"apn":"332-100-04"');
+    expect(task).toContain('Objective: Research the site.');
+    expect(task).toContain('Note: 332-100-04 is the anchor parcel.');
+  });
+
+  it('shows the reply shape and every status, and leaves the Lead-owned fields out', () => {
+    expect(task).toContain('"catalogRowId":"parcel.county"');
+    for (const status of ResolutionStatus.options) expect(task).toContain(`"${status}"`);
+    expect(task).toContain('no code fence');
+    expect(task).toContain('"questionId":"parcel.county:q1"');
+    expect(task).toMatch(/fills packetVersion, packetId, task, usage, and producedAt/);
   });
 });

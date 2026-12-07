@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   readFieldCoverage,
@@ -10,6 +10,7 @@ import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from '../../src/orchestrat
 import { LEAD_PACKETS_DIR, loadLeadState } from '../../src/orchestration/lead-state.js';
 import {
   LEAD_LOCK_FILE,
+  LEAD_REJECTED_REPLIES_DIR,
   packetFileName,
   runLeadStep,
   type LeadStepResult,
@@ -138,6 +139,50 @@ describe('runLeadStep: validating replies', () => {
     });
   }
 
+  it('keeps a rejected reply for diagnosis', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    await step(workspace, () => ({ text: 'I could not do it' }));
+    const kept = `${LEAD_REJECTED_REPLIES_DIR}/${first}-attempt-1.txt`;
+    expect(readFileSync(join(workspace, kept), 'utf8')).toBe('I could not do it');
+    expect(readLeadPlan(workspace)!.steps[0]!.note).toContain(kept);
+  });
+
+  it('accepts a packet wrapped in prose and a code fence', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const packet = JSON.stringify(packetFor(first!, 'evidenced'));
+    const { result } = await step(workspace, () => ({
+      text: `Here is the packet:\n\`\`\`json\n${packet}\n\`\`\``,
+    }));
+    expect(summaryOf(result)).toMatchObject({ outcome: 'accepted', fieldId: first });
+    expect(coverageState(workspace, first!).state).toBe('completed');
+  });
+
+  it('fills the packet fields the Lead owns when the reply leaves them out', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const {
+      packetVersion: _v,
+      packetId: _id,
+      task: _task,
+      usage: _usage,
+      producedAt: _at,
+      ...research
+    } = packetFor(first!, 'evidenced');
+    const { result } = await step(workspace, () => ({ text: JSON.stringify(research) }));
+    expect(summaryOf(result)).toMatchObject({ outcome: 'accepted', fieldId: first });
+    const saved = readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, 1))) as {
+      packetId: string;
+      task: { taskId: string; catalogRowId: string; createdAt: string };
+      producedAt: string;
+    };
+    expect(saved.packetId).toMatch(/^packet-[0-9a-f]{24}$/);
+    expect(saved.task).toMatchObject({ catalogRowId: first, createdAt: fixedNow().toISOString() });
+    expect(saved.task.taskId).toContain(first);
+    expect(saved.producedAt).toBe(fixedNow().toISOString());
+  });
+
   it('rejects a valid packet for a different field', async () => {
     const workspace = stakeholderWorkspace(newRoot);
     const [first, second] = fields();
@@ -194,6 +239,32 @@ describe('runLeadStep: revising the plan', () => {
       state: 'completed',
       findingStatus: 'not-found',
     });
+  });
+
+  it('gives each attempt of a retried field its own task id when the Lead fills it', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const reply = (field: string) => {
+      const {
+        packetVersion: _v,
+        packetId: _id,
+        task: _task,
+        usage: _usage,
+        producedAt: _at,
+        ...research
+      } = packetFor(field, field === first ? 'not-found' : 'evidenced');
+      return { text: JSON.stringify(research) };
+    };
+    for (let call = 0; call <= fields().length; call += 1) await step(workspace, reply);
+    const taskIds = [1, 2].map(
+      (attempt) =>
+        (
+          readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, attempt))) as {
+            task: { taskId: string };
+          }
+        ).task.taskId,
+    );
+    expect(taskIds[0]).not.toBe(taskIds[1]);
   });
 
   it('records a requires-document packet’s open questions once', async () => {

@@ -727,7 +727,7 @@ export function planLeadDryRun(
   };
   const planned: PlannedLaunch[] = steps.map((step) => {
     const launch = agentLaunchRequest(
-      { taskId: request.taskId },
+      { taskId: request.taskId, request },
       { jurisdictions, availableDocumentIds },
       step,
       { ...LEAD_LAUNCH },

@@ -31,7 +31,8 @@ import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
-import { LeadConfigurationError } from './lead-dispatch.js';
+import { LeadConfigurationError, packetTaskId } from './lead-dispatch.js';
+import { parseJsonReply } from '../harness/claude-adapter.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import {
@@ -195,22 +196,50 @@ function specialistTask(state: LeadState, plan: LeadPlan, step: LeadStep): strin
   ].join('\n');
 }
 
+/**
+ * The packet fields the Lead knows and the specialist need not write: its
+ * identity, the task it answers, the measured usage, and when it was made.
+ * Filled only where the reply left them out.
+ */
+export interface LeadPacketIdentity {
+  packetId: string;
+  task: ResearchPacket['task'];
+  usage: ResearchPacket['usage'];
+  producedAt: string;
+}
+
+function withLeadIdentity(candidate: unknown, fieldId: string, identity: LeadPacketIdentity) {
+  if (candidate === null || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return candidate;
+  }
+  const filled: Record<string, unknown> = { ...(candidate as Record<string, unknown>) };
+  filled['packetVersion'] ??= 1;
+  filled['packetId'] ??= identity.packetId;
+  filled['task'] ??= identity.task;
+  filled['catalogRowId'] ??= fieldId;
+  filled['usage'] ??= identity.usage;
+  filled['producedAt'] ??= identity.producedAt;
+  return filled;
+}
+
 /** Read the specialist's reply as a packet for the delegated field, or explain why not. */
 function acceptPacket(
   reply: { finalText: string; structured: unknown },
   fieldId: string,
+  identity: LeadPacketIdentity,
 ): { ok: true; packet: ResearchPacket } | { ok: false; reason: string } {
   let candidate = reply.structured;
   if (candidate === undefined) {
+    // Models often wrap the object in a code fence or a sentence.
     try {
-      candidate = JSON.parse(reply.finalText) as unknown;
+      candidate = parseJsonReply(reply.finalText);
     } catch {
       return { ok: false, reason: 'reply is not JSON' };
     }
   }
   let packet: ResearchPacket;
   try {
-    packet = parseResearchPacket(candidate);
+    packet = parseResearchPacket(withLeadIdentity(candidate, fieldId, identity));
   } catch (cause) {
     return {
       ok: false,
@@ -224,6 +253,32 @@ function acceptPacket(
     };
   }
   return { ok: true, packet };
+}
+
+/** Where a rejected reply's text is kept, relative to the workspace. */
+export const LEAD_REJECTED_REPLIES_DIR = 'research/rejected-replies';
+const REJECTED_REPLY_MAX_CHARS = 65_536;
+
+/**
+ * Keep a rejected reply's text for diagnosis. Returns its workspace-relative
+ * path, or undefined when there was no text or it could not be written: a
+ * failure here never fails the step.
+ */
+function keepRejectedReply(
+  workspacePath: string,
+  fieldId: string,
+  attempt: number,
+  text: string,
+): string | undefined {
+  if (text.length === 0) return undefined;
+  const relative = `${LEAD_REJECTED_REPLIES_DIR}/${fieldId}-attempt-${attempt}.txt`;
+  try {
+    mkdirSync(join(workspacePath, LEAD_REJECTED_REPLIES_DIR), { recursive: true });
+    writeFileSync(join(workspacePath, relative), text.slice(0, REJECTED_REPLY_MAX_CHARS), 'utf8');
+    return relative;
+  } catch {
+    return undefined;
+  }
 }
 
 class WriteError extends Error {}
@@ -928,11 +983,29 @@ async function runLocked(
     });
   }
 
-  const accepted = acceptPacket(reply, fieldId);
+  const producedAt = now().toISOString();
+  const accepted = acceptPacket(reply, fieldId, {
+    packetId: `packet-${createHash('sha256')
+      .update(`${state.taskId}\n${fieldId}\n${attempt}\n${producedAt}`)
+      .digest('hex')
+      .slice(0, 24)}`,
+    task: {
+      taskId: packetTaskId(state.taskId, `${fieldId}:attempt-${attempt}`),
+      catalogRowId: fieldId,
+      question: `Research the site-dossier field ${fieldId}.`,
+      jurisdictions: [...plan.jurisdictions],
+      assignedRole: step.role,
+      createdAt: producedAt,
+    },
+    usage: { toolCalls: reply.usage.toolCalls, elapsedMs: Math.round(reply.usage.elapsedMs) },
+    producedAt,
+  });
   if (!accepted.ok) {
     coverage = transitionField(coverage, fieldId, 'pending');
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
-    step.note = `rejected: ${accepted.reason}`;
+    // The reply text is otherwise lost, and it is the only way to see why.
+    const kept = keepRejectedReply(workspacePath, fieldId, attempt, reply.finalText);
+    step.note = `rejected: ${accepted.reason}${kept !== undefined ? ` (reply kept in ${kept})` : ''}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
     const rejectionCode =
       accepted.reason === 'reply is not JSON'

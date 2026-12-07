@@ -36,6 +36,8 @@ import { ClaudeRequestError, claudeToolDefinitions } from '../harness/claude-ada
 import type { ClaudeModel } from '../harness/claude-config.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
+import { ResolutionStatus } from '../schemas/evidence.js';
+import type { ResearchRequest } from '../schemas/research-request.js';
 import type { LeadState } from './lead-state.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import type { ReplyAllowance } from '../tools/text-window.js';
@@ -115,7 +117,7 @@ export function packetTaskId(taskId: string, fieldId: string): string {
 }
 
 export function realAgentTask(
-  state: Pick<LeadState, 'taskId'>,
+  state: Pick<LeadState, 'taskId' | 'request'>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId'>,
 ): string {
@@ -123,14 +125,81 @@ export function realAgentTask(
   return [
     `Research one site-dossier field for task ${state.taskId}.`,
     `Field: ${field}.`,
+    ...propertyLines(state.request),
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
     `Readable documents: ${plan.availableDocumentIds.length > 0 ? plan.availableDocumentIds.join(', ') : 'none'}.`,
-    'Reply with exactly one JSON Research Packet (packetVersion 1) whose catalogRowId is ' +
-      `"${field}" and whose task.taskId is "${packetTaskId(state.taskId, field)}" — one assignment per ` +
-      'field delegation. Use resolutionStatus "not-researched" if you did no research, and the ' +
-      'honest status otherwise. Do not invent sources or values.',
+    'Reply with only one JSON object: no prose before or after it and no code fence. The Lead ' +
+      'fills packetVersion, packetId, task, usage, and producedAt, so leave them out. Shape:',
+    packetReplyShape(field),
+    `resolutionStatus is one of ${RESOLUTION_STATUSES.map((s) => `"${s}"`).join(', ')}. ` +
+      '"evidenced" needs value, at least one proposed fact, and the source it cites; ' +
+      '"not-found" and "not-applicable" carry no value; "requires-document" needs an open ' +
+      'question naming the document; "not-researched" if you did no research. Use the honest ' +
+      'status. Do not invent sources or values. Leave out keys you have nothing for.',
     CITATION_INSTRUCTIONS,
   ].join('\n');
+}
+
+const RESOLUTION_STATUSES = ResolutionStatus.options;
+const PROPERTY_CONTEXT_MAX_CHARS = 4000;
+
+/**
+ * Which property the field is about: the request's subject and project
+ * notes. Without them a specialist cannot tell which parcel to research.
+ */
+function propertyLines(
+  request: Pick<ResearchRequest, 'objective' | 'subject' | 'projectContext'>,
+): string[] {
+  const context = request.projectContext;
+  const lines = [
+    `Property: ${JSON.stringify(request.subject)}.`,
+    `Objective: ${request.objective}`,
+    ...(context.developmentIntent !== undefined
+      ? [`Development intent: ${context.developmentIntent}`]
+      : []),
+    ...(context.notes ?? []).map((note) => `Note: ${note}`),
+  ];
+  const kept: string[] = [];
+  let used = 0;
+  for (const line of lines) {
+    if (used + line.length > PROPERTY_CONTEXT_MAX_CHARS) break;
+    kept.push(line);
+    used += line.length;
+  }
+  return kept;
+}
+
+/** The reply's keys with placeholder values, as one line of JSON. */
+function packetReplyShape(field: string): string {
+  return JSON.stringify({
+    catalogRowId: field,
+    resolutionStatus: '<status>',
+    value: '<the value, when there is one>',
+    proposedFacts: [
+      {
+        factId: 'f1',
+        value: '<value>',
+        supportingPassage: '<words copied from one line>',
+        supportingLocator: '<locatorPrefix + line:<n>>',
+        sourceId: '<sourceId>',
+        claimType: 'document-extract',
+        derivation: 'source-extracted-value',
+      },
+    ],
+    sources: ['<captured.cite.source, copied unchanged>'],
+    supportingPassages: [
+      { factId: 'f1', sourceId: '<sourceId>', passage: '<same words>', locator: '<same locator>' },
+    ],
+    openQuestions: [
+      {
+        questionId: `${field}:q1`,
+        question: '<what is unanswered>',
+        blocker: '<why>',
+        requestedDocuments: ['<document that would answer it>'],
+        raisedAt: '<YYYY-MM-DD>',
+      },
+    ],
+  });
 }
 
 /**
@@ -206,7 +275,7 @@ export interface AgentDispatchOptions {
 
 /** The launch request one step makes (also printed by the dry run). */
 export function agentLaunchRequest(
-  state: Pick<LeadState, 'taskId'>,
+  state: Pick<LeadState, 'taskId' | 'request'>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId' | 'role'>,
   limits: SubagentLimits,
