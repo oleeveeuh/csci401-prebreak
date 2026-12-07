@@ -375,8 +375,10 @@ the inputs the evaluation runner gives it:
   is the whole passage is reviewed against its typed value instead of being
   set aside (PB-057). Fields that do not compile have no typed value, as
   before.
-- **The re-deriver** for values computed in code
-  (`deterministicDensityRederiver`, as in the evaluation run).
+- **The re-deriver** for values computed in code (`leadRederiver` in
+  `src/orchestration/lead-derivations.ts`: the PB-033 density rule the
+  evaluation run uses, the minimum lot area rule, and the acreage rule; see
+  "Values computed in code" below).
 - **A saved-record reader, only when one is injected.** Decision: a Lead run
   may use a reader for lookup records saved and hash-checked before the run,
   such as the evaluation case's Sanger exports in its input bundle, through
@@ -447,31 +449,98 @@ the per-launch bounds alone.
 ### The research result (PB-070)
 
 A finished or `budget-exhausted` run compiles a finding for every completed
-field whose accepted packet is `evidenced` (`compilePreparedInput` in
-`lead-run.ts`). The value is typed in code by `readFieldReading`
+field whose accepted packet is `evidenced` (or `derived`, for a value code
+computes; below) (`compilePreparedInput` in `lead-run.ts`), then publishes
+only the findings the final verification verified (`gateOnVerification`).
+The value is typed in code by `readFieldReading`
 (`src/evidence/finding-rules.ts`), the same rule the evaluation runner uses,
 never taken from the model alone:
 
 - Text, date, boolean, range, and location fields read as the stages' values
   read. A number must parse as a number.
 - The Table 2-3 standards go through `normalizeDevelopmentStandard`.
-  `min_lot_area` and `max_density` need the parcel's zone code, which comes
-  from the run's own `land_use.base_zoning_code` evidence (one value, no
-  conflict); without it they are not typed.
+  `min_lot_area` and `max_density` need the parcel's zone code: the adopted
+  `land_use.base_zoning_code` packet's value, with an adopted fact stating it
+  (no stored conflict). Only the adopted packet counts, so a retried field's
+  earlier attempt is not read, and "AE20" and "AE-20" are one code
+  (`zoneCodeKey`). Without it they are not typed.
 - A list must arrive as a JSON array of non-empty strings, and each of the
   packet's facts is one item, cited where it was read (PB-059). A fact whose
-  value is not an item of the list stops the field.
-- For any other kind the packet's facts must carry one value. When that value
-  types on its own (a fact reading "35 feet"), it must type to the packet's
-  value; a fact that does not type, such as a whole quoted passage, is a
-  quotation for verification to check.
+  value is not an item of the list stops the field. The empty list `[]` is
+  an explicit "none found" (no overlay zone applies): its facts state the
+  absence, each is reviewed against the empty list, and it is published only
+  when they verify (see "Empty lists" below).
+- For any other kind, the **same-value rule** compares only value-bearing
+  facts: each that types on its own (a fact reading "35 feet") must type to
+  the packet's value, and those that do not type must be one value. A fact
+  quoting its whole passage (derivation `direct-source-quotation`, value
+  equal to the passage) is context, not a second value: it must carry the
+  packet's value (a text field's value in its words; any other kind, typed
+  the same when it types), and verification checks it like every fact. So
+  an extra context quotation no longer stops the field. Agents are told this
+  in `LEAD_VALUE_FORMAT_INSTRUCTIONS` (`src/orchestration/lead-value-format.ts`).
 
-**Decision: a run saves what compiled.** A completed field that cannot be
-compiled is moved back to `remaining` in coverage (through `reopenFields`,
-then finalization), because the export requires every completed field to
-carry a finding. The result's summary lists every remaining field with its
-reason, and so do the run's `compilationLimitations` and receipt. A run
-with nothing compiled saves no result.
+**Values computed in code.** Three fields are computed from the cited inputs
+when their adopted packet cites what the rule reads
+(`src/orchestration/lead-derivations.ts`):
+
+| Field                    | Input the packet cites                                                          | Rule (calculation version)                                                |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `standards.max_density`  | a Table 2-3 quotation containing "zone designation", plus the adopted zone code | 1 du per designation-number acres: AE20 → 0.05 (`pb033-v1`)               |
+| `standards.min_lot_area` | the same kind of quotation, plus the adopted zone code                          | the designation number in acres: AE20 → 20 (`lead-lot-area-v1`)           |
+| `parcel.gross_acres`     | an area stated in square feet, square metres, or hectares                       | converted at 43,560 sq ft per acre, rounded to 4 places (`lead-acres-v1`) |
+
+The run stores the computed value as its own evidence item
+(`arithmetic-from-cited-inputs`, with the calculation version), citing the
+input's source and locator and naming the inputs' evidence IDs in its
+passage, before verification. Verification re-derives it from those stored
+inputs with `leadRederiver`; no passage has to state the number (a number
+such as 0.05 never appears in "1/20"). The finding publishes the computed
+value: `evidenced` when the packet was `evidenced`, or `derived` (with
+`inputFactIds: ["land_use.base_zoning_code"]` and the rule as its `method`)
+when the packet was `derived`. A `derived` packet for any other field, or
+for acreage (whose input is its own evidence, not another finding, so ADR
+0001 does not allow `derived`), stays remaining with that reason. A
+quotation that states its own number ("20 acres") is read as stated, not
+computed. An acreage the packet states differently from the conversion (to
+the precision it was written with) stays remaining. An ArcGIS
+`Shape__Area` value carries no unit, so it is converted only when the fact
+states its unit (in its value, or as `normalizedValue`).
+
+**Decision: only what verification verified is published.** A compiled
+finding is published when the final claim verification verified what it
+rests on: for a value stated by the evidence, the field's subject verdict is
+`verified`; for a computed value, its computed item verified by re-derivation
+and every input it read verified (a context quotation that claims no value
+counts when it passed its source and wording checks), and a `derived`
+finding's input findings are published too. Every other verdict leaves the
+field remaining, with the verdict and its first failed check as the reason
+("not published: its verification verdict is unsupported (support review
+found the passage insufficient: ...)"). **An `unverifiable` verdict because
+the support review did not run** — no reviewer configured, a failed review
+call, or the run budget refused it — is handled the same way: the field is
+remaining, never published, and its reason names why the review did not
+run. A resumed run reopens it like any other uncompiled field (which
+researches it again). The result summary says this rule in words. This is
+a light gate in the Lead's compile, not PB-042's `releaseVerifiedResponse`.
+
+**Empty lists.** ADR 0001 defines a list as an array of nonblank strings in
+caller order; nothing requires an item, and an empty list is a value, not
+a null or placeholder. So an `evidenced` empty list with a cited source is
+allowed, and the Lead publishes one when the source states the absence and
+that fact verifies (the verifier anchors an empty packet list in the facts
+stating the absence). A source that simply does not mention the item is
+`not-found`, not an empty list. Only the Lead opts in
+(`readFieldReading(..., { allowEmptyList: true })`); the evaluation runner
+still refuses `[]`.
+
+**Decision: a run saves what compiled and verified.** A completed field that
+cannot be compiled or published is moved back to `remaining` in coverage
+(through `reopenFields`, then finalization), because the export requires
+every completed field to carry a finding. The result's summary lists every
+remaining field with its reason, and so do the run's
+`compilationLimitations` and receipt. A run with nothing published saves no
+result.
 
 **A budget stop saves what compiled too** (code review fix). Before, a
 `budget-exhausted` run saved no result, so fields that had already finished
@@ -576,10 +645,18 @@ its summary name every source supplied by hand.
 
 ### Known limits
 
-- Only `evidenced` packets compile. A completed field whose packet is
-  `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
-  left out of the result as remaining, with that reason, rather than
-  becoming a limitation finding.
+- Only `evidenced` packets compile, and `derived` ones for a value code
+  computes. A completed field whose packet is `not-found`, `unavailable`,
+  `not-applicable`, or `requires-document` is left out of the result as
+  remaining, with that reason, rather than becoming a limitation finding.
+- A computed value's subject verdict in the verification record can stay
+  short of `verified` while the value is published: the packet's own reading
+  (the Table 2-3 template, or "12.34" acres) is not what the computed item
+  states, so the packet's value anchor does not hold. The gate reads the
+  computed item and its inputs, not that anchor.
+- A field held back only because its support review did not run is
+  researched again by a resumed run (the PB-070 reopen), not just
+  re-verified.
 - Which sites refuse a scripted download is discovered by the research
   run itself (PB-068's boundary), not by PB-076: the card records what
   happened and takes a hand-supplied copy. A timeout or dns failure is

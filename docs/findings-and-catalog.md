@@ -102,15 +102,26 @@ shapes below are team decisions recorded in
 [ADR 0001](adr/0001-output-contract.md); if the sponsor answers, that is a
 new catalog version, not a local edit.
 
-| Kind       | Final shape                                          | Notes                                                           |
-| ---------- | ---------------------------------------------------- | --------------------------------------------------------------- |
-| `text`     | nonempty, nonblank string                            | Verbatim: never trimmed or reformatted; findings quote sources. |
-| `number`   | finite JSON number                                   | Unitless; units stay in the evidence store's `normalizedValue`. |
-| `boolean`  | strict boolean                                       | No truthiness coercion.                                         |
-| `date`     | `YYYY-MM-DD` naming a real day                       | Timestamps and impossible dates (`2021-02-30`) are rejected.    |
-| `list`     | array of nonblank strings                            | Caller order preserved; duplicates allowed; items never blank.  |
-| `range`    | `{ min, max }`, finite, `min <= max`                 | Unitless, like `number`.                                        |
-| `location` | `{ lat, lon }`, `-90 ≤ lat ≤ 90`, `-180 ≤ lon ≤ 180` | Mirrors the request's `coordinates` exactly.                    |
+| Kind       | Final shape                                          | Notes                                                                                |
+| ---------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| `text`     | nonempty, nonblank string                            | Verbatim: never trimmed or reformatted; findings quote sources.                      |
+| `number`   | finite JSON number                                   | Unitless; units stay in the evidence store's `normalizedValue`.                      |
+| `boolean`  | strict boolean                                       | No truthiness coercion.                                                              |
+| `date`     | `YYYY-MM-DD` naming a real day                       | Timestamps and impossible dates (`2021-02-30`) are rejected.                         |
+| `list`     | array of nonblank strings                            | Caller order preserved; duplicates allowed; items never blank; may be empty (below). |
+| `range`    | `{ min, max }`, finite, `min <= max`                 | Unitless, like `number`.                                                             |
+| `location` | `{ lat, lon }`, `-90 ≤ lat ≤ 90`, `-180 ≤ lon ≤ 180` | Mirrors the request's `coordinates` exactly.                                         |
+
+An empty list is a value, not a placeholder: an `evidenced` finding may say
+"none" for a list field (for example `land_use.overlay_zones` is `[]`) when
+it cites a source that states the absence. A source that simply does not
+mention the item is `not-found`, not an empty list. The Workspace Lead
+publishes an empty list only when the fact stating the absence verifies;
+other producers still refuse `[]` from a model reading (`readAdoptedValue`
+takes it only with `allowEmptyList`). See
+[workspace-lead.md](workspace-lead.md#the-research-result-pb-070) for the
+Lead's compile and publish rules (the verification gate, values computed in
+code, and the same-value rule).
 
 The provisional encodings PB-004 first shipped (ISO timestamps for `date`,
 blank-looking text) remain readable through the legacy reader

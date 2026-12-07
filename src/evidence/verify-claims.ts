@@ -939,6 +939,30 @@ function verifyPacketClaims(
       };
       const carrying = candidates.filter(carries);
       const carryingUnreviewed = unreviewed.filter(carries);
+      // An empty list ("none found", e.g. no overlay zone applies) has no
+      // item to carry: it stands on the reviewed facts that state the
+      // absence, each checked against the empty list as its typed value,
+      // and its verdict follows all of them. With no reviewed fact, nothing
+      // verifies it.
+      if (carrying.length === 0 && isEmptyList(field, value)) {
+        if (candidates.length === 0) {
+          add(
+            'value-anchor',
+            false,
+            'the packet states an empty list, but no reviewed fact states the absence; nothing verifies it.',
+            'catalog-rule',
+            'unverifiable',
+          );
+          break;
+        }
+        add(
+          'value-anchor',
+          true,
+          `the packet states an empty list; its verdict follows the ${candidates.length === 1 ? 'fact' : 'facts'} stating the absence (${candidates.map((entry) => entry.fact.factId).join(', ')}).`,
+        );
+        anchorSignals.push(...candidates.map((entry) => entry.result.verdict));
+        break;
+      }
       // A list value is a JSON array, and its items are read from different
       // lines, so no one fact carries the whole list. Each item must then be
       // carried by its own reviewed fact, and the verdict follows all of them.
@@ -1042,6 +1066,17 @@ function listItems(field: CatalogField | undefined, value: string): string[] | u
     return undefined;
   }
   return parsed as string[];
+}
+
+/** True when a list field's packet value is the empty JSON list `[]`. */
+function isEmptyList(field: CatalogField | undefined, value: string): boolean {
+  if (field?.valueKind !== 'list') return false;
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed) && parsed.length === 0;
+  } catch {
+    return false;
+  }
 }
 
 /** Verify one conflict record: both sides verified AND genuinely different. */

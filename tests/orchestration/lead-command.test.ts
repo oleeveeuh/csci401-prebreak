@@ -954,7 +954,15 @@ describe('PB-069: one budget, each turn counted once', () => {
     if (end.outcome === 'failed') throw new Error(end.error);
     expect(end.outcome).toBe('finished');
     expect(end.figures.requests).toBe(4);
-    expect(end.result.coverage.completed).toBe(2);
+    // Both fields were researched to the end. With no support reviewer
+    // nothing verifies, so the verification gate publishes neither: both are
+    // remaining with the unverifiable verdict as the reason.
+    expect(end.result.coverage).toMatchObject({ completed: 0, remaining: 2 });
+    expect(end.result.compilationLimitations).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('not published: its verification verdict is unverifiable'),
+      ]),
+    );
     expect(end.figures.estimatedCostUsd).toBeLessThan(0.001);
   });
 

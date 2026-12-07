@@ -101,16 +101,123 @@ export function densityFromQuotation(
 /** The re-deriver's name; its version is DENSITY_CALC_VERSION. */
 export const DENSITY_REDERIVER_NAME = 'pb033-density-rederiver';
 
-/** The passage ingestDeterministicDensity writes ends by naming its quotation. */
+/** The passage a computed standard writes ends by naming its quotation. */
 const NAMED_QUOTATION = /Source quotation evidence: (\S+)\.$/;
+/** A passage the Workspace Lead writes also names the zone code evidence it read. */
+const NAMED_ZONE = /Zone code evidence: ([^\s.]+)\./;
+
+/**
+ * The comparison key of a zone code: "AE-20", "AE20", and "ae 20" are one
+ * code. The rule reads the designation number the same way from each.
+ */
+export function zoneCodeKey(code: string): string {
+  return code
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '');
+}
+
+/** The passage of a computed max_density fact, naming the inputs it read. */
+export function densityDerivedPassage(
+  numeric: number,
+  unit: string,
+  zoneDesignation: string,
+  quotationEvidenceId: string,
+  zoneEvidenceId?: string,
+): string {
+  return (
+    `Density ${numeric} ${unit} derived arithmetically: 1 / ${zoneDesignation} zone designation number. ` +
+    (zoneEvidenceId !== undefined ? `Zone code evidence: ${zoneEvidenceId}. ` : '') +
+    `Source quotation evidence: ${quotationEvidenceId}.`
+  );
+}
+
+type StoredEvidence = Parameters<DerivationRederiver['recompute']>[0]['evidence'];
+type Unconfirmed = { outcome: 'inputs-unconfirmed'; reason: string };
+const unconfirmed = (reason: string): Unconfirmed => ({ outcome: 'inputs-unconfirmed', reason });
+
+/** A stored reading of the source (not a value computed from one). */
+const isReading = (derivation: string): boolean =>
+  derivation === 'direct-source-quotation' || derivation === 'source-extracted-value';
+
+/**
+ * The quotation a computed standard reads: the stored item its passage names.
+ * Without a named item, the one stored quotation for the field (the PB-033
+ * writer's rule). The computed fact must cite the quotation's source and page.
+ */
+export function namedStandardQuotation(
+  fieldId: string,
+  fact: { supportingPassage: string; sourceId: string; supportingLocator?: string | undefined },
+  evidence: StoredEvidence,
+): { item: StoredEvidence[number] } | Unconfirmed {
+  const named = NAMED_QUOTATION.exec(fact.supportingPassage)?.[1];
+  const quotation = evidence.find(
+    (item) =>
+      item.evidenceId === named && item.subjectId === fieldId && isReading(item.fact.derivation),
+  );
+  if (quotation === undefined) {
+    const quotations = evidence.filter(
+      (item) => item.subjectId === fieldId && item.fact.derivation === 'direct-source-quotation',
+    );
+    if (quotations.length !== 1) {
+      return unconfirmed(
+        `${quotations.length} ${fieldId} quotations are stored; the rule reads exactly one`,
+      );
+    }
+    return unconfirmed('the computed value does not name the stored quotation it reads');
+  }
+  if (
+    quotation.fact.sourceId !== fact.sourceId ||
+    quotation.fact.supportingLocator !== fact.supportingLocator
+  ) {
+    return unconfirmed('the computed value does not cite the source and page of its quotation');
+  }
+  return { item: quotation };
+}
+
+/**
+ * The zone code a computed standard reads. A Lead-written passage names the
+ * land_use.base_zoning_code evidence it read, and only that item counts (a
+ * retried field's earlier attempt cannot make it ambiguous). Otherwise every
+ * stored zone code must be one code, compared by `zoneCodeKey`.
+ */
+export function namedZoneCode(
+  passage: string,
+  evidence: StoredEvidence,
+  required = false,
+): { zone: string; evidenceIds: string[] } | Unconfirmed {
+  const named = NAMED_ZONE.exec(passage)?.[1];
+  if (named !== undefined) {
+    const item = evidence.find(
+      (entry) => entry.evidenceId === named && entry.subjectId === 'land_use.base_zoning_code',
+    );
+    if (item === undefined) {
+      return unconfirmed(`the land_use.base_zoning_code evidence ${named} it names is not stored`);
+    }
+    return { zone: item.fact.value.trim(), evidenceIds: [item.evidenceId] };
+  }
+  if (required) return unconfirmed('the computed value does not name the zone code it reads');
+  const zoning = evidence.filter((item) => item.subjectId === 'land_use.base_zoning_code');
+  const keys = new Set(zoning.map((item) => zoneCodeKey(item.fact.value)));
+  const codes = [...new Set(zoning.map((item) => item.fact.value.trim()))].sort();
+  if (keys.size !== 1) {
+    return unconfirmed(
+      keys.size === 0
+        ? 'no land_use.base_zoning_code is stored, so the zone designation the rule reads cannot be confirmed'
+        : `${keys.size} different land_use.base_zoning_code values are stored (${codes.join(', ')}); the rule reads one`,
+    );
+  }
+  return { zone: codes[0]!, evidenceIds: zoning.map((item) => item.evidenceId) };
+}
 
 /**
  * PB-057: the verifier's re-deriver for the computed standards.max_density.
- * It confirms both inputs the rule relies on from stored evidence — the one
- * stored density quotation, which the computed fact must name and cite, and
- * the one stored land_use.base_zoning_code value — then re-runs the rule.
- * Inputs it cannot confirm leave the value unverifiable; it never falls back
- * to a case's configured zoning district.
+ * It confirms both inputs the rule relies on from stored evidence — the
+ * density quotation the computed fact names and cites, and the zone code
+ * (the item a Lead-written passage names, else the one stored
+ * land_use.base_zoning_code value) — then re-runs the rule. Inputs it cannot
+ * confirm leave the value unverifiable; it never falls back to a case's
+ * configured zoning district.
  */
 export function deterministicDensityRederiver(): DerivationRederiver {
   return {
@@ -124,51 +231,110 @@ export function deterministicDensityRederiver(): DerivationRederiver {
       ) {
         return { outcome: 'not-mine' };
       }
-      const unconfirmed = (reason: string) => ({ outcome: 'inputs-unconfirmed' as const, reason });
-      const quotations = evidence.filter(
-        (item) =>
-          item.subjectId === 'standards.max_density' &&
-          item.fact.derivation === 'direct-source-quotation',
-      );
-      if (quotations.length !== 1) {
-        return unconfirmed(
-          `${quotations.length} standards.max_density quotations are stored; the rule reads exactly one`,
-        );
-      }
-      const quotation = quotations[0]!;
-      if (NAMED_QUOTATION.exec(fact.supportingPassage)?.[1] !== quotation.evidenceId) {
-        return unconfirmed('the computed value does not name the stored quotation it reads');
-      }
-      if (
-        quotation.fact.sourceId !== fact.sourceId ||
-        quotation.fact.supportingLocator !== fact.supportingLocator
-      ) {
-        return unconfirmed('the computed value does not cite the source and page of its quotation');
-      }
-      const zoning = evidence.filter((item) => item.subjectId === 'land_use.base_zoning_code');
-      const codes = [...new Set(zoning.map((item) => item.fact.value.trim()))].sort();
-      if (codes.length !== 1) {
-        return unconfirmed(
-          codes.length === 0
-            ? 'no land_use.base_zoning_code is stored, so the zone designation the rule reads cannot be confirmed'
-            : `${codes.length} different land_use.base_zoning_code values are stored (${codes.join(', ')}); the rule reads one`,
-        );
-      }
-      const zone = codes[0]!;
-      const density = densityFromQuotation(quotation.fact.value, zone);
+      const quotation = namedStandardQuotation('standards.max_density', fact, evidence);
+      if ('outcome' in quotation) return quotation;
+      const zoning = namedZoneCode(fact.supportingPassage, evidence);
+      if ('outcome' in zoning) return zoning;
+      const density = densityFromQuotation(quotation.item.fact.value, zoning.zone);
       if (density.kind === 'skipped') {
         return unconfirmed(`the rule does not apply to the stored inputs: ${density.reason}`);
       }
       return {
         outcome: 'recomputed',
         value: `${density.numeric} ${density.unit}`,
-        rule: `the PB-033 density rule ${DENSITY_CALC_VERSION} (1 du per zone-designation-number acres, zone ${zone})`,
-        inputEvidenceIds: [
-          quotation.evidenceId,
-          ...zoning
-            .filter((item) => item.fact.value.trim() === zone)
-            .map((item) => item.evidenceId),
-        ].sort(),
+        rule: `the PB-033 density rule ${DENSITY_CALC_VERSION} (1 du per zone-designation-number acres, zone ${zoning.zone})`,
+        inputEvidenceIds: [quotation.item.evidenceId, ...zoning.evidenceIds].sort(),
+      };
+    },
+  };
+}
+
+/** Version label for the Lead's AE-zone minimum lot area rule. */
+export const LOT_AREA_CALC_VERSION = 'lead-lot-area-v1';
+
+/**
+ * The AE-zone minimum lot area rule: when the quoted Table 2-3 row defers
+ * to the zone designation (the "zone designation" phrase guard the density
+ * rule uses), the minimum lot area is the designation number in acres
+ * (AE-20 → 20 acres), through normalizeDevelopmentStandard. A row that
+ * states its own number is not this rule's: it is read as stated.
+ */
+export function minLotAreaFromQuotation(
+  quotedText: string,
+  zoneDesignation: string,
+): { kind: 'derived'; numeric: number; unit: string } | { kind: 'skipped'; reason: string } {
+  if (!DENSITY_ZONE_PHRASE.test(quotedText)) {
+    return {
+      kind: 'skipped',
+      reason:
+        'quotation text does not contain "zone designation"; ' +
+        'the minimum lot area is not derived from the zone designation for this passage',
+    };
+  }
+  const normalized = normalizeDevelopmentStandard(
+    'standards.min_lot_area',
+    quotedText,
+    zoneDesignation,
+  );
+  if (normalized.kind === 'indeterminate') {
+    return { kind: 'skipped', reason: `normalization failed: ${normalized.reason}` };
+  }
+  return { kind: 'derived', ...normalized.normalizedValue };
+}
+
+/** True when a quoted standard defers to the zone designation (Table 2-3's AE rows). */
+export function defersToZoneDesignation(quotedText: string): boolean {
+  return DENSITY_ZONE_PHRASE.test(quotedText);
+}
+
+/** The passage of a computed min_lot_area fact, naming the inputs it read. */
+export function minLotAreaDerivedPassage(
+  numeric: number,
+  unit: string,
+  zoneDesignation: string,
+  quotationEvidenceId: string,
+  zoneEvidenceId: string,
+): string {
+  return (
+    `Minimum lot area ${numeric} ${unit} derived from the zone designation number of ${zoneDesignation}. ` +
+    `Zone code evidence: ${zoneEvidenceId}. Source quotation evidence: ${quotationEvidenceId}.`
+  );
+}
+
+/** The re-deriver's name for the minimum lot area rule. */
+export const LOT_AREA_REDERIVER_NAME = 'lead-lot-area-rederiver';
+
+/**
+ * The verifier's re-deriver for a computed standards.min_lot_area: it
+ * confirms the quotation and the zone code the computed fact names (both are
+ * required; there is no store-wide fallback for this rule), then re-runs
+ * minLotAreaFromQuotation.
+ */
+export function minLotAreaRederiver(): DerivationRederiver {
+  return {
+    name: LOT_AREA_REDERIVER_NAME,
+    version: LOT_AREA_CALC_VERSION,
+    recompute({ fieldId, fact, evidence }) {
+      if (
+        fieldId !== 'standards.min_lot_area' ||
+        fact.derivation !== 'arithmetic-from-cited-inputs' ||
+        fact.calculationVersion !== LOT_AREA_CALC_VERSION
+      ) {
+        return { outcome: 'not-mine' };
+      }
+      const quotation = namedStandardQuotation('standards.min_lot_area', fact, evidence);
+      if ('outcome' in quotation) return quotation;
+      const zoning = namedZoneCode(fact.supportingPassage, evidence, true);
+      if ('outcome' in zoning) return zoning;
+      const area = minLotAreaFromQuotation(quotation.item.fact.value, zoning.zone);
+      if (area.kind === 'skipped') {
+        return unconfirmed(`the rule does not apply to the stored inputs: ${area.reason}`);
+      }
+      return {
+        outcome: 'recomputed',
+        value: `${area.numeric} ${area.unit}`,
+        rule: `the AE minimum lot area rule ${LOT_AREA_CALC_VERSION} (the zone designation number in acres, zone ${zoning.zone})`,
+        inputEvidenceIds: [quotation.item.evidenceId, ...zoning.evidenceIds].sort(),
       };
     },
   };

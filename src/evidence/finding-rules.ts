@@ -234,6 +234,20 @@ export function decideFindings(
   return { decisions, skipped };
 }
 
+/** How a model's reading is typed. */
+export interface ReadingOptions {
+  /**
+   * Accept the empty JSON list `[]` as a list reading: an explicit "none
+   * found" (no overlay zone applies), which the output contract allows as
+   * an `evidenced` empty list with a cited source (ADR 0001: a list is an
+   * array of nonblank strings; it is not a null or placeholder). Only the
+   * Workspace Lead's compile opts in, and its verification gate publishes
+   * the empty list only when a reviewed fact stating the absence verified.
+   * Off by default: the evaluation runner still refuses `[]`.
+   */
+  allowEmptyList?: boolean;
+}
+
 /**
  * Type a model's reading for a field outside the standards normalizer. A list
  * field takes only a JSON array of non-empty strings: the stages' convention
@@ -241,9 +255,16 @@ export function decideFindings(
  * model returned into an "allowed use". Other kinds read as toFindingValue
  * reads stage values.
  */
-export function readAdoptedValue(kind: ValueKind, raw: string): FindingValue | { refused: string } {
+export function readAdoptedValue(
+  kind: ValueKind,
+  raw: string,
+  options: ReadingOptions = {},
+): FindingValue | { refused: string } {
   if (kind === 'list') {
     const parsed = parseJson(raw.trim());
+    if (options.allowEmptyList === true && Array.isArray(parsed) && parsed.length === 0) {
+      return { kind: 'list', value: [] };
+    }
     const items = Array.isArray(parsed)
       ? parsed.map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
       : [];
@@ -267,6 +288,7 @@ export function readFieldReading(
   fieldId: string,
   raw: string,
   zoneCode?: string,
+  options: ReadingOptions = {},
 ): FindingValue | { refused: string } {
   if (NORMALIZED_STANDARDS_FIELDS.has(fieldId)) {
     const normalized = normalizeDevelopmentStandard(fieldId, raw, zoneCode);
@@ -276,7 +298,7 @@ export function readFieldReading(
   }
   const field = getField(fieldId);
   if (field === undefined) return { refused: 'not a catalog field' };
-  return readAdoptedValue(field.valueKind, raw);
+  return readAdoptedValue(field.valueKind, raw, options);
 }
 
 /**
