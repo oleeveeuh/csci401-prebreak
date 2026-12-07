@@ -264,6 +264,10 @@ describe('the Lead agent task text', () => {
     const density = taskFor('standards.max_density');
     expect(density).toContain('One value-bearing fact per value');
     expect(density).toContain('quote that row as the fact');
+    // The real Table 2-3 row breaks after "zone", and verification compares
+    // a PDF passage with the whole page, so the quote may cross the break.
+    expect(density).toContain('quote it across the line break');
+    expect(density).toContain('it may run across consecutive lines of the page');
     expect(density).toContain('Use status "derived"');
     expect(density).not.toContain('Shape__Area');
 

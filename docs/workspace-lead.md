@@ -440,7 +440,11 @@ HTML page as its readable text rather than its markup, numbered as
 extraction numbers it (see [tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
 saved copy and how to cite it, and the task text tells the agent the form:
 the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
-passage copied from that one line. A source captured in a round is extracted
+passage copied from that one line. For a PDF the locator is the page alone
+(`page:<n>`), and the passage may run across consecutive lines of that page,
+since verification compares it with the page's whole text, whitespace
+normalized; a table row such as Table 2-3's "1 DU/based upon zone
+designation" breaks across lines. A source captured in a round is extracted
 before that round's claims are verified.
 
 A PDF is extracted as soon as `web_fetch` captures it (PB-071,

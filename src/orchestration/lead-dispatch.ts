@@ -323,7 +323,8 @@ export const REQUEST_DOCUMENT_INSTRUCTIONS =
   '`read` at its storedPath (a PDF by page: pass page, or find). To cite one, copy its "source" ' +
   "object into the packet's sources unchanged; supportingLocator is locatorPrefix followed by " +
   'locatorForm ("page:<n>" for a PDF, "line:<n>" otherwise), and supportingPassage is words ' +
-  'copied exactly from one line of that page or file. Never cite a document you did not read.';
+  'copied exactly from one line of that file, or for a PDF from that page (it may run across ' +
+  'consecutive lines of the page, joined with one space). Never cite a document you did not read.';
 
 /** The task-text section for the request's documents (bounded). */
 export function requestDocumentSection(briefs: readonly RequestDocumentBrief[]): string {
@@ -608,7 +609,9 @@ export const CITATION_INSTRUCTIONS =
   'from that one line, without the number and TAB; value appears inside supportingPassage; ' +
   'claimType "document-extract"; derivation "source-extracted-value". For a PDF, supportingLocator ' +
   'is locatorPrefix followed by pdf.locator ("page:<n>") of the page the text came from, and the ' +
-  'passage is copied from one line of that page. Never cite a page you did not fetch.';
+  'passage is copied from that page: it may run across consecutive lines of the page, joined ' +
+  'with one space, so a sentence or table row split over lines is quoted whole. Never cite a ' +
+  'page you did not fetch.';
 
 // ─── Reading a reply as a packet ────────────────────────────────────────────
 
