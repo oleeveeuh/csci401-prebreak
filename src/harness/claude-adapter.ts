@@ -22,8 +22,15 @@
  *
  * No SDK retry loop, web search, filesystem access, or subprocess. Provider
  * errors are classified by HTTP status without exposing the body: 401/403 is
- * a rejected credential, 429 a rate limit, 5xx/529 overload. None is
- * retried, and the reservation is kept in every case.
+ * a rejected credential, 429 a rate limit, 5xx/529 overload. A 429, 529, or
+ * other 5xx is retried inside the same turn request, at most twice, after
+ * the provider's `retry-after` (capped at 20 s) or a 1 s / 2 s backoff, and
+ * only while the wait and another attempt fit the request's deadline (its
+ * timeout, clamped to the launch's and the run's remaining time); see
+ * claude-retry.ts. The attempts share the request's one reservation and
+ * count as one request: a refused attempt carries no usage and is not
+ * billed. Nothing else is retried (a timeout or network failure may have
+ * been billed), and when the last attempt fails the reservation is kept.
  *
  * Run budget (PB-014): when the caller passes a `budget`, every request is
  * checked against the budget's remaining cost and tokens before anything is
@@ -44,6 +51,13 @@ import {
   claudeReservedTokens,
 } from './claude-config.js';
 import type { ClaudeModel } from './claude-config.js';
+import {
+  DEFAULT_RETRY_POLICY,
+  nextRetryWait,
+  retriedNote,
+  sleepUnlessAborted,
+  type RetryPolicy,
+} from './claude-retry.js';
 import {
   DelegationError,
   HarnessRuntimeError,
@@ -219,8 +233,10 @@ function describeFailure(input: {
   aborted: boolean;
   closed: boolean;
   httpStatus: number | undefined;
+  /** Retries made before this failure (claude-retry.ts). */
+  retries: number;
 }): { message: string; kind: FailureMetadata['kind'] } {
-  const kept = 'no retry; reservation retained';
+  const kept = retriedNote(input.retries);
   if (input.aborted) {
     return input.closed
       ? { message: `Claude request was cancelled by close(); ${kept}`, kind: 'subagent-failed' }
@@ -382,6 +398,11 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
        * failure is swallowed: diagnostics never affect a paid run.
        */
       loopObserver?: (observation: ClaudeLoopObservation) => void;
+      /** The transient-failure retry (claude-retry.ts); tests shorten it. */
+      retry?: Partial<RetryPolicy> & {
+        /** Tests only: replaces the real wait. */
+        sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+      };
     } = {},
   ) {
     this.config = ClaudeConfig.parse(options.config ?? {});
@@ -1087,24 +1108,50 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         }
       | undefined;
     let failure: ClaudeRequestError | undefined;
+    let retries = 0;
+    const policy: RetryPolicy = { ...DEFAULT_RETRY_POLICY, ...this.options.retry };
+    const sleep = this.options.retry?.sleep ?? sleepUnlessAborted;
     try {
-      const response = await (this.options.fetch ?? globalThis.fetch)(
-        'https://api.anthropic.com/v1/messages',
-        {
-          method: 'POST',
-          redirect: 'error',
-          signal: controller.signal,
-          headers: {
-            'content-type': 'application/json',
-            'anthropic-version': '2026-10-21',
-            'x-api-key': this.options.apiKey!,
+      let response: Response;
+      // The same body is re-sent after a transient refusal (claude-retry.ts),
+      // under this one reservation and this one abort timer.
+      for (;;) {
+        response = await (this.options.fetch ?? globalThis.fetch)(
+          'https://api.anthropic.com/v1/messages',
+          {
+            method: 'POST',
+            redirect: 'error',
+            signal: controller.signal,
+            headers: {
+              'content-type': 'application/json',
+              'anthropic-version': '2026-10-21',
+              'x-api-key': this.options.apiKey!,
+            },
+            body,
           },
-          body,
-        },
-      );
-      if (!response.ok) {
+        );
+        if (response.ok) {
+          httpStatus = undefined;
+          break;
+        }
         httpStatus = response.status;
-        throw new Error('http');
+        const wait = nextRetryWait({
+          status: response.status,
+          retryAfter: response.headers.get('retry-after'),
+          retries,
+          deadlineAt: startedAt + elapsedLimit,
+          policy,
+        });
+        if (wait === null) throw new Error('http');
+        // The refused reply's body is never read (it is provider text).
+        try {
+          await response.body?.cancel();
+        } catch {
+          // Already released.
+        }
+        await sleep(wait, controller.signal);
+        if (controller.signal.aborted) throw new Error('aborted');
+        retries += 1;
       }
       const raw: unknown = await response.json();
       // Read usage independently: an invalid content envelope can still incur cost.
@@ -1172,6 +1219,7 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
         aborted: controller.signal.aborted,
         closed: this.closed,
         httpStatus,
+        retries,
       });
       failure = new ClaudeRequestError(
         described.message,

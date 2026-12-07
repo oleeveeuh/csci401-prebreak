@@ -1391,6 +1391,9 @@ describe('a failed support review call (PB-051)', () => {
       apiKey: 'test-only',
       config: { model: 'claude-sonnet-5-5' },
       budget,
+      // A failed call is what these tests are about, so a transient status
+      // is not retried here (claude-retry.test.ts covers the retry).
+      retry: { maxRetries: 0 },
       transport: ({ body }) => {
         const request = JSON.parse(
           (JSON.parse(body) as { messages: { content: string }[] }).messages[0]!.content,

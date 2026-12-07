@@ -56,9 +56,30 @@ Sources: [pricing](https://platform.claude.com/docs/en/about-claude/pricing),
   403 are a rejected credential (`credential-missing`; check
   `ANTHROPIC_API_KEY`), 429 is a rate limit and 5xx or 529 overload
   (`harness-unavailable`; wait and start a new runtime), anything else is
-  `subagent-failed`. `ClaudeRequestError.httpStatus` carries the code. None
-  is retried and every one keeps its reservation. A request aborted by
-  `close()` says so, distinct from a timeout.
+  `subagent-failed`. `ClaudeRequestError.httpStatus` carries the code. A
+  request aborted by `close()` says so, distinct from a timeout.
+- **Retries** (`src/harness/claude-retry.ts`). A 429, 529, or other 5xx is
+  re-sent inside the same turn request, with the same body, at most twice:
+  after the provider's `retry-after` (seconds or an HTTP date, capped at
+  20 s), otherwise after 1 s and then 2 s, and only while the wait plus a
+  2-second attempt still fits the request's deadline (its timeout, already
+  clamped to the launch's and the run's remaining time). A `close()` during
+  the wait cancels the request. The attempts are **one request under one
+  reservation**: `beforeRequest` runs once, the request counts once against
+  `maxRequests`, and the run budget is charged once — at the measured usage
+  of the attempt that succeeded, or, when the last attempt also fails, at the
+  retained reservation, as before (a refused attempt carries no usage and the
+  provider does not bill it, so nothing is double-counted). Nothing else is
+  retried: not a 401/403 or other 4xx, not a timeout or network failure (the
+  request may have been billed), not an unusable reply. A failure says
+  `retried <n> times; reservation retained` or `no retry; reservation
+retained`. The support reviewer (`claude-support-reviewer.ts`) retries the
+  same statuses by the same rule inside its synchronous call; its child
+  bridge hands back the provider's `retry-after`.
+- A tool that fails with a `ModelFacingToolError` (application text, at most
+  400 characters, such as a capture cap that was reached) is answered with
+  `tool "<name>" failed: <reason>`; any other tool failure is still the
+  fixed `tool "<name>" execution failed`.
 - Usage is taken from the provider response, never from model-written JSON.
   Input, output, elapsed time, and estimated USD are returned; tool calls are
   counted from the reply's `tool_use` blocks (none on the text-only path).
@@ -230,7 +251,7 @@ and they serve different purposes:
 | Per-delegation limits      | Accepted by the interface, not forwarded                                              | Enforced: output tokens, elapsed time, input bytes                                            |
 | Usage and cost             | Best-effort from harness events; cost not computed                                    | Provider-reported usage; estimated cost reserved before and charged after                     |
 | Run budget (PB-014)        | Not connected                                                                         | Connected through `budget` (above)                                                            |
-| Retries, caching, fallback | Harness behaviour                                                                     | None                                                                                          |
+| Retries, caching, fallback | Harness behaviour                                                                     | 429/529/5xx retried twice within the deadline (above); no caching or fallback                 |
 | Used by                    | `workspace:example --live` (demonstration skeleton)                                   | The first real run's synthesis calls (PB-032 packets, PB-043 driver)                          |
 
 **Decision.** The first real run (Deliverable 6) uses the direct adapter for

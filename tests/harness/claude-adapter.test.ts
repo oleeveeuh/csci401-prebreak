@@ -376,7 +376,10 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     expect(fetch).toHaveBeenCalledOnce();
     await expect(rt.launchSubagent(request)).rejects.toThrow('budget');
   });
-  it('does not retry HTTP failures or expose their bodies', async () => {
+  // A transient status is retried only when the wait and another attempt
+  // fit the request's deadline (claude-retry.ts, tested in
+  // claude-retry.test.ts); this request's 1-second limit leaves no room.
+  it('does not retry HTTP failures without room before the deadline, or expose their bodies', async () => {
     const fetch = vi
       .fn<typeof globalThis.fetch>()
       .mockResolvedValue(new Response('sensitive error body', { status: 429 }));
