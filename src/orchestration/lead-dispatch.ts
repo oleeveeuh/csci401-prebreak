@@ -221,7 +221,8 @@ function fieldValueLines(field: string): string[] {
       'value is the number and its unit copied exactly from the passage, with nothing else ' +
         '(for example "(35) feet" from "thirty-five (35) feet", or "35 ft." from "35 ft."). ' +
         "The packet's value is the same string as one proposed fact's value, and that fact's " +
-        'supportingPassage contains it; give normalizedValue {"numeric":35,"unit":"feet"}. ' +
+        'supportingPassage contains it; that fact (not the packet) carries normalizedValue ' +
+        '{"numeric":35,"unit":"feet"}. ' +
         'Put caveats and scope notes in limitations.inputLimitations, never in value.',
     ];
   }

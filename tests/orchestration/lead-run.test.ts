@@ -1564,6 +1564,7 @@ describe('the specialist task text', () => {
     });
     expect(front).toContain('"(35) feet" from "thirty-five (35) feet"');
     expect(front).toContain("same string as one proposed fact's value");
+    expect(front).toContain('that fact (not the packet) carries normalizedValue');
     expect(front).not.toContain('digits only');
     // Why the rule: a bare number does not type; the number and unit as the
     // ordinance writes them do, and stay inside the quoted passage.
