@@ -236,6 +236,15 @@ export function capturedSourceLookup(workspacePath: string, taskId: string): Cap
 }
 
 /**
+ * A PDF page cited with the line read on it ("page:11 line:11",
+ * "page:11;line:14"). A PDF passage is cited by its page alone, and no
+ * locator of this shape resolves (locatorKeyFor), so paid runs lost
+ * setbacks found on the right page. Verification still checks the passage
+ * on that page.
+ */
+const PAGE_WITH_LINE = /(^|;)((?:ocr-)?page:[1-9][0-9]*)[\s;,]+line:[1-9][0-9]*$/;
+
+/**
  * What the Lead fills from the reply's own facts and the run's captures,
  * after the stamp and before the strict check.
  */
@@ -244,6 +253,15 @@ function withLeadDerivedParts(
   capturedSource: CapturedSourceLookup | undefined,
 ): Record<string, unknown> {
   const filled: Record<string, unknown> = { ...candidate };
+  if (Array.isArray(filled['proposedFacts'])) {
+    filled['proposedFacts'] = (filled['proposedFacts'] as unknown[]).map((fact) => {
+      if (fact === null || typeof fact !== 'object') return fact;
+      const locator = (fact as Record<string, unknown>)['supportingLocator'];
+      return typeof locator === 'string' && PAGE_WITH_LINE.test(locator)
+        ? { ...fact, supportingLocator: locator.replace(PAGE_WITH_LINE, '$1$2') }
+        : fact;
+    });
+  }
   // supportingPassages restates each fact's passage, and the evidence store
   // refuses a packet whose copy differs in any character, so the Lead
   // derives it: a model's slip in the copy failed a whole paid run.

@@ -405,6 +405,26 @@ describe('acceptPacket: fenced replies and Lead-stamped bookkeeping', () => {
     expect(bare.ok).toBe(false);
   });
 
+  it('cites a PDF page by its page alone when the reply adds the line', () => {
+    const ref = 'document:captured-x;sha256:' + 'a'.repeat(64);
+    for (const written of [`${ref};page:11 line:11`, `${ref};page:11;line:14`]) {
+      const accepted = acceptPacket(
+        { finalText: JSON.stringify(modelParts('src-1', written)), structured: undefined },
+        STAMP,
+      );
+      expect(accepted.ok).toBe(true);
+      if (!accepted.ok) return;
+      expect(accepted.packet.proposedFacts[0]!.supportingLocator).toBe(`${ref};page:11`);
+      expect(accepted.packet.supportingPassages[0]!.locator).toBe(`${ref};page:11`);
+    }
+    // A text page's line locator is left as written.
+    const line = acceptPacket(
+      { finalText: JSON.stringify(modelParts('src-1', `${ref};line:7`)), structured: undefined },
+      STAMP,
+    );
+    expect(line.ok && line.packet.proposedFacts[0]!.supportingLocator).toBe(`${ref};line:7`);
+  });
+
   it('fills raisedAt on an open question the model left undated', () => {
     const reply = {
       resolutionStatus: 'requires-document',
