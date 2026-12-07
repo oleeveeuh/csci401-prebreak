@@ -21,12 +21,15 @@ deliverable write-ups in `docs/` describe them in full.
 
 ## 1.0.1: PB-068, the first paid Lead runs (2026-12-06)
 
-Not yet tagged: the code is on the branch `fix/lead-reply-packet` (13
-commits, up to `8fefa28`) until it is merged. Ten paid full runs on the
-Sanger site request (22 fields, no documents supplied) found what blocked a
-real run, one cause at a time. Run 8 answered 21 of 22 fields, 12 of the 14
-values agree with the reference and 7 are verified, for $2.18. Results are
-in `docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
+Not yet tagged. The code is on the branch `fix/lead-reply-packet`, merged
+with `main`'s December 6 changes (#134–#136, which publish a value only
+when verification verifies it). Fourteen paid full runs on the Sanger site
+request (22 fields, no documents supplied) found what blocked a real run,
+one cause at a time. On the final code, runs 12 and 13 each published 9
+verified values, and the 8 the reference has all agree, with no wrong value,
+for about $2. Before the merge, run 8 answered 21 of 22 fields with 12 of 14
+values agreeing and 2 wrong. Results are in
+`docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
 
 ### Added
 
@@ -62,6 +65,14 @@ in `docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
 - A packet may cite a page captured in the same run by its source id alone.
 - The Lead's `web_fetch` cap is 16 MiB, so a 2 MB county ordinance chapter
   is no longer refused.
+- After the merge with `main`'s per-field value rules and verified-only
+  publishing (#134–#136): a status finding skips the verification gate,
+  since it claims no value; a source written `{"sourceId": "…"}` is expanded
+  like a bare source id; and every field is told when not to use `derived`.
+- A PDF locator written `page:11 line:11` is cited as `page:11`, the form a
+  PDF locator takes, so setbacks quoted from the ordinance PDF can verify.
+- A PDF passage may run across lines of its page, so a table row that
+  breaks after "zone" can be quoted with "zone designation" whole.
 
 The Workspace Lead now runs the research itself on Claude with real tools,
 the whole system went through a code review, and every finding was fixed.

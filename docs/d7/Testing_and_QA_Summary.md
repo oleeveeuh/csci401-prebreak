@@ -146,27 +146,35 @@ documents supplied) with Claude Sonnet 5.5 and live `web_search` and
 `web_fetch`, under a $5 authorization (160 requests at first, 240 from run
 6). Each run was scored
 with PB-075 (`scripts/score-lead-run.mjs`) against the consultant-report
-reference. Ten full runs were made; each one exposed a different failure,
-which was fixed (with a test) before the next. The fixes are on the branch
-`fix/lead-reply-packet`, not yet merged; the per-run table is in
-`docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
+reference. Fourteen full runs were made; each one exposed a different
+failure, which was fixed (with a test) before the next. The fixes are on the
+branch `fix/lead-reply-packet`, merged with `main`'s December 6 changes
+(#134–#136), which publish a value only when verification verifies it. The
+per-run table is in `docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
 
-| Measure                                     |  Run 8 (best) | Run 9 (same code) |
-| ------------------------------------------- | ------------: | ----------------: |
-| Fields answered (a value or a status)       |      21 of 22 |          19 of 22 |
-| Values agreeing with the reference          |      12 of 14 |          11 of 14 |
-| Verified and correct                        |             7 |                 7 |
-| Launches / model requests (support reviews) | 28 / 124 (11) |     28 / 119 (12) |
-| Measured cost                               |         $2.18 |             $2.02 |
+| Measure                                      | Run 8 (before the merge) | Run 12 (merged) | Run 13 (merged, final) |
+| -------------------------------------------- | -----------------------: | --------------: | ---------------------: |
+| Fields answered (a value or a status)        |                 21 of 22 |        16 of 22 |               15 of 22 |
+| Values published                             |                       14 |      9 verified |             9 verified |
+| Published values agreeing with the reference |                 12 of 14 |          8 of 8 |                 8 of 8 |
+| Verified and correct                         |                        7 |               8 |                      8 |
+| Wrong values published                       |                        2 |               0 |                      0 |
+| Launches / model requests (support reviews)  |            28 / 124 (11) |   29 / 122 (18) |          30 / 133 (18) |
+| Measured cost                                |                    $2.18 |           $2.00 |                  $2.24 |
 
 - Every value cites a source captured during the run, and the output passes
   the sponsor's schema.
 - No reply in a full run after the first fix was rejected for its JSON
-  format.
-- The two disagreements in run 8 are scope (the planning agency named at the
-  division level) and the allowed-uses list against the report's single use.
-- Runs 8 and 9 got different fields right on the same code, so a single paid
-  run is not a stable measure.
+  format, except in run 10, where the merge dropped a reply form the Lead
+  expands (fixed before run 11).
+- Publishing only verified values removed the wrong answers: run 8's two
+  disagreements (the planning agency named at the division level, and the
+  allowed-uses list against the report's single use) are now held with the
+  reviewer's reason. It also holds some correct values, such as gross acres
+  and owner, whose only support is a bare map-service attribute.
+- Runs 12 and 13 published the same 8 correct values, but runs 8 and 9 got
+  different fields right on the same code, so a single paid run is not a
+  stable measure.
 
 ### 3.6 Code review
 

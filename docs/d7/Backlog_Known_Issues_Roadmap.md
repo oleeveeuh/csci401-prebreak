@@ -9,9 +9,10 @@ anywhere, this document says "unclear" rather than guessing.
 
 **Updated December 6, 2026 (PB-068).** The first paid runs of `lead:run`
 were made on the Sanger site request, with fixes on the branch
-`fix/lead-reply-packet` (13 commits, up to `8fefa28`). The sections on paid
-runs, limitation findings, launch limits, and the roadmap describe that
-branch. Section 3a gives the results.
+`fix/lead-reply-packet`, merged with `main`'s December 6 changes
+(#134–#136, which publish a value only when verification verifies it). The
+sections on paid runs, limitation findings, launch limits, and the roadmap
+describe that branch. Section 3a gives the results.
 
 ## 1. Summary
 
@@ -29,8 +30,10 @@ sources: a bounded Claude tool loop with `read`, `web_search`, and
 (`npm run lead:run`) that drives one launch per field under one measured
 budget, typed results, refused-fetch handling with hand-supplied copies, and
 17 code-review fix PRs (#114–#130). On December 6 the Lead command made its
-first paid runs. The best one, run 8, answered 21 of the 22 Sanger site fields
-from public sources it found itself, with no documents supplied, for $2.18.
+first paid runs. On the final code (runs 12 and 13), each run published 9
+verified values, 8 of them in the report and all 8 correct, with no wrong
+value, from public sources it found itself, with no documents supplied, for
+about $2. Before verified-only publishing, run 8 answered more fields (21 of 22) but published 2 wrong values.
 The main gaps are that results vary from run to run, the only real-data case
 is Sanger, several catalog fields have no producing stage, and the specialist
 agents from D5 are not yet called by the Lead command.
@@ -153,7 +156,7 @@ PRs or commits; no D7 write-up assigns owners yet.
 | PB-074 | Start a Lead run from a request file; optional Langfuse trace (#113)                                             | Olivia (from PR)                     |
 | PB-075 | Score a Lead research run against the reference (#112)                                                           | Jin (from PR)                        |
 | PB-076 | Record refused fetches; `lead:supply` and `lead:follow-up` for hand-supplied copies (#111)                       | Olivia (from PR); finalized by Rishi |
-| PB-068 | First paid `lead:run` runs on Sanger, and the fixes they needed (branch `fix/lead-reply-packet`, not yet merged) | Jin                                  |
+| PB-068 | First paid `lead:run` runs on Sanger, and the fixes they needed (branch `fix/lead-reply-packet`)                 | Jin                                  |
 
 **Code-review fix PRs (all by Rishi, from PRs)**
 
@@ -184,7 +187,7 @@ doc. Their status is unclear.
 
 | Area                                           | Status        | Detail and source                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | ---------------------------------------------- | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Paid run of `lead:run`                         | Done (branch) | Ten paid full runs on December 6 (section 3a). Run 8 answered 21 of 22 site fields for $2.18. The fixes are on `fix/lead-reply-packet`, not yet merged. In runs 8 and 9 a launch measured about $0.07 and 4 requests, against the `ESTIMATED_LAUNCH` guess of $0.05 and 3.                                                                                                                                                                                 |
+| Paid run of `lead:run`                         | Done (branch) | Fourteen paid full runs on December 6 (section 3a). On the final code, runs 12 and 13 each published 9 verified values, 8 of 8 correct against the report, for about $2. The fixes are on `fix/lead-reply-packet`. In runs 8 and 9 a launch measured about $0.07 and 4 requests, against the `ESTIMATED_LAUNCH` guess of $0.05 and 3.                                                                                                                      |
 | Paid evaluation run after the fixes            | Unclear       | One paid Sanger evaluation run was made on Nov 18 (20 requests, $0.49, per PR #95). PR #95 replayed its stored readings offline (10 → 15 of 22 site fields) but made no new paid request. Whether a paid run was made after #95, and its results, is not recorded in `docs/`.                                                                                                                                                                              |
 | Live entitlement audit                         | Not done      | Needs a live run with the support reviewer; no real research has gone through the correction loop. (D6 §19, `docs/entitlement-audit.md`)                                                                                                                                                                                                                                                                                                                   |
 | Source discovery for a new property            | Partial       | The tools exist (PB-062–064) and the Lead searches and fetches on its own: the PB-068 runs found the county parcel and flood services and the zoning ordinance with no documents supplied. Only Sanger has been run. (D6 §19, section 3a)                                                                                                                                                                                                                  |
@@ -210,21 +213,42 @@ requests through run 5, 240 from run 6). Each was scored with PB-075 against the
 reference. Run folders are local and git-ignored; the figures below are from
 each run's receipt and scorecard.
 
-| Run   | Commit    |  Cost | Fields saved or answered | Agree with the reference | Supported and correct | What it showed                                                                           |
-| ----- | --------- | ----: | ------------------------ | ------------------------ | --------------------: | ---------------------------------------------------------------------------------------- |
-| first | `main`    | $1.02 | 0 of 22                  | —                        |                     — | Every specialist reply was rejected: strict JSON parsing and no packet shape in the task |
-| 1     | `9aa5bf9` | $1.63 | 6                        | 4 of 6                   |                     1 | Values carried commentary, so code could not type them                                   |
-| 2     | `e2161fa` | $1.49 | failed                   | —                        |                     — | A copied source locator broke provenance; now built in code                              |
-| 3     | `def5f7d` | $1.48 | 7                        | 5 of 7                   |                     4 | Setbacks without a unit were refused                                                     |
-| 4     | `fdf364c` | $1.64 | 11                       | 6 of 10                  |                     5 | The packet value and the fact value must be the same string                              |
-| 5     | `90c5fac` | $2.50 | 9                        | 7 of 9                   |                     4 | Stopped at the 160-request cap                                                           |
-| 6     | `8f9a198` | $1.39 | 9                        | 7 of 9                   |                     2 | Some specialists replied at once without researching                                     |
-| 7     | `4fd858a` | $1.84 | 11                       | 7 of 10                  |                     4 | Launches ran out of turns reading ordinances                                             |
-| **8** | `8fefa28` | $2.18 | **21 of 22 answered**    | **12 of 14**             |                 **7** | Statuses saved as findings; 7 turns a launch; web roles on retry                         |
-| 9     | `8fefa28` | $2.02 | 19 of 22 answered        | 11 of 14                 |                     7 | Same code as run 8: results vary run to run                                              |
+| Run    | Commit    |  Cost | Fields saved or answered | Agree with the reference | Supported and correct | What it showed                                                                                       |
+| ------ | --------- | ----: | ------------------------ | ------------------------ | --------------------: | ---------------------------------------------------------------------------------------------------- |
+| first  | `main`    | $1.02 | 0 of 22                  | —                        |                     — | Every specialist reply was rejected: strict JSON parsing and no packet shape in the task             |
+| 1      | `9aa5bf9` | $1.63 | 6                        | 4 of 6                   |                     1 | Values carried commentary, so code could not type them                                               |
+| 2      | `e2161fa` | $1.49 | failed                   | —                        |                     — | A copied source locator broke provenance; now built in code                                          |
+| 3      | `def5f7d` | $1.48 | 7                        | 5 of 7                   |                     4 | Setbacks without a unit were refused                                                                 |
+| 4      | `fdf364c` | $1.64 | 11                       | 6 of 10                  |                     5 | The packet value and the fact value must be the same string                                          |
+| 5      | `90c5fac` | $2.50 | 9                        | 7 of 9                   |                     4 | Stopped at the 160-request cap                                                                       |
+| 6      | `8f9a198` | $1.39 | 9                        | 7 of 9                   |                     2 | Some specialists replied at once without researching                                                 |
+| 7      | `4fd858a` | $1.84 | 11                       | 7 of 10                  |                     4 | Launches ran out of turns reading ordinances                                                         |
+| **8**  | `8fefa28` | $2.18 | **21 of 22 answered**    | **12 of 14**             |                 **7** | Statuses saved as findings; 7 turns a launch; web roles on retry                                     |
+| 9      | `8fefa28` | $2.02 | 19 of 22 answered        | 11 of 14                 |                     7 | Same code as run 8: results vary run to run                                                          |
+| 10     | `3d60ac2` | $3.11 | 10 of 22 answered        | —                        |                     0 | After the merge with `main`: a reply form the Lead expanded was dropped, so every value was rejected |
+| 11     | `1da3a3f` | $1.73 | 12 of 22 answered        | 4 of 4                   |                     4 | Only verified values published, none wrong; setbacks held by a PDF locator written `page:11 line:11` |
+| **12** | `d1c892d` | $2.00 | 16 of 22 answered        | **8 of 8**               |                 **8** | Setbacks and max height verified; acres and owner held (a bare map attribute is not support)         |
+| **13** | `f7e5859` | $2.24 | 15 of 22 answered        | **8 of 8**               |                 **8** | The final code: the same 8 values as run 12                                                          |
 
-**Run 8 in detail** (finished; 28 launches, 124 model requests including 11
-support reviews, 91 tool calls):
+**Runs 12 and 13 in detail** (the final code; 29 and 30 launches, 122 and
+133 model requests including 18 support reviews each):
+
+- Both published the same 9 values, all verified: APN, state, boundary,
+  zoning code and name, front and side setbacks, max height, and flood zone.
+  The 8 the report has all agree; the boundary is not in the report.
+- Held with the reviewer's reason: gross acres and owner (right, but their
+  only support is a bare map-service attribute such as `"LOT_AREA":80.0`),
+  the rear setback (right, but its quote is the side-yard rule; the
+  ordinance's rear-yard line says only that the side-yard provisions apply),
+  and the planning agency and allowed uses (the answers that differed from
+  the report in run 8).
+- Statuses: lot coverage `not-applicable` (matches the report); county,
+  controlling entity, and overlays `not-found`; max density and minimum lot
+  area `not-found` or `requires-document`, because the specialist did not
+  reach the table that states them.
+
+**Run 8 in detail** (before the merge with `main`; 28 launches, 124 model
+requests including 11 support reviews, 91 tool calls):
 
 - 14 fields got a value and 7 got an explicit status, all with sources: 21 of 22. `standards.rear_setback` stayed remaining because the specialist derived
   it, and model arithmetic is never a finding.
@@ -241,7 +265,7 @@ support reviews, 91 tool calls):
 - Every full run after the first fix had no reply rejected for its JSON
   format; each later failure had a different cause, fixed in turn.
 
-All paid PB-068 runs on December 6, smoke tests included, cost about $19.47.
+All paid PB-068 runs on December 6, smoke tests included, cost about $28.55.
 
 ## 4. Known issues
 
@@ -259,8 +283,8 @@ All paid PB-068 runs on December 6, smoke tests included, cost about $19.47.
 | 10  | **Each turn's input is capped** (49,152 bytes for the Lead, the adapter's maximum; 32,768 for the other stages) and `TURN_OVERHEAD_BYTES` (1,500) is an estimate. A turn that overflows is refused and the launch fails; conversations are never truncated (PB-062 decision).                                                                                                                                                                                                                                                                                                                          | Long pages or many tool calls can end a launch early.                                                                                                                                                                                                       | Tools reply in about 4,000-byte windows; the per-launch reply allowance shrinks them further. Raising the cap is a cost decision.                                                                                                                                         |
 | 11  | **Number matching in verification is textual.** A number must be written in the cited passage as a number: "25.0 ft" and "25 feet" match `25`, but a fraction ("1/20" for 0.05), a word ("twenty-five"), a unit conversion (square feet for acres), or a code written differently ("AE-20" for "AE20") does not. The Lead now computes `max_density`, `min_lot_area`, and `gross_acres` from cited inputs and verifies them by re-derivation instead (`docs/workspace-lead.md`).                                                                                                                       | A correct value can verify as `unsupported`.                                                                                                                                                                                                                | Review `unsupported` verdicts by hand. (`docs/claim-verification.md`)                                                                                                                                                                                                     |
 | 12  | **A stopped Lead run cannot be resumed from the command line.** `lead:run` writes an attempt marker and refuses a second drive of the same workspace (`writeAttemptMarker` in `src/orchestration/lead-run.ts`), so one paid authorization pays for one run. Resuming (which reopens stopped fields, #115) is only reachable by calling `runLeadResearch` from code.                                                                                                                                                                                                                                    | After a `budget-exhausted` stop the operator cannot continue from the CLI; only fields waiting on a document can continue via `lead:supply` + `lead:follow-up`.                                                                                             | Call `runLeadResearch` on the same workspace from a script, or start a new workspace. Roadmap: an explicit, separately authorized `lead:resume` command.                                                                                                                  |
-| 13  | **Paid Lead runs vary.** Runs 8 and 9 used the same code and the same request, and answered 21 and 19 fields, with different fields right.                                                                                                                                                                                                                                                                                                                                                                                                                                                             | One run is not a stable measure of the engine.                                                                                                                                                                                                              | Run more than once and compare scorecards. Code checks (typing, verification, support review) keep each answer honest but cannot make the research repeat.                                                                                                                |
-| 14  | **Fields the PB-068 runs still miss.** `parcel.county` comes back not-found (the parcel layer has no county attribute, and the request's own input is not a citable source); `standards.rear_setback` is derived from the side-yard rule; owner and gross acres agree but the reviewer does not accept a bare map-service attribute line as support.                                                                                                                                                                                                                                                   | These fields stay unanswered or unsupported.                                                                                                                                                                                                                | A deterministic rule for the rear setback (like PB-060's site fields); a citable source for the county; reviewer support for map-service attributes (PB-058).                                                                                                             |
+| 13  | **Paid Lead runs vary.** Runs 8 and 9 used the same code and the same request, and answered 21 and 19 fields, with different fields right. Runs 12 and 13 answered 16 and 15.                                                                                                                                                                                                                                                                                                                                                                                                                          | One run is not a stable measure of the engine.                                                                                                                                                                                                              | Run more than once and compare scorecards. Code checks (typing, verification, support review) keep each answer honest but cannot make the research repeat.                                                                                                                |
+| 14  | **Fields the PB-068 runs still miss.** `parcel.county` comes back not-found (the parcel layer has no county attribute, and the request's own input is not a citable source); `standards.rear_setback` is held because the ordinance gives it only by reference to the side-yard rule; owner and gross acres agree but the reviewer does not accept a bare map-service attribute line as support; max density and minimum lot area need a table the specialists rarely reach (a long ordinance PDF can exceed extraction's page limit).                                                                 | These fields stay unanswered or unsupported.                                                                                                                                                                                                                | A deterministic rule for the rear setback (like PB-060's site fields); a citable source for the county; reviewer support for map-service attributes (PB-058).                                                                                                             |
 
 ## 5. Roadmap
 
@@ -269,12 +293,12 @@ weeks or more than one person.
 
 ### P1 — needed before the engine can be trusted on a new property
 
-| Item                                                                                                   | Size | Reason                                                                                                   |
-| ------------------------------------------------------------------------------------------------------ | ---- | -------------------------------------------------------------------------------------------------------- |
-| Repeat the Sanger run several times on the merged code to measure the spread                           | S    | Run 8 answered 21 of 22 fields, but run 9 on the same code answered 19; one run is not a stable measure. |
-| Record the cost and results of every paid run in a doc (receipt figures, Console balance before/after) | S    | Section 3a now records the PB-068 runs; the Nov 18 run's figures exist only in PR #95's description.     |
-| Run the live entitlement audit on a paid run with the support reviewer                                 | S    | D6 lists it as not run; the correction loop has only seen scripted runtimes.                             |
-| Update `README.md` limitations and the specialist docs' "`runLeadStep` is untouched" notes             | S    | Handoff readers start from the README, which is stale.                                                   |
+| Item                                                                                                   | Size | Reason                                                                                                                           |
+| ------------------------------------------------------------------------------------------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Repeat the Sanger run several times on the merged code to measure the spread                           | S    | Runs 8 and 9 on the same code answered 21 and 19 fields, and runs 12 and 13 answered 16 and 15; one run is not a stable measure. |
+| Record the cost and results of every paid run in a doc (receipt figures, Console balance before/after) | S    | Section 3a now records the PB-068 runs; the Nov 18 run's figures exist only in PR #95's description.                             |
+| Run the live entitlement audit on a paid run with the support reviewer                                 | S    | D6 lists it as not run; the correction loop has only seen scripted runtimes.                                                     |
+| Update `README.md` limitations and the specialist docs' "`runLeadStep` is untouched" notes             | S    | Handoff readers start from the README, which is stale.                                                                           |
 
 ### P2 — wider coverage
 
