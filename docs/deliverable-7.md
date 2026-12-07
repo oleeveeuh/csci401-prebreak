@@ -46,8 +46,8 @@ documents supplied). **Run 8 is the result to report:**
 The fixes are on the branch `fix/lead-reply-packet` (up to `8fefa28`), not
 yet merged. Rows 5, 7, and 8 were updated with these results: the QA summary
 section 3.5, the backlog's section 3a (every run, its cost, and what it
-showed), and the changelog's 1.0.1 entry. Their PDFs still need to be
-re-exported.
+showed), and the changelog's 1.0.1 entry. Their PDFs were re-exported
+with the same content.
 
 Most of rows 1–4 can be assembled from docs already in the repo:
 
@@ -61,5 +61,5 @@ Most of rows 1–4 can be assembled from docs already in the repo:
 - [ ] Rows 1–4 are done and linked.
 - [ ] Everyone has checked their owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2. Some were taken from PR authors.
 - [ ] Every PDF opens and its file name matches the table.
-- [ ] The PDFs for rows 5–7 are re-exported after the PB-068 updates.
+- [x] The PDFs for rows 5–7 are re-exported after the PB-068 updates.
 - [ ] If any document changes after the `v1.0.0-d7` tag, re-tag the final commit or add a `v1.0.1-d7` entry to the changelog.

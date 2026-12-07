@@ -231,9 +231,7 @@ support reviews, 91 tool calls):
 - 12 of the 14 values agree with the reference. 7 are verified and correct:
   `jurisdiction.controlling_entity`, `land_use.base_zoning_code`,
   `land_use.base_zoning_name`, `parcel.apn`, `parcel.state`,
-  `physical.flood_zone`, `standards.side_setback`. The other five agree but
-  are not yet supported by the reviewer (owner, gross acres, front setback,
-  max height, min lot area).
+  `physical.flood_zone`, `standards.side_setback`. The other five agree but are not verified: the reviewer did not accept the support for owner, gross acres, and min lot area (`unsupported`), and nothing could settle front setback and max height (`unverifiable`).
 - 2 disagree: `jurisdiction.planning_agency` names a division rather than the
   department (scope), and `standards.allowed_uses` gives the zone's list where
   the report gives one use.
