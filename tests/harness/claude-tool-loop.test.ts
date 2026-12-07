@@ -11,7 +11,11 @@ import {
   type ClaudeLoopObservation,
 } from '../../src/harness/claude-adapter.js';
 import { ClaudeConfig } from '../../src/harness/claude-config.js';
-import { PermissionDeniedError, RunBudgetRefusal } from '../../src/harness/types.js';
+import {
+  ModelFacingToolError,
+  PermissionDeniedError,
+  RunBudgetRefusal,
+} from '../../src/harness/types.js';
 import type { SubagentLimits, SubagentRequest, TypedTool } from '../../src/harness/types.js';
 import {
   BudgetController,
@@ -491,6 +495,30 @@ describe('PB-062: the Claude tool loop (all HTTP is faked)', () => {
       content: 'tool "lookup_planning" execution failed',
     });
     expect(JSON.stringify(second.messages[2])).not.toContain('internal detail');
+  });
+
+  it('tells the model why when a tool fails with a model-facing reason (a run limit)', async () => {
+    const failing = lookupTool('lookup_planning');
+    failing.execute = vi.fn(async () => {
+      throw new ModelFacingToolError(
+        'capturing would exceed the per-task limit of 1 sources; nothing was saved',
+      );
+    });
+    const fetch = scriptedFetch([
+      turn(1, [toolUse('toolu_1', 'lookup_planning', { query: 'a' })]),
+      turn(2, [{ type: 'text', text: '{"answer":"done"}' }]),
+    ]);
+    const rt = makeRuntime(fetch, [failing]);
+    await rt.start();
+    await rt.launchSubagent(launch());
+    const second = JSON.parse(String(fetch.mock.calls[1]![1]?.body)) as {
+      messages: { role: string; content: { content: string; is_error?: boolean }[] }[];
+    };
+    expect(second.messages[2]!.content[0]).toMatchObject({
+      is_error: true,
+      content:
+        'tool "lookup_planning" failed: capturing would exceed the per-task limit of 1 sources; nothing was saved',
+    });
   });
 
   it('rejects model input that fails the tool schema without executing', async () => {

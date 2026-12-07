@@ -323,7 +323,12 @@ request cap, so all 44 fit; at the old 100-request cap only 26 would.
 The command registers `read`, `web_search`, and `web_fetch` on the runtime,
 with the PB-064 capture store for the task's workspace as their sink. A
 fetched page is saved under `research/captured/` before the agent sees any of
-it. `read` and `web_fetch` reply with one window of the text at a time, an
+it. A search results page is saved apart, under `research/captured-search/`
+(with its own `manifest.json`, `captured-search-pages-1`): it is never cited
+or extracted, so it does not spend the run's citable-source cap (100 less the
+intake documents, extraction's bound) and has its own cap of 200 pages. When
+a cap is reached, the tool call fails with the reason, which the agent is
+shown (`ModelFacingToolError`), instead of a bare "execution failed". `read` and `web_fetch` reply with one window of the text at a time, an
 HTML page as its readable text rather than its markup, numbered as
 extraction numbers it (see [tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
 saved copy and how to cite it, and the task text tells the agent the form:
@@ -540,7 +545,10 @@ remaining in coverage (the PB-070 finality for an uncompiled field), with
 the URL in the result's summary and `waitingOnDocument` in the result and
 receipt. Availability failures (dns, timeout, network) and rule failures
 (private address, scheme, redirects) are recorded but never mark a field
-waiting: the URL itself is the problem.
+waiting: the URL itself is the problem. A refused **search** never marks a
+field waiting either: the search provider refusing (a 403 or 429, a bot
+challenge) says nothing about any source, and there is no document a person
+could supply for it.
 
 **Supplying a document.** A person saves the page in a browser and adds
 it with `npm run lead:supply` (`scripts/lead-supply-document.mjs`,

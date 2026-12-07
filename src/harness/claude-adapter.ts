@@ -47,6 +47,7 @@ import type { ClaudeModel } from './claude-config.js';
 import {
   DelegationError,
   HarnessRuntimeError,
+  ModelFacingToolError,
   RunBudgetRefusal,
   PermissionDeniedError,
   type DenialReason,
@@ -957,7 +958,12 @@ export class ClaudeHarnessRuntime implements HarnessRuntime {
     } catch (cause) {
       observed('failed');
       if (cause instanceof Error && cause.message === DEADLINE_PASSED) throw args.stopForDeadline();
-      // Fixed text: a tool's error text is not model-facing.
+      // An application-written, bounded reason (a run limit reached) is
+      // model-facing, so the agent learns why instead of retrying blind.
+      if (cause instanceof ModelFacingToolError) {
+        return errorResult(`tool "${call.name}" failed: ${cause.message}`);
+      }
+      // Fixed text otherwise: a tool's error text is not model-facing.
       return errorResult(`tool "${call.name}" execution failed`);
     }
     let content: string;

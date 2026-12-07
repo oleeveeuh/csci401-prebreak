@@ -406,3 +406,19 @@ export class RunBudgetRefusal extends HarnessRuntimeError {
     this.usageSoFar = usageSoFar;
   }
 }
+
+/**
+ * A tool failure whose message is written for the model: application text
+ * (never a remote site's or a library's), bounded, and saying what to do.
+ * The adapter returns a tool's error as fixed text ("execution failed"),
+ * because an arbitrary error message is not model-facing; this one is, so
+ * the agent learns WHY (a run limit was reached) instead of retrying blind.
+ */
+export class ModelFacingToolError extends Error {
+  /** The longest message an adapter hands the model. */
+  static readonly MAX_LENGTH = 400;
+  constructor(message: string) {
+    super(message.slice(0, ModelFacingToolError.MAX_LENGTH));
+    this.name = 'ModelFacingToolError';
+  }
+}

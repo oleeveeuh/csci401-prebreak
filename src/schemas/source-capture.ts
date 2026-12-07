@@ -106,6 +106,37 @@ export const CAPTURED_MANIFEST_PATH = 'research/captured/manifest.json';
 /** Workspace directory holding the captured bytes. */
 export const CAPTURED_DIR = 'research/captured';
 
+/**
+ * Search result pages (web_search) are saved apart from citable sources: a
+ * results page is never cited (the agent fetches a result before citing
+ * it), so it is not extracted, and it does not spend the per-task source
+ * cap that bounds extraction. Its bytes are kept for audit, content-
+ * addressed like captured sources, under their own cap.
+ */
+export const CAPTURED_SEARCH_DIR = 'research/captured-search';
+export const CAPTURED_SEARCH_MANIFEST_PATH = 'research/captured-search/manifest.json';
+
+/** One saved search results page. */
+export const CapturedSearchPage = z.strictObject({
+  url: z.string().min(1).max(2048),
+  finalUrl: z.string().min(1).max(2048),
+  retrievedAt: z.string().datetime(),
+  contentType: Nonblank.max(256),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  storedPath: z.string().regex(/^research\/captured-search\/[a-f0-9]{64}\.[a-z]+$/),
+});
+export type CapturedSearchPage = z.infer<typeof CapturedSearchPage>;
+
+/** `captured-search-pages-1`: the run-time record of saved search pages. */
+export const CapturedSearchManifest = z.strictObject({
+  formatVersion: z.literal('captured-search-pages-1'),
+  taskId: RequestId,
+  /** Every saved results page, in capture order, unique by sha256. */
+  entries: z.array(CapturedSearchPage).max(1_000),
+});
+export type CapturedSearchManifest = z.infer<typeof CapturedSearchManifest>;
+
 /** The response content types capture accepts, mapped to intake formats. */
 const CONTENT_TYPE_FORMATS: readonly { prefix: string; format: z.infer<typeof DocumentFormat> }[] =
   [

@@ -38,7 +38,11 @@ import { z } from 'zod';
 import {
   CAPTURED_DIR,
   CAPTURED_MANIFEST_PATH,
+  CAPTURED_SEARCH_DIR,
+  CAPTURED_SEARCH_MANIFEST_PATH,
   CapturedDocumentManifest,
+  CapturedSearchManifest,
+  CapturedSearchPage,
   CapturedSourceRecord,
   capturedSourceRecord,
   contentTypeToFormat,
@@ -47,10 +51,15 @@ import {
 import type { IsoDate } from '../schemas/project-input.js';
 import type { CaptureReceipt, GuardedCapture } from '../tools/guarded-fetch.js';
 import { documentRef } from '../schemas/document-research.js';
+import { ModelFacingToolError } from '../harness/types.js';
 
 export const CaptureLimits = z.strictObject({
   /** Most sources one task may capture (default 10, hard cap 100). */
   maxSources: z.number().int().min(1).max(100).default(10),
+  /** Most search results pages one task may save (default 200, hard cap
+   * 1,000). Counted apart from `maxSources`: a results page is never cited
+   * or extracted, so it must not crowd out the sources that are. */
+  maxSearchPages: z.number().int().min(1).max(1_000).default(200),
   /** Most bytes one captured source may hold (default 16 MiB, hard cap 64 MiB
    * — extraction's own per-document bound). */
   maxBytesPerSource: z
@@ -86,7 +95,14 @@ export interface CaptureOptions {
 
 export type CaptureOutcome =
   | { ok: true; record: CapturedSourceRecordType; manifestPath: string; repeated: boolean }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** Set when a run limit (source count, bytes per source) refused it:
+       * the reason is then told to the model, which cannot fix it by
+       * retrying. */
+      limit?: true;
+    };
 
 /** Read the task's current captured-source manifest, or an empty one. */
 export function readCapturedManifest(
@@ -162,12 +178,14 @@ export function captureSource(
     return {
       ok: false,
       reason: `capturing would exceed the per-task limit of ${limits.maxSources} sources; nothing was saved`,
+      limit: true,
     };
   }
   if (input.bytes.byteLength > limits.maxBytesPerSource) {
     return {
       ok: false,
       reason: `the payload exceeds the ${limits.maxBytesPerSource}-byte capture limit; nothing was saved`,
+      limit: true,
     };
   }
   const format = contentTypeToFormat(input.contentType);
@@ -249,6 +267,100 @@ export function captureCitation(
   };
 }
 
+/** The error a failed capture fails the tool call with: a run limit is
+ * told to the model (it is application text and says what to do); any
+ * other failure stays a plain error, reported as fixed text. */
+function captureFailure(outcome: { reason: string; limit?: true }): Error {
+  return outcome.limit === true
+    ? new ModelFacingToolError(
+        `${outcome.reason}. This is a run limit, not a site problem: do not retry; ` +
+          'answer from the sources already captured',
+      )
+    : new Error(outcome.reason);
+}
+
+/** Read the task's saved-search-pages record, or an empty one. */
+export function readCapturedSearchManifest(
+  workspacePath: string,
+  taskId: string,
+): CapturedSearchManifest {
+  const path = join(resolve(workspacePath), CAPTURED_SEARCH_MANIFEST_PATH);
+  if (!existsSync(path)) {
+    return { formatVersion: 'captured-search-pages-1', taskId, entries: [] };
+  }
+  return CapturedSearchManifest.parse(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+/**
+ * Save one search results page apart from the citable sources (see
+ * CAPTURED_SEARCH_DIR): content-addressed, recorded, and bounded by
+ * `maxSearchPages` and `maxBytesPerSource`, never by `maxSources`.
+ */
+export function captureSearchPage(
+  workspacePath: string,
+  taskId: string,
+  input: CaptureInput,
+  options: CaptureOptions = {},
+):
+  | { ok: true; page: CapturedSearchPage; documentId: string; repeated: boolean }
+  | { ok: false; reason: string; limit?: true } {
+  const limits = CaptureLimits.parse(options.limits ?? {});
+  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  const documentId = `search-${sha256.slice(0, 16)}`;
+  const manifest = readCapturedSearchManifest(workspacePath, taskId);
+  if (manifest.taskId !== taskId) {
+    return { ok: false, reason: 'the existing search-page record belongs to another task' };
+  }
+  const existing = manifest.entries.find((entry) => entry.sha256 === sha256);
+  if (existing !== undefined) return { ok: true, page: existing, documentId, repeated: true };
+  if (manifest.entries.length >= limits.maxSearchPages) {
+    return {
+      ok: false,
+      reason: `saving would exceed the per-task limit of ${limits.maxSearchPages} search pages; nothing was saved`,
+      limit: true,
+    };
+  }
+  if (input.bytes.byteLength > limits.maxBytesPerSource) {
+    return {
+      ok: false,
+      reason: `the payload exceeds the ${limits.maxBytesPerSource}-byte capture limit; nothing was saved`,
+      limit: true,
+    };
+  }
+  const base = input.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const extension = base.includes('html') ? 'html' : base === 'application/json' ? 'json' : 'txt';
+  const parsed = CapturedSearchPage.safeParse({
+    url: input.url,
+    finalUrl: input.finalUrl,
+    retrievedAt: input.fetchedAt,
+    contentType: input.contentType,
+    sizeBytes: input.bytes.byteLength,
+    sha256,
+    storedPath: `${CAPTURED_SEARCH_DIR}/${sha256}.${extension}`,
+  });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      reason: `the search-page record failed validation (${issue?.path.join('.') ?? 'record'}): nothing was saved`,
+    };
+  }
+  const page = parsed.data;
+  const target = join(resolve(workspacePath), page.storedPath);
+  mkdirSync(dirname(target), { recursive: true });
+  if (!existsSync(target)) {
+    const temp = `${target}.${randomUUID()}.tmp`;
+    writeFileSyncFsynced(temp, input.bytes);
+    renameSync(temp, target);
+  }
+  const next = CapturedSearchManifest.parse({ ...manifest, entries: [...manifest.entries, page] });
+  const manifestTarget = join(resolve(workspacePath), CAPTURED_SEARCH_MANIFEST_PATH);
+  const temp = `${manifestTarget}.${randomUUID()}.tmp`;
+  writeFileSyncFsynced(temp, `${JSON.stringify(next, null, 2)}\n`);
+  renameSync(temp, manifestTarget);
+  return { ok: true, page, documentId, repeated: false };
+}
+
 /** The PB-063 capture sink backed by this store: it returns only after the
  * bytes are on disk and recorded, so tools never return unsaved content.
  * The receipt names the saved copy and how to cite it (PB-069). */
@@ -278,8 +390,17 @@ export function captureSink(
     if (meta.publisher !== undefined) input.publisher = meta.publisher;
     if (meta.asOf !== undefined) input.asOf = meta.asOf;
     if (meta.licence !== undefined) input.licence = meta.licence;
+    if (capture.kind === 'web-search') {
+      const saved = captureSearchPage(workspacePath, taskId, input, options);
+      if (!saved.ok) throw captureFailure(saved);
+      return {
+        storedPath: saved.page.storedPath,
+        documentId: saved.documentId,
+        sha256: saved.page.sha256,
+      };
+    }
     const outcome = captureSource(workspacePath, taskId, input, options);
-    if (!outcome.ok) throw new Error(outcome.reason);
+    if (!outcome.ok) throw captureFailure(outcome);
     return {
       storedPath: outcome.record.storedPath,
       documentId: outcome.record.documentId,

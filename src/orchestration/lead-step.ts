@@ -1039,7 +1039,7 @@ async function runLocked(
   // A completing packet wins: if the agent answered the field from another
   // source, the refusal is recorded but changes nothing.
   const refusedAndWait = (options.refusals?.forLaunch(fieldId, attempt) ?? []).filter((entry) =>
-    refusalWaitsOnDocument(entry.reason, entry.status),
+    refusalWaitsOnDocument(entry.reason, entry.status, entry.tool),
   );
   if (FINAL_STATUSES.has(status)) {
     coverage = transitionField(coverage, fieldId, 'completed', status as FindingStatus);
