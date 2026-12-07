@@ -206,8 +206,9 @@ so a research run reads side by side with the paid evaluation runs.
   `the request`, or `not a saved document` (a citation no saved bytes back).
   A document reference counts only when its ID and SHA-256 both match the
   manifest entry. `supplied by hand` covers a document in the intake
-  manifest (supplied with the request) and a capture-manifest entry with a
-  `supplied` record (PB-076, `lead:supply`): the latter is named by its
+  manifest (supplied with the request), the captured copy of it the Lead
+  registers for agents to read, and a capture-manifest entry with a
+  `supplied` record (PB-076, `lead:supply`): a capture-manifest entry is named by its
   display name, the original URL, and who supplied it, and says when it was
   handed in: `with the request` when the `supplied` record says so (its
   `how` or `by` reads "with the request"), `after a refused fetch` when
