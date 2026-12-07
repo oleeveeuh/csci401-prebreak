@@ -548,8 +548,9 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(fetched!.window.totalBytes).toBeGreaterThan(LEAD_RUNTIME.maxInputBytes);
     expect(Buffer.byteLength(fetched!.text, 'utf8')).toBeLessThanOrEqual(4_000);
     expect(next!.window.startLine).toBe(fetched!.window.next!.startLine);
-    // Two header lines precede the 600 rows; the zoning line is line 453.
-    expect(found!.window.matchLines).toContain(453);
+    // The page is read as its readable text: the markup line is dropped, so
+    // one heading line precedes the 600 rows and the zoning line is line 452.
+    expect(found!.window.matchLines).toContain(452);
     const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
       subjects: { subjectId: string; verdict: string }[];
     };

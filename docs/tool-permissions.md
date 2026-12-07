@@ -258,6 +258,11 @@ PB-069: `read` and `web_fetch` reply with **one bounded window** of the text
 page, because every reply stays in a conversation capped at 32,768 bytes.
 The window's lines are numbered as extraction numbers them (`<n>` then a
 TAB), so a line shown is the `line:<n>` locator claim verification resolves.
+An HTML page is shown as its readable text, not its markup
+([html-text.ts](../src/documents/html-text.ts): head, scripts, styles and
+comments dropped, blocks as lines, entities decoded, whitespace collapsed,
+blank lines dropped), by the same rule extraction segments it with; the
+captured bytes are stored unchanged.
 The reply's `window` gives the total lines and bytes and `next` (the
 `startLine`/`startChar` for the next window, or null at the end); `read`
 takes `startLine`, `startChar`, and `find` (jump to the first line containing

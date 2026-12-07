@@ -323,8 +323,9 @@ request cap, so all 44 fit; at the old 100-request cap only 26 would.
 The command registers `read`, `web_search`, and `web_fetch` on the runtime,
 with the PB-064 capture store for the task's workspace as their sink. A
 fetched page is saved under `research/captured/` before the agent sees any of
-it. `read` and `web_fetch` reply with one window of the text at a time (see
-[tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
+it. `read` and `web_fetch` reply with one window of the text at a time, an
+HTML page as its readable text rather than its markup, numbered as
+extraction numbers it (see [tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
 saved copy and how to cite it, and the task text tells the agent the form:
 the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
 passage copied from that one line. A source captured in a round is extracted
