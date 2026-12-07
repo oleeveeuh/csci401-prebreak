@@ -189,7 +189,9 @@ so a research run reads side by side with the paid evaluation runs.
   result answers with a value names where its cited sources came from:
   `fetched by an agent` (in the run-time capture manifest,
   `research/captured/manifest.json`, with the URL fetched), `supplied by hand`
-  (a document supplied with the request), `the request`, or `not a saved
+  (a document supplied with the request, cited by its intake id or by the
+  captured copy the Lead registers for agents to read, or a captured copy a
+  person supplied by hand), `the request`, or `not a saved
 document` (a citation no saved bytes back). A document reference counts only
   when its ID and SHA-256 both match the manifest entry.
 - **Nothing binds the reference to the run.** A Lead run records no case or

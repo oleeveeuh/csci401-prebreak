@@ -128,7 +128,11 @@ export function sourceOrigins(
     const fetched = ref ? captured.get(ref[1]!) : undefined;
     const handed = ref ? supplied.get(ref[1]!) : undefined;
     let entry: SourceOriginEntry;
-    if (fetched !== undefined && fetched.sha256 === ref![2]) {
+    if (fetched !== undefined && fetched.sha256 === ref![2] && fetched.supplied !== undefined) {
+      // A captured copy the run did not fetch: supplied with the request
+      // (registered when the Lead run was prepared) or supplied by hand.
+      entry = { sourceId: source.sourceId, origin: 'supplied-by-hand', name: fetched.displayName };
+    } else if (fetched !== undefined && fetched.sha256 === ref![2]) {
       entry = { sourceId: source.sourceId, origin: 'fetched-by-agent', name: fetched.finalUrl };
     } else if (handed !== undefined && handed.sha256 === ref![2]) {
       entry = { sourceId: source.sourceId, origin: 'supplied-by-hand', name: handed.displayName };
