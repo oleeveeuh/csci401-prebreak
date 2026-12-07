@@ -593,3 +593,96 @@ describe('review fix: tolerances that fit the value', () => {
     );
   });
 });
+
+describe('PB-075 fix: support counts the adopted evidence, and the worst verdict wins', () => {
+  const ref = reference([entry('land_use.base_zoning_code', 'conflicting', ['R-4', 'MU-2'])]);
+  const zoning = (verdicts: Record<string, string>) =>
+    row(score(ref, verified(verdicts)), 'land_use.base_zoning_code');
+
+  it('lets a contradicted or unsupported claim outrank a verified one', () => {
+    for (const worse of ['contradicted', 'unsupported'] as const)
+      expect(
+        zoning({
+          'land_use.base_zoning_code@city-zoning-map': 'verified',
+          'land_use.base_zoning_code@city-parcel-lookup': worse,
+        }),
+      ).toMatchObject({ support: worse, claimClass: 'unsupported' });
+    // Contradicted is the worse of the two.
+    expect(
+      zoning({
+        'land_use.base_zoning_code@city-zoning-map': 'unsupported',
+        'land_use.base_zoning_code@city-parcel-lookup': 'contradicted',
+      }).support,
+    ).toBe('contradicted');
+    // An unchecked claim does not count against a verified one.
+    expect(
+      zoning({
+        'land_use.base_zoning_code@city-zoning-map': 'verified',
+        'land_use.base_zoning_code@city-parcel-lookup': 'unverifiable',
+      }),
+    ).toMatchObject({ support: 'verified', claimClass: 'supported-and-correct' });
+  });
+
+  /** apn from one source, in a superseded packet and the packet that replaced it. */
+  function retried(supersededPacketIds: string[]) {
+    const packet = (packetId: string, factId: string) => ({
+      packetId,
+      catalogRowId: 'parcel.apn',
+      proposedFacts: [{ factId, sourceId: 'county-assessor' }],
+    });
+    const evidence = (evidenceId: string, factId: string) => ({
+      evidenceId,
+      subjectId: 'parcel.apn',
+      fact: { factId, sourceId: 'county-assessor' },
+    });
+    const state = {
+      packets: [packet('pkt-old', 'f-old'), packet('pkt-new', 'f-new')],
+      evidence: [evidence('ev-old', 'f-old'), evidence('ev-new', 'f-new')],
+      sources: [{ sourceId: 'county-assessor', authority: 'agency-database' }],
+      conflicts: [],
+    } as unknown as EvidenceState;
+    const verification = {
+      supersededPacketIds,
+      subjects: [
+        {
+          verdict: 'verified',
+          candidates: [
+            { evidenceId: 'ev-old', verdict: 'contradicted' },
+            { evidenceId: 'ev-new', verdict: 'verified' },
+          ],
+        },
+      ],
+    } as unknown as ClaimVerificationRecord;
+    const apnRef = reference([entry('parcel.apn', 'value', ['0123-456-789'])]);
+    return row(score(apnRef, { state, verification }), 'parcel.apn');
+  }
+
+  it('leaves out evidence from a packet a later attempt superseded', () => {
+    expect(retried(['pkt-old'])).toMatchObject({
+      support: 'verified',
+      claimClass: 'supported-and-correct',
+    });
+    // Without the record naming it superseded, the old claim still counts.
+    expect(retried([]).support).toBe('contradicted');
+    // Every packet named superseded: verification set none aside, and neither does scoring.
+    expect(retried(['pkt-old', 'pkt-new']).support).toBe('contradicted');
+  });
+
+  it('ignores a candidate that does not set its subject verdict', () => {
+    const { state, verification } = verified({
+      'parcel.apn@county-assessor': 'verified',
+      'parcel.apn@city-planning-portal': 'unsupported',
+    });
+    const subject = verification.subjects[0]!;
+    Object.assign(subject, { verdict: 'verified' });
+    Object.assign(subject.candidates[0]!, { basis: 'document-passage' });
+    // An unverified request basis beside a verified fact does not set the verdict.
+    Object.assign(subject.candidates[1]!, { basis: 'request' });
+    const output = structuredClone(EXAMPLE);
+    output.dossierPatches[0].facts[0].sourceIds = ['county-assessor', 'city-planning-portal'];
+    const apnRef = reference([entry('parcel.apn', 'value', ['0123-456-789'])]);
+    expect(row(score(apnRef, { output, state, verification }), 'parcel.apn').support).toBe(
+      'verified',
+    );
+  });
+});
