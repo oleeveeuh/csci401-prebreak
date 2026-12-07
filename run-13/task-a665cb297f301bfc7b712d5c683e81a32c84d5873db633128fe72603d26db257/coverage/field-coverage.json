@@ -1,0 +1,157 @@
+{
+  "coverageVersion": 1,
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "catalog": {
+    "id": "prebreak-site-dossier",
+    "version": 1
+  },
+  "records": [
+    {
+      "fieldId": "parcel.apn",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "parcel.gross_acres",
+      "domain": "parcel",
+      "valueKind": "number",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "parcel.county",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "not-found"
+    },
+    {
+      "fieldId": "parcel.state",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "parcel.boundary",
+      "domain": "parcel",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "ownership.vesting_owner",
+      "domain": "ownership",
+      "valueKind": "text",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "jurisdiction.controlling_entity",
+      "domain": "jurisdiction",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "not-found"
+    },
+    {
+      "fieldId": "jurisdiction.planning_agency",
+      "domain": "jurisdiction",
+      "valueKind": "text",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "jurisdiction.sphere_or_annexation",
+      "domain": "jurisdiction",
+      "valueKind": "text",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "land_use.base_zoning_code",
+      "domain": "land_use",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "land_use.base_zoning_name",
+      "domain": "land_use",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "land_use.general_plan_designation",
+      "domain": "land_use",
+      "valueKind": "text",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "land_use.overlay_zones",
+      "domain": "land_use",
+      "valueKind": "list",
+      "state": "completed",
+      "findingStatus": "not-found"
+    },
+    {
+      "fieldId": "standards.allowed_uses",
+      "domain": "standards",
+      "valueKind": "list",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "standards.max_density",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "requires-document"
+    },
+    {
+      "fieldId": "standards.min_lot_area",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "requires-document"
+    },
+    {
+      "fieldId": "standards.front_setback",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "standards.side_setback",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "standards.rear_setback",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "remaining"
+    },
+    {
+      "fieldId": "standards.max_height",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    },
+    {
+      "fieldId": "standards.max_lot_coverage",
+      "domain": "standards",
+      "valueKind": "number",
+      "state": "completed",
+      "findingStatus": "not-applicable"
+    },
+    {
+      "fieldId": "physical.flood_zone",
+      "domain": "physical",
+      "valueKind": "text",
+      "state": "completed",
+      "findingStatus": "evidenced"
+    }
+  ]
+}

@@ -1,0 +1,55 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:land_use.general_plan_designation:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.general_plan_designation",
+    "catalogRowId": "land_use.general_plan_designation",
+    "question": "Research land_use.general_plan_designation (General plan designation) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "land_use.general_plan_designation",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Planning MapServer, layer 21 'General Plan - Land Use Designations'",
+      "authority": "agency-database",
+      "query": "Point query at 6391930,2132311 (inSR 102644) on PublicWorks/Planning/MapServer/21. It returned zero features. A second point at 6392000,2132000 returned an empty body, so I could not read it.",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "What is the County General Plan land use designation for APN 332-100-04? The county's layer 21 returned no polygon at the points I tried.",
+      "blocker": "Layer 21 has no coverage at the queried points. The parcel may lie in a city or sphere-of-influence plan area, such as the City of Sanger, that this layer does not map. My tool budget ran out before I could check other layers or the General Plan maps page.",
+      "requestedDocuments": [
+        "Fresno County General Plan land use map for the parcel (General Plan maps page)",
+        "Written confirmation from Fresno County Planning and Land Use, or a Sanger General Plan or SOI designation if one applies"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "The conversation budget ran out after the second layer 21 query. That reply was empty, so it gave neither a designation nor a confirmed no-feature result.",
+      "I did not query the Community Plan, Specific Plan, or Unincorporated Plan layers (23 to 27). I did not fetch the General Plan maps page."
+    ],
+    "inputLimitations": [
+      "I tested only two points, both taken from the anchor parcel APN 332-100-04. I did not check the other three parcels (332-080-39, 332-100-22, 332-100-23)."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

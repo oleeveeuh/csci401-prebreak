@@ -1,0 +1,54 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.controlling_entity:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity",
+    "catalogRowId": "jurisdiction.controlling_entity",
+    "question": "Research jurisdiction.controlling_entity (Controlling land-use entity) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.controlling_entity",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County parcel service FC_PARCEL_SELECT layer 0",
+      "authority": "agency-database",
+      "query": "APN=33210004, outFields=*",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "Which entity controls land use for APN 332-100-04? The request names Fresno County as the permitting jurisdiction. No fetched source states this directly.",
+      "blocker": "The one parcel-service reply I read had no jurisdiction or city field in its field list, and I did not read its attribute values. I did not fetch a county or LAFCo source stating the controlling entity.",
+      "requestedDocuments": [
+        "Fresno County zoning or land-use map showing the parcel as unincorporated",
+        "Fresno LAFCo sphere-of-influence map for Sanger"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I did not use web search. I fetched only the parcel service reply, and it was truncated at about 4,000 characters, so I did not see its attribute values."
+    ],
+    "inputLimitations": [
+      "The prior leads about the AE zoning standards were not confirmed for this field. The task note says Fresno County is the permitting jurisdiction. That note is a lead and not a cited source."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

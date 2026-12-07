@@ -1,0 +1,71 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.apn:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn",
+    "catalogRowId": "parcel.apn",
+    "question": "Research parcel.apn (Assessor parcel number) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.apn",
+  "value": "33210004",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "33210004",
+      "supportingPassage": "\"features\":[{\"attributes\":{\"APN\":\"33210004\"}}]",
+      "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+      "sizeBytes": 185,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "passage": "\"features\":[{\"attributes\":{\"APN\":\"33210004\"}}]",
+      "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+      "authority": "agency-database",
+      "query": "APN='33210004'",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only anchor parcel 332-100-04 was checked. The county service writes the APN without dashes. The other three parcels were not checked."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

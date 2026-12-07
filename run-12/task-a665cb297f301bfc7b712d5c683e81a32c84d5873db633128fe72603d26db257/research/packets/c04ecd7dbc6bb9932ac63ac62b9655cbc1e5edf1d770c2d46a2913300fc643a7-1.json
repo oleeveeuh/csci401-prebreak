@@ -1,0 +1,79 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.side_setback:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.side_setback",
+    "catalogRowId": "standards.side_setback",
+    "question": "Research standards.side_setback (Side setback) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.side_setback",
+  "value": "twenty (20) feet",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "twenty (20) feet",
+      "normalizedValue": {
+        "numeric": 20,
+        "unit": "feet"
+      },
+      "supportingPassage": "a.   Each lot shall have a side yard on each side of not less than twenty (20) feet except",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "a.   Each lot shall have a side yard on each side of not less than twenty (20) feet except",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE Exclusive Agricultural District)",
+      "authority": "municipal-code",
+      "query": "Section 816.5-E.3 Side Yard",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The locator uses the page number only. I did not record a line number for the passage. It sits at line 14 of page 11 in the read output."
+    ],
+    "inputLimitations": [
+      "Zoning was taken from an earlier lead: Exclusive Agricultural (AE). I did not re-verify it. The acreage suffix of the AE district was not checked.",
+      "I checked the AE standard only. I did not check the other three parcels (332-080-39, 332-100-22, 332-100-23) for their zoning.",
+      "Corner lots must have a 35 ft side yard abutting the street. Accessory buildings have special side-yard rules."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

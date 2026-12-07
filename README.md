@@ -2,9 +2,11 @@
 
 Results only. This branch has no code and shares no history with `main`, so it
 is never merged. The code that produced these runs is on
-`fix/lead-reply-packet` at `8fefa28`.
+`fix/lead-reply-packet`: runs 8 and 9 at `8fefa28`, runs 12 and 13 at
+`d1c892d` and `f7e5859`, after the merge with `main`'s December 6 changes,
+which publish a value only when verification verifies it.
 
-Both runs are `lead:run` on `examples/lead/sanger-site-no-documents/` (the 22
+All four runs are `lead:run` on `examples/lead/sanger-site-no-documents/` (the 22
 Sanger site fields, APN 332-100-04, no documents supplied), with Claude Sonnet
 5.5, live `web_search` and `web_fetch`, and a $5 / 240-request authorization.
 Each was scored with PB-075 (`scripts/score-lead-run.mjs`) against the
@@ -12,8 +14,28 @@ consulting-report reference.
 
 | Folder | Code | What it is |
 | --- | --- | --- |
-| [`run-8/`](run-8/README.md) | `8fefa28` | **The result to report** |
-| [`run-9/`](run-9/README.md) | `8fefa28` | Same code and request, to see how results vary |
+| [`run-13/`](run-13/README.md) | `f7e5859` | **The final code: the result to report** |
+| [`run-12/`](run-12/README.md) | `d1c892d` | Merged code, one fix earlier; the same 8 correct values |
+| [`run-8/`](run-8/README.md) | `8fefa28` | Before the merge: the most fields answered, 2 wrong values |
+| [`run-9/`](run-9/README.md) | `8fefa28` | Same code and request as run 8, to see how results vary |
+
+## Runs 12 and 13 (the final code)
+
+| | Run 12 | Run 13 |
+| --- | --- | --- |
+| Fields answered (a value or a status) | 16 of 22 | 15 of 22 |
+| Values published, all verified | 9 | 9 |
+| Published values agreeing with the reference | **8 of 8** | **8 of 8** |
+| Wrong values published | 0 | 0 |
+| Launches / requests (support reviews) | 29 / 122 (18) | 30 / 133 (18) |
+| Tool calls | 78 | 94 |
+| Measured cost | $2.00 | $2.24 |
+
+- Both published APN, state, boundary, zoning code and name, front and side
+  setbacks, max height, and flood zone. The boundary is not in the report.
+- Held with the reviewer's reason: gross acres and owner (right, but only a
+  bare map-service attribute supports them), the rear setback (right, but
+  quoted from the side-yard rule), and the planning agency and allowed uses.
 
 ## Run 8 against run 9
 
@@ -36,12 +58,12 @@ consulting-report reference.
 - The two runs got different fields right on the same code. One paid run is
   not a stable measure of the engine.
 
-## Earlier runs that day
+## The other runs that day
 
-Eight earlier full runs (and smaller checks) each found a different failure,
+The other ten full runs (and smaller checks) each found a different failure,
 fixed on `fix/lead-reply-packet` before the next run. They are summarized in
 `docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a on that branch. All paid
-PB-068 runs on December 6 cost about $19.47 together.
+PB-068 runs on December 6 cost about $28.55 together.
 
 ## Notes
 

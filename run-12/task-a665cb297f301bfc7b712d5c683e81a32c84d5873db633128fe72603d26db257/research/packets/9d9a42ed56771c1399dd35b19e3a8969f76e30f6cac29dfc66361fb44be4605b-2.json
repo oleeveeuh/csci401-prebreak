@@ -1,0 +1,43 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:land_use.overlay_zones:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones",
+    "catalogRowId": "land_use.overlay_zones",
+    "question": "Research land_use.overlay_zones (Overlay zones) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "land_use.overlay_zones",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS FC_PARCEL_SELECT MapServer",
+      "authority": "agency-database",
+      "query": "MapServer layer list",
+      "found": false
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The only County service I read was the parcel-select service. It has a single parcel layer and no zoning or overlay layer. I did not locate the County's zoning or overlay service, and I ran no web search."
+    ],
+    "inputLimitations": [
+      "No overlay zone was confirmed for any of the four parcels (APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23)."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

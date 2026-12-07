@@ -1,0 +1,56 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.max_density:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_density",
+    "catalogRowId": "standards.max_density",
+    "question": "Research standards.max_density (Maximum residential density) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.max_density",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE Exclusive Agricultural District)",
+      "authority": "municipal-code",
+      "query": "fetched the Section 816 PDF and searched it for 'density'",
+      "found": true
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "What is the parcel's zoning district and acreage designation (for example AE-20 or AE-40)? Without it, the AE density rule cannot be turned into a units-per-acre figure.",
+      "blocker": "The zoning code for APN 332-100-04 was not provided or confirmed. Section 816.5-C sets residence limits by AE acreage designation, not as a 'zone designation' density row like Table 2-3.",
+      "requestedDocuments": [
+        "Fresno County zoning map or parcel zoning lookup for APN 332-100-04",
+        "Zoning verification letter"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I did not find a Table 2-3 'DU/based upon zone designation' row. I did not run the second search, and I did not look for the zoning district layer."
+    ],
+    "inputLimitations": [
+      "Section 816.5-C (population density) is on page 10 of the Section 816 PDF. It limits residences per parcel size. AE-5 allows one residence on parcels under 5 acres, plus one more per additional 5 acres. AE-20 allows one on parcels under 20 acres, plus one more per additional 20 acres. AE-40 through AE-640 work the same way at 40 acres. This is not a stated du/acre figure.",
+      "I did not confirm which AE acreage designation applies to the site, so I proposed no value.",
+      "I checked only the Section 816 text. I did not check the four parcels individually."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

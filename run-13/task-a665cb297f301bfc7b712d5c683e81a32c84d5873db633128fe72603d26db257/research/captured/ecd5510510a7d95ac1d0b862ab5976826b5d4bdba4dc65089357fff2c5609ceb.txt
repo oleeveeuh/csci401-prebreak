@@ -1,0 +1,271 @@
+<html lang="en">
+
+<head>
+<title>PublicWorks/Planning (MapServer)</title>
+<link href="/server/rest/static/main.css" rel="stylesheet" type="text/css"/>
+</head>
+
+<body>
+
+<table width="100%" class="userTable">
+ <tr>
+ <td class="titlecell">
+ ArcGIS REST Services Directory
+ </td>
+ <td align="right">
+   <a href="https://gisprod10.co.fresno.ca.us/server/login?returnUrl=https://gisprod10.co.fresno.ca.us/server/rest/services">Login</a>
+       </td>
+ </tr>
+</table>
+<table width="100%" class="navTable">
+<tr valign="top">
+<td class="breadcrumbs">
+<a href="/server/rest/services">Home</a>
+
+  &gt; <a href="/server/rest/services">services</a>
+  
+  &gt; <a href="/server/rest/services/PublicWorks">PublicWorks</a>
+  
+  &gt; <a href="/server/rest/services/PublicWorks/Planning/MapServer">Planning (MapServer)</a>
+  </td>
+<td align="right">
+<a href="https://gisprod10.co.fresno.ca.us/server/sdk/rest/02ss/02ss00000057000000.htm" target="_blank">Help</a> | <a href="https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/Planning/MapServer?f=help" target="_blank">API Reference</a>
+</td>
+</tr>
+</table><table>
+  <tr>
+  <td class="apiref">
+  <a href="?f=pjson" target="_blank">JSON</a>
+     | <a href="https://gisprod10.co.fresno.ca.us/server/services/PublicWorks/Planning/MapServer?wsdl" target="">SOAP</a>
+    </td>
+  </tr>
+  </table>
+  <h2>PublicWorks/Planning (MapServer)</h2>
+
+<div class="rbody">
+
+<b>View In:</b>
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer?f=jsapi" target="_blank">ArcGIS JavaScript</a>
+&nbsp;&nbsp;<a href="http://www.arcgis.com/home/webmap/viewer.html?url=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPlanning%2FMapServer&amp;source=sd" target="_blank">ArcGIS Online map viewer</a>
+
+  &nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/kml/mapImage.kmz">ArcGIS Earth</a>
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer?f=lyr&v=9.3" target="_blank">ArcMap</a>
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer?f=pitemx" target="_blank">ArcGIS Pro</a>
+<br/><br/>
+
+<b>View Footprint In:</b>
+&nbsp;&nbsp;<a href="http://www.arcgis.com/home/webmap/viewer.html?featurecollection=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPlanning%2FMapServer%3Ff%3Djson%26option%3Dfootprints&supportsProjection=true&supportsJSONP=true" target="_blank">ArcGIS Online map viewer</a>
+<br/><br/>
+
+<b>Service Description: </b> <br/><br/>
+
+<b>Map Name: </b> Planning<br/><br/>
+
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/legend">Legend</a><br/><br/>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/layers">All Layers and Tables</a><br/><br/>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/legend?dynamicLayers=%5B%5D&">Dynamic Legend</a><br/><br/>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/layers?dynamicLayers=%5B%5D&">Dynamic All Layers</a><br/><br/>
+<b>Layers: </b>
+<ul>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/0">Scenic Drives</a> (0)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/1">Enviornmental Review</a> (1)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/2">Archeological Sensitive Area</a> (2)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/3">Wetland</a> (3)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/4">Wetland (lines)</a> (4)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/5">Wetland (points)</a> (5)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/6">Wetland (Poly)</a> (6)
+</li>
+</ul>
+  </li>
+</ul>
+  </li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/7">Cell Towers</a> (7)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/8">Golden State Industrial Corridor</a> (8)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/9">Schools</a> (9)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/10">Landuse</a> (10)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/11">Farmland</a> (11)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/12">FARMLAND 2008</a> (12)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/13">FARMLAND 2010</a> (13)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/14">FARMLAND 2012</a> (14)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/15">FARMLAND 2014</a> (15)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/16">FARMLAND 2016</a> (16)
+</li>
+</ul>
+  </li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/17">Airports</a> (17)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/18">Airport CNEL Noise Contours</a> (18)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/19">Airport Safety Zones</a> (19)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/20">Airport Review Areas</a> (20)
+</li>
+</ul>
+  </li>
+</ul>
+  </li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/21">General Plan - Land Use Designations</a> (21)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/22">General Plan - Boundaries</a> (22)
+<ul>
+  <li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/23">Specific Plan</a> (23)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/24">Community Plan</a> (24)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/25">Rural Residential Plan</a> (25)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/26">Rural Settlement Plan</a> (26)
+</li>
+<li>
+<a href="/server/rest/services/PublicWorks/Planning/MapServer/27">Unicorporated Plan</a> (27)
+</li>
+</ul>
+  </li>
+</ul>
+
+<b>Description: </b> <br/><br/>
+<b>Service Item Id: </b> 4c4063b3d87e490cabec3d1f70b87b74<br/><br/>
+<b>Copyright Text: </b> <br/> <br/>
+
+<b>Spatial Reference: </b>
+102644
+&nbsp;(2228)
+
+&nbsp;LatestVCSWkid(0)
+<br/><br/><br/>
+
+<b>Single Fused Map Cache: </b> false<br/><br/>
+
+<b>Initial Extent: </b>
+<ul>
+  
+
+XMin: 6391141.048220928<br/>
+YMin: 2135218.8611739334<br/>
+XMax: 6491859.76244153<br/>
+YMax: 2161612.1601741845<br/>
+
+	Spatial Reference: 102644
+&nbsp;(2228)
+
+&nbsp;LatestVCSWkid(0)
+<br/><br/>
+	</ul>
+
+<b>Full Extent: </b>
+<ul>
+  
+
+XMin: 5974523.235845983<br/>
+YMin: 1839551.893225044<br/>
+XMax: 6857204.000664651<br/>
+YMax: 2466339.016603037<br/>
+
+	Spatial Reference: 102644
+&nbsp;(2228)
+
+&nbsp;LatestVCSWkid(0)
+<br/><br/>
+	</ul>
+
+<b>Units: </b> esriFeet<br/><br/>
+
+<b>Supported Image Format Types: </b> PNG32,PNG24,PNG,JPG,DIB,TIFF,EMF,PS,PDF,GIF,SVG,SVGZ,BMP<br/><br/>
+
+<b>Document Info: </b>
+<ul>
+  
+
+Title: G:\4360CDS\GIS for PWP Admin\Road Maintenance\General Rd Maint Maps\Road Maint Area Complete 24x36 Sand Bags\Road Maint Area Complete 24x36 Sand Bags.aprx<br/>
+Author: <br/>
+Comments: <br/>
+Subject: <br/>
+Category: <br/>
+Keywords: Wetlands,Cell Towers,Schols,Landuse,Farmland,Airports,General Plan<br/>
+AntialiasingMode: None<br/>
+TextAntialiasingMode: Force<br/></ul>
+
+
+
+<b>Supports Dynamic Layers: </b> true<br/><br/>
+<b>MaxRecordCount: </b> 2000<br/><br/>
+<b>MaxImageHeight: </b> 4096<br/><br/>
+<b>MaxImageWidth: </b> 4096<br/><br/>
+<b>Supported Query Formats: </b> JSON, geoJSON, PBF<br/><br/>
+<b>Supports Query Data Elements: </b> true<br/><br/>
+<b>Min Scale: </b> 0<br/><br/>
+<b>Max Scale: </b> 0<br/><br/>
+<b>Supports Datum Transformation: </b> true<br/><br/>
+<br/><br/>
+<b>Child Resources</b>:
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/info">Info</a>
+
+  &nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/dynamicLayer">Dynamic Layer</a>
+  <br/> <br/>
+<b>Supported Operations</b>:
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/export?bbox=6391141.048220928,2135218.8611739334,6491859.76244153,2161612.1601741845">Export Map</a>
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/identify">Identify</a>
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/queryLegends">QueryLegends</a>
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/queryDomains">QueryDomains</a>
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/find">Find</a>
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer?f=pjson&returnUpdates=true&">Return Updates</a>
+<!--
+
+&nbsp;&nbsp;<a href="/server/rest/services/PublicWorks/Planning/MapServer/queryDataElements">Query Data Elements</a>
+
+ -->
+</div>
+
+<br/><br/>
+
+</body>
+
+</html>

@@ -1,0 +1,31 @@
+{
+  "formatVersion": "refused-fetch-record-1",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "updatedAt": "2026-12-07T04:36:07.609Z",
+  "entries": [
+    {
+      "tool": "web-fetch",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Divisions-of-Public-Works-and-Planning/Development-Services-and-Capital-Projects/Planning-and-Land-Use",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:33:26.531Z",
+      "fieldId": "jurisdiction.planning_agency",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:jurisdiction.planning_agency:attempt-1"
+    },
+    {
+      "tool": "web-fetch",
+      "url": "https://hazards.fema.gov/gis/nfhl/rest/services/public/NFHL/MapServer/28/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY&returnGeometry=false&f=json",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:36:07.609Z",
+      "fieldId": "physical.flood_zone",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:physical.flood_zone:attempt-1"
+    }
+  ]
+}

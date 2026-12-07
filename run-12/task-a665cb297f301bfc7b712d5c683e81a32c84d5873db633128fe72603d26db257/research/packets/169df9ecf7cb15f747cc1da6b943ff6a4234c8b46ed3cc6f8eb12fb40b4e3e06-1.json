@@ -1,0 +1,77 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.front_setback:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.front_setback",
+    "catalogRowId": "standards.front_setback",
+    "question": "Research standards.front_setback (Front setback) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.front_setback",
+  "value": "thirty-five (35) feet",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "thirty-five (35) feet",
+      "normalizedValue": {
+        "numeric": 35,
+        "unit": "feet"
+      },
+      "supportingPassage": "Each lot shall have a front yard of not less than thirty-five (35) feet extending across the full width of the lot.",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "Each lot shall have a front yard of not less than thirty-five (35) feet extending across the full width of the lot.",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance, Section 816 (AE Exclusive Agricultural District)",
+      "authority": "municipal-code",
+      "query": "Fresno County Zoning Ordinance Section 816 AE front yard setback",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The supportingLocator uses page:11 only. The line number (line:10) was not included because the locator form for PDFs is page-based. The front yard sentence is on line 11 of that page."
+    ],
+    "inputLimitations": [
+      "The standard comes from Section 816.5-E.2 of the AE district. It applies to AE20 zoning on APN 332-100-04. I did not check the zoning of the other three parcels (332-080-39, 332-100-22, 332-100-23). I did not check for overlay or special-condition setbacks, such as setbacks from roads."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

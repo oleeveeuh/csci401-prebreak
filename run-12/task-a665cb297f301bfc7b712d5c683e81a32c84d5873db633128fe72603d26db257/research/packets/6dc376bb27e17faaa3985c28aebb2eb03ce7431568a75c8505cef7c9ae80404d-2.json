@@ -1,0 +1,43 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.county:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county",
+    "catalogRowId": "parcel.county",
+    "question": "Research parcel.county (County) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.county",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel service FC_PARCEL_SELECT layer 0",
+      "authority": "agency-database",
+      "query": "APN=33210004, outFields=*",
+      "found": false
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The parcel layer has no county attribute. The reply text never contains the word Fresno, so no passage could be quoted as the county value."
+    ],
+    "inputLimitations": [
+      "The county, Fresno County, CA, comes only from the request. The parcel record is hosted on a Fresno County server, but that is not a quotable statement of the county."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

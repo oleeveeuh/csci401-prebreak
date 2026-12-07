@@ -1,0 +1,43 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.min_lot_area:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.min_lot_area",
+    "catalogRowId": "standards.min_lot_area",
+    "question": "Research standards.min_lot_area (Minimum lot area) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.min_lot_area",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance (Table 2-3)",
+      "authority": "municipal-code",
+      "query": "Fresno County Zoning Ordinance Table 2-3 Agricultural districts AE-20 minimum lot area zone designation",
+      "found": false
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The single web search returned zero results. I fetched no ordinance page, so I have no citable passage."
+    ],
+    "inputLimitations": [
+      "The zoning code AE20 comes from an earlier specialist's lead and I did not confirm it from a fetched source. No minimum lot area was verified for APN 332-100-04."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

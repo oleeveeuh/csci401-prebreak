@@ -1,0 +1,73 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.planning_agency:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.planning_agency",
+    "catalogRowId": "jurisdiction.planning_agency",
+    "question": "Research jurisdiction.planning_agency (Planning agency) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.planning_agency",
+  "value": "Planning & Environmental Analysis",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "Planning & Environmental Analysis",
+      "supportingPassage": "Planning & Environmental Analysis",
+      "supportingLocator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+      "sourceId": "docsrc-bae27de776af8983",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-bae27de776af8983",
+      "citation": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+      "sizeBytes": 160484,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-bae27de776af8983",
+      "passage": "Planning & Environmental Analysis",
+      "locator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Development Services Division page",
+      "authority": "primary-document",
+      "query": "Fresno County Department of Public Works and Planning Development Services and Capital Projects Division planning",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "The page names the planning section, Planning & Environmental Analysis, within the Development Services Division of the Department of Public Works and Planning. It does not name an agency for APN 332-100-04 specifically.",
+      "The County's role as the planning agency for unincorporated land is inferred from the page, not stated for this parcel.",
+      "I did not check the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

@@ -1,0 +1,105 @@
+{
+  "formatVersion": "captured-search-pages-1",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "entries": [
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20parcel%20332-100-04%20APN%20ArcGIS%20rest%20services%20MapServer%20parcels",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20parcel%20332-100-04%20APN%20ArcGIS%20rest%20services%20MapServer%20parcels",
+      "retrievedAt": "2026-12-07T04:18:17.280Z",
+      "contentType": "text/html",
+      "sizeBytes": 35362,
+      "sha256": "5dbb78f114733edf531a093ba652f144260c2031149c9a1d17d767e0c636336d",
+      "storedPath": "research/captured-search/5dbb78f114733edf531a093ba652f144260c2031149c9a1d17d767e0c636336d.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Department%20of%20Public%20Works%20and%20Planning%20Development%20Services%20Planning%20Division",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Department%20of%20Public%20Works%20and%20Planning%20Development%20Services%20Planning%20Division",
+      "retrievedAt": "2026-12-07T04:19:12.722Z",
+      "contentType": "text/html",
+      "sizeBytes": 35949,
+      "sha256": "e697821299b3acf43db76e972dbe03c321e7230cb3aa45ac0bd4fe8ce3be9eef",
+      "storedPath": "research/captured-search/e697821299b3acf43db76e972dbe03c321e7230cb3aa45ac0bd4fe8ce3be9eef.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20zoning%20MapServer%20rest%20services%20gisprod10.co.fresno.ca.us%20zoning",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20zoning%20MapServer%20rest%20services%20gisprod10.co.fresno.ca.us%20zoning",
+      "retrievedAt": "2026-12-07T04:19:35.639Z",
+      "contentType": "text/html",
+      "sizeBytes": 35557,
+      "sha256": "fa9b8f17287cd39fc62e86a05a0bb35cc572d5df9e2a3a009ad5f90c7e9cb890",
+      "storedPath": "research/captured-search/fa9b8f17287cd39fc62e86a05a0bb35cc572d5df9e2a3a009ad5f90c7e9cb890.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20general%20plan%20land%20use%20designation%20ArcGIS%20REST%20MapServer%20gisprod10.co.fresno.ca.us",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20general%20plan%20land%20use%20designation%20ArcGIS%20REST%20MapServer%20gisprod10.co.fresno.ca.us",
+      "retrievedAt": "2026-12-07T04:19:53.038Z",
+      "contentType": "text/html",
+      "sizeBytes": 35463,
+      "sha256": "c288a23339c1d9834fffccbe2c2ee58f7019b8f4dc2e5b7418b50dba5babd681",
+      "storedPath": "research/captured-search/c288a23339c1d9834fffccbe2c2ee58f7019b8f4dc2e5b7418b50dba5babd681.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20Exclusive%20Agricultural%20District%20uses%20permitted",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20Exclusive%20Agricultural%20District%20uses%20permitted",
+      "retrievedAt": "2026-12-07T04:20:17.998Z",
+      "contentType": "text/html",
+      "sizeBytes": 37858,
+      "sha256": "1e74a118fa30a31710f95b02b0322213d33fb8607b37914cd2da2e2b8b164e77",
+      "storedPath": "research/captured-search/1e74a118fa30a31710f95b02b0322213d33fb8607b37914cd2da2e2b8b164e77.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20Exclusive%20Agricultural%20district%20Table%202-3%20density%20%22zone%20designation%22",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20Exclusive%20Agricultural%20district%20Table%202-3%20density%20%22zone%20designation%22",
+      "retrievedAt": "2026-12-07T04:20:35.779Z",
+      "contentType": "text/html",
+      "sizeBytes": 9599,
+      "sha256": "ae49f165239cc17d67fac563a2ddea84e89318c5cad894bb4169729af8dcc962",
+      "storedPath": "research/captured-search/ae49f165239cc17d67fac563a2ddea84e89318c5cad894bb4169729af8dcc962.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20zoning%20ordinance%20AE%20Exclusive%20Agricultural%20District%20development%20standards",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20zoning%20ordinance%20AE%20Exclusive%20Agricultural%20District%20development%20standards",
+      "retrievedAt": "2026-12-07T04:20:37.696Z",
+      "contentType": "text/html",
+      "sizeBytes": 36586,
+      "sha256": "6aa043f25fa35ec921c3bbef76e6763c68e2f033601de8f3dc70c859149675fa",
+      "storedPath": "research/captured-search/6aa043f25fa35ec921c3bbef76e6763c68e2f033601de8f3dc70c859149675fa.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Table%202-3%20Agricultural%20districts%20AE%20%22zone%20designation%22%20minimum%20lot%20area",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Table%202-3%20Agricultural%20districts%20AE%20%22zone%20designation%22%20minimum%20lot%20area",
+      "retrievedAt": "2026-12-07T04:20:50.907Z",
+      "contentType": "text/html",
+      "sizeBytes": 9563,
+      "sha256": "46928f85adf9fd763906cefdf55077a2001eca008a793fd4c2174bd8a27ac63b",
+      "storedPath": "research/captured-search/46928f85adf9fd763906cefdf55077a2001eca008a793fd4c2174bd8a27ac63b.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Code%20Section%20816%20AE%20exclusive%20agricultural%20district%20minimum%20parcel%20size%2020%20acres",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Code%20Section%20816%20AE%20exclusive%20agricultural%20district%20minimum%20parcel%20size%2020%20acres",
+      "retrievedAt": "2026-12-07T04:20:52.866Z",
+      "contentType": "text/html",
+      "sizeBytes": 35902,
+      "sha256": "40d2eb62b9393ce711ca402e20011ab5b56b9579da491680f0e021a1e45fb0b5",
+      "storedPath": "research/captured-search/40d2eb62b9393ce711ca402e20011ab5b56b9579da491680f0e021a1e45fb0b5.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20agricultural%20exclusive%20district%20front%20yard%20setback%2035%20feet",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20Zoning%20Ordinance%20Section%20816%20AE%20agricultural%20exclusive%20district%20front%20yard%20setback%2035%20feet",
+      "retrievedAt": "2026-12-07T04:21:04.637Z",
+      "contentType": "text/html",
+      "sizeBytes": 37736,
+      "sha256": "97049fb9e867b49181cc609ed31348a6d2a688eccb7bb69d47bbd08aa312ae32",
+      "storedPath": "research/captured-search/97049fb9e867b49181cc609ed31348a6d2a688eccb7bb69d47bbd08aa312ae32.html"
+    },
+    {
+      "url": "https://html.duckduckgo.com/html/?q=Fresno%20County%20general%20plan%20land%20use%20designation%20ArcGIS%20rest%20services%20MapServer%20gisprod10.co.fresno.ca.us",
+      "finalUrl": "https://html.duckduckgo.com/html/?q=Fresno%20County%20general%20plan%20land%20use%20designation%20ArcGIS%20rest%20services%20MapServer%20gisprod10.co.fresno.ca.us",
+      "retrievedAt": "2026-12-07T04:22:23.612Z",
+      "contentType": "text/html",
+      "sizeBytes": 35237,
+      "sha256": "376f10e61a8fa56c03db8870804c85c3125f50cfcf7103b091bf2fb2b0c23e6b",
+      "storedPath": "research/captured-search/376f10e61a8fa56c03db8870804c85c3125f50cfcf7103b091bf2fb2b0c23e6b.html"
+    }
+  ]
+}

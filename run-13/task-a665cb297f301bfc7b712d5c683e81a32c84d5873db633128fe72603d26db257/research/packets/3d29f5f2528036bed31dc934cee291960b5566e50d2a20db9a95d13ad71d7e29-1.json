@@ -1,0 +1,56 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.max_density:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_density",
+    "catalogRowId": "standards.max_density",
+    "question": "Research standards.max_density (Maximum residential density) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.max_density",
+  "resolutionStatus": "requires-document",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance (current PDFs, March 2026 and final versions)",
+      "authority": "municipal-code",
+      "query": "Table 2-3 max density 'based upon zone designation' AE zone",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "What does Table 2-3 of the Fresno County Zoning Ordinance state for maximum density in the AE-20 zone?",
+      "blocker": "The ordinance PDFs exceed the page limit of the extraction tool, so the table text could not be read.",
+      "requestedDocuments": [
+        "Fresno County Zoning Ordinance Article 2 (Table 2-3) as a smaller, per-chapter extract",
+        "Section 816 AE Exclusive Agricultural District PDF"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "Both ordinance PDFs failed extraction with 'page limit exceeded'.",
+      "I did not fetch the Section 816 PDF, which a search result returned."
+    ],
+    "inputLimitations": [
+      "The zoning code AE20 comes from an earlier lead and was not independently confirmed.",
+      "I did not check the other three parcels in the assemblage."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

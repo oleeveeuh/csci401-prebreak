@@ -1,0 +1,41 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.county:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county",
+    "catalogRowId": "parcel.county",
+    "question": "Research parcel.county (County) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.county",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel service FC_PARCEL_SELECT layer 0",
+      "authority": "agency-database",
+      "query": "APN=33210004, all fields",
+      "found": false
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "The parcel layer has no county attribute. It does confirm a site address of 3647 S Bethel Ave, Sanger 93657, and the owner as Chooljian Farms. The county is only implied by the Fresno County-hosted service and by the request itself. I did not find an explicit source passage stating the county."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

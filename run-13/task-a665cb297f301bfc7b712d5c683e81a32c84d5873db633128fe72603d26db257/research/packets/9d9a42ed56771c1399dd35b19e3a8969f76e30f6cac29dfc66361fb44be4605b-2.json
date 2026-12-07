@@ -1,0 +1,62 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:land_use.overlay_zones:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones",
+    "catalogRowId": "land_use.overlay_zones",
+    "question": "Research land_use.overlay_zones (Overlay zones) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "land_use.overlay_zones",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County PublicWorks_Zoning MapServer, layer 10 (Airzones)",
+      "authority": "agency-database",
+      "query": "point -119.5789,36.6831 (inSR 4326), esriSpatialRelIntersects",
+      "found": false
+    },
+    {
+      "name": "Fresno County PublicWorks_Zoning MapServer, layer 13 (Oil Dev Zone)",
+      "authority": "agency-database",
+      "query": "point -119.5789,36.6831 (inSR 4326), esriSpatialRelIntersects",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "Does any overlay zone apply to the four-parcel site? The county layers I could check returned no overlay features at the anchor parcel point. No source states that no overlay applies.",
+      "blocker": "An empty GIS query result is not an explicit statement of 'none'. I did not check county overlay districts that are not in this service, such as combining or special-purpose districts. I also did not query the other three parcels.",
+      "requestedDocuments": [
+        "Fresno County zoning verification letter or planning department confirmation for APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I did not search the web. I only queried the county zoning MapServer. Its layer list includes Airzones (10), Oil Dev Zone (13), Septic Factor (12) and Low Water Area (14).",
+      "I did not query Septic Factor (12) or Low Water Area (14). These look like informational layers, not zoning overlays.",
+      "I queried only one point, which is near the anchor parcel's boundary, not a verified interior point."
+    ],
+    "inputLimitations": [
+      "The other three parcels (332-080-39, 332-100-22, 332-100-23) were not checked.",
+      "The Airzones and Oil Dev Zone queries returned empty feature lists (features: []). That means no intersection at the queried point, not a source statement that no overlay applies."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

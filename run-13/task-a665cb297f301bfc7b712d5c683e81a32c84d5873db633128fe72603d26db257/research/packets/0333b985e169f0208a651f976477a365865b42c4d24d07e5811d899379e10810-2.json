@@ -1,0 +1,66 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.min_lot_area:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.min_lot_area",
+    "catalogRowId": "standards.min_lot_area",
+    "question": "Research standards.min_lot_area (Minimum lot area) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.min_lot_area",
+  "resolutionStatus": "requires-document",
+  "proposedFacts": [],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE)",
+      "authority": "municipal-code",
+      "query": "fetched 816-ae-exclusive-agricultural-district.pdf, page 1",
+      "found": true
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "What is the full zoning code, including the acreage designation (for example AE-20 or AE-80), for APN 332-100-04?",
+      "blocker": "Section 816 says the AE district takes an acreage designation (640, 320, 160, 80, 40, 20 or 5) that sets the minimum lot size. The earlier lead gives only 'Exclusive Agricultural' and no designation. I did not fetch the zoning layer, so the designation is unconfirmed. The 80.0-acre gross area is not evidence of the designation.",
+      "requestedDocuments": [
+        "Fresno County zoning map or zoning layer attribute showing the full zone code for 332-100-04"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "Only page 1 of the 15-page Section 816 PDF was read. I did not fetch the page with the property development standards, so no row containing 'zone designation' was quoted."
+    ],
+    "inputLimitations": [
+      "Only the zone name 'Exclusive Agricultural' was supplied, without the acreage suffix. I did not verify this lead from the zoning layer.",
+      "I checked only the anchor parcel's zoning, not the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

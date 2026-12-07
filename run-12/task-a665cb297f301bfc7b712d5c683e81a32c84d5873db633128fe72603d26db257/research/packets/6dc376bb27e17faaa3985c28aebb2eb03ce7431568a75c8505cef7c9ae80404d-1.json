@@ -1,0 +1,57 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.county:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county",
+    "catalogRowId": "parcel.county",
+    "question": "Research parcel.county (County) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.county",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [
+    {
+      "sourceId": "docsrc-548aa970db3c950c",
+      "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "sizeBytes": 6645,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+      "authority": "agency-database",
+      "query": "APN='33210004', outFields=*",
+      "found": false
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "I ran no web searches. I fetched only the county parcel layer reply."
+    ],
+    "inputLimitations": [
+      "The county parcel layer reply for APN 33210004 has no county field. Its attributes cover owner, mailing address, assessed values, lot area, tax area code, use codes and site address (3647 S BETHEL AVE, SANGER 93657). No fetched source states the county as a value.",
+      "The request names Fresno County, but that is a lead and not a source.",
+      "I checked only the anchor APN. I did not query the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

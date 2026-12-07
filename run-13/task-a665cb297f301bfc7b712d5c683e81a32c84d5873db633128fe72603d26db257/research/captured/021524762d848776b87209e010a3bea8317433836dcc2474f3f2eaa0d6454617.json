@@ -1,0 +1,1 @@
+{"displayFieldName":"LAND_USE","fieldAliases":{"LAND_USE":"LAND_USE","DESC_1":"DESC_1","PLAN_TYPE":"PLAN_TYPE"},"fields":[{"name":"LAND_USE","type":"esriFieldTypeString","alias":"LAND_USE","length":30},{"name":"DESC_1","type":"esriFieldTypeString","alias":"DESC_1","length":254},{"name":"PLAN_TYPE","type":"esriFieldTypeString","alias":"PLAN_TYPE","length":100}],"features":[]}

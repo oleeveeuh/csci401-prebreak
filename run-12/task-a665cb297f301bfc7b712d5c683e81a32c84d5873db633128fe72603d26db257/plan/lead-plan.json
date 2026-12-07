@@ -1,0 +1,696 @@
+{
+  "leadPlanVersion": 1,
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "revision": 61,
+  "jurisdictions": [
+    "Fresno County",
+    "CA"
+  ],
+  "availableDocumentIds": [],
+  "unavailableDocuments": [],
+  "maxAttemptsPerField": 2,
+  "round": 2,
+  "limits": {
+    "maxResearchRounds": 64,
+    "maxDelegationDepth": 1,
+    "maxTokens": 4000000,
+    "maxToolCalls": 2000,
+    "maxElapsedMs": 5400000,
+    "maxEstimatedCostUsd": 5
+  },
+  "budget": {
+    "totals": {
+      "researchRounds": 2,
+      "inputTokens": 855472,
+      "outputTokens": 28414,
+      "toolCalls": 78,
+      "elapsedMs": 307855,
+      "estimatedCostUsd": 1.995084
+    }
+  },
+  "steps": [
+    {
+      "fieldId": "parcel.apn",
+      "role": "document-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "parcel.gross_acres",
+      "role": "document-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "parcel.county",
+      "role": "zoning-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "not-found from document-scout; retrying with zoning-scout"
+    },
+    {
+      "fieldId": "parcel.state",
+      "role": "document-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "parcel.boundary",
+      "role": "document-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "ownership.vesting_owner",
+      "role": "document-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "jurisdiction.controlling_entity",
+      "role": "document-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "not-found from zoning-scout; retrying with document-scout"
+    },
+    {
+      "fieldId": "jurisdiction.planning_agency",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "jurisdiction.sphere_or_annexation",
+      "role": "document-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "not-found from zoning-scout; retrying with document-scout"
+    },
+    {
+      "fieldId": "land_use.base_zoning_code",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "land_use.base_zoning_name",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "land_use.general_plan_designation",
+      "role": "document-scout",
+      "attempts": 2,
+      "status": "dropped",
+      "note": "specialist did not research the field"
+    },
+    {
+      "fieldId": "land_use.overlay_zones",
+      "role": "document-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "not-found from zoning-scout; retrying with document-scout"
+    },
+    {
+      "fieldId": "standards.allowed_uses",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "standards.max_density",
+      "role": "zoning-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "delegation failed: Claude tool loop stopped at its per-launch request limit of 7; the usage spent so far is recorded; no retry"
+    },
+    {
+      "fieldId": "standards.min_lot_area",
+      "role": "document-scout",
+      "attempts": 2,
+      "status": "done",
+      "note": "not-found from zoning-scout; retrying with document-scout"
+    },
+    {
+      "fieldId": "standards.front_setback",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "standards.side_setback",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "standards.rear_setback",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "standards.max_height",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "standards.max_lot_coverage",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    },
+    {
+      "fieldId": "physical.flood_zone",
+      "role": "zoning-scout",
+      "attempts": 1,
+      "status": "done"
+    }
+  ],
+  "history": [
+    {
+      "revision": 1,
+      "at": "2026-12-07T04:18:14.630Z",
+      "reason": "initial plan from the requested fields",
+      "changes": [
+        "planned 22 fields",
+        "0 of 0 documents available"
+      ]
+    },
+    {
+      "revision": 2,
+      "at": "2026-12-07T04:18:14.633Z",
+      "reason": "delegating parcel.apn",
+      "changes": [
+        "started research round 1",
+        "parcel.apn: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 3,
+      "at": "2026-12-07T04:18:22.174Z",
+      "reason": "revised after the evidenced packet for parcel.apn",
+      "changes": [
+        "parcel.apn: accepted a evidenced packet (research/packets/f13364d4a4255ae5ba271067e53a1ab4c4c15052ccce3a89deee2ffd1cb3ea77-1.json)",
+        "parcel.apn: step done"
+      ]
+    },
+    {
+      "revision": 4,
+      "at": "2026-12-07T04:18:22.238Z",
+      "reason": "delegating parcel.gross_acres",
+      "changes": [
+        "parcel.gross_acres: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 5,
+      "at": "2026-12-07T04:18:31.463Z",
+      "reason": "revised after the evidenced packet for parcel.gross_acres",
+      "changes": [
+        "parcel.gross_acres: accepted a evidenced packet (research/packets/795d46d3dfcd1f1ee3276b643e11006476965b205e577d41d2e2abd500fd7eb3-1.json)",
+        "parcel.gross_acres: step done"
+      ]
+    },
+    {
+      "revision": 6,
+      "at": "2026-12-07T04:18:31.469Z",
+      "reason": "delegating parcel.county",
+      "changes": [
+        "parcel.county: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 7,
+      "at": "2026-12-07T04:18:38.077Z",
+      "reason": "revised after the not-found packet for parcel.county",
+      "changes": [
+        "parcel.county: accepted a not-found packet (research/packets/6dc376bb27e17faaa3985c28aebb2eb03ce7431568a75c8505cef7c9ae80404d-1.json)",
+        "parcel.county: step planned"
+      ]
+    },
+    {
+      "revision": 8,
+      "at": "2026-12-07T04:18:38.083Z",
+      "reason": "delegating parcel.state",
+      "changes": [
+        "parcel.state: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 9,
+      "at": "2026-12-07T04:18:46.722Z",
+      "reason": "revised after the evidenced packet for parcel.state",
+      "changes": [
+        "parcel.state: accepted a evidenced packet (research/packets/b979de7e0b27c8152a9efd82144d69fa6bc1dfa6e6b7008fa728655c4763ed99-1.json)",
+        "parcel.state: step done"
+      ]
+    },
+    {
+      "revision": 10,
+      "at": "2026-12-07T04:18:46.728Z",
+      "reason": "delegating parcel.boundary",
+      "changes": [
+        "parcel.boundary: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 11,
+      "at": "2026-12-07T04:18:54.741Z",
+      "reason": "revised after the evidenced packet for parcel.boundary",
+      "changes": [
+        "parcel.boundary: accepted a evidenced packet (research/packets/663c66daf27021461edb4ce54cdeed5efefb43b91f2671d70217000543a6ca94-1.json)",
+        "parcel.boundary: step done"
+      ]
+    },
+    {
+      "revision": 12,
+      "at": "2026-12-07T04:18:54.748Z",
+      "reason": "delegating ownership.vesting_owner",
+      "changes": [
+        "ownership.vesting_owner: delegated to document-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 13,
+      "at": "2026-12-07T04:19:01.765Z",
+      "reason": "revised after the evidenced packet for ownership.vesting_owner",
+      "changes": [
+        "ownership.vesting_owner: accepted a evidenced packet (research/packets/4532a1b5b1e737613f3c04f2137b2eaf5186383fea0668dff1843da2d86b44ee-1.json)",
+        "ownership.vesting_owner: step done"
+      ]
+    },
+    {
+      "revision": 14,
+      "at": "2026-12-07T04:19:01.771Z",
+      "reason": "delegating jurisdiction.controlling_entity",
+      "changes": [
+        "jurisdiction.controlling_entity: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 15,
+      "at": "2026-12-07T04:19:08.475Z",
+      "reason": "revised after the not-found packet for jurisdiction.controlling_entity",
+      "changes": [
+        "jurisdiction.controlling_entity: accepted a not-found packet (research/packets/e9249c81360e7da2ccb713ca64ea1beff487011c388cd1a72e0f8529d33e3c20-1.json)",
+        "jurisdiction.controlling_entity: 1 open questions recorded",
+        "jurisdiction.controlling_entity: step planned"
+      ]
+    },
+    {
+      "revision": 16,
+      "at": "2026-12-07T04:19:08.482Z",
+      "reason": "delegating jurisdiction.planning_agency",
+      "changes": [
+        "jurisdiction.planning_agency: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 17,
+      "at": "2026-12-07T04:19:23.708Z",
+      "reason": "revised after the evidenced packet for jurisdiction.planning_agency",
+      "changes": [
+        "jurisdiction.planning_agency: accepted a evidenced packet (research/packets/b68a9ca8916407f46546f7e4956bfd2b87a8c346949bd6058c43029205bcd67a-1.json)",
+        "jurisdiction.planning_agency: step done"
+      ]
+    },
+    {
+      "revision": 18,
+      "at": "2026-12-07T04:19:23.715Z",
+      "reason": "delegating jurisdiction.sphere_or_annexation",
+      "changes": [
+        "jurisdiction.sphere_or_annexation: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 19,
+      "at": "2026-12-07T04:19:30.039Z",
+      "reason": "revised after the not-found packet for jurisdiction.sphere_or_annexation",
+      "changes": [
+        "jurisdiction.sphere_or_annexation: accepted a not-found packet (research/packets/f3aa78fccbe70364c6bfafb68f734f397eb1d015e0c84a1efd208ee197ef6d77-1.json)",
+        "jurisdiction.sphere_or_annexation: step planned"
+      ]
+    },
+    {
+      "revision": 20,
+      "at": "2026-12-07T04:19:30.045Z",
+      "reason": "delegating land_use.base_zoning_code",
+      "changes": [
+        "land_use.base_zoning_code: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 21,
+      "at": "2026-12-07T04:19:43.125Z",
+      "reason": "revised after the evidenced packet for land_use.base_zoning_code",
+      "changes": [
+        "land_use.base_zoning_code: accepted a evidenced packet (research/packets/d182cc926e36d5ff59fa5022cdde1e0eb182b9151866387c721e82c80d376249-1.json)",
+        "land_use.base_zoning_code: step done"
+      ]
+    },
+    {
+      "revision": 22,
+      "at": "2026-12-07T04:19:43.131Z",
+      "reason": "delegating land_use.base_zoning_name",
+      "changes": [
+        "land_use.base_zoning_name: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 23,
+      "at": "2026-12-07T04:19:49.206Z",
+      "reason": "revised after the evidenced packet for land_use.base_zoning_name",
+      "changes": [
+        "land_use.base_zoning_name: accepted a evidenced packet (research/packets/af91e759462abbda257a4ff4bdae558b9f2e588fdc8844f0676363f59e532e55-1.json)",
+        "land_use.base_zoning_name: step done"
+      ]
+    },
+    {
+      "revision": 24,
+      "at": "2026-12-07T04:19:49.212Z",
+      "reason": "delegating land_use.general_plan_designation",
+      "changes": [
+        "land_use.general_plan_designation: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 25,
+      "at": "2026-12-07T04:20:05.476Z",
+      "reason": "revised after the not-found packet for land_use.general_plan_designation",
+      "changes": [
+        "land_use.general_plan_designation: accepted a not-found packet (research/packets/8fe06e5922d0f252ec800a8e3dfd1e45cd9397ac0be022e8177b6ab24ab0e438-1.json)",
+        "land_use.general_plan_designation: step planned"
+      ]
+    },
+    {
+      "revision": 26,
+      "at": "2026-12-07T04:20:05.482Z",
+      "reason": "delegating land_use.overlay_zones",
+      "changes": [
+        "land_use.overlay_zones: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 27,
+      "at": "2026-12-07T04:20:15.420Z",
+      "reason": "revised after the not-found packet for land_use.overlay_zones",
+      "changes": [
+        "land_use.overlay_zones: accepted a not-found packet (research/packets/9d9a42ed56771c1399dd35b19e3a8969f76e30f6cac29dfc66361fb44be4605b-1.json)",
+        "land_use.overlay_zones: step planned"
+      ]
+    },
+    {
+      "revision": 28,
+      "at": "2026-12-07T04:20:15.426Z",
+      "reason": "delegating standards.allowed_uses",
+      "changes": [
+        "standards.allowed_uses: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 29,
+      "at": "2026-12-07T04:20:33.197Z",
+      "reason": "revised after the evidenced packet for standards.allowed_uses",
+      "changes": [
+        "standards.allowed_uses: accepted a evidenced packet (research/packets/e2c31b8ba43f41be23aed7928813d9a9909a4ded8f21ca1ff6005662e7fe0a12-1.json)",
+        "standards.allowed_uses: step done"
+      ]
+    },
+    {
+      "revision": 30,
+      "at": "2026-12-07T04:20:33.204Z",
+      "reason": "delegating standards.max_density",
+      "changes": [
+        "standards.max_density: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 31,
+      "at": "2026-12-07T04:20:48.462Z",
+      "reason": "delegation of standards.max_density failed",
+      "changes": [
+        "standards.max_density: delegation failed (planned)"
+      ]
+    },
+    {
+      "revision": 32,
+      "at": "2026-12-07T04:20:48.470Z",
+      "reason": "delegating standards.min_lot_area",
+      "changes": [
+        "standards.min_lot_area: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 33,
+      "at": "2026-12-07T04:21:02.293Z",
+      "reason": "revised after the not-found packet for standards.min_lot_area",
+      "changes": [
+        "standards.min_lot_area: accepted a not-found packet (research/packets/0333b985e169f0208a651f976477a365865b42c4d24d07e5811d899379e10810-1.json)",
+        "standards.min_lot_area: step planned"
+      ]
+    },
+    {
+      "revision": 34,
+      "at": "2026-12-07T04:21:02.299Z",
+      "reason": "delegating standards.front_setback",
+      "changes": [
+        "standards.front_setback: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 35,
+      "at": "2026-12-07T04:21:17.562Z",
+      "reason": "revised after the evidenced packet for standards.front_setback",
+      "changes": [
+        "standards.front_setback: accepted a evidenced packet (research/packets/169df9ecf7cb15f747cc1da6b943ff6a4234c8b46ed3cc6f8eb12fb40b4e3e06-1.json)",
+        "standards.front_setback: step done"
+      ]
+    },
+    {
+      "revision": 36,
+      "at": "2026-12-07T04:21:17.568Z",
+      "reason": "delegating standards.side_setback",
+      "changes": [
+        "standards.side_setback: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 37,
+      "at": "2026-12-07T04:21:28.237Z",
+      "reason": "revised after the evidenced packet for standards.side_setback",
+      "changes": [
+        "standards.side_setback: accepted a evidenced packet (research/packets/c04ecd7dbc6bb9932ac63ac62b9655cbc1e5edf1d770c2d46a2913300fc643a7-1.json)",
+        "standards.side_setback: step done"
+      ]
+    },
+    {
+      "revision": 38,
+      "at": "2026-12-07T04:21:28.244Z",
+      "reason": "delegating standards.rear_setback",
+      "changes": [
+        "standards.rear_setback: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 39,
+      "at": "2026-12-07T04:21:37.215Z",
+      "reason": "revised after the evidenced packet for standards.rear_setback",
+      "changes": [
+        "standards.rear_setback: accepted a evidenced packet (research/packets/2333622605d9e2255c66db23f2b4190c8ed64332b03c691b4b241271cd63ed04-1.json)",
+        "standards.rear_setback: step done"
+      ]
+    },
+    {
+      "revision": 40,
+      "at": "2026-12-07T04:21:37.221Z",
+      "reason": "delegating standards.max_height",
+      "changes": [
+        "standards.max_height: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 41,
+      "at": "2026-12-07T04:21:44.926Z",
+      "reason": "revised after the evidenced packet for standards.max_height",
+      "changes": [
+        "standards.max_height: accepted a evidenced packet (research/packets/01a054459e271ab61cd85d9bca7a47fade1924ad57725401f42ff02e7bbed72f-1.json)",
+        "standards.max_height: step done"
+      ]
+    },
+    {
+      "revision": 42,
+      "at": "2026-12-07T04:21:44.932Z",
+      "reason": "delegating standards.max_lot_coverage",
+      "changes": [
+        "standards.max_lot_coverage: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 43,
+      "at": "2026-12-07T04:21:52.018Z",
+      "reason": "revised after the not-applicable packet for standards.max_lot_coverage",
+      "changes": [
+        "standards.max_lot_coverage: accepted a not-applicable packet (research/packets/48231e8600d729a793670a835163d5084b591d00f81b784911769563366bc229-1.json)",
+        "standards.max_lot_coverage: step done"
+      ]
+    },
+    {
+      "revision": 44,
+      "at": "2026-12-07T04:21:52.025Z",
+      "reason": "delegating physical.flood_zone",
+      "changes": [
+        "physical.flood_zone: delegated to zoning-scout (attempt 1)"
+      ]
+    },
+    {
+      "revision": 45,
+      "at": "2026-12-07T04:21:59.716Z",
+      "reason": "revised after the evidenced packet for physical.flood_zone",
+      "changes": [
+        "physical.flood_zone: accepted a evidenced packet (research/packets/698d374803a76a23284b748d599ab7495503e596f884002eaadf024e2ab02da7-1.json)",
+        "physical.flood_zone: step done"
+      ]
+    },
+    {
+      "revision": 46,
+      "at": "2026-12-07T04:21:59.723Z",
+      "reason": "delegating parcel.county",
+      "changes": [
+        "started research round 2",
+        "parcel.county: delegated to zoning-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 47,
+      "at": "2026-12-07T04:22:06.439Z",
+      "reason": "revised after the not-found packet for parcel.county",
+      "changes": [
+        "parcel.county: accepted a not-found packet (research/packets/6dc376bb27e17faaa3985c28aebb2eb03ce7431568a75c8505cef7c9ae80404d-2.json)",
+        "parcel.county: step done"
+      ]
+    },
+    {
+      "revision": 48,
+      "at": "2026-12-07T04:22:06.993Z",
+      "reason": "delegating jurisdiction.controlling_entity",
+      "changes": [
+        "jurisdiction.controlling_entity: delegated to document-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 49,
+      "at": "2026-12-07T04:22:13.602Z",
+      "reason": "revised after the not-found packet for jurisdiction.controlling_entity",
+      "changes": [
+        "jurisdiction.controlling_entity: accepted a not-found packet (research/packets/e9249c81360e7da2ccb713ca64ea1beff487011c388cd1a72e0f8529d33e3c20-2.json)",
+        "jurisdiction.controlling_entity: step done"
+      ]
+    },
+    {
+      "revision": 50,
+      "at": "2026-12-07T04:22:13.608Z",
+      "reason": "delegating jurisdiction.sphere_or_annexation",
+      "changes": [
+        "jurisdiction.sphere_or_annexation: delegated to document-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 51,
+      "at": "2026-12-07T04:22:19.110Z",
+      "reason": "revised after the not-found packet for jurisdiction.sphere_or_annexation",
+      "changes": [
+        "jurisdiction.sphere_or_annexation: accepted a not-found packet (research/packets/f3aa78fccbe70364c6bfafb68f734f397eb1d015e0c84a1efd208ee197ef6d77-2.json)",
+        "jurisdiction.sphere_or_annexation: step done"
+      ]
+    },
+    {
+      "revision": 52,
+      "at": "2026-12-07T04:22:19.116Z",
+      "reason": "delegating land_use.general_plan_designation",
+      "changes": [
+        "land_use.general_plan_designation: delegated to document-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 53,
+      "at": "2026-12-07T04:22:34.353Z",
+      "reason": "revised after the not-researched packet for land_use.general_plan_designation",
+      "changes": [
+        "land_use.general_plan_designation: accepted a not-researched packet (research/packets/8fe06e5922d0f252ec800a8e3dfd1e45cd9397ac0be022e8177b6ab24ab0e438-2.json)",
+        "land_use.general_plan_designation: step dropped"
+      ]
+    },
+    {
+      "revision": 54,
+      "at": "2026-12-07T04:22:34.360Z",
+      "reason": "delegating land_use.overlay_zones",
+      "changes": [
+        "land_use.overlay_zones: delegated to document-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 55,
+      "at": "2026-12-07T04:22:38.935Z",
+      "reason": "revised after the not-found packet for land_use.overlay_zones",
+      "changes": [
+        "land_use.overlay_zones: accepted a not-found packet (research/packets/9d9a42ed56771c1399dd35b19e3a8969f76e30f6cac29dfc66361fb44be4605b-2.json)",
+        "land_use.overlay_zones: step done"
+      ]
+    },
+    {
+      "revision": 56,
+      "at": "2026-12-07T04:22:38.941Z",
+      "reason": "delegating standards.max_density",
+      "changes": [
+        "standards.max_density: delegated to zoning-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 57,
+      "at": "2026-12-07T04:22:47.740Z",
+      "reason": "revised after the not-found packet for standards.max_density",
+      "changes": [
+        "standards.max_density: accepted a not-found packet (research/packets/3d29f5f2528036bed31dc934cee291960b5566e50d2a20db9a95d13ad71d7e29-2.json)",
+        "standards.max_density: step done"
+      ]
+    },
+    {
+      "revision": 58,
+      "at": "2026-12-07T04:22:47.746Z",
+      "reason": "delegating standards.min_lot_area",
+      "changes": [
+        "standards.min_lot_area: delegated to document-scout (attempt 2)"
+      ]
+    },
+    {
+      "revision": 59,
+      "at": "2026-12-07T04:22:55.095Z",
+      "reason": "revised after the requires-document packet for standards.min_lot_area",
+      "changes": [
+        "standards.min_lot_area: accepted a requires-document packet (research/packets/0333b985e169f0208a651f976477a365865b42c4d24d07e5811d899379e10810-2.json)",
+        "standards.min_lot_area: step done"
+      ]
+    },
+    {
+      "revision": 60,
+      "at": "2026-12-07T04:22:55.101Z",
+      "reason": "every step is done or dropped",
+      "changes": [
+        "1 unfinished fields marked remaining: every step is done or dropped"
+      ]
+    },
+    {
+      "revision": 61,
+      "at": "2026-12-07T04:23:28.426Z",
+      "reason": "the final verification's support review was charged to the run budget",
+      "changes": [
+        "support review: 18 request(s), 11383 input and 1656 output tokens, $0.039326"
+      ]
+    }
+  ],
+  "delegationRejections": [],
+  "retries": []
+}

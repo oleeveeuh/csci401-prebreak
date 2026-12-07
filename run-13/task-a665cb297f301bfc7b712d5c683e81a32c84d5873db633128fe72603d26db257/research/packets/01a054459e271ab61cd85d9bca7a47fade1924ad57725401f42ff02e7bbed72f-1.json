@@ -1,0 +1,75 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.max_height:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_height",
+    "catalogRowId": "standards.max_height",
+    "question": "Research standards.max_height (Maximum building height) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.max_height",
+  "value": "thirty-five feet (35) feet",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "thirty-five feet (35) feet",
+      "normalizedValue": {
+        "numeric": 35,
+        "unit": "feet"
+      },
+      "supportingPassage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE District)",
+      "authority": "municipal-code",
+      "query": "AE building height",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Applies to AE zoning, confirmed for the anchor parcel 332-100-04 by an earlier lead. The other three parcels' zoning was not checked. The AE district may carry an acreage designation. Section 816.5.D is the section cited, based on the heading line. Other overlays or exceptions, such as Section 816.2 Interstate Interchange areas, were not checked."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

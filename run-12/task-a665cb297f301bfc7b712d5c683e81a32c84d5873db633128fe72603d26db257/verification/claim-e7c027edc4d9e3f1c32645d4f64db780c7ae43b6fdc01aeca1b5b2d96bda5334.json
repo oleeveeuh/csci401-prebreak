@@ -1,0 +1,100 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 1,
+    "unsupported": 0,
+    "unverifiable": 1,
+    "verified": 0
+  },
+  "extractionPath": "research/extractions/extraction-c205f758f1ca83954f8a237873658dd695be1983033845bd692df0b80ca5781f.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.",
+    "Derivation re-deriver lead-derivation-rederiver pb033-v1+lead-lot-area-v1+lead-acres-v1: a value computed in code is verified when its rule, re-run from inputs confirmed in stored evidence, gives the same value. No reviewer judged it, and its inputs are only as sound as their own claims.",
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "rederiver": {
+    "name": "lead-derivation-rederiver",
+    "version": "pb033-v1+lead-lot-area-v1+lead-acres-v1"
+  },
+  "reviewer": null,
+  "stateSha256": "0289008d8dd5b13e57af555e34bd81c97d5217c018d40f7b5c089453c9305636",
+  "subjects": [
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-c00dc0f09438c473 is the manifest-confirmed document document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+          "factId": "fact-1@lead:parcel.apn:attempt-1",
+          "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-c00dc0f09438c473",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:parcel.apn:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:parcel.apn:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.apn:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.apn",
+      "verdict": "unverifiable"
+    }
+  ],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "typedValueMappings": [
+    {
+      "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+      "value": {
+        "kind": "text",
+        "value": "33210004"
+      }
+    }
+  ],
+  "unresolvedSourceIds": [],
+  "verificationId": "claim-verify-b474a361324137df",
+  "verifiedOn": "2026-12-06"
+}

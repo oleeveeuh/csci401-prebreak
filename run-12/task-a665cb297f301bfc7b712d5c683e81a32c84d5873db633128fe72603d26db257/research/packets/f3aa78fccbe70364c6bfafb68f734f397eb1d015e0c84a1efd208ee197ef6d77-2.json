@@ -1,0 +1,54 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.sphere_or_annexation:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.sphere_or_annexation",
+    "catalogRowId": "jurisdiction.sphere_or_annexation",
+    "question": "Research jurisdiction.sphere_or_annexation (Sphere of influence or annexation status) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.sphere_or_annexation",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County parcel service FC_PARCEL_SELECT",
+      "authority": "agency-database",
+      "query": "APN 33210004 attributes",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "Is APN 332-100-04 inside the City of Sanger sphere of influence, and has it been annexed?",
+      "blocker": "I did not find a source that states sphere or annexation status. The parcel attribute layer has no such field. I did not search Sanger or Fresno LAFCo sources.",
+      "requestedDocuments": [
+        "Fresno LAFCo Sanger sphere of influence map",
+        "City of Sanger annexation records or general plan map"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I made one fetch, of the parcel attribute layer. I ran no searches, and I did not check Sanger or LAFCo sources."
+    ],
+    "inputLimitations": [
+      "The request says Sanger is the sphere-of-influence city. That is a lead, and I did not confirm it from a source."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

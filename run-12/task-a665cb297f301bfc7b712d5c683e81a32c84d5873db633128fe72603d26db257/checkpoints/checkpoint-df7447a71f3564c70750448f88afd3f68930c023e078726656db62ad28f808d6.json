@@ -1,0 +1,52 @@
+{
+  "artifactRefs": [
+    {
+      "path": "plan/lead-plan.json",
+      "sha256": "c68d3246135766a69ced048ca4ff4bdda062b53cff73cc12b806e670bd0f8647"
+    },
+    {
+      "path": "coverage/field-coverage.json",
+      "sha256": "51fdba000916d81f87c09d2db8e592e9b59e30da06eca68b15d7ef1ab789b422"
+    }
+  ],
+  "budget": {
+    "limits": {
+      "maxDelegationDepth": 1,
+      "maxElapsedMs": 5400000,
+      "maxEstimatedCostUsd": 5,
+      "maxResearchRounds": 64,
+      "maxTokens": 4000000,
+      "maxToolCalls": 2000
+    },
+    "remaining": {
+      "maxElapsedMs": 5124876,
+      "maxEstimatedCostUsd": 3.044242,
+      "maxResearchRounds": 62,
+      "maxTokens": 3129153,
+      "maxToolCalls": 1922
+    },
+    "totals": {
+      "elapsedMs": 275124,
+      "estimatedCostUsd": 1.955758,
+      "inputTokens": 844089,
+      "outputTokens": 26758,
+      "researchRounds": 2,
+      "toolCalls": 78
+    }
+  },
+  "checkpointId": "checkpoint-41ef6fdae1a1f862ea378fe98f73c4aa2e73da3c630ebe6c0f86055ea950c416",
+  "completedStages": [
+    "plan-published",
+    "run-stopped"
+  ],
+  "createdAt": "2026-12-07T04:22:55.103Z",
+  "failedStages": [],
+  "formatVersion": "checkpoint-1",
+  "note": "every step is done or dropped",
+  "pendingStages": [],
+  "runId": "lead-2026-12-06",
+  "sequence": 58,
+  "stage": "run-stopped",
+  "status": "complete",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}

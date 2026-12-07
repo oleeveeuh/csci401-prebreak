@@ -1,0 +1,1396 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 22,
+    "unsupported": 5,
+    "unverifiable": 8,
+    "verified": 9
+  },
+  "extractionPath": "research/extractions/extraction-65bf854f2ffa4b323a9ba17f3e6c143d63c47f5e04a6c8f40ef865d9b5a1ca27.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "Derivation re-deriver lead-derivation-rederiver pb033-v1+lead-lot-area-v1+lead-acres-v1: a value computed in code is verified when its rule, re-run from inputs confirmed in stored evidence, gives the same value. No reviewer judged it, and its inputs are only as sound as their own claims.",
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "rederiver": {
+    "name": "lead-derivation-rederiver",
+    "version": "pb033-v1+lead-lot-area-v1+lead-acres-v1"
+  },
+  "reviewer": {
+    "name": "claude-support-reviewer",
+    "version": "2026-11-27"
+  },
+  "stateSha256": "de80f889f8d217906d6c971f1e6d3f0f4bc5d6e88d2f7a1cd7232e2fa77a9391",
+  "subjects": [
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:jurisdiction.controlling_entity:attempt-2#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:jurisdiction.controlling_entity:attempt-2#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [
+        "Packet lead:jurisdiction.controlling_entity:attempt-1 was replaced by a later attempt at jurisdiction.controlling_entity and set aside with 0 evidence items; it was not verified."
+      ],
+      "packetIds": [
+        "lead:jurisdiction.controlling_entity:attempt-2"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "jurisdiction.controlling_entity",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:jurisdiction.planning_agency:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-bae27de776af8983 is the manifest-confirmed document document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:jurisdiction.planning_agency:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:jurisdiction.planning_agency:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:jurisdiction.planning_agency:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:jurisdiction.planning_agency:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage is only the bare phrase \"Planning & Environmental Analysis\" and never says it is the planning agency for the subject jurisdiction. The name appears, but nothing in the text asserts it as the answer for this field.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-4f3ffe92491611bd976895a4210a2d12ba1bc5805d016923a6ecd08928c846c8",
+          "factId": "fact-1@lead:jurisdiction.planning_agency:attempt-1",
+          "locator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-bae27de776af8983",
+          "verdict": "unsupported"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:jurisdiction.planning_agency:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:jurisdiction.planning_agency:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:jurisdiction.planning_agency:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "jurisdiction.planning_agency",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:jurisdiction.sphere_or_annexation:attempt-2#status-form",
+          "method": "catalog-rule",
+          "note": "not-researched is internal workspace state, not a claim; there is nothing to verify.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [
+        "Packet lead:jurisdiction.sphere_or_annexation:attempt-1 was replaced by a later attempt at jurisdiction.sphere_or_annexation and set aside with 0 evidence items; it was not verified."
+      ],
+      "packetIds": [
+        "lead:jurisdiction.sphere_or_annexation:attempt-2"
+      ],
+      "resolutionStatus": "not-researched",
+      "subjectId": "jurisdiction.sphere_or_annexation",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_code:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-679cf26593581979 is the manifest-confirmed document document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_code:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_code:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_code:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_code:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage is a record with the key \"ZONING_CODE\" set to \"AE20\", which directly asserts the base zoning code value matching the claimed \"AE20\".",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-2666a5fc86f2432bb40a45c700ffcdafdd7d20b8b0303bb49039b402fa1ffa8f",
+          "factId": "fact-1@lead:land_use.base_zoning_code:attempt-1",
+          "locator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-679cf26593581979",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:land_use.base_zoning_code:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:land_use.base_zoning_code:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:land_use.base_zoning_code:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "land_use.base_zoning_code",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_name:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-f307015a8663a46e is the manifest-confirmed document document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_name:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_name:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_name:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:land_use.base_zoning_name:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage pairs \"ZONING_CODE\":\"AE20\" with \"ZONING_DESCRIPTION\":\"Exclusive Agricultural\", so the base zoning district name is stated as Exclusive Agricultural.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-98e8d2440bd825274262ec4346bb928a6c6ed3aecb4747c901a7f7d2e8a5520f",
+          "factId": "fact-1@lead:land_use.base_zoning_name:attempt-1",
+          "locator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-f307015a8663a46e",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:land_use.base_zoning_name:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:land_use.base_zoning_name:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:land_use.base_zoning_name:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "land_use.base_zoning_name",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:land_use.general_plan_designation:attempt-1#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:land_use.general_plan_designation:attempt-1#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:land_use.general_plan_designation:attempt-1"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "land_use.general_plan_designation",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:land_use.overlay_zones:attempt-2#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:land_use.overlay_zones:attempt-2#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [
+        "Packet lead:land_use.overlay_zones:attempt-1 was replaced by a later attempt at land_use.overlay_zones and set aside with 0 evidence items; it was not verified."
+      ],
+      "packetIds": [
+        "lead:land_use.overlay_zones:attempt-2"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "land_use.overlay_zones",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:ownership.vesting_owner:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-548aa970db3c950c is the manifest-confirmed document document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:ownership.vesting_owner:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:ownership.vesting_owner:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:ownership.vesting_owner:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:ownership.vesting_owner:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage is only a bare data fragment (\"NAME1\":\"CHOOLJIAN FARMS\"). It does not say that NAME1 is the vesting owner of the subject, so the claimed value is not established for this field.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-f423cdc288cc0cca2d5e0e909c3d81100d8d101da0518c260e8e35b7bfdb89a3",
+          "factId": "fact-1@lead:ownership.vesting_owner:attempt-1",
+          "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-548aa970db3c950c",
+          "verdict": "unsupported"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:ownership.vesting_owner:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:ownership.vesting_owner:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:ownership.vesting_owner:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "ownership.vesting_owner",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-c00dc0f09438c473 is the manifest-confirmed document document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.apn:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage states \"APN\":\"33210004\", which directly asserts the assessor parcel number and matches the claimed value 33210004.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+          "factId": "fact-1@lead:parcel.apn:attempt-1",
+          "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-c00dc0f09438c473",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:parcel.apn:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:parcel.apn:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.apn:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.apn",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:parcel.boundary:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-16854f9516a47651 is the manifest-confirmed document document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.boundary:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.boundary:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.boundary:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.boundary:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage's \"rings\" array contains exactly the same coordinate sequence as the claimed value, a closed polygon geometry that serves as the parcel boundary reference.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-3e72defac3adf19ba095e31c39d0bf782ddad69d3faf1dd17be5dd547494ca67",
+          "factId": "fact-1@lead:parcel.boundary:attempt-1",
+          "locator": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-16854f9516a47651",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:parcel.boundary:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:parcel.boundary:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.boundary:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.boundary",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:parcel.county:attempt-2#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:parcel.county:attempt-2#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.county:attempt-2"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "parcel.county",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:parcel.gross_acres:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-548aa970db3c950c is the manifest-confirmed document document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.gross_acres:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.gross_acres:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.gross_acres:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.gross_acres:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage only shows `\"LOT_AREA\":80.0` with no unit, so it does not establish that 80 is the gross acreage. It could be square feet, square meters, or acres, and the passage does not say which.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-6cd1dfa866198289ce6d9a9b617ec2e4a22ed850b7ab324f0e87e87dbdd1db6e",
+          "factId": "fact-1@lead:parcel.gross_acres:attempt-1",
+          "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-548aa970db3c950c",
+          "verdict": "unsupported"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:parcel.gross_acres:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:parcel.gross_acres:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.gross_acres:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.gross_acres",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:parcel.state:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-548aa970db3c950c is the manifest-confirmed document document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.state:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.state:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.state:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:parcel.state:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage shows \"ADDRESS2\":\"SANGER CA 93657\", where \"CA\" sits in the state position between the city (Sanger) and the ZIP code (93657), which establishes the state as CA.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-a46d23a9ce8c3175cd0bb60f61d16fda57594effe0c6680d4e57ec0ccd196861",
+          "factId": "fact-1@lead:parcel.state:attempt-1",
+          "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-548aa970db3c950c",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:parcel.state:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:parcel.state:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:parcel.state:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.state",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:physical.flood_zone:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-4ff618beb0e5b8b2 is the manifest-confirmed document document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:physical.flood_zone:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:physical.flood_zone:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:physical.flood_zone:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:physical.flood_zone:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage states \"FLD_ZONE\":\"X\" with subtype \"AREA OF MINIMAL FLOOD HAZARD\", which directly establishes flood zone X as the value for this field.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-7ed108a557aa8c3d07f49ed3c46274411dcb205259458d73df343d4be968153c",
+          "factId": "fact-1@lead:physical.flood_zone:attempt-1",
+          "locator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-4ff618beb0e5b8b2",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:physical.flood_zone:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:physical.flood_zone:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:physical.flood_zone:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "physical.flood_zone",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:standards.allowed_uses:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.allowed_uses:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.allowed_uses:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.allowed_uses:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed value kind list has no deterministic text form; its consistency stands on the support review.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.allowed_uses:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage reads \"The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections\" and is cut off, so the exceptions are unknown. It also does not say this is an allowed use for the subject zone, or which zone that is. The claimed list item leaves out the exception, so the passage does not establish it as the full allowed use.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-ba3f868893ba45d70953fb33653c919cd7fe9c0fe8f01e7c994ae2155539a27e",
+          "factId": "fact-1@lead:standards.allowed_uses:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unsupported"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-2@lead:standards.allowed_uses:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-2@lead:standards.allowed_uses:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-2@lead:standards.allowed_uses:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-2@lead:standards.allowed_uses:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed value kind list has no deterministic text form; its consistency stands on the support review.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-2@lead:standards.allowed_uses:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage lists \"The maintaining, breeding, and raising of poultry of all kinds\" as item B, but it is cut off at \"subject to the provisions of Section\". It never says this item sits in a list of allowed or permitted uses, or for which zone or subject, so it does not establish the claimed value as the answer for this field.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-7bfe33f2340975ebdeedd0b864ced32b9193f33f33663c285675c8352a84c9f0",
+          "factId": "fact-2@lead:standards.allowed_uses:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unsupported"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-3@lead:standards.allowed_uses:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-3@lead:standards.allowed_uses:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-3@lead:standards.allowed_uses:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-3@lead:standards.allowed_uses:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed value kind list has no deterministic text form; its consistency stands on the support review.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-3@lead:standards.allowed_uses:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage item C reads \"The raising of tree, vine, field, forage, and other plant life crops of all kinds,\" which matches the claimed single-item list of allowed uses.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-941973a01f4a41dd5529fa8d5e474baa703829a3af404c7fd0e34995f28d6473",
+          "factId": "fact-3@lead:standards.allowed_uses:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-4@lead:standards.allowed_uses:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-4@lead:standards.allowed_uses:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-4@lead:standards.allowed_uses:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-4@lead:standards.allowed_uses:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed value kind list has no deterministic text form; its consistency stands on the support review.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-4@lead:standards.allowed_uses:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage lists item D as \"One family dwellings and accessory buildings and farm buildings of all kinds, when located upon\", which matches the claimed allowed use. The passage is cut off at \"when located upon\", so a condition may follow, but the use itself is clearly stated.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-a81ec3def09ec5610b982ccf68d9073439cd8cdd973f3bff0c477105cb7131f7",
+          "factId": "fact-4@lead:standards.allowed_uses:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-5@lead:standards.allowed_uses:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-5@lead:standards.allowed_uses:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-5@lead:standards.allowed_uses:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-5@lead:standards.allowed_uses:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed value kind list has no deterministic text form; its consistency stands on the support review.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-5@lead:standards.allowed_uses:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage lists \"Home Occupations, Class I, subject to the provisions of Section 855-N\" as an enumerated item (E), which establishes it as an allowed use, with a condition, matching the claimed list.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-62e49ed5a2b6df9e6a77c60dcb21e146d7fcc82fb5a5625dcaca1c611cfca7ec",
+          "factId": "fact-5@lead:standards.allowed_uses:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:standards.allowed_uses:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "each of the packet list's 5 items restates a proposed fact (fact-1@lead:standards.allowed_uses:attempt-1, fact-2@lead:standards.allowed_uses:attempt-1, fact-3@lead:standards.allowed_uses:attempt-1, fact-4@lead:standards.allowed_uses:attempt-1, fact-5@lead:standards.allowed_uses:attempt-1); its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.allowed_uses:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.allowed_uses",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:standards.front_setback:attempt-2#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.front_setback:attempt-2#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.front_setback:attempt-2#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.front_setback:attempt-2#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.front_setback:attempt-2#review",
+              "method": "passage-support",
+              "note": "support review: The passage states \"a front yard of not less than thirty-five (35) feet,\" which establishes 35 feet as the front setback minimum, matching the claimed value of 35.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-9d1aac62ea77ff48825533a10e6cd25d723db7be2188e72db3b9522222334e95",
+          "factId": "fact-1@lead:standards.front_setback:attempt-2",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:standards.front_setback:attempt-2#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:standards.front_setback:attempt-2; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.front_setback:attempt-2"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.front_setback",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:standards.max_density:attempt-1#status-form",
+          "method": "catalog-rule",
+          "note": "a requires-document record must say which document would answer and what blocked the search.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:standards.max_density:attempt-1#substantive",
+          "method": "passage-support",
+          "note": "a requires-document claim cannot be verified; it defers the answer to a document that is not here.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.max_density:attempt-1"
+      ],
+      "resolutionStatus": "requires-document",
+      "subjectId": "standards.max_density",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:standards.max_height:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.max_height:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.max_height:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.max_height:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.max_height:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review: The passage states \"No building or structure erected in this District shall exceed thirty-five feet (35) feet in height,\" which establishes a maximum height of 35 feet, matching the claimed value of 35.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-f64ca1c639d01f334c0515dbcf7dd47591921404a8c19118a159b05b62faa4b5",
+          "factId": "fact-1@lead:standards.max_height:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:standards.max_height:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:standards.max_height:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.max_height:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.max_height",
+      "verdict": "verified"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:standards.max_lot_coverage:attempt-1#status-form",
+          "method": "catalog-rule",
+          "note": "a not-applicable record must rest on sources or on explained facts.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:standards.max_lot_coverage:attempt-1#substantive",
+          "method": "passage-support",
+          "note": "a not-applicable claim cannot be verified from supplied records without a support review of its reasons.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.max_lot_coverage:attempt-1"
+      ],
+      "resolutionStatus": "not-applicable",
+      "subjectId": "standards.max_lot_coverage",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "lead:standards.min_lot_area:attempt-2#status-form",
+          "method": "catalog-rule",
+          "note": "a requires-document record must say which document would answer and what blocked the search.",
+          "passed": true
+        },
+        {
+          "checkId": "lead:standards.min_lot_area:attempt-2#substantive",
+          "method": "passage-support",
+          "note": "a requires-document claim cannot be verified; it defers the answer to a document that is not here.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [
+        "Packet lead:standards.min_lot_area:attempt-1 was replaced by a later attempt at standards.min_lot_area and set aside with 0 evidence items; it was not verified."
+      ],
+      "packetIds": [
+        "lead:standards.min_lot_area:attempt-2"
+      ],
+      "resolutionStatus": "requires-document",
+      "subjectId": "standards.min_lot_area",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:standards.rear_setback:attempt-1#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.rear_setback:attempt-1#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.rear_setback:attempt-1#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.rear_setback:attempt-1#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.rear_setback:attempt-1#review",
+              "method": "passage-support",
+              "note": "support review found the passage insufficient: The passage says \"a side yard on each side of not less than twenty (20) feet\", which sets a side setback, not a rear setback. It does not address the rear yard, so the claimed value of 20 for rear setback is not established.",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-f1b96437177e6fcc7a606ae060efc2a0eef7514802a09764accdc293052a42cc",
+          "factId": "fact-1@lead:standards.rear_setback:attempt-1",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unsupported"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:standards.rear_setback:attempt-1#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:standards.rear_setback:attempt-1; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.rear_setback:attempt-1"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.rear_setback",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "fact-1@lead:standards.side_setback:attempt-2#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.side_setback:attempt-2#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.side_setback:attempt-2#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.side_setback:attempt-2#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "fact-1@lead:standards.side_setback:attempt-2#review",
+              "method": "passage-support",
+              "note": "support review: The passage states each lot shall have a side yard on each side of \"not less than twenty (20) feet,\" which establishes 20 as the side setback minimum, and the proposed value \"twenty (20) feet\" codes to the number 20. The \"special conditions\" exception does not change the general standard.",
+              "passed": true
+            }
+          ],
+          "evidenceId": "evidence-246faf38525a0b4ae8b985947e45c09f0da5444226e42468ca17d7955ff15456",
+          "factId": "fact-1@lead:standards.side_setback:attempt-2",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "verified"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "lead:standards.side_setback:attempt-2#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact fact-1@lead:standards.side_setback:attempt-2; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "lead:standards.side_setback:attempt-2"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.side_setback",
+      "verdict": "verified"
+    }
+  ],
+  "supersededPacketIds": [
+    "lead:jurisdiction.controlling_entity:attempt-1",
+    "lead:jurisdiction.sphere_or_annexation:attempt-1",
+    "lead:land_use.overlay_zones:attempt-1",
+    "lead:standards.min_lot_area:attempt-1"
+  ],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "typedValueMappings": [
+    {
+      "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+      "value": {
+        "kind": "text",
+        "value": "33210004"
+      }
+    },
+    {
+      "evidenceId": "evidence-246faf38525a0b4ae8b985947e45c09f0da5444226e42468ca17d7955ff15456",
+      "value": {
+        "kind": "number",
+        "value": 20
+      }
+    },
+    {
+      "evidenceId": "evidence-2666a5fc86f2432bb40a45c700ffcdafdd7d20b8b0303bb49039b402fa1ffa8f",
+      "value": {
+        "kind": "text",
+        "value": "AE20"
+      }
+    },
+    {
+      "evidenceId": "evidence-3e72defac3adf19ba095e31c39d0bf782ddad69d3faf1dd17be5dd547494ca67",
+      "value": {
+        "kind": "text",
+        "value": "[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]"
+      }
+    },
+    {
+      "evidenceId": "evidence-4f3ffe92491611bd976895a4210a2d12ba1bc5805d016923a6ecd08928c846c8",
+      "value": {
+        "kind": "text",
+        "value": "Planning & Environmental Analysis"
+      }
+    },
+    {
+      "evidenceId": "evidence-62e49ed5a2b6df9e6a77c60dcb21e146d7fcc82fb5a5625dcaca1c611cfca7ec",
+      "value": {
+        "kind": "list",
+        "value": [
+          "Home Occupations, Class I"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-6cd1dfa866198289ce6d9a9b617ec2e4a22ed850b7ab324f0e87e87dbdd1db6e",
+      "value": {
+        "kind": "number",
+        "value": 80
+      }
+    },
+    {
+      "evidenceId": "evidence-7bfe33f2340975ebdeedd0b864ced32b9193f33f33663c285675c8352a84c9f0",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The maintaining, breeding, and raising of poultry of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-7ed108a557aa8c3d07f49ed3c46274411dcb205259458d73df343d4be968153c",
+      "value": {
+        "kind": "text",
+        "value": "X"
+      }
+    },
+    {
+      "evidenceId": "evidence-941973a01f4a41dd5529fa8d5e474baa703829a3af404c7fd0e34995f28d6473",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The raising of tree, vine, field, forage, and other plant life crops of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-98e8d2440bd825274262ec4346bb928a6c6ed3aecb4747c901a7f7d2e8a5520f",
+      "value": {
+        "kind": "text",
+        "value": "Exclusive Agricultural"
+      }
+    },
+    {
+      "evidenceId": "evidence-9d1aac62ea77ff48825533a10e6cd25d723db7be2188e72db3b9522222334e95",
+      "value": {
+        "kind": "number",
+        "value": 35
+      }
+    },
+    {
+      "evidenceId": "evidence-a46d23a9ce8c3175cd0bb60f61d16fda57594effe0c6680d4e57ec0ccd196861",
+      "value": {
+        "kind": "text",
+        "value": "CA"
+      }
+    },
+    {
+      "evidenceId": "evidence-a81ec3def09ec5610b982ccf68d9073439cd8cdd973f3bff0c477105cb7131f7",
+      "value": {
+        "kind": "list",
+        "value": [
+          "One family dwellings and accessory buildings and farm buildings of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-ba3f868893ba45d70953fb33653c919cd7fe9c0fe8f01e7c994ae2155539a27e",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The maintaining, breeding, and raising of livestock of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-f1b96437177e6fcc7a606ae060efc2a0eef7514802a09764accdc293052a42cc",
+      "value": {
+        "kind": "number",
+        "value": 20
+      }
+    },
+    {
+      "evidenceId": "evidence-f423cdc288cc0cca2d5e0e909c3d81100d8d101da0518c260e8e35b7bfdb89a3",
+      "value": {
+        "kind": "text",
+        "value": "CHOOLJIAN FARMS"
+      }
+    },
+    {
+      "evidenceId": "evidence-f64ca1c639d01f334c0515dbcf7dd47591921404a8c19118a159b05b62faa4b5",
+      "value": {
+        "kind": "number",
+        "value": 35
+      }
+    }
+  ],
+  "unresolvedSourceIds": [],
+  "verificationId": "claim-verify-a192d25d660adc80",
+  "verifiedOn": "2026-12-06"
+}

@@ -1,0 +1,73 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:ownership.vesting_owner:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:ownership.vesting_owner",
+    "catalogRowId": "ownership.vesting_owner",
+    "question": "Research ownership.vesting_owner (Vesting owner) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "ownership.vesting_owner",
+  "value": "CHOOLJIAN FARMS",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "CHOOLJIAN FARMS",
+      "supportingPassage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+      "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-548aa970db3c950c",
+      "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "sizeBytes": 6645,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "passage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+      "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel service (FC_PARCEL_SELECT)",
+      "authority": "agency-database",
+      "query": "APN=33210004, outFields=*",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only APN 332-100-04 was checked. The other three parcels (332-080-39, 332-100-22, 332-100-23) were not checked.",
+      "The value is the assessor mailing-name field (NAME1) from the county parcel layer. It is not a recorded vesting deed, so the exact vesting wording and capacity were not verified.",
+      "The record shows a recording date and instrument number, but the deed itself was not retrieved."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

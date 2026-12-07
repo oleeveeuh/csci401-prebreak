@@ -1,0 +1,72 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.boundary:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.boundary",
+    "catalogRowId": "parcel.boundary",
+    "question": "Research parcel.boundary (Parcel boundary description or geometry reference) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.boundary",
+  "value": "[[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]]",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "[[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]]",
+      "supportingPassage": "\"geometry\":{\"rings\":[[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]]}",
+      "supportingLocator": "document:captured-b289b70623215252;sha256:b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25;line:1",
+      "sourceId": "docsrc-c8e79af0a5d5ab0b",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-c8e79af0a5d5ab0b",
+      "citation": "document:captured-b289b70623215252;sha256:b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25",
+      "sizeBytes": 579,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-c8e79af0a5d5ab0b",
+      "passage": "\"geometry\":{\"rings\":[[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]]}",
+      "locator": "document:captured-b289b70623215252;sha256:b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+      "authority": "agency-database",
+      "query": "APN='33210004' returnGeometry=true",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only APN 332-100-04 (the anchor parcel) was checked, not the other three parcels.",
+      "The geometry is a polygon ring set in spatial reference WKID 102644 (latest WKID 2228, NAD83 California zone 4 in US feet). It is a GIS reference, not a surveyed legal description."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

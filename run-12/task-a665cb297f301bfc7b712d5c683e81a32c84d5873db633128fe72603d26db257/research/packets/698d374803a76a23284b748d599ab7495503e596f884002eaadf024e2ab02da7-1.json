@@ -1,0 +1,72 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:physical.flood_zone:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:physical.flood_zone",
+    "catalogRowId": "physical.flood_zone",
+    "question": "Research physical.flood_zone (Flood zone) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "physical.flood_zone",
+  "value": "X",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "X",
+      "supportingPassage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+      "supportingLocator": "document:captured-f18fca40c88ea781;sha256:f18fca40c88ea7819a02728fe63b850ac9b20840588b59ba603ce505b0d35776;line:1",
+      "sourceId": "docsrc-31e2422d12c8fdd2",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-31e2422d12c8fdd2",
+      "citation": "document:captured-f18fca40c88ea781;sha256:f18fca40c88ea7819a02728fe63b850ac9b20840588b59ba603ce505b0d35776",
+      "publisher": "not recorded at capture time",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY,SFHA_TF&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "f18fca40c88ea7819a02728fe63b850ac9b20840588b59ba603ce505b0d35776",
+      "sizeBytes": 472,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-31e2422d12c8fdd2",
+      "passage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+      "locator": "document:captured-f18fca40c88ea781;sha256:f18fca40c88ea7819a02728fe63b850ac9b20840588b59ba603ce505b0d35776;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "FEMA National Flood Hazard Layer (S_FLD_HAZ_AR, layer 28)",
+      "authority": "agency-database",
+      "query": "Point query at 6391930,2132311 (SR 102644) inside APN 332-100-04",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only one point was queried, at 6391930,2132311. That point is inside the anchor parcel 332-100-04, taken from the zoning lead. I did not query the other three parcels (332-080-39, 332-100-22, 332-100-23). Flood zones could differ across the assemblage.",
+      "The result is the NFHL digital layer, not an official FIRM panel or a flood determination. The SFHA flag was F, meaning outside the special flood hazard area."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

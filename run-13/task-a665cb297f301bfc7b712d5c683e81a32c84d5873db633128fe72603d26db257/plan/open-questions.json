@@ -1,0 +1,15 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "questions": [
+    {
+      "questionId": "q-1",
+      "question": "Which entity controls land use for APN 332-100-04? The request says unincorporated Fresno County, with Sanger as the sphere-of-influence city.",
+      "blocker": "The one source I fetched, the county parcel attribute layer, has no jurisdiction or city field. I did not fetch a county zoning layer, a city-limits layer, or a county ordinance, so no authoritative passage confirms the controlling entity.",
+      "requestedDocuments": [
+        "Fresno County zoning or city-limits GIS layer result for the parcel",
+        "Fresno County Planning and Land Use jurisdiction confirmation"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ]
+}

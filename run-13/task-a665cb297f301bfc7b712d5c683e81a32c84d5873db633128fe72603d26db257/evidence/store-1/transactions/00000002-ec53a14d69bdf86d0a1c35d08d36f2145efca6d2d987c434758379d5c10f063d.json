@@ -1,0 +1,2218 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "jurisdiction.controlling_entity",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research jurisdiction.controlling_entity (Controlling land-use entity) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "jurisdiction.planning_agency",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research jurisdiction.planning_agency (Planning agency) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.planning_agency"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "jurisdiction.sphere_or_annexation",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research jurisdiction.sphere_or_annexation (Sphere of influence or annexation status) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.sphere_or_annexation"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "land_use.base_zoning_code",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research land_use.base_zoning_code (Base zoning code) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_code"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "land_use.base_zoning_name",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research land_use.base_zoning_name (Base zoning district name) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_name"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "land_use.general_plan_designation",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research land_use.general_plan_designation (General plan designation) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.general_plan_designation"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "land_use.overlay_zones",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research land_use.overlay_zones (Overlay zones) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "ownership.vesting_owner",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research ownership.vesting_owner (Vesting owner) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:ownership.vesting_owner"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.apn",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.apn (Assessor parcel number) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.boundary",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.boundary (Parcel boundary description or geometry reference) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.boundary"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.county",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.county (County) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.gross_acres",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.gross_acres (Gross acreage) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.gross_acres"
+      },
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.state",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.state (State) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.state"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "physical.flood_zone",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research physical.flood_zone (Flood zone) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:physical.flood_zone"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.allowed_uses",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.allowed_uses (Allowed uses) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.allowed_uses"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.max_density",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.max_density (Maximum residential density) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_density"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.max_height",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.max_height (Maximum building height) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_height"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.max_lot_coverage",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.max_lot_coverage (Maximum lot coverage) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_lot_coverage"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.min_lot_area",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.min_lot_area (Minimum lot area) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.min_lot_area"
+      },
+      {
+        "assignedRole": "zoning-scout",
+        "catalogRowId": "standards.rear_setback",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research standards.rear_setback (Rear setback) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.rear_setback"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:parcel.apn:attempt-1, status evidenced",
+        "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:parcel.apn:attempt-1",
+          "sourceId": "docsrc-c00dc0f09438c473",
+          "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+          "supportingPassage": "\"APN\":\"33210004\"",
+          "value": "33210004"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "parcel.apn"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:land_use.base_zoning_code:attempt-1, status evidenced",
+        "evidenceId": "evidence-2666a5fc86f2432bb40a45c700ffcdafdd7d20b8b0303bb49039b402fa1ffa8f",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:land_use.base_zoning_code:attempt-1",
+          "sourceId": "docsrc-679cf26593581979",
+          "supportingLocator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+          "supportingPassage": "{\"ZONING_CODE\":\"AE20\"}",
+          "value": "AE20"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "land_use.base_zoning_code"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:parcel.boundary:attempt-1, status evidenced",
+        "evidenceId": "evidence-3e72defac3adf19ba095e31c39d0bf782ddad69d3faf1dd17be5dd547494ca67",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:parcel.boundary:attempt-1",
+          "sourceId": "docsrc-16854f9516a47651",
+          "supportingLocator": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1",
+          "supportingPassage": "\"rings\":[[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]]",
+          "value": "[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "parcel.boundary"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:jurisdiction.planning_agency:attempt-1, status evidenced",
+        "evidenceId": "evidence-4f3ffe92491611bd976895a4210a2d12ba1bc5805d016923a6ecd08928c846c8",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:jurisdiction.planning_agency:attempt-1",
+          "sourceId": "docsrc-bae27de776af8983",
+          "supportingLocator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+          "supportingPassage": "Planning & Environmental Analysis",
+          "value": "Planning & Environmental Analysis"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "jurisdiction.planning_agency"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.allowed_uses:attempt-1, status evidenced",
+        "evidenceId": "evidence-62e49ed5a2b6df9e6a77c60dcb21e146d7fcc82fb5a5625dcaca1c611cfca7ec",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-5@lead:standards.allowed_uses:attempt-1",
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "supportingPassage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+          "value": "Home Occupations, Class I"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:parcel.gross_acres:attempt-1, status evidenced",
+        "evidenceId": "evidence-6cd1dfa866198289ce6d9a9b617ec2e4a22ed850b7ab324f0e87e87dbdd1db6e",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:parcel.gross_acres:attempt-1",
+          "normalizedValue": {
+            "numeric": 80,
+            "unit": "acres"
+          },
+          "sourceId": "docsrc-548aa970db3c950c",
+          "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "supportingPassage": "\"LOT_AREA\":80.0",
+          "value": "80.0"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "parcel.gross_acres"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.allowed_uses:attempt-1, status evidenced",
+        "evidenceId": "evidence-7bfe33f2340975ebdeedd0b864ced32b9193f33f33663c285675c8352a84c9f0",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-2@lead:standards.allowed_uses:attempt-1",
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "supportingPassage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+          "value": "The maintaining, breeding, and raising of poultry of all kinds"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:physical.flood_zone:attempt-1, status evidenced",
+        "evidenceId": "evidence-7ed108a557aa8c3d07f49ed3c46274411dcb205259458d73df343d4be968153c",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:physical.flood_zone:attempt-1",
+          "sourceId": "docsrc-4ff618beb0e5b8b2",
+          "supportingLocator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+          "supportingPassage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+          "value": "X"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "physical.flood_zone"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.allowed_uses:attempt-1, status evidenced",
+        "evidenceId": "evidence-941973a01f4a41dd5529fa8d5e474baa703829a3af404c7fd0e34995f28d6473",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-3@lead:standards.allowed_uses:attempt-1",
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "supportingPassage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+          "value": "The raising of tree, vine, field, forage, and other plant life crops of all kinds"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:land_use.base_zoning_name:attempt-1, status evidenced",
+        "evidenceId": "evidence-98e8d2440bd825274262ec4346bb928a6c6ed3aecb4747c901a7f7d2e8a5520f",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:land_use.base_zoning_name:attempt-1",
+          "sourceId": "docsrc-f307015a8663a46e",
+          "supportingLocator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+          "supportingPassage": "\"ZONING_CODE\":\"AE20\",\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+          "value": "Exclusive Agricultural"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "land_use.base_zoning_name"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:parcel.state:attempt-1, status evidenced",
+        "evidenceId": "evidence-a46d23a9ce8c3175cd0bb60f61d16fda57594effe0c6680d4e57ec0ccd196861",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:parcel.state:attempt-1",
+          "sourceId": "docsrc-548aa970db3c950c",
+          "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "supportingPassage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+          "value": "CA"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "parcel.state"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.allowed_uses:attempt-1, status evidenced",
+        "evidenceId": "evidence-a81ec3def09ec5610b982ccf68d9073439cd8cdd973f3bff0c477105cb7131f7",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-4@lead:standards.allowed_uses:attempt-1",
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "supportingPassage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+          "value": "One family dwellings and accessory buildings and farm buildings of all kinds"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.allowed_uses:attempt-1, status evidenced",
+        "evidenceId": "evidence-ba3f868893ba45d70953fb33653c919cd7fe9c0fe8f01e7c994ae2155539a27e",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:standards.allowed_uses:attempt-1",
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+          "supportingPassage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+          "value": "The maintaining, breeding, and raising of livestock of all kinds"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.allowed_uses"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.rear_setback:attempt-1, status evidenced",
+        "evidenceId": "evidence-f1b96437177e6fcc7a606ae060efc2a0eef7514802a09764accdc293052a42cc",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:standards.rear_setback:attempt-1",
+          "normalizedValue": {
+            "numeric": 20,
+            "unit": "feet"
+          },
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+          "supportingPassage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except for special conditions provided for below.",
+          "value": "twenty (20) feet"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.rear_setback"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:ownership.vesting_owner:attempt-1, status evidenced",
+        "evidenceId": "evidence-f423cdc288cc0cca2d5e0e909c3d81100d8d101da0518c260e8e35b7bfdb89a3",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:ownership.vesting_owner:attempt-1",
+          "sourceId": "docsrc-548aa970db3c950c",
+          "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "supportingPassage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+          "value": "CHOOLJIAN FARMS"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "ownership.vesting_owner"
+      },
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:standards.max_height:attempt-1, status evidenced",
+        "evidenceId": "evidence-f64ca1c639d01f334c0515dbcf7dd47591921404a8c19118a159b05b62faa4b5",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:standards.max_height:attempt-1",
+          "normalizedValue": {
+            "numeric": 35,
+            "unit": "feet"
+          },
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+          "supportingPassage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+          "value": "thirty-five feet (35) feet"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "standards.max_height"
+      }
+    ],
+    "exportSources": [
+      {
+        "output": {
+          "id": "docsrc-16854f9516a47651",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&outSR=4326&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea"
+        },
+        "sourceId": "docsrc-16854f9516a47651"
+      },
+      {
+        "output": {
+          "id": "docsrc-4ff618beb0e5b8b2",
+          "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16"
+        },
+        "sourceId": "docsrc-4ff618beb0e5b8b2"
+      },
+      {
+        "output": {
+          "id": "docsrc-548aa970db3c950c",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446"
+        },
+        "sourceId": "docsrc-548aa970db3c950c"
+      },
+      {
+        "output": {
+          "id": "docsrc-679cf26593581979",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=ZONING_CODE&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2"
+        },
+        "sourceId": "docsrc-679cf26593581979"
+      },
+      {
+        "output": {
+          "id": "docsrc-bae27de776af8983",
+          "locator": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717"
+        },
+        "sourceId": "docsrc-bae27de776af8983"
+      },
+      {
+        "output": {
+          "id": "docsrc-c00dc0f09438c473",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664"
+        },
+        "sourceId": "docsrc-c00dc0f09438c473"
+      },
+      {
+        "output": {
+          "id": "docsrc-f307015a8663a46e",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba"
+        },
+        "sourceId": "docsrc-f307015a8663a46e"
+      },
+      {
+        "output": {
+          "id": "docsrc-fed4fa3b9e4e5286",
+          "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1"
+        },
+        "sourceId": "docsrc-fed4fa3b9e4e5286"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:jurisdiction.planning_agency:attempt-1",
+        "sourceId": "docsrc-bae27de776af8983",
+        "supportingLocator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+        "supportingPassage": "Planning & Environmental Analysis",
+        "value": "Planning & Environmental Analysis"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:land_use.base_zoning_code:attempt-1",
+        "sourceId": "docsrc-679cf26593581979",
+        "supportingLocator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+        "supportingPassage": "{\"ZONING_CODE\":\"AE20\"}",
+        "value": "AE20"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:land_use.base_zoning_name:attempt-1",
+        "sourceId": "docsrc-f307015a8663a46e",
+        "supportingLocator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+        "supportingPassage": "\"ZONING_CODE\":\"AE20\",\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+        "value": "Exclusive Agricultural"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:ownership.vesting_owner:attempt-1",
+        "sourceId": "docsrc-548aa970db3c950c",
+        "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+        "supportingPassage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+        "value": "CHOOLJIAN FARMS"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:parcel.apn:attempt-1",
+        "sourceId": "docsrc-c00dc0f09438c473",
+        "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+        "supportingPassage": "\"APN\":\"33210004\"",
+        "value": "33210004"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:parcel.boundary:attempt-1",
+        "sourceId": "docsrc-16854f9516a47651",
+        "supportingLocator": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1",
+        "supportingPassage": "\"rings\":[[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]]",
+        "value": "[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:parcel.gross_acres:attempt-1",
+        "normalizedValue": {
+          "numeric": 80,
+          "unit": "acres"
+        },
+        "sourceId": "docsrc-548aa970db3c950c",
+        "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+        "supportingPassage": "\"LOT_AREA\":80.0",
+        "value": "80.0"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:parcel.state:attempt-1",
+        "sourceId": "docsrc-548aa970db3c950c",
+        "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+        "supportingPassage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+        "value": "CA"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:physical.flood_zone:attempt-1",
+        "sourceId": "docsrc-4ff618beb0e5b8b2",
+        "supportingLocator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+        "supportingPassage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+        "value": "X"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:standards.allowed_uses:attempt-1",
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+        "supportingPassage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+        "value": "The maintaining, breeding, and raising of livestock of all kinds"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:standards.max_height:attempt-1",
+        "normalizedValue": {
+          "numeric": 35,
+          "unit": "feet"
+        },
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+        "supportingPassage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+        "value": "thirty-five feet (35) feet"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:standards.rear_setback:attempt-1",
+        "normalizedValue": {
+          "numeric": 20,
+          "unit": "feet"
+        },
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+        "supportingPassage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except for special conditions provided for below.",
+        "value": "twenty (20) feet"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-2@lead:standards.allowed_uses:attempt-1",
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+        "supportingPassage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+        "value": "The maintaining, breeding, and raising of poultry of all kinds"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-3@lead:standards.allowed_uses:attempt-1",
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+        "supportingPassage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+        "value": "The raising of tree, vine, field, forage, and other plant life crops of all kinds"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-4@lead:standards.allowed_uses:attempt-1",
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+        "supportingPassage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+        "value": "One family dwellings and accessory buildings and farm buildings of all kinds"
+      },
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-5@lead:standards.allowed_uses:attempt-1",
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+        "supportingPassage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+        "value": "Home Occupations, Class I"
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County parcel MapServer (FC_PARCEL_SELECT layer 0)",
+            "query": "APN='33210004', outFields=*"
+          }
+        ],
+        "catalogRowId": "jurisdiction.controlling_entity",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The request states that the site is in unincorporated Fresno County and that Fresno County is the permitting jurisdiction. That is the request's own statement, not a fetched source, so I did not use it as evidence.",
+            "I checked only APN 332-100-04, not the other three parcels."
+          ],
+          "toolLimitations": [
+            "I fetched only the parcel attribute query and read its first ~4,000 characters, which were field definitions. I ran no web searches and did not query a zoning or city-boundary layer."
+          ]
+        },
+        "openQuestions": [
+          {
+            "blocker": "The one source I fetched, the county parcel attribute layer, has no jurisdiction or city field. I did not fetch a county zoning layer, a city-limits layer, or a county ordinance, so no authoritative passage confirms the controlling entity.",
+            "question": "Which entity controls land use for APN 332-100-04? The request says unincorporated Fresno County, with Sanger as the sphere-of-influence city.",
+            "questionId": "q-1",
+            "raisedAt": "2026-12-07",
+            "requestedDocuments": [
+              "Fresno County zoning or city-limits GIS layer result for the parcel",
+              "Fresno County Planning and Land Use jurisdiction confirmation"
+            ]
+          }
+        ],
+        "packetId": "lead:jurisdiction.controlling_entity:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "jurisdiction.controlling_entity",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research jurisdiction.controlling_entity (Controlling land-use entity) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "primary-document",
+            "found": true,
+            "name": "Fresno County Development Services Division page",
+            "query": "Fresno County Department of Public Works and Planning Development Services and Capital Projects Division planning"
+          }
+        ],
+        "catalogRowId": "jurisdiction.planning_agency",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The page names the planning section, Planning & Environmental Analysis, within the Development Services Division of the Department of Public Works and Planning. It does not name an agency for APN 332-100-04 specifically.",
+            "The County's role as the planning agency for unincorporated land is inferred from the page, not stated for this parcel.",
+            "I did not check the other three parcels."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:jurisdiction.planning_agency:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:jurisdiction.planning_agency:attempt-1",
+            "sourceId": "docsrc-bae27de776af8983",
+            "supportingLocator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+            "supportingPassage": "Planning & Environmental Analysis",
+            "value": "Planning & Environmental Analysis"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+            "contentSha256": "f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 160484,
+            "sourceId": "docsrc-bae27de776af8983",
+            "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:jurisdiction.planning_agency:attempt-1",
+            "locator": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717;line:474",
+            "passage": "Planning & Environmental Analysis",
+            "sourceId": "docsrc-bae27de776af8983"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "jurisdiction.planning_agency",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research jurisdiction.planning_agency (Planning agency) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.planning_agency"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "Planning & Environmental Analysis"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County parcel GIS (FC_PARCEL_SELECT)",
+            "query": "APN 33210004 all fields"
+          }
+        ],
+        "catalogRowId": "jurisdiction.sphere_or_annexation",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The request note says Sanger is the sphere-of-influence city. That is a lead only, and no fetched source confirms it."
+          ],
+          "toolLimitations": [
+            "I fetched only the parcel attribute layer. I did not search or query any SOI layer."
+          ]
+        },
+        "openQuestions": [
+          {
+            "blocker": "The parcel layer has no SOI or annexation field. I did not query a Fresno LAFCO or Sanger SOI layer.",
+            "question": "Is APN 332-100-04 inside the City of Sanger sphere of influence, and has it been annexed?",
+            "questionId": "q-1",
+            "raisedAt": "2026-12-07",
+            "requestedDocuments": [
+              "Fresno LAFCO Sanger sphere of influence map",
+              "Sanger General Plan SOI map"
+            ]
+          }
+        ],
+        "packetId": "lead:jurisdiction.sphere_or_annexation:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "jurisdiction.sphere_or_annexation",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research jurisdiction.sphere_or_annexation (Sphere of influence or annexation status) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.sphere_or_annexation"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County PublicWorks_Zoning MapServer, layer 11 (Zoning)",
+            "query": "Point query at the center of the anchor parcel's bounding box, taken from the lead's boundary, with outFields=ZONING_CODE"
+          }
+        ],
+        "catalogRowId": "land_use.base_zoning_code",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The result covers anchor parcel 332-100-04 only. I did not check 332-080-39, 332-100-22 or 332-100-23, and they may have different zoning.",
+            "I did not fetch the ordinance, so I have not confirmed what AE20 means (presumably Exclusive Agricultural, 20-acre minimum)."
+          ],
+          "toolLimitations": [
+            "I did not run a returnExtentOnly query on the parcel. I used the center of the bounding box from the lead's parcel.boundary, and that boundary was truncated. The point is approximate: lon -119.5789, lat 36.6831.",
+            "I did not check the zoning map layer for any other parcels."
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "lead:land_use.base_zoning_code:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:land_use.base_zoning_code:attempt-1",
+            "sourceId": "docsrc-679cf26593581979",
+            "supportingLocator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+            "supportingPassage": "{\"ZONING_CODE\":\"AE20\"}",
+            "value": "AE20"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+            "contentSha256": "405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 226,
+            "sourceId": "docsrc-679cf26593581979",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=ZONING_CODE&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:land_use.base_zoning_code:attempt-1",
+            "locator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+            "passage": "{\"ZONING_CODE\":\"AE20\"}",
+            "sourceId": "docsrc-679cf26593581979"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "land_use.base_zoning_code",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research land_use.base_zoning_code (Base zoning code) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_code"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "AE20"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County PublicWorks_Zoning MapServer layer 11",
+            "query": "Point query at -119.5789,36.6831 (inside APN 332-100-04), outFields=*"
+          }
+        ],
+        "catalogRowId": "land_use.base_zoning_name",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The zoning point query used the point -119.5789,36.6831. That point came from an earlier lead, and I did not recompute it. It looks like it falls inside the parcel's boundary.",
+            "I checked only anchor parcel 332-100-04. I did not check 332-080-39, 332-100-22 or 332-100-23."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:land_use.base_zoning_name:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:land_use.base_zoning_name:attempt-1",
+            "sourceId": "docsrc-f307015a8663a46e",
+            "supportingLocator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+            "supportingPassage": "\"ZONING_CODE\":\"AE20\",\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+            "value": "Exclusive Agricultural"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+            "contentSha256": "a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 1167,
+            "sourceId": "docsrc-f307015a8663a46e",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:land_use.base_zoning_name:attempt-1",
+            "locator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+            "passage": "\"ZONING_CODE\":\"AE20\",\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+            "sourceId": "docsrc-f307015a8663a46e"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "land_use.base_zoning_name",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research land_use.base_zoning_name (Base zoning district name) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_name"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "Exclusive Agricultural"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County PublicWorks/Planning MapServer, layer 21 (General Plan - Land Use Designations)",
+            "query": "Point query at -119.5789,36.6831 and at -119.5790,36.6830 (inSR=4326) near the center of APN 332-100-04"
+          },
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County PublicWorks/Planning MapServer, layers 10 and 22",
+            "query": "Same point query. Both layers returned HTTP 400 'Invalid or missing input parameters'."
+          },
+          {
+            "authority": "secondary-source",
+            "found": true,
+            "name": "Web search: Fresno County general plan land use ArcGIS services",
+            "query": "Fresno County general plan land use designation ArcGIS rest services MapServer"
+          }
+        ],
+        "catalogRowId": "land_use.general_plan_designation",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "I tested only one point near the center of the anchor parcel 332-100-04. I did not test the other three parcels (332-080-39, 332-100-22, 332-100-23).",
+            "The earlier lead gives zoning AE20 (Exclusive Agricultural). That does not state the General Plan designation, so I did not use it as one."
+          ],
+          "toolLimitations": [
+            "Only two searches were allowed. I did not fetch the county General Plan policy document or its land use diagram.",
+            "Layers 10 and 22 of the Planning MapServer rejected my query parameters, so I did not get a result from them."
+          ]
+        },
+        "openQuestions": [
+          {
+            "blocker": "Layer 21 returned zero features at the point. It may cover only community, specific, or regional plan areas. The countywide General Plan Agriculture designation could not be confirmed from a fetched source.",
+            "question": "What is the General Plan land use designation for APN 332-100-04? The county layer returned no polygon at the parcel's interior point.",
+            "questionId": "q-1",
+            "raisedAt": "2026-12-07",
+            "requestedDocuments": [
+              "Fresno County General Plan Land Use diagram or map covering the site",
+              "Written confirmation from Fresno County Planning & Environmental Analysis"
+            ]
+          }
+        ],
+        "packetId": "lead:land_use.general_plan_designation:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "land_use.general_plan_designation",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research land_use.general_plan_designation (General plan designation) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.general_plan_designation"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County PublicWorks_Zoning MapServer, layer 10 (Airzones)",
+            "query": "point -119.5789,36.6831 intersect, inSR=4326"
+          },
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County PublicWorks_Zoning MapServer, layer 14 (Low Water Area)",
+            "query": "point -119.5789,36.6831 intersect, inSR=4326"
+          }
+        ],
+        "catalogRowId": "land_use.overlay_zones",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only the anchor parcel's point was checked. The other three parcels were not checked."
+          ],
+          "toolLimitations": [
+            "The Oil Dev Zone layer (13) and Septic Factor layer (12) were not queried.",
+            "Only one point was tested, near the anchor parcel."
+          ]
+        },
+        "openQuestions": [
+          {
+            "blocker": "The county GIS layers returned no features at the anchor-parcel point. That is not an explicit statement that no overlay applies. The county zoning layer has no overlay field, and I did not check the Oil Dev Zone layer.",
+            "question": "Do any overlay districts (for example airport, low water area, oil development zone, or other combining districts) apply to the four parcels?",
+            "questionId": "q-1",
+            "raisedAt": "2026-12-07",
+            "requestedDocuments": [
+              "Fresno County Planning written zoning verification for APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23"
+            ]
+          }
+        ],
+        "packetId": "lead:land_use.overlay_zones:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "land_use.overlay_zones",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research land_use.overlay_zones (Overlay zones) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS parcel service (FC_PARCEL_SELECT)",
+            "query": "APN=33210004 outFields=*"
+          }
+        ],
+        "catalogRowId": "ownership.vesting_owner",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only APN 332-100-04 was checked, not the other three parcels. NAME1 is the assessor's owner-of-record name on the county GIS layer. It is not a recorded deed or vesting document, so the exact vesting wording (for example, entity type) is unconfirmed. The record shows a recording date and an instrument number, but I did not check the deed itself."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:ownership.vesting_owner:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:ownership.vesting_owner:attempt-1",
+            "sourceId": "docsrc-548aa970db3c950c",
+            "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "supportingPassage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+            "value": "CHOOLJIAN FARMS"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 6645,
+            "sourceId": "docsrc-548aa970db3c950c",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:ownership.vesting_owner:attempt-1",
+            "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "passage": "\"NAME1\":\"CHOOLJIAN FARMS\"",
+            "sourceId": "docsrc-548aa970db3c950c"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "ownership.vesting_owner",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research ownership.vesting_owner (Vesting owner) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:ownership.vesting_owner"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "CHOOLJIAN FARMS"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+            "query": "APN='33210004'"
+          }
+        ],
+        "catalogRowId": "parcel.apn",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only anchor parcel 332-100-04 was checked. The county GIS stores the APN without dashes, as 33210004. The other three parcels were not checked."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.apn:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:parcel.apn:attempt-1",
+            "sourceId": "docsrc-c00dc0f09438c473",
+            "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+            "supportingPassage": "\"APN\":\"33210004\"",
+            "value": "33210004"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+            "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 185,
+            "sourceId": "docsrc-c00dc0f09438c473",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:parcel.apn:attempt-1",
+            "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+            "passage": "\"APN\":\"33210004\"",
+            "sourceId": "docsrc-c00dc0f09438c473"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.apn",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.apn (Assessor parcel number) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "33210004"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+            "query": "APN='33210004' returnGeometry=true outSR=4326"
+          }
+        ],
+        "catalogRowId": "parcel.boundary",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only anchor parcel 332-100-04 was checked. The other three parcels (332-080-39, 332-100-22, 332-100-23) were not checked.",
+            "Geometry is a WGS84 (wkid 4326) polygon ring of [longitude, latitude] pairs from the county GIS. It is not a legal description."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.boundary:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:parcel.boundary:attempt-1",
+            "sourceId": "docsrc-16854f9516a47651",
+            "supportingLocator": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1",
+            "supportingPassage": "\"rings\":[[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]]",
+            "value": "[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea",
+            "contentSha256": "9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 583,
+            "sourceId": "docsrc-16854f9516a47651",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&outSR=4326&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:parcel.boundary:attempt-1",
+            "locator": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea;line:1",
+            "passage": "\"rings\":[[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]]",
+            "sourceId": "docsrc-16854f9516a47651"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.boundary",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.boundary (Parcel boundary description or geometry reference) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.boundary"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "[[-119.57889827696752,36.684928032490276],[-119.57481751678404,36.684946877249452],[-119.57443002954115,36.684950476637361],[-119.57446086329404,36.681309296618586],[-119.5833344458573,36.68130971336354],[-119.58329300376205,36.684929223470377],[-119.57889827696752,36.684928032490276]]"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": false,
+            "name": "Fresno County GIS parcel service FC_PARCEL_SELECT layer 0",
+            "query": "APN=33210004, all fields"
+          }
+        ],
+        "catalogRowId": "parcel.county",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The parcel layer has no county attribute. It does confirm a site address of 3647 S Bethel Ave, Sanger 93657, and the owner as Chooljian Farms. The county is only implied by the Fresno County-hosted service and by the request itself. I did not find an explicit source passage stating the county."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.county:attempt-2",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.county",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.county (County) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS parcel layer FC_PARCEL_SELECT",
+            "query": "APN='33210004' outFields=*"
+          }
+        ],
+        "catalogRowId": "parcel.gross_acres",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only APN 332-100-04 was checked. The other three parcels (332-080-39, 332-100-22, 332-100-23) were not researched.",
+            "The unit for LOT_AREA is not stated in the service. 80.0 is read as acres. The same record's SHAPE.STArea() is 3430786.31, in an unstated unit. If that is square feet, it equals about 78.8 acres, which is consistent with the 80.0 figure (likely a rounded assessor acreage)."
+          ],
+          "toolLimitations": [
+            "No web search was used. The service does not state a unit for LOT_AREA."
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.gross_acres:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:parcel.gross_acres:attempt-1",
+            "normalizedValue": {
+              "numeric": 80,
+              "unit": "acres"
+            },
+            "sourceId": "docsrc-548aa970db3c950c",
+            "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "supportingPassage": "\"LOT_AREA\":80.0",
+            "value": "80.0"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 6645,
+            "sourceId": "docsrc-548aa970db3c950c",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:parcel.gross_acres:attempt-1",
+            "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "passage": "\"LOT_AREA\":80.0",
+            "sourceId": "docsrc-548aa970db3c950c"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.gross_acres",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.gross_acres (Gross acreage) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.gross_acres"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "80.0"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS parcel service FC_PARCEL_SELECT layer 0",
+            "query": "APN='33210004'"
+          }
+        ],
+        "catalogRowId": "parcel.state",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The parcel layer has no dedicated state field. CA comes from the owner mailing address (ADDRESS2 'SANGER CA 93657', owner CHOOLJIAN FARMS), not from the site address.",
+            "The site address fields (SITEADDRESS1 '3647 S BETHEL AVE', SITEADDRESS2 'SANGER 93657') give no state.",
+            "The request names Fresno County, CA, which agrees with this value.",
+            "I checked only APN 332-100-04, not the other three parcels."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.state:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:parcel.state:attempt-1",
+            "sourceId": "docsrc-548aa970db3c950c",
+            "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "supportingPassage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+            "value": "CA"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 6645,
+            "sourceId": "docsrc-548aa970db3c950c",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:parcel.state:attempt-1",
+            "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+            "passage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+            "sourceId": "docsrc-548aa970db3c950c"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.state",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.state (State) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.state"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "CA"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "FEMA National Flood Hazard Layer (ArcGIS REST)",
+            "query": "NFHL layer 28 point query at -119.5789,36.6831"
+          }
+        ],
+        "catalogRowId": "physical.flood_zone",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The query used one point (-119.5789, 36.6831) on the anchor parcel 332-100-04. I did not check the other three parcels (332-080-39, 332-100-22, 332-100-23). The point was taken from the earlier zoning lead, not computed from the parcel's bounding box. I did not check whether other flood zones cross the parcel."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:physical.flood_zone:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:physical.flood_zone:attempt-1",
+            "sourceId": "docsrc-4ff618beb0e5b8b2",
+            "supportingLocator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+            "supportingPassage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+            "value": "X"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16",
+            "contentSha256": "4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 361,
+            "sourceId": "docsrc-4ff618beb0e5b8b2",
+            "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:physical.flood_zone:attempt-1",
+            "locator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+            "passage": "\"FLD_ZONE\":\"X\",\"ZONE_SUBTY\":\"AREA OF MINIMAL FLOOD HAZARD\"",
+            "sourceId": "docsrc-4ff618beb0e5b8b2"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "physical.flood_zone",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research physical.flood_zone (Flood zone) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:physical.flood_zone"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "X"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": true,
+            "name": "Fresno County Zoning Ordinance Section 816 (AE District)",
+            "query": "Fresno County Zoning Ordinance Section 816 AE Exclusive Agricultural District uses permitted"
+          }
+        ],
+        "catalogRowId": "standards.allowed_uses",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "This is the older standalone Section 816. The County also published a March 2026 zoning ordinance rewrite (Article 2) that I did not read. It may supersede this section, so confirm which version is current.",
+            "Zoning AE20 came from the lead data for APN 332-100-04. I did not check the other three parcels. The uses are those permitted by right in the AE district. Conditional uses are excluded."
+          ],
+          "toolLimitations": [
+            "The fetched text of the PDF ended at item G on page 1, and the tool returned only that page. Item F (processing and sale of on-premises agricultural products) and item G's secondary uses were not listed. Later pages, including 816.2 conditional uses, were not read."
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "lead:standards.allowed_uses:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:standards.allowed_uses:attempt-1",
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "supportingPassage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+            "value": "The maintaining, breeding, and raising of livestock of all kinds"
+          },
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-2@lead:standards.allowed_uses:attempt-1",
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "supportingPassage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+            "value": "The maintaining, breeding, and raising of poultry of all kinds"
+          },
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-3@lead:standards.allowed_uses:attempt-1",
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "supportingPassage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+            "value": "The raising of tree, vine, field, forage, and other plant life crops of all kinds"
+          },
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-4@lead:standards.allowed_uses:attempt-1",
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "supportingPassage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+            "value": "One family dwellings and accessory buildings and farm buildings of all kinds"
+          },
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-5@lead:standards.allowed_uses:attempt-1",
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "supportingPassage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+            "value": "Home Occupations, Class I"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 73426,
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:standards.allowed_uses:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "passage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          },
+          {
+            "factId": "fact-2@lead:standards.allowed_uses:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "passage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          },
+          {
+            "factId": "fact-3@lead:standards.allowed_uses:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "passage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          },
+          {
+            "factId": "fact-4@lead:standards.allowed_uses:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "passage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          },
+          {
+            "factId": "fact-5@lead:standards.allowed_uses:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+            "passage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.allowed_uses",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.allowed_uses (Allowed uses) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.allowed_uses"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "[\"The maintaining, breeding, and raising of livestock of all kinds\",\"The maintaining, breeding, and raising of poultry of all kinds\",\"The raising of tree, vine, field, forage, and other plant life crops of all kinds\",\"One family dwellings and accessory buildings and farm buildings of all kinds\",\"Home Occupations, Class I\"]"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": false,
+            "name": "Fresno County Zoning Ordinance (current PDFs, March 2026 and final versions)",
+            "query": "Table 2-3 max density 'based upon zone designation' AE zone"
+          }
+        ],
+        "catalogRowId": "standards.max_density",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The zoning code AE20 comes from an earlier lead and was not independently confirmed.",
+            "I did not check the other three parcels in the assemblage."
+          ],
+          "toolLimitations": [
+            "Both ordinance PDFs failed extraction with 'page limit exceeded'.",
+            "I did not fetch the Section 816 PDF, which a search result returned."
+          ]
+        },
+        "openQuestions": [
+          {
+            "blocker": "The ordinance PDFs exceed the page limit of the extraction tool, so the table text could not be read.",
+            "question": "What does Table 2-3 of the Fresno County Zoning Ordinance state for maximum density in the AE-20 zone?",
+            "questionId": "q-1",
+            "raisedAt": "2026-12-07",
+            "requestedDocuments": [
+              "Fresno County Zoning Ordinance Article 2 (Table 2-3) as a smaller, per-chapter extract",
+              "Section 816 AE Exclusive Agricultural District PDF"
+            ]
+          }
+        ],
+        "packetId": "lead:standards.max_density:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "requires-document",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.max_density",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.max_density (Maximum residential density) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_density"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": true,
+            "name": "Fresno County Zoning Ordinance Section 816 (AE District)",
+            "query": "AE building height"
+          }
+        ],
+        "catalogRowId": "standards.max_height",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Applies to AE zoning, confirmed for the anchor parcel 332-100-04 by an earlier lead. The other three parcels' zoning was not checked. The AE district may carry an acreage designation. Section 816.5.D is the section cited, based on the heading line. Other overlays or exceptions, such as Section 816.2 Interstate Interchange areas, were not checked."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:standards.max_height:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:standards.max_height:attempt-1",
+            "normalizedValue": {
+              "numeric": 35,
+              "unit": "feet"
+            },
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+            "supportingPassage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+            "value": "thirty-five feet (35) feet"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 73426,
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:standards.max_height:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+            "passage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.max_height",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.max_height (Maximum building height) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_height"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "thirty-five feet (35) feet"
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": true,
+            "name": "Fresno County Zoning Ordinance Section 816 (AE Exclusive Agricultural District)",
+            "query": "Lot coverage standard, Section 816.5-G"
+          }
+        ],
+        "catalogRowId": "standards.max_lot_coverage",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Section 816.5-G (page 12 of the fetched PDF) says 'No requirements' for lot coverage in the AE district. The ordinance sets no numeric maximum, so no value is reported. Only the AE base zoning was checked; any overlay or special-permit conditions were not reviewed. I did not check the zoning of the other three parcels. The anchor parcel's AE zoning comes from an earlier lead, which I did not re-verify. The 'No requirements' text is at page:12, line 6 of the PDF (locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:12)."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:standards.max_lot_coverage:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-applicable",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 73426,
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf"
+          }
+        ],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.max_lot_coverage",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.max_lot_coverage (Maximum lot coverage) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_lot_coverage"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": false,
+            "name": "Fresno County Zoning Ordinance (Table 2-3)",
+            "query": "Fresno County Zoning Ordinance Table 2-3 Agricultural districts AE-20 minimum lot area zone designation"
+          }
+        ],
+        "catalogRowId": "standards.min_lot_area",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "The zoning code AE20 comes from an earlier specialist's lead and I did not confirm it from a fetched source. No minimum lot area was verified for APN 332-100-04."
+          ],
+          "toolLimitations": [
+            "The single web search returned zero results. I fetched no ordinance page, so I have no citable passage."
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "lead:standards.min_lot_area:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [],
+        "resolutionStatus": "not-found",
+        "sources": [],
+        "supportingPassages": [],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.min_lot_area",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.min_lot_area (Minimum lot area) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.min_lot_area"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        }
+      },
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "municipal-code",
+            "found": true,
+            "name": "Fresno County Zoning Ordinance Section 816 (AE District)",
+            "query": "Fresno County AE Exclusive Agricultural rear yard setback section 816"
+          }
+        ],
+        "catalogRowId": "standards.rear_setback",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Section 816.5-E.4 sets the AE rear yard by reference to the side yard rule in 816.5-E.3.a, b and c. The 20 feet comes from 816.5-E.3.a, quoted on page 11, line 14.",
+            "Accessory-building exceptions in 816.5-E.3.c apply. The AE-20 designation sets only minimum parcel size.",
+            "Only the anchor parcel's AE20 zoning was checked. The other three parcels were not checked."
+          ],
+          "toolLimitations": [
+            "Only the older Section 816 PDF was fetched. The newer consolidated zoning ordinance (zoning-ordinance-final.pdf) was not checked, so Section 816 may have been superseded."
+          ]
+        },
+        "openQuestions": [],
+        "packetId": "lead:standards.rear_setback:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:standards.rear_setback:attempt-1",
+            "normalizedValue": {
+              "numeric": 20,
+              "unit": "feet"
+            },
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+            "supportingPassage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except for special conditions provided for below.",
+            "value": "twenty (20) feet"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 73426,
+            "sourceId": "docsrc-fed4fa3b9e4e5286",
+            "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:standards.rear_setback:attempt-1",
+            "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+            "passage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except for special conditions provided for below.",
+            "sourceId": "docsrc-fed4fa3b9e4e5286"
+          }
+        ],
+        "task": {
+          "assignedRole": "zoning-scout",
+          "catalogRowId": "standards.rear_setback",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research standards.rear_setback (Rear setback) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.rear_setback"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "twenty (20) feet"
+      }
+    ],
+    "sources": [
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-9fa91ea6fecf4a81;sha256:9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea",
+        "contentSha256": "9fa91ea6fecf4a81df78ae014e183a1e9f399e5397b78d9a6d997b225c3e5fea",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 583,
+        "sourceId": "docsrc-16854f9516a47651",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&outSR=4326&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16",
+        "contentSha256": "4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 361,
+        "sourceId": "docsrc-4ff618beb0e5b8b2",
+        "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+        "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 6645,
+        "sourceId": "docsrc-548aa970db3c950c",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+        "contentSha256": "405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 226,
+        "sourceId": "docsrc-679cf26593581979",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=ZONING_CODE&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-f4830bad88272923;sha256:f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+        "contentSha256": "f4830bad882729233c1782a152c5ab0da5abba3c3338af803bb06b1fb1cdc717",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 160484,
+        "sourceId": "docsrc-bae27de776af8983",
+        "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+        "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 185,
+        "sourceId": "docsrc-c00dc0f09438c473",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+        "contentSha256": "a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 1167,
+        "sourceId": "docsrc-f307015a8663a46e",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json"
+      },
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+        "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 73426,
+        "sourceId": "docsrc-fed4fa3b9e4e5286",
+        "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf"
+      }
+    ],
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+  },
+  "batchId": "80c3bab153952f577b4c30b58132af2acef592dd857b7ef9feeed35fddc22791",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": "ca79c4505e97518ab176a19965407a4a102f42c293a78ff379b12f4345b326e4",
+  "requestSha256": "4ea49bfb80ec0e8faaf5d8fcbd1df7a06097955f06e7048decdda7d718d3ae23",
+  "sequence": 2
+}

@@ -1,0 +1,134 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.allowed_uses:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.allowed_uses",
+    "catalogRowId": "standards.allowed_uses",
+    "question": "Research standards.allowed_uses (Allowed uses) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.allowed_uses",
+  "value": "[\"The maintaining, breeding, and raising of livestock of all kinds\",\"The maintaining, breeding, and raising of poultry of all kinds\",\"The raising of tree, vine, field, forage, and other plant life crops of all kinds\",\"One family dwellings and accessory buildings and farm buildings of all kinds\",\"Home Occupations, Class I\"]",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "The maintaining, breeding, and raising of livestock of all kinds",
+      "supportingPassage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    },
+    {
+      "factId": "fact-2",
+      "value": "The maintaining, breeding, and raising of poultry of all kinds",
+      "supportingPassage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    },
+    {
+      "factId": "fact-3",
+      "value": "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+      "supportingPassage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    },
+    {
+      "factId": "fact-4",
+      "value": "One family dwellings and accessory buildings and farm buildings of all kinds",
+      "supportingPassage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    },
+    {
+      "factId": "fact-5",
+      "value": "Home Occupations, Class I",
+      "supportingPassage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "A.   The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1"
+    },
+    {
+      "factId": "fact-2",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "B.   The maintaining, breeding, and raising of poultry of all kinds, subject to the provisions of Section",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1"
+    },
+    {
+      "factId": "fact-3",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "C.   The raising of tree, vine, field, forage, and other plant life crops of all kinds.",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1"
+    },
+    {
+      "factId": "fact-4",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "D.   One family dwellings and accessory buildings and farm buildings of all kinds, when located upon",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1"
+    },
+    {
+      "factId": "fact-5",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "E.   Home Occupations, Class I, subject to the provisions of Section 855-N.",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE District)",
+      "authority": "municipal-code",
+      "query": "Fresno County Zoning Ordinance Section 816 AE Exclusive Agricultural District uses permitted",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The fetched text of the PDF ended at item G on page 1, and the tool returned only that page. Item F (processing and sale of on-premises agricultural products) and item G's secondary uses were not listed. Later pages, including 816.2 conditional uses, were not read."
+    ],
+    "inputLimitations": [
+      "This is the older standalone Section 816. The County also published a March 2026 zoning ordinance rewrite (Article 2) that I did not read. It may supersede this section, so confirm which version is current.",
+      "Zoning AE20 came from the lead data for APN 332-100-04. I did not check the other three parcels. The uses are those permitted by right in the AE district. Conditional uses are excluded."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

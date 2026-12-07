@@ -1,0 +1,75 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:land_use.base_zoning_code:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_code",
+    "catalogRowId": "land_use.base_zoning_code",
+    "question": "Research land_use.base_zoning_code (Base zoning code) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "land_use.base_zoning_code",
+  "value": "AE20",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "AE20",
+      "supportingPassage": "{\"ZONING_CODE\":\"AE20\"}",
+      "supportingLocator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1",
+      "sourceId": "docsrc-679cf26593581979",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-679cf26593581979",
+      "citation": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=ZONING_CODE&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2",
+      "sizeBytes": 226,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-679cf26593581979",
+      "passage": "{\"ZONING_CODE\":\"AE20\"}",
+      "locator": "document:captured-405436700b52bd7f;sha256:405436700b52bd7fd3a85ab053109a451070ccc4d3c05ff1260798c85fb250c2;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County PublicWorks_Zoning MapServer, layer 11 (Zoning)",
+      "authority": "agency-database",
+      "query": "Point query at the center of the anchor parcel's bounding box, taken from the lead's boundary, with outFields=ZONING_CODE",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "I did not run a returnExtentOnly query on the parcel. I used the center of the bounding box from the lead's parcel.boundary, and that boundary was truncated. The point is approximate: lon -119.5789, lat 36.6831.",
+      "I did not check the zoning map layer for any other parcels."
+    ],
+    "inputLimitations": [
+      "The result covers anchor parcel 332-100-04 only. I did not check 332-080-39, 332-100-22 or 332-100-23, and they may have different zoning.",
+      "I did not fetch the ordinance, so I have not confirmed what AE20 means (presumably Exclusive Agricultural, 20-acre minimum)."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

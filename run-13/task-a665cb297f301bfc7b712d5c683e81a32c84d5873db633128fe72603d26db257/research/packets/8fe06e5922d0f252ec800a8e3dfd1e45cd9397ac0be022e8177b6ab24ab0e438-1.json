@@ -1,0 +1,68 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:land_use.general_plan_designation:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.general_plan_designation",
+    "catalogRowId": "land_use.general_plan_designation",
+    "question": "Research land_use.general_plan_designation (General plan designation) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "land_use.general_plan_designation",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County PublicWorks/Planning MapServer, layer 21 (General Plan - Land Use Designations)",
+      "authority": "agency-database",
+      "query": "Point query at -119.5789,36.6831 and at -119.5790,36.6830 (inSR=4326) near the center of APN 332-100-04",
+      "found": false
+    },
+    {
+      "name": "Fresno County PublicWorks/Planning MapServer, layers 10 and 22",
+      "authority": "agency-database",
+      "query": "Same point query. Both layers returned HTTP 400 'Invalid or missing input parameters'.",
+      "found": false
+    },
+    {
+      "name": "Web search: Fresno County general plan land use ArcGIS services",
+      "authority": "secondary-source",
+      "query": "Fresno County general plan land use designation ArcGIS rest services MapServer",
+      "found": true
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "What is the General Plan land use designation for APN 332-100-04? The county layer returned no polygon at the parcel's interior point.",
+      "blocker": "Layer 21 returned zero features at the point. It may cover only community, specific, or regional plan areas. The countywide General Plan Agriculture designation could not be confirmed from a fetched source.",
+      "requestedDocuments": [
+        "Fresno County General Plan Land Use diagram or map covering the site",
+        "Written confirmation from Fresno County Planning & Environmental Analysis"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "Only two searches were allowed. I did not fetch the county General Plan policy document or its land use diagram.",
+      "Layers 10 and 22 of the Planning MapServer rejected my query parameters, so I did not get a result from them."
+    ],
+    "inputLimitations": [
+      "I tested only one point near the center of the anchor parcel 332-100-04. I did not test the other three parcels (332-080-39, 332-100-22, 332-100-23).",
+      "The earlier lead gives zoning AE20 (Exclusive Agricultural). That does not state the General Plan designation, so I did not use it as one."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

@@ -1,0 +1,79 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "model": "claude-sonnet-5-5",
+  "authorization": {
+    "ceilingUsd": 5,
+    "maxRequests": 240,
+    "authorizedBy": "Jinyoung Yang",
+    "date": "2026-12-06"
+  },
+  "budgetLimits": {
+    "maxResearchRounds": 64,
+    "maxDelegationDepth": 1,
+    "maxTokens": 4000000,
+    "maxToolCalls": 2000,
+    "maxElapsedMs": 5400000,
+    "maxEstimatedCostUsd": 5
+  },
+  "launchLimits": {
+    "maxRequests": 7,
+    "maxToolCalls": 12,
+    "maxOutputTokens": 4096,
+    "maxTotalTokens": 210000,
+    "maxTotalCostUsd": 0.5,
+    "maxElapsedMs": 300000
+  },
+  "reviewHoldback": {
+    "requests": 22,
+    "costUsd": 1.6220160000000001,
+    "elapsedMs": 330000
+  },
+  "spent": {
+    "launches": 29,
+    "launchesThatSent": 29,
+    "requests": 122,
+    "reviewRequests": 18,
+    "toolCalls": 78,
+    "inputTokens": 855472,
+    "outputTokens": 28414,
+    "estimatedCostUsd": 1.995084,
+    "elapsedMs": 307855,
+    "rounds": 2
+  },
+  "outcome": "finished",
+  "stopReason": "every step is done or dropped",
+  "steps": 30,
+  "rounds": 2,
+  "coverage": {
+    "pending": 0,
+    "assigned": 0,
+    "attempted": 0,
+    "completed": 16,
+    "remaining": 6
+  },
+  "finalVerificationReviewed": true,
+  "compilationLimitations": [
+    "parcel.gross_acres: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage is only a bare data fragment, \"LOT_AREA\":80.0, with no unit and no statement that it is gross acreage. Without outside knowledge, 80.0 could be square feet, acres, or something else, so it does not establish 80 acres)",
+    "ownership.vesting_owner: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage is only a bare data fragment (\"NAME1\":\"CHOOLJIAN FARMS\"). It does not say that NAME1 is the vesting owner, or whether it is an owner, applicant, or something else, so it cannot establish the value for this field)",
+    "jurisdiction.planning_agency: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage is only the bare phrase \"Planning and Land Use\". It does not say that this is the planning agency of any jurisdiction, so it cannot establish the value as this field's answer)",
+    "standards.allowed_uses: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage lists \"The maintaining, breeding, and raising of livestock of all kinds\" but continues \"except as provided in Sections\" and is cut off. The exceptions are not visible, so it cannot establish the unqualified claim, and it also doesn't say ...)",
+    "standards.rear_setback: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage sets a side yard minimum of 'not less than twenty (20) feet' on each side, which is not a rear setback; it says nothing about the rear yard, so 20 is not established for this field)"
+  ],
+  "refusedFetches": [
+    {
+      "tool": "web-fetch",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Divisions-of-Public-Works-and-Planning/Development-Services-and-Capital-Projects/Planning-and-Land-Use",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:19:11.018Z",
+      "fieldId": "jurisdiction.planning_agency",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:jurisdiction.planning_agency:attempt-1"
+    }
+  ],
+  "researchResultPath": "output/research-result-745484b49a370df76f7e9490a0e816e58e4d435769dc70174ffb1e94a2c8f69e.json",
+  "verificationPath": "verification/claim-7b112be85addac4b89e9ba2a2d2ffc532617b15c52a5fd9ffb2ed70aab6d7d9c.json",
+  "finishedAt": "2026-12-07T04:23:29.202Z"
+}

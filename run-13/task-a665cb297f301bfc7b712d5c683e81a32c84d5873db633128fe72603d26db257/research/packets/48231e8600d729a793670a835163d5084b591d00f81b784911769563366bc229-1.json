@@ -1,0 +1,53 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:standards.max_lot_coverage:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_lot_coverage",
+    "catalogRowId": "standards.max_lot_coverage",
+    "question": "Research standards.max_lot_coverage (Maximum lot coverage) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "standards.max_lot_coverage",
+  "resolutionStatus": "not-applicable",
+  "proposedFacts": [],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County Zoning Ordinance Section 816 (AE Exclusive Agricultural District)",
+      "authority": "municipal-code",
+      "query": "Lot coverage standard, Section 816.5-G",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Section 816.5-G (page 12 of the fetched PDF) says 'No requirements' for lot coverage in the AE district. The ordinance sets no numeric maximum, so no value is reported. Only the AE base zoning was checked; any overlay or special-permit conditions were not reviewed. I did not check the zoning of the other three parcels. The anchor parcel's AE zoning comes from an earlier lead, which I did not re-verify. The 'No requirements' text is at page:12, line 6 of the PDF (locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:12)."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

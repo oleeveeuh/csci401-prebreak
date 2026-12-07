@@ -1,0 +1,54 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.controlling_entity:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity",
+    "catalogRowId": "jurisdiction.controlling_entity",
+    "question": "Research jurisdiction.controlling_entity (Controlling land-use entity) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.controlling_entity",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel service (FC_PARCEL_SELECT layer 0)",
+      "authority": "agency-database",
+      "query": "APN=33210004, all fields",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "Which entity controls land use for APN 332-100-04? The request says unincorporated Fresno County, with the City of Sanger as the sphere-of-influence city.",
+      "blocker": "The one source I fetched was the parcel attribute reply. It has no jurisdiction or city-limits field. I did not fetch a county zoning layer, a city-boundary layer or an ordinance page that states the controlling entity.",
+      "requestedDocuments": [
+        "Fresno County zoning or city-limits GIS layer result for the parcel",
+        "Fresno County Planning and Resource Management zoning or jurisdiction confirmation"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I fetched only the parcel attribute reply. I ran no web searches and queried no jurisdiction-boundary layer. The reply was truncated at about 4,000 characters, so I did not read the attribute values."
+    ],
+    "inputLimitations": [
+      "The request's statement that Fresno County is the permitting jurisdiction is a lead, not evidence. I did not confirm it from a source."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

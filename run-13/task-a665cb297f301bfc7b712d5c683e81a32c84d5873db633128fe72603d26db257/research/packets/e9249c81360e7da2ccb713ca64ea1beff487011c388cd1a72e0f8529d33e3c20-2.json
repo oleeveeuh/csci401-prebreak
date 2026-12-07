@@ -1,0 +1,49 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.controlling_entity:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity",
+    "catalogRowId": "jurisdiction.controlling_entity",
+    "question": "Research jurisdiction.controlling_entity (Controlling land-use entity) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.controlling_entity",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County parcel layer (FC_PARCEL_SELECT)",
+      "authority": "agency-database",
+      "query": "APN 33210004, all fields",
+      "found": false
+    },
+    {
+      "name": "Fresno County Public Works zoning layer 11",
+      "authority": "agency-database",
+      "query": "point -119.5789,36.6831",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "No fetched page states a controlling land-use entity as text. The parcel layer has no jurisdiction field in the portion I read. I read only about the first 4,000 of its 6,645 characters, so the attribute values were not fully read. I ran no searches."
+    ],
+    "inputLimitations": [
+      "The Fresno County zoning layer returned ZONING_CODE AE20 and ZONING_DESCRIPTION Exclusive Agricultural for a point in the parcel. That is consistent with the county zoning the parcel, but it does not name a controlling entity. The request itself says Fresno County is the permitting jurisdiction, and that is not a fetched source. I did not check the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

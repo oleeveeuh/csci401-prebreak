@@ -1,0 +1,56 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.sphere_or_annexation:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.sphere_or_annexation",
+    "catalogRowId": "jurisdiction.sphere_or_annexation",
+    "question": "Research jurisdiction.sphere_or_annexation (Sphere of influence or annexation status) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.sphere_or_annexation",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County parcel MapServer (FC_PARCEL_SELECT layer 0)",
+      "authority": "agency-database",
+      "query": "APN=33210004, outFields=*",
+      "found": false
+    }
+  ],
+  "openQuestions": [
+    {
+      "questionId": "q-1",
+      "question": "Is APN 332-100-04 inside the City of Sanger's sphere of influence, and has any annexation been proposed or completed?",
+      "blocker": "The county parcel layer has no sphere-of-influence or annexation field. I did not fetch any Fresno LAFCo or City of Sanger source.",
+      "requestedDocuments": [
+        "Fresno LAFCo sphere of influence map for the City of Sanger",
+        "City of Sanger General Plan or sphere map",
+        "Fresno County GIS city sphere layer"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [
+      "I ran no web searches and fetched only the parcel layer reply. I did not look for a Fresno County sphere-of-influence layer, LAFCo records, or City of Sanger sources."
+    ],
+    "inputLimitations": [
+      "The request note says the City of Sanger is the sphere-of-influence city. That is a lead, not evidence, and I could not confirm it from a fetched source.",
+      "I checked only the anchor parcel, 332-100-04. I did not check the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

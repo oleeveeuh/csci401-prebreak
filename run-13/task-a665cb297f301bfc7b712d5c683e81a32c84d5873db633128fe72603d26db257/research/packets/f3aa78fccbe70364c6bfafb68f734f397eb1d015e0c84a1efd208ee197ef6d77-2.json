@@ -1,0 +1,36 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.sphere_or_annexation:attempt-2",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.sphere_or_annexation",
+    "catalogRowId": "jurisdiction.sphere_or_annexation",
+    "question": "Research jurisdiction.sphere_or_annexation (Sphere of influence or annexation status) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.sphere_or_annexation",
+  "resolutionStatus": "not-researched",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "No searches or fetches were run, so no source was consulted for the sphere of influence or annexation status of APN 332-100-04."
+    ],
+    "inputLimitations": [
+      "The request names the City of Sanger as the sphere-of-influence city. That is a lead only and has not been confirmed from a fetched source."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

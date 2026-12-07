@@ -1,0 +1,19 @@
+{
+  "formatVersion": "refused-fetch-record-1",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "updatedAt": "2026-12-07T04:19:11.018Z",
+  "entries": [
+    {
+      "tool": "web-fetch",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Divisions-of-Public-Works-and-Planning/Development-Services-and-Capital-Projects/Planning-and-Land-Use",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:19:11.018Z",
+      "fieldId": "jurisdiction.planning_agency",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:jurisdiction.planning_agency:attempt-1"
+    }
+  ]
+}

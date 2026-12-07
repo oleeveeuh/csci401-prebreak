@@ -1,0 +1,152 @@
+{
+  "batch": {
+    "assignments": [
+      {
+        "assignedRole": "document-scout",
+        "catalogRowId": "parcel.apn",
+        "createdAt": "2026-12-07",
+        "jurisdictions": [
+          "Fresno County",
+          "CA"
+        ],
+        "question": "Research parcel.apn (Assessor parcel number) for the subject.",
+        "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn"
+      }
+    ],
+    "conflicts": [],
+    "evidence": [
+      {
+        "confidence": "high",
+        "confidenceRationale": "Packet lead:parcel.apn:attempt-1, status evidenced",
+        "evidenceId": "evidence-0cb05b925b471ed559414415569ce1ee243004cc3536fa9e5f8cdb4b79797f09",
+        "fact": {
+          "claimType": "document-extract",
+          "derivation": "source-extracted-value",
+          "factId": "fact-1@lead:parcel.apn:attempt-1",
+          "sourceId": "docsrc-c00dc0f09438c473",
+          "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+          "supportingPassage": "\"APN\":\"33210004\"",
+          "value": "33210004"
+        },
+        "recordedAt": "2026-12-07",
+        "subjectId": "parcel.apn"
+      }
+    ],
+    "exportSources": [
+      {
+        "output": {
+          "id": "docsrc-c00dc0f09438c473",
+          "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+          "primary": true,
+          "publisher": "not recorded at capture time",
+          "sourceType": "primary-document",
+          "title": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664"
+        },
+        "sourceId": "docsrc-c00dc0f09438c473"
+      }
+    ],
+    "facts": [
+      {
+        "claimType": "document-extract",
+        "derivation": "source-extracted-value",
+        "factId": "fact-1@lead:parcel.apn:attempt-1",
+        "sourceId": "docsrc-c00dc0f09438c473",
+        "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+        "supportingPassage": "\"APN\":\"33210004\"",
+        "value": "33210004"
+      }
+    ],
+    "packets": [
+      {
+        "authoritiesSearched": [
+          {
+            "authority": "agency-database",
+            "found": true,
+            "name": "Fresno County GIS FC_PARCEL_SELECT MapServer layer 0",
+            "query": "APN='33210004'"
+          }
+        ],
+        "catalogRowId": "parcel.apn",
+        "conflicts": [],
+        "limitations": {
+          "inputLimitations": [
+            "Only anchor parcel 332-100-04 was checked. The county GIS stores the APN without dashes, as 33210004. The other three parcels were not checked."
+          ],
+          "toolLimitations": []
+        },
+        "openQuestions": [],
+        "packetId": "lead:parcel.apn:attempt-1",
+        "packetVersion": 1,
+        "producedAt": "2026-12-07",
+        "proposedFacts": [
+          {
+            "claimType": "document-extract",
+            "derivation": "source-extracted-value",
+            "factId": "fact-1@lead:parcel.apn:attempt-1",
+            "sourceId": "docsrc-c00dc0f09438c473",
+            "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+            "supportingPassage": "\"APN\":\"33210004\"",
+            "value": "33210004"
+          }
+        ],
+        "resolutionStatus": "evidenced",
+        "sources": [
+          {
+            "authority": "primary-document",
+            "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+            "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+            "licence": "not recorded at capture time",
+            "publisher": "not recorded at capture time",
+            "retrievedOn": "2026-12-07",
+            "sizeBytes": 185,
+            "sourceId": "docsrc-c00dc0f09438c473",
+            "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json"
+          }
+        ],
+        "supportingPassages": [
+          {
+            "factId": "fact-1@lead:parcel.apn:attempt-1",
+            "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+            "passage": "\"APN\":\"33210004\"",
+            "sourceId": "docsrc-c00dc0f09438c473"
+          }
+        ],
+        "task": {
+          "assignedRole": "document-scout",
+          "catalogRowId": "parcel.apn",
+          "createdAt": "2026-12-07",
+          "jurisdictions": [
+            "Fresno County",
+            "CA"
+          ],
+          "question": "Research parcel.apn (Assessor parcel number) for the subject.",
+          "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn"
+        },
+        "usage": {
+          "elapsedMs": 0,
+          "toolCalls": 0
+        },
+        "value": "33210004"
+      }
+    ],
+    "sources": [
+      {
+        "authority": "primary-document",
+        "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+        "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+        "licence": "not recorded at capture time",
+        "publisher": "not recorded at capture time",
+        "retrievedOn": "2026-12-07",
+        "sizeBytes": 185,
+        "sourceId": "docsrc-c00dc0f09438c473",
+        "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json"
+      }
+    ],
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+  },
+  "batchId": "1b939c9574d3c2fd6cc9564703eea6044f82e8bc15dc7a441db38590b10e9aad",
+  "formatVersion": "evidence-store-1",
+  "previousSha256": null,
+  "requestSha256": "4ea49bfb80ec0e8faaf5d8fcbd1df7a06097955f06e7048decdda7d718d3ae23",
+  "sequence": 1
+}

@@ -1,0 +1,78 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.gross_acres:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.gross_acres",
+    "catalogRowId": "parcel.gross_acres",
+    "question": "Research parcel.gross_acres (Gross acreage) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.gross_acres",
+  "value": "80.0",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "80.0",
+      "normalizedValue": {
+        "numeric": 80,
+        "unit": "acres"
+      },
+      "supportingPassage": "\"LOT_AREA\":80.0",
+      "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-548aa970db3c950c",
+      "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "sizeBytes": 6645,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "passage": "\"LOT_AREA\":80.0",
+      "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel layer FC_PARCEL_SELECT",
+      "authority": "agency-database",
+      "query": "APN='33210004' outFields=*",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "No web search was used. The service does not state a unit for LOT_AREA."
+    ],
+    "inputLimitations": [
+      "Only APN 332-100-04 was checked. The other three parcels (332-080-39, 332-100-22, 332-100-23) were not researched.",
+      "The unit for LOT_AREA is not stated in the service. 80.0 is read as acres. The same record's SHAPE.STArea() is 3430786.31, in an unstated unit. If that is square feet, it equals about 78.8 acres, which is consistent with the 80.0 figure (likely a rounded assessor acreage)."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

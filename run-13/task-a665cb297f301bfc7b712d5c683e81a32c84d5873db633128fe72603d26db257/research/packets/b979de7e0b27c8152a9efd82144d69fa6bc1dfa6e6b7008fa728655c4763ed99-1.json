@@ -1,0 +1,74 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:parcel.state:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.state",
+    "catalogRowId": "parcel.state",
+    "question": "Research parcel.state (State) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "parcel.state",
+  "value": "CA",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "CA",
+      "supportingPassage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+      "supportingLocator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-548aa970db3c950c",
+      "citation": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446",
+      "sizeBytes": 6645,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-548aa970db3c950c",
+      "passage": "\"ADDRESS2\":\"SANGER CA 93657\"",
+      "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "Fresno County GIS parcel service FC_PARCEL_SELECT layer 0",
+      "authority": "agency-database",
+      "query": "APN='33210004'",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "The parcel layer has no dedicated state field. CA comes from the owner mailing address (ADDRESS2 'SANGER CA 93657', owner CHOOLJIAN FARMS), not from the site address.",
+      "The site address fields (SITEADDRESS1 '3647 S BETHEL AVE', SITEADDRESS2 'SANGER 93657') give no state.",
+      "The request names Fresno County, CA, which agrees with this value.",
+      "I checked only APN 332-100-04, not the other three parcels."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

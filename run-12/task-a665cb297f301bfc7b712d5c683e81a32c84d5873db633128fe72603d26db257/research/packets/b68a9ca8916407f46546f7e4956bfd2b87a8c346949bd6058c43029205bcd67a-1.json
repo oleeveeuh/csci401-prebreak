@@ -1,0 +1,73 @@
+{
+  "packetVersion": 1,
+  "packetId": "lead:jurisdiction.planning_agency:attempt-1",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.planning_agency",
+    "catalogRowId": "jurisdiction.planning_agency",
+    "question": "Research jurisdiction.planning_agency (Planning agency) for the subject.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07"
+  },
+  "catalogRowId": "jurisdiction.planning_agency",
+  "value": "Planning and Land Use",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "fact-1",
+      "value": "Planning and Land Use",
+      "supportingPassage": "Planning and Land Use",
+      "supportingLocator": "document:captured-2db02aff9519d464;sha256:2db02aff9519d464eb76c2efacb82e4ccde5017b359a4c5146dce296c8d65886;line:418",
+      "sourceId": "docsrc-8d4074e9b39d6cfe",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-8d4074e9b39d6cfe",
+      "citation": "document:captured-2db02aff9519d464;sha256:2db02aff9519d464eb76c2efacb82e4ccde5017b359a4c5146dce296c8d65886",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "2db02aff9519d464eb76c2efacb82e4ccde5017b359a4c5146dce296c8d65886",
+      "sizeBytes": 141646,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "fact-1",
+      "sourceId": "docsrc-8d4074e9b39d6cfe",
+      "passage": "Planning and Land Use",
+      "locator": "document:captured-2db02aff9519d464;sha256:2db02aff9519d464eb76c2efacb82e4ccde5017b359a4c5146dce296c8d65886;line:418"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [
+    {
+      "name": "County of Fresno - Planning and Land Use (Development Services Division, Public Works and Planning)",
+      "authority": "primary-document",
+      "query": "Fresno County Department of Public Works and Planning Development Services Planning Division",
+      "found": true
+    }
+  ],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [
+      "The fetched page is a county web page, so it is not a legal designation. The page text does not name the department."
+    ],
+    "inputLimitations": [
+      "The page URL places Planning and Land Use under the Development Services Division of the Department of Public Works and Planning. I did not confirm that name from page text. Planning for unincorporated Fresno County, including APN 332-100-04, is handled by this county function. The page also lists Current Planning and Environmental Analysis, phone (559) 600-4230. I did not check Sanger sources, since Sanger matters only for annexation."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 0
+  },
+  "producedAt": "2026-12-07"
+}

@@ -1,0 +1,91 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "model": "claude-sonnet-5-5",
+  "authorization": {
+    "ceilingUsd": 5,
+    "maxRequests": 240,
+    "authorizedBy": "Jinyoung Yang",
+    "date": "2026-12-06"
+  },
+  "budgetLimits": {
+    "maxResearchRounds": 64,
+    "maxDelegationDepth": 1,
+    "maxTokens": 4000000,
+    "maxToolCalls": 2000,
+    "maxElapsedMs": 5400000,
+    "maxEstimatedCostUsd": 5
+  },
+  "launchLimits": {
+    "maxRequests": 7,
+    "maxToolCalls": 12,
+    "maxOutputTokens": 4096,
+    "maxTotalTokens": 210000,
+    "maxTotalCostUsd": 0.5,
+    "maxElapsedMs": 300000
+  },
+  "reviewHoldback": {
+    "requests": 22,
+    "costUsd": 1.6220160000000001,
+    "elapsedMs": 330000
+  },
+  "spent": {
+    "launches": 30,
+    "launchesThatSent": 30,
+    "requests": 133,
+    "reviewRequests": 18,
+    "toolCalls": 94,
+    "inputTokens": 971751,
+    "outputTokens": 30128,
+    "estimatedCostUsd": 2.244782,
+    "elapsedMs": 330490,
+    "rounds": 2
+  },
+  "outcome": "finished",
+  "stopReason": "every step is done or dropped",
+  "steps": 31,
+  "rounds": 2,
+  "coverage": {
+    "pending": 0,
+    "assigned": 0,
+    "attempted": 0,
+    "completed": 15,
+    "remaining": 7
+  },
+  "finalVerificationReviewed": true,
+  "compilationLimitations": [
+    "parcel.gross_acres: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage only shows `\"LOT_AREA\":80.0` with no unit, so it does not establish that 80 is the gross acreage. It could be square feet, square meters, or acres, and the passage does not say which)",
+    "ownership.vesting_owner: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage is only a bare data fragment (\"NAME1\":\"CHOOLJIAN FARMS\"). It does not say that NAME1 is the vesting owner of the subject, so the claimed value is not established for this field)",
+    "jurisdiction.planning_agency: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage is only the bare phrase \"Planning & Environmental Analysis\" and never says it is the planning agency for the subject jurisdiction. The name appears, but nothing in the text asserts it as the answer for this field)",
+    "standards.allowed_uses: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage reads \"The maintaining, breeding, and raising of livestock of all kinds, except as provided in Sections\" and is cut off, so the exceptions are unknown. It also does not say this is an allowed use for the subject zone, or which zone that i...)",
+    "standards.rear_setback: not published: its verification verdict is unsupported (support review found the passage insufficient: The passage says \"a side yard on each side of not less than twenty (20) feet\", which sets a side setback, not a rear setback. It does not address the rear yard, so the claimed value of 20 for rear setback is not established)"
+  ],
+  "refusedFetches": [
+    {
+      "tool": "web-fetch",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Divisions-of-Public-Works-and-Planning/Development-Services-and-Capital-Projects/Planning-and-Land-Use",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:33:26.531Z",
+      "fieldId": "jurisdiction.planning_agency",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:jurisdiction.planning_agency:attempt-1"
+    },
+    {
+      "tool": "web-fetch",
+      "url": "https://hazards.fema.gov/gis/nfhl/rest/services/public/NFHL/MapServer/28/query?geometry=-119.5789,36.6831&geometryType=esriGeometryPoint&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE,ZONE_SUBTY&returnGeometry=false&f=json",
+      "reason": "http-error",
+      "status": 404,
+      "detail": "HTTP 404",
+      "at": "2026-12-07T04:36:07.609Z",
+      "fieldId": "physical.flood_zone",
+      "attempt": 1,
+      "role": "zoning-scout",
+      "executionId": "lead:physical.flood_zone:attempt-1"
+    }
+  ],
+  "researchResultPath": "output/research-result-ddcfd189c73badf2919d4745c0aa3eda469169509fb6d07e1769af415c534bcd.json",
+  "verificationPath": "verification/claim-3ee2f97de38e9425c46c15ca91dc389a2a06680553bf0667694a16554a2afc40.json",
+  "finishedAt": "2026-12-07T04:38:07.929Z"
+}

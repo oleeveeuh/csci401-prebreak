@@ -1,0 +1,46 @@
+{
+  "captured": [
+    {
+      "attempted": true,
+      "baseline": {
+        "displayName": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+        "documentId": "captured-68e1213c995d9b16",
+        "format": "json",
+        "normalizedPath": "research/captured/68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664.json",
+        "originalPath": "research/captured/68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664.json",
+        "reason": null,
+        "sha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+        "sizeBytes": 185,
+        "status": "available"
+      },
+      "method": {
+        "adapterVersion": 1,
+        "name": "utf8-lines",
+        "version": "1"
+      },
+      "observedSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+      "pages": [],
+      "reason": null,
+      "segments": [
+        {
+          "id": "segment-2f45da7da418ad7398eea6965fdb0c260c17e76faef505d535154a8ed91dc3fa",
+          "line": 1,
+          "text": "{\"displayFieldName\":\"NAME1\",\"fieldAliases\":{\"APN\":\"APN\"},\"fields\":[{\"name\":\"APN\",\"type\":\"esriFieldTypeString\",\"alias\":\"APN\",\"length\":10}],\"features\":[{\"attributes\":{\"APN\":\"33210004\"}}]}"
+        }
+      ],
+      "status": "success"
+    }
+  ],
+  "capturedManifestSha256": "926bd38e4cbf7a9c7ae18afeeb66824ed2465ca62a792e91d3759eb8b9598cf2",
+  "formatVersion": "document-extraction-1",
+  "limits": {
+    "maxBytes": 67108864,
+    "maxCharacters": 1000000,
+    "maxPages": 100,
+    "maxSegments": 10000,
+    "timeoutMs": 10000
+  },
+  "manifestSha256": "f264fb3b624e1908abda8ea0646eb1d3f34e1020ccb99c4ada45559dd4ef52c2",
+  "results": [],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}
