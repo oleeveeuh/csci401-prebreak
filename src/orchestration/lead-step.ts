@@ -32,12 +32,14 @@ import { BudgetController, BudgetError, type BudgetRemaining } from './budget-co
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import {
+  AGENT_TOOLS,
   LeadConfigurationError,
   parsePacketReply,
   REPLY_NOT_JSON,
   stampLeadPacket,
   type PacketStampContext,
 } from './lead-dispatch.js';
+import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import {
@@ -164,9 +166,20 @@ export function packetFileName(fieldId: string, attempt: number): string {
   return `${createHash('sha256').update(fieldId).digest('hex')}-${attempt}.json`;
 }
 
-function nextRole(current: SpecialistRole): SpecialistRole {
+/**
+ * The role a retried field goes to: the next one in order. With no readable
+ * documents, a role without web tools (the analyst) cannot research
+ * anything, so it is skipped: in the sixth and seventh paid Sanger runs,
+ * county and state were retried by the analyst and dropped as "did not
+ * research the field".
+ */
+export function nextRole(current: SpecialistRole, hasDocuments: boolean): SpecialistRole {
   const index = SPECIALIST_ROLES.indexOf(current);
-  return SPECIALIST_ROLES[(index + 1) % SPECIALIST_ROLES.length]!;
+  for (let offset = 1; offset <= SPECIALIST_ROLES.length; offset += 1) {
+    const role = SPECIALIST_ROLES[(index + offset) % SPECIALIST_ROLES.length]!;
+    if (hasDocuments || AGENT_TOOLS[role].includes('web_fetch')) return role;
+  }
+  return current;
 }
 
 function countCoverage(coverage: FieldCoverage): Record<CoverageState, number> {
@@ -201,20 +214,107 @@ function specialistTask(state: LeadState, plan: LeadPlan, step: LeadStep): strin
   ].join('\n');
 }
 
+/** A captured page's full source record by its sourceId, when the run captured it. */
+export type CapturedSourceLookup = (sourceId: string) => Record<string, unknown> | undefined;
+
+export function capturedSourceLookup(workspacePath: string, taskId: string): CapturedSourceLookup {
+  let byId: Map<string, Record<string, unknown>> | undefined;
+  return (sourceId) => {
+    if (byId === undefined) {
+      byId = new Map();
+      try {
+        for (const entry of readCapturedManifest(workspacePath, taskId).entries) {
+          const source = captureCitation(entry, taskId)['source'] as Record<string, unknown>;
+          byId.set(String(source['sourceId']), source);
+        }
+      } catch {
+        // An unreadable manifest leaves bare ids for validation to refuse.
+      }
+    }
+    return byId.get(sourceId);
+  };
+}
+
+/**
+ * A PDF page cited with the line read on it ("page:11 line:11",
+ * "page:11;line:14"). A PDF passage is cited by its page alone, and no
+ * locator of this shape resolves (locatorKeyFor), so paid runs lost
+ * setbacks found on the right page. Verification still checks the passage
+ * on that page.
+ */
+const PAGE_WITH_LINE = /(^|;)((?:ocr-)?page:[1-9][0-9]*)[\s;,]+line:[1-9][0-9]*$/;
+
+/**
+ * What the Lead fills from the reply's own facts and the run's captures,
+ * after the stamp and before the strict check.
+ */
+function withLeadDerivedParts(
+  candidate: Record<string, unknown>,
+  capturedSource: CapturedSourceLookup | undefined,
+): Record<string, unknown> {
+  const filled: Record<string, unknown> = { ...candidate };
+  if (Array.isArray(filled['proposedFacts'])) {
+    filled['proposedFacts'] = (filled['proposedFacts'] as unknown[]).map((fact) => {
+      if (fact === null || typeof fact !== 'object') return fact;
+      const locator = (fact as Record<string, unknown>)['supportingLocator'];
+      return typeof locator === 'string' && PAGE_WITH_LINE.test(locator)
+        ? { ...fact, supportingLocator: locator.replace(PAGE_WITH_LINE, '$1$2') }
+        : fact;
+    });
+  }
+  // supportingPassages restates each fact's passage, and the evidence store
+  // refuses a packet whose copy differs in any character, so the Lead
+  // derives it: a model's slip in the copy failed a whole paid run.
+  if (Array.isArray(filled['proposedFacts'])) {
+    filled['supportingPassages'] = (filled['proposedFacts'] as unknown[]).flatMap((fact) => {
+      if (fact === null || typeof fact !== 'object') return [];
+      const f = fact as Record<string, unknown>;
+      return [
+        {
+          factId: f['factId'],
+          sourceId: f['sourceId'],
+          passage: f['supportingPassage'],
+          ...(f['supportingLocator'] !== undefined ? { locator: f['supportingLocator'] } : {}),
+        },
+      ];
+    });
+  }
+  // A sourceId of a page this run captured stands for that page's record,
+  // written bare or as an object with no citation ({"sourceId": "…"}: a
+  // paid run lost seven replies to that form). Anything else is left for
+  // validation to refuse.
+  if (capturedSource !== undefined && Array.isArray(filled['sources'])) {
+    filled['sources'] = (filled['sources'] as unknown[]).map((entry) => {
+      if (typeof entry === 'string') return capturedSource(entry) ?? entry;
+      if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
+        const id = (entry as Record<string, unknown>)['sourceId'];
+        const citation = (entry as Record<string, unknown>)['citation'];
+        if (typeof id === 'string' && citation === undefined) return capturedSource(id) ?? entry;
+      }
+      return entry;
+    });
+  }
+  return filled;
+}
+
 /**
  * Read the specialist's reply as a packet for the delegated field, or
  * explain why not. The reply may wrap its JSON in a ```json fence or prose
  * (`parsePacketReply`); the Lead then stamps its own bookkeeping
- * (LEAD_STAMPED_FIELDS: packet identity, task, usage placeholder, date)
- * before the strict schema check, so the model fills only the research.
+ * (LEAD_STAMPED_FIELDS: packet identity, task, usage placeholder, date),
+ * builds supportingPassages from the facts, and expands bare captured
+ * sourceIds before the strict schema check, so the model fills only the
+ * research.
  */
 export function acceptPacket(
   reply: { finalText: string; structured: unknown },
   stamp: PacketStampContext,
+  capturedSource?: CapturedSourceLookup,
 ): { ok: true; packet: ResearchPacket } | { ok: false; reason: string } {
   const fieldId = stamp.fieldId;
   let candidate = reply.structured;
   if (candidate === undefined) {
+    // Models often wrap the object in a code fence or a sentence.
     try {
       candidate = parsePacketReply(reply.finalText);
     } catch {
@@ -228,7 +328,7 @@ export function acceptPacket(
   if (!stamped.ok) return stamped;
   let packet: ResearchPacket;
   try {
-    packet = parseResearchPacket(stamped.candidate);
+    packet = parseResearchPacket(withLeadDerivedParts(stamped.candidate, capturedSource));
   } catch (cause) {
     return {
       ok: false,
@@ -242,6 +342,32 @@ export function acceptPacket(
     };
   }
   return { ok: true, packet };
+}
+
+/** Where a rejected reply's text is kept, relative to the workspace. */
+export const LEAD_REJECTED_REPLIES_DIR = 'research/rejected-replies';
+const REJECTED_REPLY_MAX_CHARS = 65_536;
+
+/**
+ * Keep a rejected reply's text for diagnosis. Returns its workspace-relative
+ * path, or undefined when there was no text or it could not be written: a
+ * failure here never fails the step.
+ */
+function keepRejectedReply(
+  workspacePath: string,
+  fieldId: string,
+  attempt: number,
+  text: string,
+): string | undefined {
+  if (text.length === 0) return undefined;
+  const relative = `${LEAD_REJECTED_REPLIES_DIR}/${fieldId}-attempt-${attempt}.txt`;
+  try {
+    mkdirSync(join(workspacePath, LEAD_REJECTED_REPLIES_DIR), { recursive: true });
+    writeFileSync(join(workspacePath, relative), text.slice(0, REJECTED_REPLY_MAX_CHARS), 'utf8');
+    return relative;
+  } catch {
+    return undefined;
+  }
 }
 
 class WriteError extends Error {}
@@ -946,18 +1072,24 @@ async function runLocked(
     });
   }
 
-  const accepted = acceptPacket(reply, {
-    taskId: state.taskId,
-    fieldId,
-    attempt,
-    jurisdictions: plan.jurisdictions,
-    assignedAt: state.manifest.createdAt,
-    now: now(),
-  });
+  const accepted = acceptPacket(
+    reply,
+    {
+      taskId: state.taskId,
+      fieldId,
+      attempt,
+      jurisdictions: plan.jurisdictions,
+      assignedAt: state.manifest.createdAt,
+      now: now(),
+    },
+    capturedSourceLookup(workspacePath, state.taskId),
+  );
   if (!accepted.ok) {
     coverage = transitionField(coverage, fieldId, 'pending');
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
-    step.note = `rejected: ${accepted.reason}`;
+    // The reply text is otherwise lost, and it is the only way to see why.
+    const kept = keepRejectedReply(workspacePath, fieldId, attempt, reply.finalText);
+    step.note = `rejected: ${accepted.reason}${kept !== undefined ? ` (reply kept in ${kept})` : ''}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
     const rejectionCode =
       accepted.reason.startsWith(REPLY_NOT_JSON) ||
@@ -1083,7 +1215,7 @@ async function runLocked(
     );
   } else if (RETRY_STATUSES.has(status)) {
     if (attemptsLeft) {
-      const role = nextRole(step.role);
+      const role = nextRole(step.role, plan.availableDocumentIds.length > 0);
       step.note = `${status} from ${step.role}; retrying with ${role}`;
       step.role = role;
       step.status = 'planned';

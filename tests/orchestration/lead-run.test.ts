@@ -24,7 +24,13 @@ import {
   writeAttemptMarker,
   writeReceipt,
 } from '../../src/orchestration/lead-run.js';
-import { leadPacketId, realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
+import {
+  leadPacketId,
+  realAgentDispatch,
+  realAgentTask,
+} from '../../src/orchestration/lead-dispatch.js';
+import { ResolutionStatus } from '../../src/schemas/evidence.js';
+import { readFieldReading } from '../../src/evidence/finding-rules.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -285,16 +291,17 @@ function typedRuntime(
   ws: string,
   byField: Record<
     string,
-    {
-      value: string;
-      status?: string;
-      facts: {
+    | {
         value: string;
-        line: number;
-        derivation?: string;
-        normalizedValue?: { numeric: number; unit: string };
-      }[];
-    }
+        status?: string;
+        facts: {
+          value: string;
+          line: number;
+          derivation?: string;
+          normalizedValue?: { numeric: number; unit: string };
+        }[];
+      }
+    | { status: string; notes: string[]; cite: boolean; documents?: string[] }
   >,
   lines: readonly string[] = TYPED_LINES,
 ): { runtime: HarnessRuntime; launches: string[] } {
@@ -319,6 +326,40 @@ function typedRuntime(
       const ref = documentRef({ documentId: entry.documentId, sha256: entry.sha256! });
       const sourceId = documentSourceId(taskId, entry.documentId);
       const packet = packetFor(taskId, fieldId, 1) as Record<string, unknown>;
+      if ('notes' in spec) {
+        // A packet that records a limitation: no value, no facts.
+        delete packet['value'];
+        packet['proposedFacts'] = [];
+        packet['supportingPassages'] = [];
+        packet['resolutionStatus'] = spec.status;
+        packet['limitations'] = { toolLimitations: [], inputLimitations: spec.notes };
+        if (!spec.cite) packet['sources'] = [];
+        if (spec.documents !== undefined) {
+          packet['openQuestions'] = [
+            {
+              questionId: `${fieldId}:q1`,
+              subjectId: fieldId,
+              question: `What is ${fieldId}?`,
+              blocker: 'The answer is recorded only in a document the run does not have.',
+              requestedDocuments: spec.documents,
+              raisedAt: ON,
+            },
+          ];
+        }
+        return {
+          finalText: JSON.stringify(packet),
+          structured: undefined,
+          sessionId: `typed-${launches.length}`,
+          childSessionIds: [],
+          usage: {
+            inputTokens: 100,
+            outputTokens: 20,
+            toolCalls: 1,
+            elapsedMs: 50,
+            estimatedCostUsd: 0.0004,
+          },
+        };
+      }
       const facts = spec.facts.map((fact, index) => ({
         factId: `fact-${fieldId}-${index}`,
         value: fact.value,
@@ -571,6 +612,39 @@ describe('PB-066: the Lead loop driver', () => {
     expect(resumed.reopenedFieldIds).toBeUndefined();
   });
 
+  it('stops on the first launch whose API key is refused', async () => {
+    const taskId = 'key-refused';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    let launches = 0;
+    const refusing: HarnessRuntime = {
+      ...scriptedRuntime(taskId).runtime,
+      tools: [],
+      denials: [],
+      async launchSubagent() {
+        launches += 1;
+        throw new HarnessRuntimeError(
+          'Claude rejected the API key (HTTP 401)',
+          'credential-missing',
+        );
+      },
+    } as HarnessRuntime;
+    await expect(
+      runLeadResearch(ws, {
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: reviewer,
+        verifiedOn: ON,
+        runtime: refusing,
+      }),
+    ).rejects.toMatchObject({ code: 'configuration' });
+    expect(launches).toBe(1);
+    expect(readLeadPlan(ws)!.steps.every((step) => step.attempts === 0)).toBe(true);
+  });
+
   it('code review fix: a finished run does not blame the budget for a field it failed', async () => {
     const taskId = 'review-finished-not-budget';
     const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
@@ -732,6 +806,66 @@ describe('PB-066: the Lead loop driver', () => {
       status: 'evidenced',
       value: { kind: 'list', value: ['Single-family dwelling', 'Farmworker housing'] },
     });
+  });
+
+  it('saves an honest status as a finding, and keeps a status missing what the output needs remaining', async () => {
+    const taskId = 'lead-status-findings';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT, USES, APN], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: {
+        status: 'not-found',
+        notes: ['The zoning ordinance chapter fetched gives no height limit for this zone.'],
+        cite: true,
+      },
+      [USES]: {
+        status: 'requires-document',
+        notes: ['The use table is in the full ordinance, which was not readable.'],
+        cite: false,
+        documents: ['zoning ordinance use table'],
+      },
+      // requires-document naming no document cannot say what to supply.
+      [APN]: {
+        status: 'requires-document',
+        notes: ['The assessor page was not reached.'],
+        cite: false,
+        documents: [],
+      },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([ZONING_NAME, HEIGHT, USES]);
+    expect(saved.remainingFieldIds).toEqual([APN]);
+    const facts = Object.fromEntries(
+      saved.dossierPatches.flatMap((patch) => patch.facts).map((fact) => [fact.fieldId, fact]),
+    );
+    expect(facts[HEIGHT]).toMatchObject({
+      status: 'not-found',
+      searchNotes: 'The zoning ordinance chapter fetched gives no height limit for this zone.',
+    });
+    expect((facts[HEIGHT] as { sourceIds: string[] }).sourceIds).toHaveLength(1);
+    expect(facts[USES]).toMatchObject({
+      status: 'requires-document',
+      documentTypes: ['zoning ordinance use table'],
+      reason: 'The answer is recorded only in a document the run does not have.',
+      sourceIds: [],
+    });
+    expect(facts[HEIGHT]).not.toHaveProperty('value');
+    expect(result.compilationLimitations).toEqual([
+      expect.stringMatching(new RegExp(`^${APN}: the packet's requires-document status lacks`)),
+    ]);
+    expect(saved.summary).toContain('2 field(s) carry an explicit status the specialist recorded');
   });
 
   it('PB-070: a value code cannot type stays remaining with its reason; the others still save', async () => {
@@ -1487,6 +1621,101 @@ describe('code review fix: the final review spend is saved to the plan', () => {
       verifiedOn: ON,
     });
     expect(reviewEntries(second.ws)).toHaveLength(0);
+  });
+});
+
+describe('the specialist task text', () => {
+  const request = {
+    objective: 'Research the site.',
+    subject: { apn: '332-100-04', county: 'Fresno County', state: 'CA' },
+    projectContext: { developmentIntent: 'One site.', notes: ['332-100-04 is the anchor parcel.'] },
+  } as unknown as NonNullable<NonNullable<Parameters<typeof realAgentTask>[3]>['request']>;
+  const noDocuments: Parameters<typeof realAgentTask>[1] = {
+    jurisdictions: ['County of Example'],
+    availableDocumentIds: [],
+  };
+  const taskFor = (fieldId: string, plan = noDocuments) =>
+    realAgentTask({ taskId: 't' }, plan, { fieldId }, { request });
+  const task = taskFor('parcel.county');
+
+  it('passes earlier findings of other fields as leads, and never the field itself', () => {
+    const packet = (field: string, status: string, value?: string) => ({
+      packet: {
+        catalogRowId: field,
+        resolutionStatus: status,
+        ...(value !== undefined ? { value } : {}),
+        sources: [{ sourceId: 's1', url: 'https://gis.example/zoning/query' }],
+      },
+    });
+    const withEarlier = realAgentTask(
+      {
+        taskId: 'task-1',
+        packets: [
+          packet('land_use.base_zoning_code', 'evidenced', 'AE20'),
+          packet('physical.flood_zone', 'not-found'),
+          packet('parcel.county', 'evidenced', 'Fresno'),
+        ] as unknown as NonNullable<Parameters<typeof realAgentTask>[0]['packets']>,
+      },
+      noDocuments,
+      { fieldId: 'parcel.county' },
+      { request },
+    );
+    expect(withEarlier).toContain(
+      '- land_use.base_zoning_code = AE20 (from https://gis.example/zoning/query)',
+    );
+    expect(withEarlier).not.toContain('physical.flood_zone =');
+    expect(withEarlier).not.toContain('parcel.county = Fresno');
+    expect(task).not.toContain('Found earlier in this run');
+  });
+
+  it('says how to write the value for the field kind, and keeps caveats out of it', () => {
+    const coverage = taskFor('standards.max_lot_coverage');
+    expect(coverage).toContain('Value kind: number.');
+    expect(coverage).toContain('digits only');
+    expect(coverage).toContain("same string as one proposed fact's value");
+    const uses = taskFor('standards.allowed_uses');
+    expect(uses).toContain('Value kind: list.');
+    expect(uses).toContain('"[\\"Crop production\\",\\"Single-family dwelling\\"]"');
+    expect(uses).toContain('Give each item its own proposed fact');
+    expect(task).toContain('limitations.inputLimitations, never in value');
+    // A number with its own value-format rule follows that rule alone.
+    const acres = taskFor('parcel.gross_acres');
+    expect(acres).toContain('Shape__Area');
+    expect(acres).not.toContain('digits only');
+    expect(acres).toContain('limitations.inputLimitations, never in value');
+  });
+
+  it('asks for a setback or height with its unit, which code types, and the fact keeps the number', () => {
+    const front = taskFor('standards.front_setback');
+    expect(front).toContain('"(35) feet" from "thirty-five (35) feet"');
+    expect(front).toContain("same string as one proposed fact's value");
+    expect(front).toContain('that fact (not the packet) carries normalizedValue');
+    expect(front).not.toContain('digits only');
+    // Why the rule: a bare number does not type; the number and unit as the
+    // ordinance writes them do, and stay inside the quoted passage.
+    expect(readFieldReading('standards.front_setback', '35')).toEqual({ refused: 'missing-unit' });
+    expect(readFieldReading('standards.front_setback', '(35) feet')).toEqual({
+      kind: 'number',
+      value: 35,
+    });
+    expect(task).toContain('the attribute value alone (for example X from');
+  });
+
+  it('tells a specialist with no documents to research public sources', () => {
+    expect(task).toContain('No documents are readable in this workspace. If you have web_search');
+    const withDocs = taskFor('parcel.county', {
+      jurisdictions: ['County of Example'],
+      availableDocumentIds: ['doc-1'],
+    });
+    expect(withDocs).not.toContain('No documents are readable');
+  });
+
+  it('asks for research first, and leaves the Lead-owned fields and supportingPassages out', () => {
+    for (const status of ResolutionStatus.options) expect(task).toContain(status);
+    expect(task).toContain('First research with your tools. When you are done, your final message');
+    expect(task).toContain('"not-researched" only if your tools were missing or failed');
+    expect(task).toMatch(/producedAt, and supportingPassages \(from your facts\) itself/);
+    expect(task).not.toContain('"supportingPassages"');
   });
 });
 

@@ -85,7 +85,7 @@ export const ClaudeSupportReviewerConfig = z.strictObject({
   maxElapsedMs: z.number().int().positive().max(120_000).default(30_000),
   maxRequestCostUsd: z.number().positive().max(1).default(1),
   maxTotalCostUsd: z.number().positive().max(5).default(5),
-  maxRequests: z.number().int().positive().max(160).default(100),
+  maxRequests: z.number().int().positive().max(240).default(100),
   /** Production default; tests may point this at a loopback server. */
   endpoint: z.string().url().default('https://api.anthropic.com/v1/messages'),
 });

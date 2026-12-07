@@ -181,9 +181,10 @@ describe('the Lead agent task text', () => {
     const bytes = firstTurnBytes(toolHolder(ws), launch);
     const allowance =
       LEAD_RUNTIME.maxInputBytes - bytes - TURN_OVERHEAD_BYTES * LEAD_LAUNCH.maxRequests;
-    // Measured at 8,819 bytes for this Sanger-shaped request (system prompt,
-    // task, and the three tool definitions).
-    expect(bytes).toBeLessThan(10_000);
+    // Measured at 11,570 bytes for this Sanger-shaped request (system prompt
+    // with the parcel-data guidance, task with the value rules, and the three
+    // tool definitions).
+    expect(bytes).toBeLessThan(12_500);
     expect(allowance).toBeGreaterThan(8_000);
     // The dry run sizes the same first turn before anything is registered.
     const prospective = prospectiveRequestDocumentBriefs(ws, taskId, manifest);
@@ -263,6 +264,10 @@ describe('the Lead agent task text', () => {
     const density = taskFor('standards.max_density');
     expect(density).toContain('One value-bearing fact per value');
     expect(density).toContain('quote that row as the fact');
+    // The real Table 2-3 row breaks after "zone", and verification compares
+    // a PDF passage with the whole page, so the quote may cross the break.
+    expect(density).toContain('quote it across the line break');
+    expect(density).toContain('it may run across consecutive lines of the page');
     expect(density).toContain('Use status "derived"');
     expect(density).not.toContain('Shape__Area');
 
@@ -273,7 +278,9 @@ describe('the Lead agent task text', () => {
     const setback = taskFor('standards.front_setback');
     expect(setback).toContain('One value-bearing fact per value');
     expect(setback).not.toContain('Shape__Area');
-    expect(setback).not.toContain('Use status "derived"');
+    // Every field is told when not to use "derived": a paid run's agents
+    // wrote it for fields no rule computes, and the compile refused them.
+    expect(setback).toContain('Use status "derived" only for a value code computes');
     expect(setback).not.toContain('An explicit "none"');
 
     expect(taskFor('land_use.overlay_zones')).toContain('An explicit "none"');
@@ -373,6 +380,53 @@ describe('acceptPacket: fenced replies and Lead-stamped bookkeeping', () => {
     // The field's assignment is identical on every attempt.
     expect(first.packet.task).toEqual(second.packet.task);
     expect(second.packet.usage).toEqual({ toolCalls: 0, elapsedMs: 0 });
+  });
+
+  it('expands a captured sourceId, bare or as {"sourceId"}, and builds supportingPassages from the facts', () => {
+    const full = modelParts('src-1', 'page:2');
+    const lookup = (id: string) =>
+      id === 'src-1' ? (full.sources[0] as Record<string, unknown>) : undefined;
+    for (const written of ['src-1', { sourceId: 'src-1' }]) {
+      const { supportingPassages: _copy, ...reply } = { ...full, sources: [written] };
+      const accepted = acceptPacket(
+        { finalText: JSON.stringify(reply), structured: undefined },
+        STAMP,
+        lookup,
+      );
+      expect(accepted.ok).toBe(true);
+      if (!accepted.ok) return;
+      expect(accepted.packet.sources).toEqual(full.sources);
+      expect(accepted.packet.supportingPassages).toEqual(full.supportingPassages);
+    }
+    // Without the run's captures, an id alone is still refused.
+    const bare = acceptPacket(
+      {
+        finalText: JSON.stringify({ ...full, sources: [{ sourceId: 'src-1' }] }),
+        structured: undefined,
+      },
+      STAMP,
+    );
+    expect(bare.ok).toBe(false);
+  });
+
+  it('cites a PDF page by its page alone when the reply adds the line', () => {
+    const ref = 'document:captured-x;sha256:' + 'a'.repeat(64);
+    for (const written of [`${ref};page:11 line:11`, `${ref};page:11;line:14`]) {
+      const accepted = acceptPacket(
+        { finalText: JSON.stringify(modelParts('src-1', written)), structured: undefined },
+        STAMP,
+      );
+      expect(accepted.ok).toBe(true);
+      if (!accepted.ok) return;
+      expect(accepted.packet.proposedFacts[0]!.supportingLocator).toBe(`${ref};page:11`);
+      expect(accepted.packet.supportingPassages[0]!.locator).toBe(`${ref};page:11`);
+    }
+    // A text page's line locator is left as written.
+    const line = acceptPacket(
+      { finalText: JSON.stringify(modelParts('src-1', `${ref};line:7`)), structured: undefined },
+      STAMP,
+    );
+    expect(line.ok && line.packet.proposedFacts[0]!.supportingLocator).toBe(`${ref};line:7`);
   });
 
   it('fills raisedAt on an open question the model left undated', () => {

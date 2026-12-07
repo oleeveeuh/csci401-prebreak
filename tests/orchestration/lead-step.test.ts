@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   readFieldCoverage,
@@ -10,11 +10,14 @@ import { LEAD_PLAN_FILE, readLeadPlan, saveLeadPlan } from '../../src/orchestrat
 import { LEAD_PACKETS_DIR, loadLeadState } from '../../src/orchestration/lead-state.js';
 import {
   LEAD_LOCK_FILE,
+  LEAD_REJECTED_REPLIES_DIR,
+  nextRole,
   packetFileName,
   runLeadStep,
   type LeadStepResult,
 } from '../../src/orchestration/lead-step.js';
 import { defaultBudgetLimits } from '../../src/orchestration/budget-controller.js';
+import { leadPacketId } from '../../src/orchestration/lead-dispatch.js';
 import { getField } from '../../src/schemas/field-catalog.js';
 import { DOMAIN_ROLES } from '../../src/orchestration/lead-plan.js';
 import {
@@ -138,6 +141,51 @@ describe('runLeadStep: validating replies', () => {
     });
   }
 
+  it('keeps a rejected reply for diagnosis', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    await step(workspace, () => ({ text: 'I could not do it' }));
+    const kept = `${LEAD_REJECTED_REPLIES_DIR}/${first}-attempt-1.txt`;
+    expect(readFileSync(join(workspace, kept), 'utf8')).toBe('I could not do it');
+    expect(readLeadPlan(workspace)!.steps[0]!.note).toContain(kept);
+  });
+
+  it('accepts a packet wrapped in prose and a code fence', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const packet = JSON.stringify(packetFor(first!, 'evidenced'));
+    const { result } = await step(workspace, () => ({
+      text: `Here is the packet:\n\`\`\`json\n${packet}\n\`\`\``,
+    }));
+    expect(summaryOf(result)).toMatchObject({ outcome: 'accepted', fieldId: first });
+    expect(coverageState(workspace, first!).state).toBe('completed');
+  });
+
+  it('fills the packet fields the Lead owns when the reply leaves them out', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const {
+      packetVersion: _v,
+      packetId: _id,
+      task: _task,
+      usage: _usage,
+      producedAt: _at,
+      ...research
+    } = packetFor(first!, 'evidenced');
+    const { result } = await step(workspace, () => ({ text: JSON.stringify(research) }));
+    expect(summaryOf(result)).toMatchObject({ outcome: 'accepted', fieldId: first });
+    const saved = readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, 1))) as {
+      packetId: string;
+      task: { taskId: string; catalogRowId: string; createdAt: string };
+      producedAt: string;
+    };
+    expect(saved.packetId).toBe(leadPacketId(first!, 1));
+    expect(saved.task.catalogRowId).toBe(first);
+    expect(saved.task.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect(saved.task.taskId).toContain(first);
+    expect(saved.producedAt).toBe(fixedNow().toISOString().slice(0, 10));
+  });
+
   it('rejects a valid packet for a different field', async () => {
     const workspace = stakeholderWorkspace(newRoot);
     const [first, second] = fields();
@@ -190,6 +238,38 @@ describe('runLeadStep: revising the plan', () => {
     const retry = await step(workspace, reply);
     expect(summaryOf(retry.result)).toMatchObject({ round: 2, fieldId: first });
     expect(retry.runtime.delegations[0]!.role).toBe(planned.role);
+    expect(coverageState(workspace, first!)).toMatchObject({
+      state: 'completed',
+      findingStatus: 'not-found',
+    });
+  });
+
+  it('stores every attempt of a retried field: one assignment, a packet id per attempt', async () => {
+    const workspace = stakeholderWorkspace(newRoot);
+    const [first] = fields();
+    const reply = (field: string) => {
+      const {
+        packetVersion: _v,
+        packetId: _id,
+        task: _task,
+        usage: _usage,
+        producedAt: _at,
+        ...research
+      } = packetFor(field, field === first ? 'not-found' : 'evidenced');
+      return { text: JSON.stringify(research) };
+    };
+    for (let call = 0; call <= fields().length; call += 1) await step(workspace, reply);
+    const saved = [1, 2].map(
+      (attempt) =>
+        readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, attempt))) as {
+          packetId: string;
+          task: { taskId: string };
+        },
+    );
+    // The evidence store keys assignments by task id and refuses a differing
+    // repeat, so the assignment is identical; the packet ids differ.
+    expect(saved[0]!.task).toEqual(saved[1]!.task);
+    expect(saved[0]!.packetId).not.toBe(saved[1]!.packetId);
     expect(coverageState(workspace, first!)).toMatchObject({
       state: 'completed',
       findingStatus: 'not-found',
@@ -453,5 +533,17 @@ describe('runLeadStep: delegation depth (PB-017)', () => {
     const loaded = loadLeadState(workspace);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) expect(loaded.state.plan!.delegationRejections).toEqual([]);
+  });
+});
+
+describe('the role a retried field goes to', () => {
+  it('goes to the next role, and skips a role without web tools when there are no documents', () => {
+    expect(nextRole('zoning-scout', true)).toBe('document-scout');
+    expect(nextRole('document-scout', true)).toBe('analyst');
+    expect(nextRole('analyst', true)).toBe('zoning-scout');
+    // No documents: the analyst could only read what is not there.
+    expect(nextRole('document-scout', false)).toBe('zoning-scout');
+    expect(nextRole('zoning-scout', false)).toBe('document-scout');
+    expect(nextRole('analyst', false)).toBe('zoning-scout');
   });
 });

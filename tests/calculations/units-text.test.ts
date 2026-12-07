@@ -72,6 +72,19 @@ describe('parseFeet keeps thousands', () => {
     });
   });
 
+  it('reads the ordinance form "thirty-five (35) feet"', () => {
+    expect(
+      normalizeDevelopmentStandard('standards.front_setback', 'thirty-five (35) feet'),
+    ).toEqual({
+      kind: 'ok',
+      normalizedValue: { numeric: 35, unit: 'ft' },
+    });
+    expect(normalizeDevelopmentStandard('standards.max_height', '(35) feet')).toEqual({
+      kind: 'ok',
+      normalizedValue: { numeric: 35, unit: 'ft' },
+    });
+  });
+
   it('still reads "35 feet"', () => {
     expect(normalizeDevelopmentStandard('standards.front_setback', '35 feet')).toEqual({
       kind: 'ok',

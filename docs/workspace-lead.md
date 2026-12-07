@@ -259,7 +259,7 @@ of one workspace:
 | Field          | What it bounds                                                                                                                                                                                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ceilingUsd`   | Everything the run spends: every turn of every launch and every support review, measured, on one budget. Also the runtime's and the reviewer's own reservation caps. At most $5 (the adapter's maximum; above it the run is refused, not lowered). |
-| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 160 (PB-072). It also sets the research-round cap (at most 64).                                                                              |
+| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 240 (PB-072, raised from 160). It also sets the research-round cap (at most 64).                                                             |
 | `authorizedBy` | Recorded in the attempt marker and the receipt.                                                                                                                                                                                                    |
 | `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
 | `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
@@ -274,18 +274,18 @@ the old default of 30 stopped a full run part-way.
 Every launch carries all six loop bounds (`LEAD_LAUNCH`), each lowered to
 what the run has left:
 
-| Bound             | Value        | Why                                                                                   |
-| ----------------- | ------------ | ------------------------------------------------------------------------------------- |
-| `maxRequests`     | 5 turns      | search, fetch, two more windows of the saved page, and the reply                      |
-| `maxToolCalls`    | 8            | a turn may ask for several tools at once                                              |
-| `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                    |
-| `maxTotalTokens`  | 100,000      | 5 × (about 16,000 input tokens at the 32,768-byte cap + 4,096 output)                 |
-| `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback |
-| `maxElapsedMs`    | 300 s        | the adapter's maximum; lowered to the run's remaining time less the review holdback   |
+| Bound             | Value        | Why                                                                                                          |
+| ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `maxRequests`     | 7 turns      | search, fetch, several windows of the saved page, and the reply (was 5; paid runs' ordinance scouts ran out) |
+| `maxToolCalls`    | 12           | a turn may ask for several tools at once                                                                     |
+| `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                                           |
+| `maxTotalTokens`  | 210,000      | 7 × (about 25,000 input tokens at the 49,152-byte cap + 4,096 output)                                        |
+| `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback                        |
+| `maxElapsedMs`    | 300 s        | the adapter's maximum; lowered to the run's remaining time less the review holdback                          |
 
 Every turn's input (system prompt, tool definitions, and the whole
-conversation) stays under 32,768 bytes. What one turn, one launch, and one
-review can reserve with Sonnet 5.5: $0.176128, $0.88064 (5 turns), and
+conversation) stays under 49,152 bytes. What one turn, one launch, and one
+review can reserve with Sonnet 5.5: $0.241664, $1.691648 (7 turns), and
 $0.155648. A reservation is checked against the run's remaining ceiling
 before it is sent, so a run never spends past `ceilingUsd`.
 
@@ -337,6 +337,11 @@ ceiling and by the request cap, and whether every planned launch does. For
 the 22-field request under $5 and 160 requests: 50 by the ceiling, 46 by the
 request cap, so all 44 fit; at the old 100-request cap only 26 would.
 
+**Raised to 240 requests (December 6, 2026).** Paid full runs research more
+than three turns a launch: the fifth Sanger run made 145 requests and
+stopped on the request cap at $2.50 of its $5 ceiling, with fields still
+unresearched. At 240 the $5 ceiling, not the request count, ends a run.
+
 ### What the agent is told, and what the Lead stamps
 
 The task text (`realAgentTask` in `src/orchestration/lead-dispatch.ts`)
@@ -351,16 +356,30 @@ carries, in order:
   as data, not instructions, and every part is clipped (`SUBJECT_BOUNDS`:
   200 characters a value, 300 for objective and intent, 4 notes of 400, 20
   related APNs);
+- **earlier findings as leads**: other fields' evidenced or derived values
+  from this run, with the URL each came from (at most 2,000 characters), so
+  a setback scout knows the zone and a flood scout the parcel. They are
+  leads, not evidence: the agent cites its own source;
 - the plan's jurisdictions;
 - the **documents supplied with the request** (below): how to read and cite
   them, and one `request-document:` line per document (at most 4) with its
-  stored path, source record, and locator prefix;
+  stored path, source record, and locator prefix. With no readable
+  documents, the agent is told to find and fetch public sources first;
+- "research first, then reply with the JSON": a paid run lost six fields to
+  launches that answered in one turn with no tool call;
 - a **reply template** holding only what the model fills —
   `resolutionStatus`, `value`, `proposedFacts`, `sources`,
-  `supportingPassages`, `authoritiesSearched`, `openQuestions`,
-  `limitations`, and `conflicts` for a conflicting field — with the status
-  rules and one example item per list;
-- the citing rules for a fetched page (`CITATION_INSTRUCTIONS`).
+  `authoritiesSearched`, `openQuestions`, `limitations`, and `conflicts`
+  for a conflicting field — with the status rules and one example item per
+  list. `not-researched` is only for missing or failed tools;
+- the **value-format rules** (`valueFormatInstructions` in
+  `src/orchestration/lead-value-format.ts`): the general rules plus the
+  field's own, and the value kind's rule: a setback or height copied with
+  its unit as the ordinance writes it ("(35) feet"), a map-service value as
+  the attribute value alone, a list as a JSON array written as one string,
+  and caveats in `limitations.inputLimitations`, never in the value;
+- the citing rules for a fetched page (`CITATION_INSTRUCTIONS`): the
+  source's `sourceId`, which the Lead expands to the captured record.
 
 **Lead-stamped fields** (`LEAD_STAMPED_FIELDS`). The model does not write
 these; whatever a reply writes for them is replaced before validation:
@@ -375,15 +394,17 @@ these; whatever a reply writes for them is replaced before validation:
 | `producedAt`    | the Lead's date                                                                                                                                                        |
 
 An open question without `raisedAt`, or a conflict without `recordedAt`,
-gets the Lead's date. Everything else is the model's, and
-`research-packet.ts` is still the strict check on the stamped packet.
+gets the Lead's date. The Lead also builds `supportingPassages` from the
+proposed facts (a paid run failed on one mistyped copy of a locator) and
+replaces a bare `sourceId` of a page the run captured with that page's
+source record. Everything else is the model's, and `research-packet.ts` is
+still the strict check on the stamped packet.
 
 The first turn (system prompt, task, and the three tool definitions) is
-about 8.8 KB for the Sanger site request with its zoning-ordinance PDF
-(about 5.8 KB before the subject block and template), and at most about
-15.2 KB for a request that fills every bound
+about 11.6 KB for the Sanger site request with its zoning-ordinance PDF,
+and at most about 18.1 KB for a request that fills every bound
 (`tests/orchestration/lead-agent-task.test.ts` measures both). The rest of
-the 32,768-byte cap, less `TURN_OVERHEAD_BYTES` per turn, is the launch's
+the 49,152-byte cap, less `TURN_OVERHEAD_BYTES` per turn, is the launch's
 reply allowance. The dry run sizes the same first turn, including the
 request documents the run will register.
 
@@ -419,7 +440,11 @@ HTML page as its readable text rather than its markup, numbered as
 extraction numbers it (see [tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
 saved copy and how to cite it, and the task text tells the agent the form:
 the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
-passage copied from that one line. A source captured in a round is extracted
+passage copied from that one line. For a PDF the locator is the page alone
+(`page:<n>`), and the passage may run across consecutive lines of that page,
+since verification compares it with the page's whole text, whitespace
+normalized; a table row such as Table 2-3's "1 DU/based upon zone
+designation" breaks across lines. A source captured in a round is extracted
 before that round's claims are verified.
 
 A PDF is extracted as soon as `web_fetch` captures it (PB-071,
@@ -615,6 +640,9 @@ remaining, never published, and its reason names why the review did not
 run. A resumed run reopens it like any other uncompiled field (which
 researches it again). The result summary says this rule in words. This is
 a light gate in the Lead's compile, not PB-042's `releaseVerifiedResponse`.
+A limitation status (`not-found`, `unavailable`, `not-applicable`,
+`requires-document`) claims no value, so it is published without the gate
+(see Known limits).
 
 **Empty lists.** ADR 0001 defines a list as an array of nonblank strings in
 caller order; nothing requires an item, and an empty list is a value, not
@@ -740,10 +768,18 @@ its summary name every source supplied by hand.
 
 ### Known limits
 
-- Only `evidenced` packets compile, and `derived` ones for a value code
-  computes. A completed field whose packet is `not-found`, `unavailable`,
-  `not-applicable`, or `requires-document` is left out of the result as
-  remaining, with that reason, rather than becoming a limitation finding.
+- Values compile from `evidenced` packets, and from `derived` ones only for
+  a value code computes; they are published only when verification verifies
+  them (the gate above).
+- A completed field whose packet is `not-found`, `unavailable`,
+  `not-applicable`, or `requires-document` becomes that limitation finding,
+  built only from the packet: its cited sources, its limitations as the
+  search notes or reason, and, for `requires-document`, the documents its
+  open questions name. It claims no value, so it skips the verification
+  gate. A packet missing what the status needs (a `requires-document`
+  naming no document, a `not-applicable` or `unavailable` citing no source)
+  stays remaining with that reason, as does a field waiting on a
+  hand-supplied document (PB-076).
 - A computed value's subject verdict in the verification record can stay
   short of `verified` while the value is published: the packet's own reading
   (the Table 2-3 template, or "12.34" acres) is not what the computed item
@@ -752,6 +788,9 @@ its summary name every source supplied by hand.
 - A field held back only because its support review did not run is
   researched again by a resumed run (the PB-070 reopen), not just
   re-verified.
+- A retried field goes to the next specialist role; when the request has
+  no readable documents, a role without web tools (the analyst) is skipped,
+  since it could only read what is not there.
 - Which sites refuse a scripted download is discovered by the research
   run itself (PB-068's boundary), not by PB-076: the card records what
   happened and takes a hand-supplied copy. A timeout or dns failure is

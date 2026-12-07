@@ -150,6 +150,8 @@ interface ScriptOptions {
   pageThrough?: boolean;
   /** Called after each reply is built. */
   onTurn?: (turn: { field: string; index: number }) => void;
+  /** Reply as the task text asks: no Lead-owned fields, sources as bare ids. */
+  shortReply?: boolean;
 }
 
 interface Turn {
@@ -262,6 +264,36 @@ function scriptedModel(options: ScriptOptions) {
       usage: { toolCalls: results.length, elapsedMs: 0 },
       producedAt: ON,
     };
+    if (options.shortReply === true) {
+      const {
+        packetVersion: _v,
+        packetId: _id,
+        task: _task,
+        usage: _usage,
+        producedAt: _at,
+        ...research
+      } = packet;
+      // A slipped copy of the passage list, as a live reply sent: the Lead
+      // rebuilds the list from the facts, so the packet still ingests.
+      const text = JSON.stringify({
+        ...research,
+        sources: [cite.source.sourceId],
+        supportingPassages: [
+          { factId: 'fact-1', sourceId: cite.source.sourceId, passage: target, locator: 'line:1' },
+        ],
+      });
+      return reply(
+        [
+          {
+            type: 'text',
+            text: `\`\`\`json
+${text}
+\`\`\``,
+          },
+        ],
+        'end_turn',
+      );
+    }
     return reply([{ type: 'text', text: JSON.stringify(packet) }], 'end_turn');
   };
   return { transport, turns };
@@ -523,11 +555,29 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(globalFetchCalls.every((url) => url.startsWith(server.url))).toBe(true);
   });
 
+  it('verifies a fenced reply that cites its page by source id, leaves out the Lead-owned fields, and slips its passage copy', async () => {
+    const taskId = 'lead-short-reply';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING]);
+    const server = await startPages();
+    const model = scriptedModel({ server, taskId, shortReply: true });
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, { supportReviewer: countingReviewer() }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+    expect(end.result.coverage.completed).toBe(1);
+    const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
+      subjects: { subjectId: string; verdict: string }[];
+    };
+    expect(verification.subjects.find((s) => s.subjectId === ZONING)?.verdict).toBe('verified');
+  });
+
   it('answers a page larger than the conversation cap in windows, and the launch is not refused', async () => {
     const taskId = 'pb069-oversized';
     const { ws, bundle } = buildWorkspace(taskId, [ZONING]);
     const filler = Array.from(
-      { length: 600 },
+      { length: 1200 },
       (_, i) =>
         `<p>Row ${i + 1}: unrelated municipal text that fills the page to a large size.</p>`,
     );
@@ -1151,9 +1201,9 @@ describe('PB-069: the dry run', () => {
       [APN, 'document-scout'],
     ]);
     expect(plan.maxLaunches).toBe(4);
-    // 4 launches × 5 turns × $0.176128, plus 2 reviews × $0.155648.
+    // 4 launches × 7 turns × $0.241664, plus 2 reviews × $0.155648.
     expect(plan.fromLimits.launchUsd).toBeCloseTo(launchReserveUsd('claude-sonnet-5-5'), 5);
-    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 0.88064 + 2 * 0.155648, 5);
+    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 1.691648 + 2 * 0.155648, 5);
     expect(plan.underAuthorization?.boundUsd).toBeCloseTo(3, 6);
     expect(plan.lines.join('\n')).toContain('the run can reserve at most $3.0000');
     expect(plan.lines.join('\n')).toContain(`${LEAD_LAUNCH.maxRequests} requests`);
@@ -1175,7 +1225,7 @@ describe('PB-069: the dry run', () => {
     globalThis.fetch = () => {
       throw new Error('the dry run must not send anything');
     };
-    // The decided ceiling: $5 and 160 requests.
+    // The decided ceiling: $5 and 240 requests.
     const decided = planLeadDryRun(ws, {
       authorization: authorization({
         ceilingUsd: LEAD_RUN_CEILING.ceilingUsd,
@@ -1191,21 +1241,23 @@ describe('PB-069: the dry run', () => {
       elapsedMs: 330_000,
       costUsd: expect.closeTo(1.622016, 6) as number,
     });
-    // Counted by reservations, only 3 full launches would fit.
-    expect(under.launchesByCost).toBe(3);
-    // Counted by measured cost at the estimate: (3.377984 - 0.88064) / 0.05 + 1
-    // = 50 by the ceiling, (160 - 22) / 3 = 46 by the request cap.
+    // Counted by reservations, only 1 full 7-turn launch would fit.
+    expect(under.launchesByCost).toBe(1);
+    // Counted by measured cost at the estimate: (3.377984 - 1.691648) / 0.05 + 1
+    // = 34 by the ceiling, (240 - 22) / 3 = 72 by the request cap. The
+    // estimate keeps one whole launch's reservation back; a live launch needs
+    // only its first turn to fit, and paid runs made 31 to 38 launches.
     expect(under.atEstimate).toEqual({
       costPerLaunchUsd: 0.05,
       turnsPerLaunch: 3,
-      launchesByCost: 50,
-      launchesByRequests: 46,
-      launchesThatFit: 44,
-      everyLaunchFits: true,
+      launchesByCost: 34,
+      launchesByRequests: 72,
+      launchesThatFit: 34,
+      everyLaunchFits: false,
     });
     const text = decided.lines.join('\n');
-    expect(text).toContain('could reserve at most $42.1724');
-    expect(text).toContain('every planned launch fits (44).');
+    expect(text).toContain('could reserve at most $77.8568');
+    expect(text).toContain('34 of the 44 planned launches fit.');
 
     // At the old 100-request cap the request cap binds: 26 of 44 fit.
     const old = planLeadDryRun(ws, {
@@ -1225,9 +1277,9 @@ describe('PB-069: the dry run', () => {
       planLeadDryRun(ws, {
         authorization: authorization({ maxRequests: LEAD_RUN_CEILING.maxRequests + 1 }),
       }),
-    ).toThrow(/above the runtime's maximum of 160/);
+    ).toThrow(/above the runtime's maximum of 240/);
     expect(() =>
-      planLeadDryRun(ws, { authorization: authorization({ maxRequests: 160 }) }),
+      planLeadDryRun(ws, { authorization: authorization({ maxRequests: 240 }) }),
     ).not.toThrow();
   });
 

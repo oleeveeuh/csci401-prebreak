@@ -15,7 +15,9 @@ export const ClaudeConfig = z.strictObject({
   defaultModel: ClaudeModel.default('claude-sonnet-5-5'),
   // Role names are checked against runtime permissions before sending a request.
   roleModels: z.record(z.string().min(1), ClaudeModel).default({}),
-  maxInputBytes: z.number().int().positive().max(32_768).default(16_384),
+  // 48 KB: the Lead's launches need room for several tool replies (see
+  // LEAD_RUNTIME); every other caller keeps its own, smaller cap.
+  maxInputBytes: z.number().int().positive().max(49_152).default(16_384),
   // The upper bound fits the largest Sanger synthesis reply (standards.allowed_uses,
   // about 6,900 tokens) with room for thinking, and stays a non-streaming size.
   maxOutputTokens: z.number().int().positive().max(16_384).default(2048),
@@ -24,10 +26,10 @@ export const ClaudeConfig = z.strictObject({
   maxElapsedMs: z.number().int().positive().max(300_000).default(30_000),
   maxRequestCostUsd: z.number().positive().max(1).default(1),
   maxTotalCostUsd: z.number().positive().max(5).default(5),
-  /** PB-072: 160, the request maximum the team set for a full Sanger research
-   * run (22 fields, up to two launches each at about three turns, plus 22
-   * reviews: 154 if every field needs its second launch). */
-  maxRequests: z.number().int().positive().max(160).default(1),
+  /** The request maximum for a full Sanger research run (LEAD_RUN_CEILING):
+   * PB-072 set 160 from an estimate of three turns a launch; measured runs
+   * used more and stopped on requests at half the dollar ceiling, so 240. */
+  maxRequests: z.number().int().positive().max(240).default(1),
 });
 export type ClaudeConfig = z.infer<typeof ClaudeConfig>;
 

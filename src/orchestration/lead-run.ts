@@ -60,6 +60,7 @@ import { ingestResearchBatch, readSavedPacketsAndIngest } from './packet-ingesti
 import { extractWorkspaceDocuments } from '../documents/extraction.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readFieldReading } from '../evidence/finding-rules.js';
+import { Finding } from '../schemas/finding.js';
 import { saveResearchResult } from '../output/research-result.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import {
@@ -365,6 +366,16 @@ function waitingOnDocumentReason(
   );
 }
 
+/**
+ * A limitation status the Lead compiled from a packet (not-found,
+ * unavailable, not-applicable, requires-document). It claims no value, so
+ * there is nothing for verification to verify and it skips the gate.
+ */
+interface StatusFinding {
+  fieldId: string;
+  decision: { finding: Finding } & Record<string, unknown>;
+}
+
 /** A finding the Lead compiled, before the verification gate decides whether it is published. */
 interface CompiledField {
   fieldId: string;
@@ -458,6 +469,7 @@ function compilePreparedInput(
 ): {
   patchId: string;
   compiled: CompiledField[];
+  statusFindings: StatusFinding[];
   uncompiled: UncompiledField[];
   verificationMappings: TypedValueMapping[];
   /** Values computed in code whose evidence item the store does not hold yet. */
@@ -475,7 +487,9 @@ function compilePreparedInput(
   const zone = adoptedZoneCode(workspacePath, state);
   const zoneCode = zone?.code;
   const storedIds = new Set(state.evidence.map((item) => item.evidenceId));
+  const exportable = new Set(state.exportSources.map((source) => source.sourceId));
   const compiled: CompiledField[] = [];
+  const statusFindings: StatusFinding[] = [];
   const uncompiled: UncompiledField[] = [];
   const verificationMappings: TypedValueMapping[] = [];
   const unstoredDerivations: EvidenceItem[] = [];
@@ -501,10 +515,30 @@ function compilePreparedInput(
       (packet.resolutionStatus !== 'evidenced' && packet.resolutionStatus !== 'derived') ||
       packet.value === undefined
     ) {
-      refuse(
-        waitingOnDocumentReason(coverage, fieldId, refusalEntries) ??
-          `the packet's ${packet.resolutionStatus} status is not compiled into the result`,
-      );
+      // A field waiting on a hand-supplied document keeps PB-076's path.
+      const waiting = waitingOnDocumentReason(coverage, fieldId, refusalEntries);
+      if (waiting !== undefined) {
+        refuse(waiting);
+        continue;
+      }
+      const limitation = limitationFinding(fieldId, packet, exportable);
+      if ('refused' in limitation) {
+        refuse(limitation.refused);
+        continue;
+      }
+      statusFindings.push({
+        fieldId,
+        decision: {
+          finding: limitation.finding,
+          evidenceIds: [],
+          packetIds: [packet.packetId],
+          valueMappings: [],
+          rationale:
+            `Compiled from the accepted packet ${packet.packetId}, which recorded ` +
+            `${packet.resolutionStatus}; the status and its notes are the specialist's own, ` +
+            'carried without a value.',
+        },
+      });
       continue;
     }
     const field = getField(fieldId);
@@ -681,6 +715,7 @@ function compilePreparedInput(
   return {
     patchId: `patch-${taskId}`,
     compiled,
+    statusFindings,
     uncompiled,
     verificationMappings,
     unstoredDerivations,
@@ -861,6 +896,71 @@ function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] 
   }
 }
 
+const LIMITATION_STATUSES: ReadonlySet<string> = new Set([
+  'not-found',
+  'unavailable',
+  'not-applicable',
+  'requires-document',
+]);
+
+/**
+ * A limitation finding from a packet that recorded one (not-found,
+ * unavailable, not-applicable, requires-document). The sponsor's format
+ * counts these as answers, so a run that stated them honestly no longer
+ * reports the field as remaining. Everything comes from the packet: its
+ * cited sources (only those with export metadata), its limitations as the
+ * search notes or reason, and, for requires-document, the documents its
+ * open questions name. A packet missing what the status needs (a
+ * not-applicable with no source, a requires-document naming no document)
+ * stays remaining with the reason. `derived` packets are compiled only
+ * where code computes the value (lead-derivations.ts).
+ */
+function limitationFinding(
+  fieldId: string,
+  packet: ResearchPacket,
+  exportable: ReadonlySet<string>,
+): { finding: Finding } | { refused: string } {
+  const status = packet.resolutionStatus;
+  if (!LIMITATION_STATUSES.has(status)) {
+    return { refused: `the packet's ${status} status is not compiled into the result` };
+  }
+  const sourceIds = [
+    ...new Set(packet.sources.map((source) => source.sourceId).filter((id) => exportable.has(id))),
+  ].sort();
+  const notes = [...packet.limitations.inputLimitations, ...packet.limitations.toolLimitations]
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
+  const base = { fieldId, sourceIds, inputFactIds: [], candidates: [], documentTypes: [] };
+  let candidate: Record<string, unknown>;
+  if (status === 'not-found') {
+    candidate = { ...base, status, ...(notes !== '' ? { searchNotes: notes } : {}) };
+  } else if (status === 'requires-document') {
+    const questions = packet.openQuestions.filter(
+      (question) => question.subjectId === undefined || question.subjectId === fieldId,
+    );
+    const documentTypes = [
+      ...new Set(
+        questions.flatMap((question) =>
+          question.requestedDocuments.map((document) => document.trim()).filter((d) => d !== ''),
+        ),
+      ),
+    ];
+    const blockers = questions.map((question) => question.blocker.trim()).join(' ');
+    candidate = { ...base, status, documentTypes, reason: blockers !== '' ? blockers : notes };
+  } else {
+    candidate = { ...base, status, reason: notes };
+  }
+  const parsed = Finding.safeParse(candidate);
+  return parsed.success
+    ? { finding: parsed.data }
+    : {
+        refused:
+          `the packet's ${status} status lacks what the output needs: ` +
+          parsed.error.issues.map((issue) => issue.message).join('; '),
+      };
+}
+
 /**
  * The packet ingestion adopted for a field: its latest attempt. The packets
  * live as files (sha256(fieldId)-attempt.json).
@@ -964,6 +1064,7 @@ function readVerificationRecord(
 function resultSummary(
   taskId: string,
   compiled: number,
+  statuses: number,
   uncompiled: readonly UncompiledField[],
   notCompleted: readonly string[],
   suppliedByHand: readonly { displayName: string; url: string; by: string }[],
@@ -983,6 +1084,12 @@ function resultSummary(
       'its reason, including one left unverifiable because the support review did not run ' +
       '(no reviewer, a failed review call, or the run budget refused it).',
   ];
+  if (statuses > 0) {
+    parts.push(
+      `${statuses} field(s) carry an explicit status the specialist recorded (not found, ` +
+        'unavailable, not applicable, or requires a document), with its sources and notes.',
+    );
+  }
   if (uncompiled.length > 0 || notCompleted.length > 0) {
     parts.push(
       `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
@@ -1293,7 +1400,7 @@ export async function runLeadResearch(
         // A wiring error is not a spent budget (PB-069): no step is counted
         // and the run stops naming the reason.
         throw new LeadRunError(
-          `the run is mis-configured; nothing was sent for this launch and the run stopped: ${configuration
+          `the run is mis-configured and stopped: ${configuration
             .map((issue) => issue.message)
             .join('; ')}`,
           'configuration',
@@ -1411,6 +1518,7 @@ export async function runLeadResearch(
     const compiledRun = compilePreparedInput(workspacePath, options.taskId);
     // The verification gate: only what the final verification verified is
     // published; every other compiled field is held back with its verdict.
+    // Limitation statuses claim no value and are published beside it.
     const gate = gateOnVerification(
       compiledRun.compiled,
       readVerificationRecord(workspacePath, verificationPath),
@@ -1422,7 +1530,10 @@ export async function runLeadResearch(
     );
     const preparedInput = {
       patchId: compiledRun.patchId,
-      decisions: gate.published.map((entry) => entry.decision),
+      decisions: [
+        ...gate.published.map((entry) => entry.decision),
+        ...compiledRun.statusFindings.map((entry) => entry.decision),
+      ],
       uncompiled: [...compiledRun.uncompiled, ...gate.held].sort(
         (a, b) => (order.get(a.fieldId) ?? 0) - (order.get(b.fieldId) ?? 0),
       ),
@@ -1470,7 +1581,12 @@ export async function runLeadResearch(
         taskId: options.taskId,
         summary: resultSummary(
           options.taskId,
-          preparedInput.decisions.length,
+          (preparedInput.decisions as { finding: { status: string } }[]).filter(
+            (decision) => decision.finding.status === 'evidenced',
+          ).length,
+          (preparedInput.decisions as { finding: { status: string } }[]).filter(
+            (decision) => decision.finding.status !== 'evidenced',
+          ).length,
           preparedInput.uncompiled,
           notCompleted,
           suppliedByHand,

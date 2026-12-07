@@ -88,8 +88,12 @@ function parseFeet(rawText: string): NormalizeResult {
   // Match "N ft" / "N feet" (with optional trailing period and surrounding text)
   // Thousands commas belong to the number ("1,200 ft" is 1200, not 200), and
   // a match never starts inside a longer number (code review fix).
+  // Ordinances write "thirty-five (35) feet": the numeral may sit in
+  // parentheses between the spelled-out number and the unit.
   const ftMatch =
-    /(?<![\d,.])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\s*(?:ft\.?|feet\.?)(?![a-z])/i.exec(rawText);
+    /(?<![\d,.])((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)\)?\s*(?:ft\.?|feet\.?)(?![a-z])/i.exec(
+      rawText,
+    );
   if (ftMatch) {
     return {
       kind: 'ok',

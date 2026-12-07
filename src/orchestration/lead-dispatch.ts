@@ -47,10 +47,11 @@ import type { ClaudeModel } from '../harness/claude-config.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
 import type { ResearchRequest } from '../schemas/research-request.js';
+import type { ResearchPacket } from '../schemas/research-packet.js';
 import type { DocumentManifest } from '../schemas/document-manifest.js';
 import type { CapturedSourceRecord } from '../schemas/source-capture.js';
 import { getField } from '../schemas/field-catalog.js';
-import { valueFormatInstructions } from './lead-value-format.js';
+import { hasFieldValueRule, valueFormatInstructions } from './lead-value-format.js';
 import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { DOMAIN_ROLES } from './lead-plan.js';
 import type { LeadState } from './lead-state.js';
@@ -74,6 +75,31 @@ export const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = 
   analyst: ['read'],
 };
 
+/**
+ * Where parcel-level public data usually is when a page does not show it.
+ * The first paid runs ended fields as requires-document after fetching only
+ * a map viewer's empty loading page.
+ */
+const PARCEL_DATA_GUIDANCE =
+  'Your working room is small: every tool reply counts against one ' +
+  'conversation of about 32 KB, so spend it carefully. Search at most twice; ' +
+  'search results are large. Parcel data is often behind a map viewer, and ' +
+  'fetching the viewer returns only its loading page. Find the ArcGIS REST ' +
+  'service behind it instead (a URL containing /rest/services/ and MapServer ' +
+  "or FeatureServer). Read a service's layer list (MapServer?f=json) once and " +
+  'pick the layer by its name and fields: a zoning-district layer has a zone ' +
+  'code field, unlike a county-boundary layer. Query with f=json, ' +
+  'returnGeometry=false, and outFields naming only the fields you need. Find ' +
+  'the parcel by its number (county systems often write an APN without ' +
+  'dashes). To get a point inside the parcel, query it with ' +
+  'returnExtentOnly=true: the reply is its bounding box in a few hundred ' +
+  'bytes. Use the box center as the point, and pass the same spatial ' +
+  'reference (inSR) when you query the other layer with ' +
+  'geometryType=esriGeometryPoint. Never guess coordinates. For flood zones, ' +
+  "FEMA's National Flood Hazard Layer is an ArcGIS REST service. Ordinances " +
+  'are often published per chapter or article; fetch the chapter that holds ' +
+  'the district standards. Use parallel tool calls when they are independent.';
+
 /** The system prompt per specialist role: the agent's own instructions,
  * not a demonstration placeholder. */
 export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
@@ -87,7 +113,8 @@ export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
     'question is unanswered, say so with the honest resolution status. A ' +
     'site that refuses a fetch (a 403 or a blocked download) is never ' +
     "worked around — no pretending to be a browser, no ignoring a site's " +
-    'access rules; report the honest status instead.',
+    'access rules; report the honest status instead. ' +
+    PARCEL_DATA_GUIDANCE,
   'document-scout':
     'You are the document research scout. You answer parcel, ownership, ' +
     'assessment, transfer, title, and history questions from the task ' +
@@ -97,7 +124,8 @@ export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
     'when the question is unanswered, say so with the honest resolution ' +
     'status. A site that refuses a fetch (a 403 or a blocked download) is ' +
     'never worked around — no pretending to be a browser, no ignoring a ' +
-    "site's access rules; report the honest status instead.",
+    "site's access rules; report the honest status instead. " +
+    PARCEL_DATA_GUIDANCE,
   analyst:
     'You are the research analyst. You synthesize one field from the task ' +
     'workspace with `read` and from evidence already gathered there. State ' +
@@ -268,10 +296,10 @@ export const LEAD_STAMPED_FIELDS = [
  */
 export const PACKET_TEMPLATE_INSTRUCTIONS = [
   'Reply with ONE JSON object: the template below, filled in (a ```json fence is fine). The ' +
-    'Lead adds packetVersion, packetId, task, catalogRowId, usage, and producedAt itself; leave ' +
-    'them out.',
+    'Lead adds packetVersion, packetId, task, catalogRowId, usage, producedAt, and ' +
+    'supportingPassages (from your facts) itself; leave them out.',
   'Template: {"resolutionStatus":"not-researched","proposedFacts":[],"sources":[],' +
-    '"supportingPassages":[],"authoritiesSearched":[],"openQuestions":[],' +
+    '"authoritiesSearched":[],"openQuestions":[],' +
     '"limitations":{"toolLimitations":[],"inputLimitations":[]}}',
   'resolutionStatus is one of evidenced, derived, conflicting, not-found, unavailable, ' +
     'not-applicable, requires-document, not-researched. evidenced needs "value" (add it), at ' +
@@ -280,8 +308,8 @@ export const PACKET_TEMPLATE_INSTRUCTIONS = [
     'carries no facts.',
   'proposedFacts item: {"factId":"fact-1","value":"…","supportingPassage":"…",' +
     '"supportingLocator":"…","sourceId":"…","claimType":"document-extract",' +
-    '"derivation":"source-extracted-value"}. supportingPassages item: {"factId":"fact-1",' +
-    '"sourceId":"…","passage":"…","locator":"…"}. authoritiesSearched item: {"name":"…",' +
+    '"derivation":"source-extracted-value"}. sources item: the sourceId string of a page you ' +
+    'fetched ("…"); the Lead adds its record. authoritiesSearched item: {"name":"…",' +
     '"authority":"municipal-code|agency-database|primary-document|statute|regulation|' +
     'secondary-source","query":"…","found":true}. openQuestions item: {"questionId":"q-1",' +
     '"question":"…","blocker":"…","requestedDocuments":["…"]}. conflicting also needs ' +
@@ -295,7 +323,8 @@ export const REQUEST_DOCUMENT_INSTRUCTIONS =
   '`read` at its storedPath (a PDF by page: pass page, or find). To cite one, copy its "source" ' +
   "object into the packet's sources unchanged; supportingLocator is locatorPrefix followed by " +
   'locatorForm ("page:<n>" for a PDF, "line:<n>" otherwise), and supportingPassage is words ' +
-  'copied exactly from one line of that page or file. Never cite a document you did not read.';
+  'copied exactly from one line of that file, or for a PDF from that page (it may run across ' +
+  'consecutive lines of the page, joined with one space). Never cite a document you did not read.';
 
 /** The task-text section for the request's documents (bounded). */
 export function requestDocumentSection(briefs: readonly RequestDocumentBrief[]): string {
@@ -426,7 +455,7 @@ export function agentTaskContext(
 /** The per-field task text: the field, the subject, the jurisdictions, the
  * request's documents and how to cite them, and the reply template. */
 export function realAgentTask(
-  state: Pick<LeadState, 'taskId'>,
+  state: Pick<LeadState, 'taskId'> & Partial<Pick<LeadState, 'packets'>>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId'>,
   context: AgentTaskContext = {},
@@ -438,14 +467,131 @@ export function realAgentTask(
     `Research one site-dossier field for task ${state.taskId}.`,
     `Field: ${field}.` + (label !== undefined ? ` (${clip(label, 200)})` : ''),
     ...(context.request !== undefined ? [subjectBlock(context.request)] : []),
+    ...earlierFindingLines(state.packets ?? [], field),
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
     requestDocumentSection(context.requestDocuments ?? []),
+    ...(plan.availableDocumentIds.length > 0
+      ? []
+      : [
+          'No documents are readable in this workspace. If you have web_search and web_fetch, ' +
+            'find and fetch public sources for this field before you reply; the subject above ' +
+            'is a lead, not a source.',
+        ]),
+    // Run 6 lost six fields to launches that answered in one turn with no
+    // tool call: "Reply with only one JSON object" read as "answer now".
+    'First research with your tools. When you are done, your final message is the JSON object ' +
+      'below.',
     PACKET_TEMPLATE_INSTRUCTIONS,
-    'Use resolutionStatus "not-researched" if you did no research, and the honest status ' +
-      'otherwise. Do not invent sources or values.',
+    'Use resolutionStatus "not-researched" only if your tools were missing or failed, and the ' +
+      'honest status otherwise. Do not invent sources or values.',
     valueFormatInstructions(field, catalogField?.valueKind === 'list'),
+    ...fieldValueLines(field),
     CITATION_INSTRUCTIONS,
   ].join('\n');
+}
+
+/** How to write value for each value kind, so code can type and verify it.
+ * A packet's value is a string (research-packet.ts), so a list is a JSON
+ * array written as one string. */
+const VALUE_RULES: Readonly<Record<string, string>> = {
+  number:
+    'value is the number alone, digits only, as the passage gives it (for example "20"), ' +
+    "with no unit or words; give the unit in the fact's normalizedValue " +
+    '{"numeric":20,"unit":"feet"}.',
+  list:
+    'value is a JSON array of strings written as one string (for example ' +
+    JSON.stringify(JSON.stringify(['Crop production', 'Single-family dwelling'])) +
+    '); every item is copied from a cited passage.',
+  text:
+    'value is the text exactly as the cited passage writes it, with nothing added. From a ' +
+    'map-service reply, value is the attribute value alone (for example X from ' +
+    '"FLD_ZONE":"X"), never the key or quotes.',
+  boolean: 'value is "true" or "false".',
+  date: 'value is the date as YYYY-MM-DD.',
+};
+
+const CAVEATS_RULE =
+  'Put caveats and scope notes (for example, which parcels you checked) in ' +
+  'limitations.inputLimitations, never in value.';
+
+/**
+ * The field's value kind and how to write its value, beyond the
+ * value-format rules (lead-value-format.ts). The first full paid run lost
+ * answers that were right because value carried commentary ("80.0 acres
+ * (LOT_AREA, ...)") that code cannot type or find in the passage.
+ */
+function fieldValueLines(field: string): string[] {
+  const entry = getField(field);
+  if (entry === undefined) return [];
+  // The standards normalizer types these fields only from a number with its
+  // unit, and verification needs the packet's value inside a fact's value
+  // and the fact's value inside its passage. Copying the number and unit as
+  // the ordinance writes them ("(35) feet" from "thirty-five (35) feet")
+  // satisfies all three; bare "35" (run 3) did not type, and "35 feet" with
+  // a fact of "35" (run 4) typed but did not verify.
+  if (FEET_FIELDS.has(field)) {
+    return [
+      `Value kind: ${entry.valueKind}. value is the number and its unit copied exactly from ` +
+        'the passage, with nothing else (for example "(35) feet" from "thirty-five (35) feet", ' +
+        'or "35 ft." from "35 ft."). ' +
+        "The packet's value is the same string as one proposed fact's value, and that fact's " +
+        'supportingPassage contains it; that fact (not the packet) carries normalizedValue ' +
+        '{"numeric":35,"unit":"feet"}. ' +
+        CAVEATS_RULE,
+    ];
+  }
+  // A number field with its own value-format rule (a value code computes or
+  // converts) follows that rule alone.
+  if (entry.valueKind === 'number' && hasFieldValueRule(field)) return [CAVEATS_RULE];
+  return [
+    `Value kind: ${entry.valueKind}. ${VALUE_RULES[entry.valueKind] ?? VALUE_RULES['text']!} ` +
+      (entry.valueKind === 'list'
+        ? "Give each item its own proposed fact: the fact's value is the item, and its " +
+          'supportingPassage contains it. '
+        : "The packet's value is the same string as one proposed fact's value, and that " +
+          "fact's supportingPassage contains it. ") +
+      CAVEATS_RULE,
+  ];
+}
+const FEET_FIELDS: ReadonlySet<string> = new Set([
+  'standards.front_setback',
+  'standards.side_setback',
+  'standards.rear_setback',
+  'standards.max_height',
+]);
+const EARLIER_FINDINGS_MAX_CHARS = 2000;
+
+/**
+ * What other specialists already found in this run, as leads: a setback
+ * depends on the zone another field found, and a flood query needs the
+ * parcel another field located. Each field is still cited from the
+ * specialist's own sources.
+ */
+function earlierFindingLines(
+  packets: readonly { packet: ResearchPacket }[],
+  field: string,
+): string[] {
+  const latest = new Map<string, ResearchPacket>();
+  for (const { packet } of packets) {
+    const id = packet.catalogRowId;
+    if (id === undefined || id === field || packet.value === undefined) continue;
+    if (packet.resolutionStatus !== 'evidenced' && packet.resolutionStatus !== 'derived') continue;
+    latest.set(id, packet);
+  }
+  if (latest.size === 0) return [];
+  const lines = [
+    'Found earlier in this run by other specialists. These are leads, not evidence: confirm ' +
+      'anything you use from a source you fetch, and cite that source.',
+  ];
+  let used = lines[0]!.length;
+  for (const [id, packet] of latest) {
+    const url = packet.sources.find((source) => source.url !== undefined)?.url;
+    const line = `- ${id} = ${packet.value!.slice(0, 200)}${url !== undefined ? ` (from ${url})` : ''}`;
+    if (used + line.length > EARLIER_FINDINGS_MAX_CHARS) break;
+    lines.push(line);
+    used += line.length;
+  }
+  return lines;
 }
 
 /**
@@ -455,15 +601,17 @@ export function realAgentTask(
  * PDF's page is cited by the reply's `pdf.locator` (PB-071).
  */
 export const CITATION_INSTRUCTIONS =
-  'To cite a page you fetched: copy captured.cite.source from the web_fetch reply into the ' +
-  "packet's sources unchanged. For each fact: sourceId is that source's sourceId; " +
+  'To cite a page you fetched: list captured.cite.source.sourceId from the web_fetch reply in ' +
+  "the packet's sources (the Lead adds the full record). For each fact: sourceId is that " +
+  "source's sourceId; " +
   'supportingLocator is captured.cite.locatorPrefix followed by "line:<n>", where <n> is the ' +
   'line number shown before the TAB in the tool text; supportingPassage is words copied exactly ' +
   'from that one line, without the number and TAB; value appears inside supportingPassage; ' +
-  'claimType "document-extract"; derivation "source-extracted-value". Repeat the passage in ' +
-  'supportingPassages with the same factId, sourceId, and locator. For a PDF, supportingLocator ' +
+  'claimType "document-extract"; derivation "source-extracted-value". For a PDF, supportingLocator ' +
   'is locatorPrefix followed by pdf.locator ("page:<n>") of the page the text came from, and the ' +
-  'passage is copied from one line of that page. Never cite a page you did not fetch.';
+  'passage is copied from that page: it may run across consecutive lines of the page, joined ' +
+  'with one space, so a sentence or table row split over lines is quoted whole. Never cite a ' +
+  'page you did not fetch.';
 
 // ─── Reading a reply as a packet ────────────────────────────────────────────
 
@@ -609,6 +757,11 @@ export function isConfigurationRefusal(cause: unknown): boolean {
   return cause instanceof DelegationRejectedError && cause.result === undefined;
 }
 
+/** A launch the provider refused for its credentials (HTTP 401 or 403). */
+export function isCredentialFailure(cause: unknown): boolean {
+  return cause instanceof HarnessRuntimeError && cause.kind === 'credential-missing';
+}
+
 /** Bytes a turn adds beyond the tool replies themselves: the assistant's
  * tool_use and thinking blocks and the tool_result wrappers. An estimate;
  * the adapter still refuses a conversation that overflows. */
@@ -637,7 +790,7 @@ export interface AgentDispatchOptions {
 
 /** The launch request one step makes (also printed by the dry run). */
 export function agentLaunchRequest(
-  state: Pick<LeadState, 'taskId'>,
+  state: Pick<LeadState, 'taskId'> & Partial<Pick<LeadState, 'packets'>>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId' | 'role'>,
   limits: SubagentLimits,
@@ -751,6 +904,16 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
     } catch (cause) {
       const sent = budget !== undefined && budget.requests > before;
       budget?.noteLaunch(sent);
+      // A refused key fails every later launch the same way, so the run
+      // stops on the first one instead of spending a launch per field.
+      if (isCredentialFailure(cause)) {
+        throw new LeadConfigurationError(
+          `the ${step.role} launch for ${step.fieldId} was refused because the API key was not accepted; check ANTHROPIC_API_KEY`,
+          step.role,
+          step.fieldId,
+          cause,
+        );
+      }
       if (!sent && isConfigurationRefusal(cause)) {
         const detail = cause instanceof Error ? cause.message : String(cause);
         throw new LeadConfigurationError(
