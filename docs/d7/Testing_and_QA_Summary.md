@@ -11,7 +11,9 @@ requests. Continuous integration on GitHub Actions runs these tests on every
 push and pull request, together with typecheck, lint, format, build, and a
 check of the installed harness. Above that, the whole pipeline was run end to
 end on a real property (the Sanger case) and scored against a professional
-consultant's report. Last, the team did a full code review of the codebase.
+consultant's report, and on December 6 the Lead command made its first paid
+runs on the same property (section 3.5). Last, the team did a full code
+review of the codebase.
 Each finding was reproduced, fixed in its own pull request (#114 to #130), and
 for most of them checked with mutation tests, where we deliberately break the
 fixed rule and confirm a test fails.
@@ -133,8 +135,40 @@ Success criteria from D5 section 19.5, as checked in D6 section 18:
 
 At D6 the paid live run was ready but not yet made. It is capped at about
 $2.24 against a $5 ceiling (8 synthesis requests plus 12 review requests).
+The cost criterion is now met by the PB-068 Lead runs (section 3.5): every
+run stayed within its $5 ceiling, and the best cost $2.18.
 
-### 3.5 Code review
+### 3.5 Paid Lead runs (PB-068)
+
+On December 6 the Workspace Lead (`lead:run`) researched the Sanger site
+request (`examples/lead/sanger-site-no-documents/`: 22 site fields, no
+documents supplied) with Claude Sonnet 5.5 and live `web_search` and
+`web_fetch`, under a $5 authorization (160 requests at first, 240 from run
+6). Each run was scored
+with PB-075 (`scripts/score-lead-run.mjs`) against the consultant-report
+reference. Ten full runs were made; each one exposed a different failure,
+which was fixed (with a test) before the next. The fixes are on the branch
+`fix/lead-reply-packet`, not yet merged; the per-run table is in
+`docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
+
+| Measure                                     |  Run 8 (best) | Run 9 (same code) |
+| ------------------------------------------- | ------------: | ----------------: |
+| Fields answered (a value or a status)       |      21 of 22 |          19 of 22 |
+| Values agreeing with the reference          |      12 of 14 |          11 of 14 |
+| Verified and correct                        |             7 |                 7 |
+| Launches / model requests (support reviews) | 28 / 124 (11) |     28 / 119 (12) |
+| Measured cost                               |         $2.18 |             $2.02 |
+
+- Every value cites a source captured during the run, and the output passes
+  the sponsor's schema.
+- No reply in a full run after the first fix was rejected for its JSON
+  format.
+- The two disagreements in run 8 are scope (the planning agency named at the
+  division level) and the allowed-uses list against the report's single use.
+- Runs 8 and 9 got different fields right on the same code, so a single paid
+  run is not a stable measure.
+
+### 3.6 Code review
 
 After the main features were in, the team ran a sectioned code review of the
 whole codebase. Each finding was reproduced, fixed in its own pull request
@@ -241,6 +275,10 @@ ones that affect testing and results:
   - An interrupted live run is not resumed; it needs a new authorization.
   - The live audit was not run at D6, because it needs the live run with the
     support reviewer.
+- **From the PB-068 paid Lead runs:** results vary from run to run on the
+  same code; `parcel.county` comes back not-found and `standards.rear_setback`
+  stays derived (see `docs/d7/Backlog_Known_Issues_Roadmap.md`, known issues
+  13 and 14).
   - Gaps in public data: ownership is not online, the General Plan is PDF
     maps only, and there is no County Williamson Act field.
 

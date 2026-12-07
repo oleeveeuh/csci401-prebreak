@@ -10,6 +10,7 @@ deliverable write-ups in `docs/` describe them in full.
 
 | Version | Deliverable               | Dates                   | Write-up                            |
 | ------- | ------------------------- | ----------------------- | ----------------------------------- |
+| 1.0.1   | PB-068: paid Lead runs    | 2026-12-06              | `docs/d7/` (Backlog §3a)            |
 | 1.0.0   | D7: handoff               | 2026-11-17 – 2026-12-05 | `docs/d7/`                          |
 | 0.6.0   | D6: Sanger evaluation run | 2026-11-02 – 2026-11-16 | `docs/deliverable-6.md`             |
 | 0.5.0   | D5: research layer        | 2026-10-20 – 2026-11-02 | `docs/deliverable-5.md`             |
@@ -18,7 +19,49 @@ deliverable write-ups in `docs/` describe them in full.
 
 ---
 
-## 1.0.0: D7 handoff (2026-12-05)
+## 1.0.1: PB-068, the first paid Lead runs (2026-12-06)
+
+Not yet tagged: the code is on the branch `fix/lead-reply-packet` (13
+commits, up to `8fefa28`) until it is merged. Ten paid full runs on the
+Sanger site request (22 fields, no documents supplied) found what blocked a
+real run, one cause at a time. Run 8 answered 21 of 22 fields, 12 of the 14
+values agree with the reference and 7 are verified, for $2.18. Results are
+in `docs/d7/Backlog_Known_Issues_Roadmap.md` section 3a.
+
+### Added
+
+- **Statuses as findings.** A specialist's `not-found`, `unavailable`,
+  `not-applicable`, or `requires-document` status is saved as a finding with
+  its sources and notes, instead of leaving the field remaining.
+- **Earlier findings as leads.** Later specialists get the fields already
+  found (the zone, the parcel) as leads to check, not as sources.
+
+### Changed
+
+- **Request cap 240.** The run cap and the adapter's maximum rose from 160
+  to 240 requests: run 5 stopped at 160 with fields unresearched at half its
+  dollar ceiling. The $5 ceiling is unchanged.
+- **Launch limits.** 7 turns, 12 tool calls, and 210,000 tokens a launch
+  (were 5, 8, and 100,000), and 49,152 input bytes a turn (was 32,768), so a
+  specialist can read a map-service reply or an ordinance and still reply.
+- **Task text.** Specialists are told which parcel to research, to research
+  with their tools before replying, how to write a value code can type
+  (setbacks copied with their unit, a map-service value alone), and that the
+  property input is a lead, not a source.
+- **Retries.** With no documents, a retry goes to a role with web tools.
+
+### Fixed
+
+- Specialist replies are parsed leniently, and the Lead fills the packet's
+  identity, task, and usage.
+- `supportingPassages` are built from the facts in code, so a copied
+  locator can no longer break provenance.
+- "thirty-five (35) feet" types as 35 feet.
+- A refused API key (401 or 403) stops the run after one launch, with the
+  attempt undone, instead of failing every launch.
+- A packet may cite a page captured in the same run by its source id alone.
+- The Lead's `web_fetch` cap is 16 MiB, so a 2 MB county ordinance chapter
+  is no longer refused.
 
 The Workspace Lead now runs the research itself on Claude with real tools,
 the whole system went through a code review, and every finding was fixed.

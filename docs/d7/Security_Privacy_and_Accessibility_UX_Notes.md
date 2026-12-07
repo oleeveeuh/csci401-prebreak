@@ -121,7 +121,7 @@ stops when the money or request count runs out.
   (`docs/execution-budget.md`, enforced by `BudgetController` in
   `src/orchestration/budget-controller.ts`).
 - **Authorization file.** A live `lead:run` needs an authorization
-  file: `ceilingUsd` (at most $5), `maxRequests` (at most 160), who authorized
+  file: `ceilingUsd` (at most $5), `maxRequests` (at most 240; 160 before PB-068), who authorized
   it, and the date. It is valid only on its own date
   (`docs/workspace-lead.md`, "The authorization").
 - **Reservations.** Before each request is sent, its estimated cost is
@@ -129,8 +129,8 @@ stops when the money or request count runs out.
   After the reply, the reservation is replaced by the measured cost. If the
   provider reports no usage, the reservation is kept. Unknown usage is never
   counted as zero (`docs/claude-integration.md`, "Cost control" and "Run
-  budget"). Each launch has its own caps: 5 turns, 8 tool calls, $0.50, and
-  120 s.
+  budget"). Each launch has its own caps: 7 turns, 12 tool calls, $0.50, and
+  120 s (5 turns and 8 tool calls before PB-068).
 - **One drive per workspace.** `lead:run` writes an attempt marker
   (`research/lead-attempt.json`) before it starts. If the marker already
   exists, the run is refused (`writeAttemptMarker` in

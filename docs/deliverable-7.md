@@ -27,7 +27,27 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 | 7   | Backlog_Known_Issues_Roadmap.pdf            | What is done and not done; known issues; prioritized next steps                                                                      | Rishi | Done   | [PDF](d7/pdf/Backlog_Known_Issues_Roadmap.pdf) · [source](d7/Backlog_Known_Issues_Roadmap.md)                                     |
 | 8   | ChangeLog_and_Version_History.md            | Version history D3–D7; final release tagged `v1.0.0-d7`                                                                              | Rishi | Done   | [Markdown](d7/ChangeLog_and_Version_History.md) · [release](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7) |
 
-## Existing material to draw on
+## Paid Lead run results (PB-068, December 6)
+
+The Lead command (`lead:run`) made its first paid runs on the Sanger site
+request (`examples/lead/sanger-site-no-documents/`: 22 site fields, no
+documents supplied). **Run 8 is the result to report:**
+
+- 21 of 22 fields answered from public sources the Lead found itself: 14
+  with a value and 7 with an explicit status (`not-found`,
+  `not-applicable`, or `requires-document`), each with its sources and notes.
+- 12 of the 14 values agree with the consultant-report reference, and 7 are
+  verified and correct.
+- $2.18 measured cost, within the $5 / 240-request authorization (28
+  launches, 124 model requests, 91 tool calls).
+- Run 9, on the same code, answered 19 of 22 with 11 of 14 agreeing:
+  results vary from run to run.
+
+The fixes are on the branch `fix/lead-reply-packet` (up to `8fefa28`), not
+yet merged. Rows 5, 7, and 8 were updated with these results: the QA summary
+section 3.5, the backlog's section 3a (every run, its cost, and what it
+showed), and the changelog's 1.0.1 entry. Their PDFs still need to be
+re-exported.
 
 Most of rows 1–4 can be assembled from docs already in the repo:
 
@@ -41,4 +61,5 @@ Most of rows 1–4 can be assembled from docs already in the repo:
 - [ ] Rows 1–4 are done and linked.
 - [ ] Everyone has checked their owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2. Some were taken from PR authors.
 - [ ] Every PDF opens and its file name matches the table.
+- [ ] The PDFs for rows 5–7 are re-exported after the PB-068 updates.
 - [ ] If any document changes after the `v1.0.0-d7` tag, re-tag the final commit or add a `v1.0.1-d7` entry to the changelog.
