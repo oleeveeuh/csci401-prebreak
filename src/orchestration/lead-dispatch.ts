@@ -190,8 +190,9 @@ export interface AgentDispatchOptions {
   runBudget?: LeadRunBudget;
   /** The model the runtime uses (for the first-turn reservation). */
   model?: ClaudeModel;
-  /** Kept back from research for the final support review. */
-  holdback?: { requests: number; costUsd: number };
+  /** Kept back from research for the final support review: requests,
+   * dollars, and time (elapsedMs, absent = none). */
+  holdback?: { requests: number; costUsd: number; elapsedMs?: number };
   /** The tools' shared reply allowance, reset before every launch. */
   replyAllowance?: ReplyAllowance;
   /** The refusal recorder, told which launch each fetch belongs to
@@ -269,7 +270,7 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
       const sized = launchLimits({
         costUsd: remaining.maxEstimatedCostUsd - holdback.costUsd,
         requests: budget.requestsLeft() - holdback.requests,
-        elapsedMs: Math.min(maxElapsedMs, remaining.maxElapsedMs),
+        elapsedMs: Math.min(maxElapsedMs, remaining.maxElapsedMs) - (holdback.elapsedMs ?? 0),
         firstTurnUsd: turnReserveUsd(model, baseBytes, LEAD_LAUNCH.maxOutputTokens),
       });
       if (sized === undefined) {

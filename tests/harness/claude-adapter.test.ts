@@ -94,10 +94,11 @@ describe('Claude text-only adapter (all HTTP is faked)', () => {
     const body = JSON.parse(String(fetch.mock.calls[0]![1]?.body)) as Record<string, unknown>;
     expect(body).toMatchObject({ max_tokens: 16_384, output_config: { effort: 'low' } });
   });
-  it('bounds maxOutputTokens at 16,384 and maxElapsedMs at 120 seconds', () => {
+  it('bounds maxOutputTokens at 16,384 and maxElapsedMs at 300 seconds', () => {
     expect(ClaudeConfig.parse({ maxOutputTokens: 16_384 }).maxOutputTokens).toBe(16_384);
     expect(() => ClaudeConfig.parse({ maxOutputTokens: 16_385 })).toThrow();
-    expect(() => ClaudeConfig.parse({ maxElapsedMs: 120_001 })).toThrow();
+    expect(ClaudeConfig.parse({ maxElapsedMs: 300_000 }).maxElapsedMs).toBe(300_000);
+    expect(() => ClaudeConfig.parse({ maxElapsedMs: 300_001 })).toThrow();
   });
   it('supports per-role model selection and clamps output to the runtime ceiling', async () => {
     const fetch = fakeFetch(message({ model: 'claude-haiku-5-5' }));

@@ -134,7 +134,7 @@ and its usage extraction is untested against a model.
   must be raised deliberately. The Lead command (PB-069,
   `src/orchestration/lead-command.ts`) raises them the way the evaluation
   runner does: request cap and cost ceiling from the authorization, 4,096
-  output tokens per turn, 120 seconds, and 32,768 input bytes from
+  output tokens per turn, 300 seconds, and 32,768 input bytes from
   `LEAD_RUNTIME` in `src/orchestration/lead-launch-limits.ts`, and its
   launches carry every loop bound from `LEAD_LAUNCH` there.
 - The run budget the adapter records into is the caller's. In the Lead
@@ -184,7 +184,8 @@ own research command (`npm run lead:run`) runs on it since PB-069; see
 Defaults: one request, 2,048 output tokens, 30 seconds, $1 maximum estimated
 request cost, and $5 maximum cumulative estimated cost. All are validated and
 can be lowered; allowed upper bounds are explicit in `ClaudeConfig` (16,384
-output tokens and 120 seconds at most). Every request sends
+output tokens and 300 seconds at most; 300 since a Lead launch of five
+4,096-token turns plus a retried 429/529 did not fit 120). Every request sends
 `output_config: { effort: "low" }`: omitted, the model thinks at effort `high`,
 and thinking tokens count toward `max_tokens`. The cache counts and
 `server_tool_use` in the reported usage may be `null`; `null` counts as none.
