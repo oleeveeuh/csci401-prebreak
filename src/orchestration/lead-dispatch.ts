@@ -38,6 +38,7 @@ import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
 import { ResolutionStatus } from '../schemas/evidence.js';
 import type { ResearchRequest } from '../schemas/research-request.js';
+import type { ResearchPacket } from '../schemas/research-packet.js';
 import type { LeadState } from './lead-state.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import type { ReplyAllowance } from '../tools/text-window.js';
@@ -144,7 +145,7 @@ export function packetTaskId(taskId: string, fieldId: string): string {
 }
 
 export function realAgentTask(
-  state: Pick<LeadState, 'taskId' | 'request'>,
+  state: Pick<LeadState, 'taskId' | 'request'> & Partial<Pick<LeadState, 'packets'>>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId'>,
 ): string {
@@ -153,6 +154,7 @@ export function realAgentTask(
     `Research one site-dossier field for task ${state.taskId}.`,
     `Field: ${field}.`,
     ...propertyLines(state.request),
+    ...earlierFindingLines(state.packets ?? [], field),
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
     `Readable documents: ${plan.availableDocumentIds.length > 0 ? plan.availableDocumentIds.join(', ') : 'none'}.`,
     'Reply with only one JSON object: no prose before or after it and no code fence. The Lead ' +
@@ -169,6 +171,40 @@ export function realAgentTask(
 
 const RESOLUTION_STATUSES = ResolutionStatus.options;
 const PROPERTY_CONTEXT_MAX_CHARS = 4000;
+const EARLIER_FINDINGS_MAX_CHARS = 2000;
+
+/**
+ * What other specialists already found in this run, as leads: a setback
+ * depends on the zone another field found, and a flood query needs the
+ * parcel another field located. Each field is still cited from the
+ * specialist's own sources.
+ */
+function earlierFindingLines(
+  packets: readonly { packet: ResearchPacket }[],
+  field: string,
+): string[] {
+  const latest = new Map<string, ResearchPacket>();
+  for (const { packet } of packets) {
+    const id = packet.catalogRowId;
+    if (id === undefined || id === field || packet.value === undefined) continue;
+    if (packet.resolutionStatus !== 'evidenced' && packet.resolutionStatus !== 'derived') continue;
+    latest.set(id, packet);
+  }
+  if (latest.size === 0) return [];
+  const lines = [
+    'Found earlier in this run by other specialists. These are leads, not evidence: confirm ' +
+      'anything you use from a source you fetch, and cite that source.',
+  ];
+  let used = lines[0]!.length;
+  for (const [id, packet] of latest) {
+    const url = packet.sources.find((source) => source.url !== undefined)?.url;
+    const line = `- ${id} = ${packet.value!.slice(0, 200)}${url !== undefined ? ` (from ${url})` : ''}`;
+    if (used + line.length > EARLIER_FINDINGS_MAX_CHARS) break;
+    lines.push(line);
+    used += line.length;
+  }
+  return lines;
+}
 
 /**
  * Which property the field is about: the request's subject and project
@@ -308,7 +344,7 @@ export interface AgentDispatchOptions {
 
 /** The launch request one step makes (also printed by the dry run). */
 export function agentLaunchRequest(
-  state: Pick<LeadState, 'taskId' | 'request'>,
+  state: Pick<LeadState, 'taskId' | 'request'> & Partial<Pick<LeadState, 'packets'>>,
   plan: Pick<LeadPlan, 'jurisdictions' | 'availableDocumentIds'>,
   step: Pick<LeadStep, 'fieldId' | 'role'>,
   limits: SubagentLimits,

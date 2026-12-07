@@ -1511,6 +1511,36 @@ describe('the specialist task text', () => {
     { fieldId: 'parcel.county' },
   );
 
+  it('passes earlier findings of other fields as leads, and never the field itself', () => {
+    const packet = (field: string, status: string, value?: string) => ({
+      packet: {
+        catalogRowId: field,
+        resolutionStatus: status,
+        ...(value !== undefined ? { value } : {}),
+        sources: [{ sourceId: 's1', url: 'https://gis.example/zoning/query' }],
+      },
+    });
+    const withEarlier = realAgentTask(
+      {
+        taskId: 'task-1',
+        request,
+        packets: [
+          packet('land_use.base_zoning_code', 'evidenced', 'AE20'),
+          packet('physical.flood_zone', 'not-found'),
+          packet('parcel.county', 'evidenced', 'Fresno'),
+        ] as unknown as NonNullable<Parameters<typeof realAgentTask>[0]['packets']>,
+      },
+      { jurisdictions: ['County of Example'], availableDocumentIds: [] },
+      { fieldId: 'parcel.county' },
+    );
+    expect(withEarlier).toContain(
+      '- land_use.base_zoning_code = AE20 (from https://gis.example/zoning/query)',
+    );
+    expect(withEarlier).not.toContain('physical.flood_zone =');
+    expect(withEarlier).not.toContain('parcel.county = Fresno');
+    expect(task).not.toContain('Found earlier in this run');
+  });
+
   it('names the property the field is about', () => {
     expect(task).toContain('"apn":"332-100-04"');
     expect(task).toContain('Objective: Research the site.');
