@@ -36,6 +36,7 @@ import {
 } from '../schemas/run-scoring.js';
 import {
   parseClaimVerificationRecord,
+  setAsideCandidates,
   type ClaimVerdict,
   type ClaimVerificationRecord,
 } from '../schemas/verification.js';
@@ -297,20 +298,57 @@ function accuracyOf(
   return status === ref.outcome ? 'agree' : 'disagree';
 }
 
-/** PB-038 verdicts for one field's evidence from one source. */
+/**
+ * Evidence the verification set aside with a superseded packet: a packet
+ * the record names superseded (a Lead retry replaced it) and its facts'
+ * evidence, by the rule verification applied (PB-038's
+ * `setAsideSuperseded`): only while another packet for the field remains.
+ * That evidence was never verified, and the adopted packet does not rest
+ * on it, so it does not count toward the field's support.
+ */
+function supersededEvidenceIds(
+  state: EvidenceState,
+  verification: ClaimVerificationRecord,
+): Set<string> {
+  const named = new Set(verification.supersededPacketIds ?? []);
+  const ids = new Set<string>();
+  if (named.size === 0) return ids;
+  for (const fieldId of new Set(state.packets.map((p) => p.catalogRowId))) {
+    if (fieldId === undefined) continue;
+    const forField = state.packets.filter((p) => p.catalogRowId === fieldId);
+    const setAside = forField.filter((p) => named.has(p.packetId));
+    if (setAside.length === 0 || setAside.length === forField.length) continue;
+    const facts = new Set(setAside.flatMap((p) => p.proposedFacts.map((f) => f.factId)));
+    for (const e of state.evidence)
+      if (e.subjectId === fieldId && facts.has(e.fact.factId)) ids.add(e.evidenceId);
+  }
+  return ids;
+}
+
+/** PB-038 verdicts for one field's evidence from one source, leaving out
+ * evidence set aside with a superseded packet. */
 function verdictsFor(
   fieldId: string,
   sourceId: string,
   state: EvidenceState,
   verdicts: ReadonlyMap<string, ClaimVerdict>,
+  setAside: ReadonlySet<string>,
 ): ClaimVerdict[] {
   return state.evidence
-    .filter((e) => e.subjectId === fieldId && e.fact.sourceId === sourceId)
+    .filter(
+      (e) => e.subjectId === fieldId && e.fact.sourceId === sourceId && !setAside.has(e.evidenceId),
+    )
     .map((e) => verdicts.get(e.evidenceId) ?? 'unverifiable');
 }
 
+/**
+ * A field's support from its cited evidence's verdicts: the worst verdict
+ * wins over `verified`, so one contradicted or unsupported claim is not
+ * hidden by another that verified. `unverifiable` is the absence of a
+ * check, not a finding against the value, so `verified` outranks it.
+ */
 function supportOf(all: ClaimVerdict[]): ClaimVerdict {
-  for (const v of ['verified', 'contradicted', 'unsupported'] as const)
+  for (const v of ['contradicted', 'unsupported', 'verified'] as const)
     if (all.includes(v)) return v;
   return 'unverifiable';
 }
@@ -388,11 +426,20 @@ export function scoreRun(input: ScoreRunInput): RunScorecard {
   const requested = new Set(input.requestedFieldIds);
   const refs = new Map(reference.entries.map((e) => [e.fieldId, e]));
   const verdicts = new Map<string, ClaimVerdict>();
-  for (const s of input.verification?.subjects ?? [])
-    for (const c of s.candidates) if (c.evidenceId) verdicts.set(c.evidenceId, c.verdict);
+  // A candidate that does not set its subject's verdict (a quotation that
+  // states no value, or an unverified request basis beside a verified fact)
+  // does not set the field's support either.
+  for (const s of input.verification?.subjects ?? []) {
+    const aside = setAsideCandidates(s);
+    for (const c of s.candidates)
+      if (c.evidenceId && !aside.has(c)) verdicts.set(c.evidenceId, c.verdict);
+  }
   const sources = new Map((input.state?.sources ?? []).map((s) => [s.sourceId, s]));
   const classified = new Map((input.classifications ?? []).map((c) => [c.fieldId, c]));
   const checked = input.state !== undefined && input.verification !== undefined;
+  const setAside = checked
+    ? supersededEvidenceIds(input.state!, input.verification!)
+    : new Set<string>();
 
   const fieldIds = [
     ...new Set([...input.requestedFieldIds, ...reference.entries.map((e) => e.fieldId)]),
@@ -416,7 +463,7 @@ export function scoreRun(input: ScoreRunInput): RunScorecard {
         : {}),
     });
     const perSource = checked
-      ? sourceIds.map((id) => verdictsFor(fieldId, id, input.state!, verdicts))
+      ? sourceIds.map((id) => verdictsFor(fieldId, id, input.state!, verdicts, setAside))
       : [];
     const support: Support = !VALUE_STATUSES.has(status)
       ? 'not-applicable'

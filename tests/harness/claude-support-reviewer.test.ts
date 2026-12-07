@@ -74,11 +74,14 @@ const makeReviewer = (
     budget?: BudgetController;
     config?: Record<string, unknown>;
     apiKey?: string;
+    retry?: ConstructorParameters<typeof ClaudeSupportReviewer>[0]['retry'];
   } = {},
 ): ClaudeSupportReviewer =>
   new ClaudeSupportReviewer({
     apiKey: overrides.apiKey ?? 'test-only',
     config: { model: 'claude-sonnet-5-5', ...(overrides.config ?? {}) },
+    // Transient failures are retried (claude-retry.ts); the tests never wait.
+    retry: overrides.retry ?? { sleep: () => undefined },
     ...(overrides.budget !== undefined ? { budget: overrides.budget } : {}),
     ...(overrides.transport !== undefined ? { transport: overrides.transport } : {}),
   });
@@ -854,6 +857,8 @@ describe('PB-051 hardening: fixed failure categories and the stop rule', () => {
   ])('keeps sending after %s', (_name, raw, status) => {
     let call = 0;
     const reviewer = makeReviewer({
+      // The stop rule, with retrying off: the first call fails outright.
+      retry: { maxRetries: 0 },
       transport: () =>
         call++ === 0
           ? { status, text: JSON.stringify(raw) }

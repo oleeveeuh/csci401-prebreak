@@ -4,7 +4,7 @@
  * passage support THIS catalog field's proposed value?" — to an injected
  * reviewer, and refuses to verify without one. This adapter answers it with
  * Claude, in the PB-045 pattern: one bounded, text-only Messages API call
- * per claim. No tools, no retry, no delegation; the reviewer sees only the
+ * per claim. No tools, no delegation; the reviewer sees only the
  * passage, the field metadata, and the proposed value — never tools, the
  * filesystem, or the network on its own behalf.
  *
@@ -18,6 +18,13 @@
  * provider text can travel back. Tests inject a synchronous transport
  * instead and never touch the network; offline tests exercise the child
  * bridge against a loopback server.
+ *
+ * Retries (claude-retry.ts): a 429, 529, or other 5xx is re-sent, at most
+ * twice, after the provider's `retry-after` (capped at 20 s) or a 1 s / 2 s
+ * backoff, and only while the wait and another attempt fit the call's
+ * timeout. The attempts are one call under one reservation (a refused
+ * attempt carries no usage and is not billed). A timeout, a transport
+ * failure, or an unusable reply is never retried.
  *
  * Budgets (PB-014): before anything is sent the reservation must fit the
  * run budget's remaining cost, tokens, and time, and the per-request timeout
@@ -51,6 +58,13 @@ import {
   claudeReservedTokens,
 } from './claude-config.js';
 import type { FailureMetadata, UsageSnapshot } from './types.js';
+import {
+  DEFAULT_RETRY_POLICY,
+  nextRetryWait,
+  retriedNote,
+  sleepSync,
+  type RetryPolicy,
+} from './claude-retry.js';
 import type {
   PassageSupportRequest,
   PassageSupportReview,
@@ -205,7 +219,12 @@ export type SupportReviewTransport = (request: {
   body: string;
   /** Hard timeout for the call; the transport must not exceed it. */
   timeoutMs: number;
-}) => { status: number; text: string };
+}) => {
+  status: number;
+  text: string;
+  /** The provider's `retry-after` header, when it sent one. */
+  retryAfter?: string | null;
+};
 
 /** The child's exit codes, clear of the codes node itself exits with. */
 const CHILD_EXIT_NO_KEY = 64;
@@ -240,7 +259,11 @@ const CHILD_BRIDGE = [
   '    },',
   '    body: payload,',
   '  });',
-  '  const result = JSON.stringify({ status: response.status, body: await response.text() });',
+  '  const result = JSON.stringify({',
+  '    status: response.status,',
+  "    retryAfter: response.headers.get('retry-after'),",
+  '    body: await response.text(),',
+  '  });',
   '  // AbortSignal.timeout leaves a pending timer that would keep this process',
   '  // alive for the full window; exit explicitly once the response is flushed.',
   '  process.stdout.write(result, () => process.exit(0));',
@@ -290,12 +313,15 @@ function buildReviewTask(request: PassageSupportRequest): string {
  * Classify a failed transport call by what is known about it, without
  * exposing any provider text (shared wording with the PB-045 runtime).
  */
-function describeFailure(httpStatus: number): {
+function describeFailure(
+  httpStatus: number,
+  retries: number,
+): {
   category: SupportReviewFailureCategory;
   message: string;
   kind: FailureMetadata['kind'];
 } {
-  const kept = 'no retry; reservation retained';
+  const kept = retriedNote(retries);
   if (httpStatus === 401 || httpStatus === 403) {
     return {
       category: 'credential-rejected',
@@ -401,9 +427,13 @@ export const supportReviewChildBridgeTransport =
     }
     try {
       const parsed = z
-        .strictObject({ status: z.number().int(), body: z.string() })
+        .strictObject({
+          status: z.number().int(),
+          retryAfter: z.string().max(256).nullable().optional(),
+          body: z.string(),
+        })
         .parse(JSON.parse(child.stdout.toString('utf8')));
-      return { status: parsed.status, text: parsed.body };
+      return { status: parsed.status, text: parsed.body, retryAfter: parsed.retryAfter ?? null };
     } catch {
       // A parse error can quote the text it choked on, which is provider output.
       throw new SupportReviewTransportError('bridge-failed');
@@ -438,6 +468,11 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
       budget?: ClaudeUsageBudget;
       /** Tests MUST inject a fake transport; the default spawns the child bridge. */
       transport?: SupportReviewTransport;
+      /** The transient-failure retry (claude-retry.ts); tests shorten it. */
+      retry?: Partial<RetryPolicy> & {
+        /** Tests only: replaces the real (blocking) wait. */
+        sleep?: (ms: number) => void;
+      };
     },
   ) {
     this.config = ClaudeSupportReviewerConfig.parse(options.config);
@@ -556,12 +591,35 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
     let usage: UsageSnapshot | undefined;
     let settled = false;
     let chargedToBudget = false;
+    let retries = 0;
     try {
       const transport =
         this.options.transport ?? supportReviewChildBridgeTransport(this.config.endpoint);
-      let response: { status: number; text: string };
+      let response: ReturnType<SupportReviewTransport>;
       try {
-        response = transport({ body, timeoutMs: elapsedLimit });
+        // A transient refusal is re-sent under this one reservation, each
+        // attempt with what is left of the call's timeout.
+        const deadlineAt = startedAt + elapsedLimit;
+        const policy: RetryPolicy = { ...DEFAULT_RETRY_POLICY, ...this.options.retry };
+        for (;;) {
+          response = transport({
+            body,
+            timeoutMs: Math.max(1, deadlineAt - Date.now()),
+          });
+          const wait =
+            response.status >= 200 && response.status < 300
+              ? null
+              : nextRetryWait({
+                  status: response.status,
+                  retryAfter: response.retryAfter,
+                  retries,
+                  deadlineAt,
+                  policy,
+                });
+          if (wait === null) break;
+          (this.options.retry?.sleep ?? sleepSync)(wait);
+          retries += 1;
+        }
       } catch (cause) {
         if (cause instanceof SupportReviewTransportError) {
           throw new ReviewFailure(
@@ -579,7 +637,7 @@ export class ClaudeSupportReviewer implements PassageSupportReviewer {
       }
       const httpStatus = response.status;
       if (httpStatus < 200 || httpStatus >= 300) {
-        const described = describeFailure(httpStatus);
+        const described = describeFailure(httpStatus, retries);
         throw new ReviewFailure(described.category, described.message, described.kind, httpStatus);
       }
       let raw: unknown;

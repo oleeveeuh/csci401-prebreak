@@ -233,6 +233,14 @@ loop, under every gate above:
   price-table entries and cost accounting, and a server-side reply's content
   never passes through this process, so it could not be captured for
   PB-064). The endpoint is injectable; the default needs no key.
+  Result links are the target URLs `web_fetch` can fetch: DuckDuckGo's
+  `//duckduckgo.com/l/?uddg=<encoded>` redirects are decoded, protocol-
+  relative and relative links resolved against the results page, and ad
+  (`/y.js`) and non-http(s) links dropped. A results page that is a bot
+  challenge is refused as `search-blocked`, and an empty page as
+  `parse-failed`, rather than reported as zero results; both are recorded
+  like any refusal. A results page is saved apart from citable sources
+  (`research/captured-search/`) and does not count toward the source cap.
 - **`web_fetch`** — one public HTTP(S) page or file
   ([web-fetch.ts](../src/tools/web-fetch.ts)), through the shared guard in
   [guarded-fetch.ts](../src/tools/guarded-fetch.ts): public addresses only
@@ -258,6 +266,11 @@ PB-069: `read` and `web_fetch` reply with **one bounded window** of the text
 page, because every reply stays in a conversation capped at 32,768 bytes.
 The window's lines are numbered as extraction numbers them (`<n>` then a
 TAB), so a line shown is the `line:<n>` locator claim verification resolves.
+An HTML page is shown as its readable text, not its markup
+([html-text.ts](../src/documents/html-text.ts): head, scripts, styles and
+comments dropped, blocks as lines, entities decoded, whitespace collapsed,
+blank lines dropped), by the same rule extraction segments it with; the
+captured bytes are stored unchanged.
 The reply's `window` gives the total lines and bytes and `next` (the
 `startLine`/`startChar` for the next window, or null at the end); `read`
 takes `startLine`, `startChar`, and `find` (jump to the first line containing

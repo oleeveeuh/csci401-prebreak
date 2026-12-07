@@ -18,12 +18,12 @@
  */
 import { z } from 'zod';
 import { Id } from './project-input.js';
-import { GUARD_REFUSAL_REASONS } from '../tools/guarded-fetch.js';
+import { GUARD_REFUSAL_REASONS, SEARCH_REFUSAL_REASONS } from '../tools/guarded-fetch.js';
 import { RequestId } from './research-request.js';
 
 /** Why a fetch was refused: the guard's closed list (PB-063), plus
- * web_search's own parse refusal. */
-export const RefusedFetchReason = z.enum([...GUARD_REFUSAL_REASONS, 'parse-failed']);
+ * web_search's own refusals (an unreadable or empty page, a bot challenge). */
+export const RefusedFetchReason = z.enum([...GUARD_REFUSAL_REASONS, ...SEARCH_REFUSAL_REASONS]);
 export type RefusedFetchReason = z.infer<typeof RefusedFetchReason>;
 
 /** One refused fetch, as the run records it. */
@@ -75,11 +75,17 @@ export const REFUSED_FETCHES_PATH = 'research/refused-fetches.json';
  * violations (private address, scheme, redirects) are recorded but do not
  * mark a field waiting: the URL itself is the problem, not the site's
  * access rules.
+ *
+ * A refused SEARCH never waits on a document: the search endpoint refusing
+ * (a 403 or 429 from the search provider, a challenge page) says nothing
+ * about any source, and there is no document a person could save for it.
  */
 export function refusalWaitsOnDocument(
   reason: RefusedFetchReason,
   status: number | undefined,
+  tool: RefusedFetchRecord['tool'],
 ): boolean {
+  if (tool === 'web-search') return false;
   if (reason === 'disallowed-content-type' || reason === 'too-large') return true;
   return (
     reason === 'http-error' &&
@@ -109,7 +115,7 @@ export function waitingOnDocumentFields(
   const byField = new Map<string, string[]>();
   for (const entry of entries) {
     if (entry.fieldId === undefined) continue;
-    if (!refusalWaitsOnDocument(entry.reason, entry.status)) continue;
+    if (!refusalWaitsOnDocument(entry.reason, entry.status, entry.tool)) continue;
     const urls = byField.get(entry.fieldId) ?? [];
     if (!urls.includes(entry.url)) urls.push(entry.url);
     byField.set(entry.fieldId, urls);

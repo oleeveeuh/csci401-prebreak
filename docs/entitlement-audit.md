@@ -204,7 +204,8 @@ single matching audit as before. See
 
 `ClaudeAuditJudge` (`src/harness/claude-audit-judge.ts`) is the model-backed
 legal and calibration judge. It makes one call per conclusion through an
-injected PB-045 runtime, with no tools and no retry. The reply must hold one
+injected PB-045 runtime, with no tools and no retry beyond the runtime's
+bounded retry of a 429/529/5xx (claude-integration.md). The reply must hold one
 verdict object (a fenced or prefixed reply is accepted, as PB-049's support
 reviewer accepts one); PB-041 validates it again. Any failure throws with
 fixed text, so it becomes a `judge-failed` escalation and no provider text

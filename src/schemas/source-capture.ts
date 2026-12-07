@@ -30,6 +30,15 @@ import { InputBundleRelativePath, Nonblank, RequestId } from './research-request
 
 const Sha256Hex = z.string().regex(/^[a-f0-9]{64}$/, 'must be a lowercase hex sha256');
 
+/** How a source the run did not fetch came to be in the workspace. */
+export const SUPPLIED_HOW = ['supplied by hand', 'supplied with the request'] as const;
+export type SuppliedHow = (typeof SUPPLIED_HOW)[number];
+
+/** True for a source a person supplied by hand (PB-076) — not one the
+ * request supplied, and not one the run fetched. */
+export const suppliedByHand = (record: { supplied?: { how: SuppliedHow } | undefined }): boolean =>
+  record.supplied?.how === 'supplied by hand';
+
 /** One fetched source, as the run-time store records it. */
 export const CapturedSourceRecord = z.strictObject({
   /** Deterministic from the bytes: `captured-<first 16 hex of the sha256>`. */
@@ -56,12 +65,14 @@ export const CapturedSourceRecord = z.strictObject({
   sha256: Sha256Hex,
   /** Workspace-relative path of the saved bytes, content-addressed. */
   storedPath: InputBundleRelativePath,
-  /** Present only for a document a person saved in a browser and supplied
-   * by hand (PB-076): the words "supplied by hand", who supplied it, and
-   * when. Absent for a source the run fetched itself. */
+  /** Present only for a document the run did not fetch itself: one a
+   * person saved in a browser and supplied by hand (PB-076, "supplied by
+   * hand"), or one the research request itself supplied, copied in when a
+   * Lead run is prepared ("supplied with the request"); who supplied it,
+   * and when. Absent for a source the run fetched itself. */
   supplied: z
     .strictObject({
-      how: z.literal('supplied by hand'),
+      how: z.enum(SUPPLIED_HOW),
       by: Nonblank.max(128),
       at: z.string().datetime(),
     })
@@ -105,6 +116,37 @@ export type CapturedDocumentManifest = z.infer<typeof CapturedDocumentManifest>;
 export const CAPTURED_MANIFEST_PATH = 'research/captured/manifest.json';
 /** Workspace directory holding the captured bytes. */
 export const CAPTURED_DIR = 'research/captured';
+
+/**
+ * Search result pages (web_search) are saved apart from citable sources: a
+ * results page is never cited (the agent fetches a result before citing
+ * it), so it is not extracted, and it does not spend the per-task source
+ * cap that bounds extraction. Its bytes are kept for audit, content-
+ * addressed like captured sources, under their own cap.
+ */
+export const CAPTURED_SEARCH_DIR = 'research/captured-search';
+export const CAPTURED_SEARCH_MANIFEST_PATH = 'research/captured-search/manifest.json';
+
+/** One saved search results page. */
+export const CapturedSearchPage = z.strictObject({
+  url: z.string().min(1).max(2048),
+  finalUrl: z.string().min(1).max(2048),
+  retrievedAt: z.string().datetime(),
+  contentType: Nonblank.max(256),
+  sizeBytes: z.number().int().nonnegative(),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  storedPath: z.string().regex(/^research\/captured-search\/[a-f0-9]{64}\.[a-z]+$/),
+});
+export type CapturedSearchPage = z.infer<typeof CapturedSearchPage>;
+
+/** `captured-search-pages-1`: the run-time record of saved search pages. */
+export const CapturedSearchManifest = z.strictObject({
+  formatVersion: z.literal('captured-search-pages-1'),
+  taskId: RequestId,
+  /** Every saved results page, in capture order, unique by sha256. */
+  entries: z.array(CapturedSearchPage).max(1_000),
+});
+export type CapturedSearchManifest = z.infer<typeof CapturedSearchManifest>;
 
 /** The response content types capture accepts, mapped to intake formats. */
 const CONTENT_TYPE_FORMATS: readonly { prefix: string; format: z.infer<typeof DocumentFormat> }[] =
@@ -186,8 +228,9 @@ export function capturedSourceRecord(
 
 /** The run-record listing for one captured manifest: URL, retrieval time,
  * and hash for every captured source. `suppliedByHand` is present (true)
- * only for a document a person supplied by hand (PB-076) — omitted
- * otherwise, like every empty extension in a snapshot. */
+ * only for a document a person supplied by hand (PB-076), and
+ * `suppliedWithRequest` only for a copy of a request document — each
+ * omitted otherwise, like every empty extension in a snapshot. */
 export function capturedSourcesForRecord(manifest: CapturedDocumentManifest): {
   documentId: string;
   url: string;
@@ -195,6 +238,7 @@ export function capturedSourcesForRecord(manifest: CapturedDocumentManifest): {
   sha256: string;
   sizeBytes: number;
   suppliedByHand?: boolean;
+  suppliedWithRequest?: boolean;
 }[] {
   return manifest.entries.map((entry) => ({
     documentId: entry.documentId,
@@ -202,6 +246,7 @@ export function capturedSourcesForRecord(manifest: CapturedDocumentManifest): {
     retrievedAt: entry.retrievedAt,
     sha256: entry.sha256,
     sizeBytes: entry.sizeBytes,
-    ...(entry.supplied !== undefined ? { suppliedByHand: true } : {}),
+    ...(suppliedByHand(entry) ? { suppliedByHand: true } : {}),
+    ...(entry.supplied?.how === 'supplied with the request' ? { suppliedWithRequest: true } : {}),
   }));
 }

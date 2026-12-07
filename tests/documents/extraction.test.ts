@@ -96,11 +96,10 @@ describe('document extraction', () => {
     const result = await extractDocument(entry, bundle);
     expect(result).toMatchObject({
       status: 'success',
-      method: { name: 'charset-lines', version: '1:windows-1252' },
+      // An HTML page is segmented as its readable text (html-text.ts).
+      method: { name: 'html-text', version: '1:windows-1252' },
     });
-    expect(result.segments.map((s) => s.text)).toContain(
-      '<p>Front setback: 20 ft (résidentiel)</p>',
-    );
+    expect(result.segments.map((s) => s.text)).toEqual(['Front setback: 20 ft (résidentiel)']);
   });
   it('detects changed bytes under the original manifest hash', async () => {
     const { entry, bundle } = setup('change.txt', 'old');

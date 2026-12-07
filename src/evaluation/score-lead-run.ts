@@ -4,20 +4,23 @@
  * evaluation runs. Read-only and offline.
  *
  * A Lead run writes no evaluation run record. Its receipt
- * (`research/lead-receipt.json`) names the saved result and the last
- * verification record, and `scoreSavedRun` scores those unchanged, so the
+ * (`research/lead-receipt.json`, or a follow-up pass's
+ * `research/lead-follow-up-receipt-<n>.json`) names the saved result and the
+ * last verification record, and `scoreSavedRun` scores those unchanged, so the
  * scorecard has the same scores and columns as an evaluation run's. What a
  * Lead run adds is where each answer's source came from: fetched by an agent
  * during the run, or supplied by hand.
  */
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
 import { scoreSavedRun, type RunScorecard } from './score-run.js';
 import { RunReference, type DisagreementClassification } from '../schemas/run-scoring.js';
 import { LEAD_RECEIPT_FILE } from '../orchestration/lead-run.js';
 import { readCapturedManifest } from '../orchestration/source-capture.js';
+import { readRefusedFetches } from '../orchestration/fetch-refusals.js';
+import type { CapturedSourceRecord } from '../schemas/source-capture.js';
 import { readTaskContext } from '../orchestration/task-artifacts.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import type { SourceRecord } from '../schemas/evidence.js';
@@ -33,18 +36,40 @@ export class LeadRunNotScorable extends Error {
 export type SourceOrigin =
   /** Captured by a research tool during the run (PB-064's run-time manifest). */
   | 'fetched-by-agent'
-  /** A document supplied with the request, before the run. */
+  /** A document a person supplied: with the request, or (PB-076) a copy
+   * saved in a browser after the site refused the run's own fetch. */
   | 'supplied-by-hand'
   /** The request itself, such as the APN it names. */
   | 'request'
   /** Cited, but not a document of this workspace: no saved bytes back it. */
   | 'not-a-saved-document';
 
+/** When a supplied document was handed in. */
+export type SuppliedWhen =
+  /** With the request, before the run (the intake document manifest, or a
+   * capture whose `supplied` record says it came with the request). */
+  | 'with-the-request'
+  /** After the run's own fetch of the same URL was refused (PB-076): the
+   * refused-fetch record names the URL. */
+  | 'after-a-refused-fetch'
+  /** Supplied by hand during the run, with no recorded refusal of its URL
+   * and no record saying it came with the request. */
+  | 'not-recorded';
+
 export interface SourceOriginEntry {
   sourceId: string;
   origin: SourceOrigin;
   /** The URL fetched, the supplied document's name, or the citation. */
   name: string;
+  /** For `supplied-by-hand`: when it was handed in. */
+  supplied?: {
+    when: SuppliedWhen;
+    /** Who supplied it, as the capture records it; absent for an intake
+     * document, whose manifest records no person. */
+    by?: string;
+    /** The original URL a hand-saved copy stands for. */
+    url?: string;
+  };
 }
 
 export interface AnsweredFieldOrigin {
@@ -59,6 +84,11 @@ export interface LeadRunScore {
   outcome: string;
   stopReason: string | null;
   finalVerificationReviewed: boolean;
+  /** Which pass's result is scored: 0 for the main run (`lead:run`), n for
+   * follow-up pass n (`lead:follow-up`). The latest pass that saved one. */
+  pass: number;
+  /** Workspace-relative path of the receipt that names the scored result. */
+  receiptPath: string;
   resultPath: string;
   verificationPath: string | null;
   reference: { sha256: string; caseId: string; fictional: boolean } | null;
@@ -87,6 +117,43 @@ const LeadReceipt = z.looseObject({
   verificationPath: z.string().min(1).optional(),
 });
 
+const FOLLOW_UP_RECEIPT = /^lead-follow-up-receipt-([1-9]\d*)\.json$/;
+
+/** "the main run" or "follow-up pass <n>". */
+export function describePass(pass: number): string {
+  return pass === 0 ? 'the main run' : `follow-up pass ${pass}`;
+}
+
+interface PassReceipt {
+  pass: number;
+  path: string;
+  receipt: z.infer<typeof LeadReceipt>;
+}
+
+/** Every receipt in the workspace, latest pass first: the follow-up
+ * passes' by number, then the main run's. */
+function passReceipts(workspace: string): PassReceipt[] {
+  const found: { pass: number; path: string }[] = [];
+  if (existsSync(join(workspace, LEAD_RECEIPT_FILE)))
+    found.push({ pass: 0, path: LEAD_RECEIPT_FILE });
+  const research = join(workspace, 'research');
+  if (existsSync(research))
+    for (const name of readdirSync(research)) {
+      const n = FOLLOW_UP_RECEIPT.exec(name)?.[1];
+      if (n !== undefined) found.push({ pass: Number(n), path: `research/${name}` });
+    }
+  return found
+    .sort((a, b) => b.pass - a.pass)
+    .map(({ pass, path }) => {
+      try {
+        const receipt = LeadReceipt.parse(JSON.parse(readFileSync(join(workspace, path), 'utf8')));
+        return { pass, path, receipt };
+      } catch (error) {
+        throw new LeadRunNotScorable(`${path} cannot be read: ${String(error)}`);
+      }
+    });
+}
+
 const VALUE_STATUSES = new Set(['evidenced', 'derived', 'conflicting']);
 const DOCUMENT_REF = /^document:([^;]+);sha256:([a-f0-9]{64})$/;
 const REQUEST_CITATION = 'inputs/research-request.json';
@@ -102,11 +169,43 @@ function emptyReference(): RunReference {
   });
 }
 
+const WITH_THE_REQUEST = /\bwith the request\b/i;
+
+/**
+ * A capture entry a person supplied (its `supplied` record is present):
+ * named by its display name and who supplied it. It came with the request
+ * when its `supplied` record says so; after a refused fetch when the
+ * refused-fetch record names its URL; otherwise the record does not say.
+ */
+function suppliedCapture(
+  sourceId: string,
+  entry: CapturedSourceRecord,
+  supplied: NonNullable<CapturedSourceRecord['supplied']>,
+  refusedUrls: ReadonlySet<string>,
+): SourceOriginEntry {
+  // `how` is one literal today; a request document registered as a capture
+  // may say "supplied with the request" in `how` or `by`, so read both as text.
+  const how: string = supplied.how;
+  const when: SuppliedWhen =
+    WITH_THE_REQUEST.test(how) || WITH_THE_REQUEST.test(supplied.by)
+      ? 'with-the-request'
+      : refusedUrls.has(entry.url) || refusedUrls.has(entry.finalUrl)
+        ? 'after-a-refused-fetch'
+        : 'not-recorded';
+  return {
+    sourceId,
+    origin: 'supplied-by-hand',
+    name: entry.displayName,
+    supplied: { when, by: supplied.by, url: entry.url },
+  };
+}
+
 /**
  * Where each cited source came from, by the workspace's own records: the
- * run-time capture manifest for fetched sources and the intake document
- * manifest for documents supplied with the request. A document reference
- * matches only when both its ID and its SHA-256 do.
+ * run-time capture manifest for fetched sources and for copies a person
+ * supplied (an entry with a `supplied` record, PB-076), and the intake
+ * document manifest for documents supplied with the request. A document
+ * reference matches only when both its ID and its SHA-256 do.
  */
 export function sourceOrigins(
   workspacePath: string,
@@ -122,6 +221,9 @@ export function sourceOrigins(
       entry,
     ]),
   );
+  const refusedUrls = new Set(
+    readRefusedFetches(workspacePath, taskId).entries.map((entry) => entry.url),
+  );
   const origins = new Map<string, SourceOriginEntry>();
   for (const source of sources) {
     const ref = DOCUMENT_REF.exec(source.citation.trim());
@@ -129,9 +231,17 @@ export function sourceOrigins(
     const handed = ref ? supplied.get(ref[1]!) : undefined;
     let entry: SourceOriginEntry;
     if (fetched !== undefined && fetched.sha256 === ref![2]) {
-      entry = { sourceId: source.sourceId, origin: 'fetched-by-agent', name: fetched.finalUrl };
+      entry =
+        fetched.supplied === undefined
+          ? { sourceId: source.sourceId, origin: 'fetched-by-agent', name: fetched.finalUrl }
+          : suppliedCapture(source.sourceId, fetched, fetched.supplied, refusedUrls);
     } else if (handed !== undefined && handed.sha256 === ref![2]) {
-      entry = { sourceId: source.sourceId, origin: 'supplied-by-hand', name: handed.displayName };
+      entry = {
+        sourceId: source.sourceId,
+        origin: 'supplied-by-hand',
+        name: handed.displayName,
+        supplied: { when: 'with-the-request' },
+      };
     } else if (source.citation.startsWith(REQUEST_CITATION)) {
       entry = { sourceId: source.sourceId, origin: 'request', name: REQUEST_CITATION };
     } else {
@@ -153,30 +263,34 @@ export function scoreLeadRun(
 ): LeadRunScore {
   const workspace = resolve(workspaceInput);
   if (!existsSync(workspace)) throw new LeadRunNotScorable(`${workspace} does not exist`);
-  const receiptPath = join(workspace, LEAD_RECEIPT_FILE);
-  if (!existsSync(receiptPath)) {
+  const receipts = passReceipts(workspace);
+  if (receipts.length === 0) {
     throw new LeadRunNotScorable(
       `${workspace} has no ${LEAD_RECEIPT_FILE}: it is not a Lead run workspace, or the run exited without a receipt`,
     );
   }
-  let receipt: z.infer<typeof LeadReceipt>;
-  try {
-    receipt = LeadReceipt.parse(JSON.parse(readFileSync(receiptPath, 'utf8')));
-  } catch (error) {
-    throw new LeadRunNotScorable(`${LEAD_RECEIPT_FILE} cannot be read: ${String(error)}`);
-  }
-  if (receipt.researchResultPath === undefined) {
+  // The latest pass that saved a result: a follow-up pass's result covers
+  // the whole request, so it replaces the main run's.
+  const scored = receipts.find((entry) => entry.receipt.researchResultPath !== undefined);
+  if (scored === undefined) {
+    const { receipt, pass } = receipts[0]!;
     const why =
       receipt.error ??
       receipt.compilationLimitations?.at(-1) ??
       receipt.stopReason ??
       'the receipt names no research result';
+    const which = pass === 0 ? 'the Lead run' : `the Lead run's ${describePass(pass)}`;
     throw new LeadRunNotScorable(
-      `the Lead run (outcome ${receipt.outcome}) saved no research result, so there is nothing to score: ${why}`,
+      `${which} (outcome ${receipt.outcome}) saved no research result, so there is nothing to score: ${why}`,
     );
   }
+  const receipt = scored.receipt as z.infer<typeof LeadReceipt> & { researchResultPath: string };
 
   const limitations: string[] = [];
+  for (const later of receipts.filter((entry) => entry.pass > scored.pass))
+    limitations.push(
+      `${describePass(later.pass)} (outcome ${later.receipt.outcome}) saved no research result, so this scores the result of ${describePass(scored.pass)}.`,
+    );
   let reference: RunReference | null = null;
   let referenceInfo: LeadRunScore['reference'] = null;
   if (options.referencePath !== undefined) {
@@ -241,6 +355,8 @@ export function scoreLeadRun(
     outcome: receipt.outcome,
     stopReason: receipt.stopReason ?? null,
     finalVerificationReviewed: receipt.finalVerificationReviewed === true,
+    pass: scored.pass,
+    receiptPath: scored.path,
     resultPath: receipt.researchResultPath,
     verificationPath: receipt.verificationPath ?? null,
     reference: referenceInfo,
@@ -257,6 +373,16 @@ const ORIGIN_LABEL: Record<SourceOrigin, string> = {
   'not-a-saved-document': 'not a saved document',
 };
 
+function originLabel(source: SourceOriginEntry): string {
+  const label = ORIGIN_LABEL[source.origin];
+  if (source.supplied === undefined) return label;
+  const by = source.supplied.by !== undefined ? ` by ${source.supplied.by}` : '';
+  if (source.supplied.when === 'with-the-request') return `${label}${by}, with the request`;
+  if (source.supplied.when === 'after-a-refused-fetch')
+    return `${label}${by}, after a refused fetch`;
+  return `${label}${by}`;
+}
+
 /** One row per answered field: where each of its cited sources came from. */
 export function renderSourceOrigins(origins: readonly AnsweredFieldOrigin[]): string {
   if (origins.length === 0) return 'No field was answered with a value.\n';
@@ -265,8 +391,16 @@ export function renderSourceOrigins(origins: readonly AnsweredFieldOrigin[]): st
     '| Field | Source came from | Source |',
     '| --- | --- | --- |',
     ...origins.map((field) => {
-      const kinds = [...new Set(field.sources.map((source) => ORIGIN_LABEL[source.origin]))];
-      const names = field.sources.map((source) => cell(source.name)).join('; ');
+      const kinds = [...new Set(field.sources.map(originLabel))].map(cell);
+      const names = field.sources
+        .map((source) =>
+          cell(
+            source.supplied?.url !== undefined
+              ? `${source.name} (copy of ${source.supplied.url})`
+              : source.name,
+          ),
+        )
+        .join('; ');
       return `| \`${field.fieldId}\` | ${kinds.join(', ') || 'no source cited'} | ${names} |`;
     }),
   ];

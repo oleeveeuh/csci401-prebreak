@@ -3,6 +3,7 @@ import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { decodeTextBytes } from './text-decoding.js';
+import { readableText } from './html-text.js';
 import { z } from 'zod';
 import { DocumentManifestEntry, type DocumentManifest } from '../schemas/document-manifest.js';
 import { RequestId } from '../schemas/research-request.js';
@@ -77,8 +78,10 @@ export const DocumentExtraction = z.strictObject({
     .regex(/^[a-f0-9]{64}$/)
     .nullable(),
   method: z.strictObject({
-    /** `charset-lines`: text in a legacy encoding, named in `version` (code review fix). */
-    name: z.enum(['none', 'utf8-lines', 'charset-lines', 'pdfjs-text']),
+    /** `charset-lines`: text in a legacy encoding, named in `version` (code review fix).
+     * `html-text`: an HTML page's readable text (html-text.ts), its encoding
+     * in `version` as `1:<encoding>`. */
+    name: z.enum(['none', 'utf8-lines', 'charset-lines', 'html-text', 'pdfjs-text']),
     version: z.string(),
     adapterVersion: z.literal(1),
   }),
@@ -247,12 +250,14 @@ export async function extractDocument(
   } else {
     result.method = { name: 'utf8-lines', version: '1', adapterVersion: 1 };
     let text: string;
+    let encoding: string;
     try {
       // The shared rule (text-decoding.ts): UTF-8, or for an HTML page its
       // declared or default legacy encoding.
       const decoded = decodeTextBytes(bytes);
       if (decoded === null) throw new Error('not valid UTF-8');
       text = decoded.text;
+      encoding = decoded.encoding;
       if (decoded.encoding !== 'utf-8') {
         result.method = {
           name: 'charset-lines',
@@ -267,6 +272,18 @@ export async function extractDocument(
     }
     if (text.length > limits.maxCharacters)
       return fail('limit-exceeded', 'character limit exceeded');
+    // An HTML page is segmented as its readable text, by the rule the
+    // web_fetch and read tools show it with, so a line the model cites is
+    // the line verified here. The bytes and their hash are unchanged.
+    const readable = readableText(text);
+    if (readable.html) {
+      result.method = {
+        name: 'html-text',
+        version: `1:${encoding}`,
+        adapterVersion: 1,
+      };
+      text = readable.text;
+    }
     const lines = text.split(/\r\n|\n|\r/);
     if (lines.length > limits.maxSegments)
       return fail('limit-exceeded', 'line/segment limit exceeded');

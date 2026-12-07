@@ -90,19 +90,25 @@ describe('PB-076: the refusal recorder', () => {
   it('marks waiting exactly the refusals where the source refused the download', () => {
     // 403/401/429 and other 4xx/5xx access refusals wait; a 404 is an
     // honest not-found; availability and rule failures do not wait.
-    expect(refusalWaitsOnDocument('http-error', 403)).toBe(true);
-    expect(refusalWaitsOnDocument('http-error', 401)).toBe(true);
-    expect(refusalWaitsOnDocument('http-error', 429)).toBe(true);
-    expect(refusalWaitsOnDocument('http-error', 500)).toBe(true);
-    expect(refusalWaitsOnDocument('http-error', 404)).toBe(false);
-    expect(refusalWaitsOnDocument('http-error', undefined)).toBe(false);
-    expect(refusalWaitsOnDocument('disallowed-content-type', undefined)).toBe(true);
-    expect(refusalWaitsOnDocument('too-large', undefined)).toBe(true);
-    expect(refusalWaitsOnDocument('timeout', undefined)).toBe(false);
-    expect(refusalWaitsOnDocument('dns-failure', undefined)).toBe(false);
-    expect(refusalWaitsOnDocument('private-address', undefined)).toBe(false);
-    expect(refusalWaitsOnDocument('disallowed-scheme', undefined)).toBe(false);
-    expect(refusalWaitsOnDocument('too-many-redirects', undefined)).toBe(false);
+    expect(refusalWaitsOnDocument('http-error', 403, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('http-error', 401, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('http-error', 429, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('http-error', 500, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('http-error', 404, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('http-error', undefined, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('disallowed-content-type', undefined, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('too-large', undefined, 'web-fetch')).toBe(true);
+    expect(refusalWaitsOnDocument('timeout', undefined, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('dns-failure', undefined, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('private-address', undefined, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('disallowed-scheme', undefined, 'web-fetch')).toBe(false);
+    expect(refusalWaitsOnDocument('too-many-redirects', undefined, 'web-fetch')).toBe(false);
+    // A refused search never waits on a document: the search provider's
+    // 403/429 or challenge says nothing about any source.
+    expect(refusalWaitsOnDocument('http-error', 403, 'web-search')).toBe(false);
+    expect(refusalWaitsOnDocument('http-error', 429, 'web-search')).toBe(false);
+    expect(refusalWaitsOnDocument('too-large', undefined, 'web-search')).toBe(false);
+    expect(refusalWaitsOnDocument('search-blocked', undefined, 'web-search')).toBe(false);
 
     const entries = [
       {
@@ -141,6 +147,16 @@ describe('PB-076: the refusal recorder', () => {
         detail: 'text/html-blocked',
         at: '2026-11-21T12:00:00.003Z',
         fieldId: 'parcel.apn',
+        attempt: 1,
+      },
+      {
+        tool: 'web-search',
+        url: 'https://html.duckduckgo.com/html/?q=zoning',
+        reason: 'http-error',
+        status: 403,
+        detail: 'HTTP 403',
+        at: '2026-11-21T12:00:00.003Z',
+        fieldId: 'parcel.lot_area',
         attempt: 1,
       },
       {

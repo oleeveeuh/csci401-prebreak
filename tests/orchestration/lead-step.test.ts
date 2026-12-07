@@ -17,6 +17,7 @@ import {
   type LeadStepResult,
 } from '../../src/orchestration/lead-step.js';
 import { defaultBudgetLimits } from '../../src/orchestration/budget-controller.js';
+import { leadPacketId } from '../../src/orchestration/lead-dispatch.js';
 import { getField } from '../../src/schemas/field-catalog.js';
 import { DOMAIN_ROLES } from '../../src/orchestration/lead-plan.js';
 import {
@@ -178,10 +179,11 @@ describe('runLeadStep: validating replies', () => {
       task: { taskId: string; catalogRowId: string; createdAt: string };
       producedAt: string;
     };
-    expect(saved.packetId).toMatch(/^packet-[0-9a-f]{24}$/);
-    expect(saved.task).toMatchObject({ catalogRowId: first, createdAt: fixedNow().toISOString() });
+    expect(saved.packetId).toBe(leadPacketId(first!, 1));
+    expect(saved.task.catalogRowId).toBe(first);
+    expect(saved.task.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(saved.task.taskId).toContain(first);
-    expect(saved.producedAt).toBe(fixedNow().toISOString());
+    expect(saved.producedAt).toBe(fixedNow().toISOString().slice(0, 10));
   });
 
   it('rejects a valid packet for a different field', async () => {
@@ -242,7 +244,7 @@ describe('runLeadStep: revising the plan', () => {
     });
   });
 
-  it('gives each attempt of a retried field its own task id when the Lead fills it', async () => {
+  it('stores every attempt of a retried field: one assignment, a packet id per attempt', async () => {
     const workspace = stakeholderWorkspace(newRoot);
     const [first] = fields();
     const reply = (field: string) => {
@@ -257,15 +259,21 @@ describe('runLeadStep: revising the plan', () => {
       return { text: JSON.stringify(research) };
     };
     for (let call = 0; call <= fields().length; call += 1) await step(workspace, reply);
-    const taskIds = [1, 2].map(
+    const saved = [1, 2].map(
       (attempt) =>
-        (
-          readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, attempt))) as {
-            task: { taskId: string };
-          }
-        ).task.taskId,
+        readJson(join(workspace, LEAD_PACKETS_DIR, packetFileName(first!, attempt))) as {
+          packetId: string;
+          task: { taskId: string };
+        },
     );
-    expect(taskIds[0]).not.toBe(taskIds[1]);
+    // The evidence store keys assignments by task id and refuses a differing
+    // repeat, so the assignment is identical; the packet ids differ.
+    expect(saved[0]!.task).toEqual(saved[1]!.task);
+    expect(saved[0]!.packetId).not.toBe(saved[1]!.packetId);
+    expect(coverageState(workspace, first!)).toMatchObject({
+      state: 'completed',
+      findingStatus: 'not-found',
+    });
   });
 
   it('records a requires-document packet’s open questions once', async () => {

@@ -31,8 +31,14 @@ import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
-import { AGENT_TOOLS, LeadConfigurationError, packetTaskId } from './lead-dispatch.js';
-import { parseJsonReply } from '../harness/claude-adapter.js';
+import {
+  AGENT_TOOLS,
+  LeadConfigurationError,
+  parsePacketReply,
+  REPLY_NOT_JSON,
+  stampLeadPacket,
+  type PacketStampContext,
+} from './lead-dispatch.js';
 import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
@@ -208,22 +214,10 @@ function specialistTask(state: LeadState, plan: LeadPlan, step: LeadStep): strin
   ].join('\n');
 }
 
-/**
- * The packet fields the Lead knows and the specialist need not write: its
- * identity, the task it answers, the measured usage, and when it was made.
- * Filled only where the reply left them out.
- */
-export interface LeadPacketIdentity {
-  packetId: string;
-  task: ResearchPacket['task'];
-  usage: ResearchPacket['usage'];
-  producedAt: string;
-}
-
 /** A captured page's full source record by its sourceId, when the run captured it. */
-type CapturedSourceLookup = (sourceId: string) => Record<string, unknown> | undefined;
+export type CapturedSourceLookup = (sourceId: string) => Record<string, unknown> | undefined;
 
-function capturedSourceLookup(workspacePath: string, taskId: string): CapturedSourceLookup {
+export function capturedSourceLookup(workspacePath: string, taskId: string): CapturedSourceLookup {
   let byId: Map<string, Record<string, unknown>> | undefined;
   return (sourceId) => {
     if (byId === undefined) {
@@ -241,16 +235,15 @@ function capturedSourceLookup(workspacePath: string, taskId: string): CapturedSo
   };
 }
 
-function withLeadIdentity(
-  candidate: unknown,
-  fieldId: string,
-  identity: LeadPacketIdentity,
-  capturedSource: CapturedSourceLookup,
-) {
-  if (candidate === null || typeof candidate !== 'object' || Array.isArray(candidate)) {
-    return candidate;
-  }
-  const filled: Record<string, unknown> = { ...(candidate as Record<string, unknown>) };
+/**
+ * What the Lead fills from the reply's own facts and the run's captures,
+ * after the stamp and before the strict check.
+ */
+function withLeadDerivedParts(
+  candidate: Record<string, unknown>,
+  capturedSource: CapturedSourceLookup | undefined,
+): Record<string, unknown> {
+  const filled: Record<string, unknown> = { ...candidate };
   // supportingPassages restates each fact's passage, and the evidence store
   // refuses a packet whose copy differs in any character, so the Lead
   // derives it: a model's slip in the copy failed a whole paid run.
@@ -270,39 +263,46 @@ function withLeadIdentity(
   }
   // A bare sourceId of a page this run captured stands for that page's
   // record; any other string is left for validation to refuse.
-  if (Array.isArray(filled['sources'])) {
+  if (capturedSource !== undefined && Array.isArray(filled['sources'])) {
     filled['sources'] = (filled['sources'] as unknown[]).map((entry) =>
       typeof entry === 'string' ? (capturedSource(entry) ?? entry) : entry,
     );
   }
-  filled['packetVersion'] ??= 1;
-  filled['packetId'] ??= identity.packetId;
-  filled['task'] ??= identity.task;
-  filled['catalogRowId'] ??= fieldId;
-  filled['usage'] ??= identity.usage;
-  filled['producedAt'] ??= identity.producedAt;
   return filled;
 }
 
-/** Read the specialist's reply as a packet for the delegated field, or explain why not. */
-function acceptPacket(
+/**
+ * Read the specialist's reply as a packet for the delegated field, or
+ * explain why not. The reply may wrap its JSON in a ```json fence or prose
+ * (`parsePacketReply`); the Lead then stamps its own bookkeeping
+ * (LEAD_STAMPED_FIELDS: packet identity, task, usage placeholder, date),
+ * builds supportingPassages from the facts, and expands bare captured
+ * sourceIds before the strict schema check, so the model fills only the
+ * research.
+ */
+export function acceptPacket(
   reply: { finalText: string; structured: unknown },
-  fieldId: string,
-  identity: LeadPacketIdentity,
-  capturedSource: CapturedSourceLookup,
+  stamp: PacketStampContext,
+  capturedSource?: CapturedSourceLookup,
 ): { ok: true; packet: ResearchPacket } | { ok: false; reason: string } {
+  const fieldId = stamp.fieldId;
   let candidate = reply.structured;
   if (candidate === undefined) {
     // Models often wrap the object in a code fence or a sentence.
     try {
-      candidate = parseJsonReply(reply.finalText);
+      candidate = parsePacketReply(reply.finalText);
     } catch {
-      return { ok: false, reason: 'reply is not JSON' };
+      return {
+        ok: false,
+        reason: `${REPLY_NOT_JSON}: no JSON object found in the reply (expected one Research Packet, optionally in a \`\`\`json fence)`,
+      };
     }
   }
+  const stamped = stampLeadPacket(candidate, stamp);
+  if (!stamped.ok) return stamped;
   let packet: ResearchPacket;
   try {
-    packet = parseResearchPacket(withLeadIdentity(candidate, fieldId, identity, capturedSource));
+    packet = parseResearchPacket(withLeadDerivedParts(stamped.candidate, capturedSource));
   } catch (cause) {
     return {
       ok: false,
@@ -1046,25 +1046,15 @@ async function runLocked(
     });
   }
 
-  const producedAt = now().toISOString();
   const accepted = acceptPacket(
     reply,
-    fieldId,
     {
-      packetId: `packet-${createHash('sha256')
-        .update(`${state.taskId}\n${fieldId}\n${attempt}\n${producedAt}`)
-        .digest('hex')
-        .slice(0, 24)}`,
-      task: {
-        taskId: packetTaskId(state.taskId, `${fieldId}:attempt-${attempt}`),
-        catalogRowId: fieldId,
-        question: `Research the site-dossier field ${fieldId}.`,
-        jurisdictions: [...plan.jurisdictions],
-        assignedRole: step.role,
-        createdAt: producedAt,
-      },
-      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: Math.round(reply.usage.elapsedMs) },
-      producedAt,
+      taskId: state.taskId,
+      fieldId,
+      attempt,
+      jurisdictions: plan.jurisdictions,
+      assignedAt: state.manifest.createdAt,
+      now: now(),
     },
     capturedSourceLookup(workspacePath, state.taskId),
   );
@@ -1076,7 +1066,8 @@ async function runLocked(
     step.note = `rejected: ${accepted.reason}${kept !== undefined ? ` (reply kept in ${kept})` : ''}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
     const rejectionCode =
-      accepted.reason === 'reply is not JSON'
+      accepted.reason.startsWith(REPLY_NOT_JSON) ||
+      accepted.reason.startsWith('reply is not a JSON object')
         ? 'malformed-response'
         : accepted.reason.includes('not the delegated')
           ? 'identity-mismatch'
@@ -1180,7 +1171,7 @@ async function runLocked(
   // A completing packet wins: if the agent answered the field from another
   // source, the refusal is recorded but changes nothing.
   const refusedAndWait = (options.refusals?.forLaunch(fieldId, attempt) ?? []).filter((entry) =>
-    refusalWaitsOnDocument(entry.reason, entry.status),
+    refusalWaitsOnDocument(entry.reason, entry.status, entry.tool),
   );
   if (FINAL_STATUSES.has(status)) {
     coverage = transitionField(coverage, fieldId, 'completed', status as FindingStatus);

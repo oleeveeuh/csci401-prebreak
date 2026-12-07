@@ -24,7 +24,11 @@ import {
   writeAttemptMarker,
   writeReceipt,
 } from '../../src/orchestration/lead-run.js';
-import { realAgentDispatch, realAgentTask } from '../../src/orchestration/lead-dispatch.js';
+import {
+  leadPacketId,
+  realAgentDispatch,
+  realAgentTask,
+} from '../../src/orchestration/lead-dispatch.js';
 import { ResolutionStatus } from '../../src/schemas/evidence.js';
 import { readFieldReading } from '../../src/evidence/finding-rules.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
@@ -35,9 +39,16 @@ import { readResearchResult } from '../../src/output/research-result.js';
 import { parseClaimVerificationRecord } from '../../src/schemas/verification.js';
 import {
   DENSITY_CALC_VERSION,
-  DENSITY_REDERIVER_NAME,
+  LOT_AREA_CALC_VERSION,
 } from '../../src/orchestration/standards-stage.js';
-import type { PassageSupportRequest } from '../../src/evidence/verify-claims.js';
+import {
+  LEAD_ACREAGE_CALC_VERSION,
+  LEAD_REDERIVER_NAME,
+} from '../../src/orchestration/lead-derivations.js';
+import type {
+  PassageSupportRequest,
+  PassageSupportReviewer,
+} from '../../src/evidence/verify-claims.js';
 import { readArtifactJson } from '../../src/orchestration/task-artifacts.js';
 import { readFieldCoverage } from '../../src/orchestration/field-coverage.js';
 import { retryField } from '../../src/orchestration/lead-retry.js';
@@ -280,9 +291,19 @@ function typedRuntime(
   ws: string,
   byField: Record<
     string,
-    | { value: string; facts: { value: string; line: number }[] }
+    | {
+        value: string;
+        status?: string;
+        facts: {
+          value: string;
+          line: number;
+          derivation?: string;
+          normalizedValue?: { numeric: number; unit: string };
+        }[];
+      }
     | { status: string; notes: string[]; cite: boolean; documents?: string[] }
   >,
+  lines: readonly string[] = TYPED_LINES,
 ): { runtime: HarnessRuntime; launches: string[] } {
   const launches: string[] = [];
   const { runtime: base } = scriptedRuntime(taskId);
@@ -305,7 +326,7 @@ function typedRuntime(
       const ref = documentRef({ documentId: entry.documentId, sha256: entry.sha256! });
       const sourceId = documentSourceId(taskId, entry.documentId);
       const packet = packetFor(taskId, fieldId, 1) as Record<string, unknown>;
-      if ('status' in spec) {
+      if ('notes' in spec) {
         // A packet that records a limitation: no value, no facts.
         delete packet['value'];
         packet['proposedFacts'] = [];
@@ -342,13 +363,15 @@ function typedRuntime(
       const facts = spec.facts.map((fact, index) => ({
         factId: `fact-${fieldId}-${index}`,
         value: fact.value,
-        supportingPassage: TYPED_LINES[fact.line - 1]!,
+        ...(fact.normalizedValue !== undefined ? { normalizedValue: fact.normalizedValue } : {}),
+        supportingPassage: lines[fact.line - 1]!,
         supportingLocator: `${ref};line:${fact.line}`,
         sourceId,
         claimType: 'document-extract',
-        derivation: 'direct-source-quotation',
+        derivation: fact.derivation ?? 'direct-source-quotation',
       }));
       packet['value'] = spec.value;
+      if (spec.status !== undefined) packet['resolutionStatus'] = spec.status;
       packet['proposedFacts'] = facts;
       packet['supportingPassages'] = facts.map((fact) => ({
         factId: fact.factId,
@@ -720,15 +743,17 @@ describe('PB-066: the Lead loop driver', () => {
     // PB-070: the result saves what compiled. The disagreeing field is
     // remaining, and its reason is on the result object and in the result.
     expect(result.compilationLimitations).toHaveLength(1);
+    // The second fact quotes its whole passage, so it is context, not a
+    // second value; but context must still state the packet's value.
     expect(result.compilationLimitations![0]).toContain(
-      'carries 2 different values; the disagreement is not compiled',
+      `the quoted evidence "A different recorded value." does not state the packet's value`,
     );
     expect(result.coverage).toMatchObject({ completed: 1, remaining: 1 });
     const saved = readSavedResult(ws, taskId, result.researchResultPath!);
     expect(saved.attemptedFieldIds).toEqual([APN]);
     expect(saved.remainingFieldIds).toEqual([ZONING_NAME]);
     expect(saved.summary).toContain(
-      `${ZONING_NAME}: the packet claims evidenced but the ingested evidence carries 2 different values`,
+      `${ZONING_NAME}: the quoted evidence "A different recorded value." does not state the packet's value`,
     );
   });
 
@@ -1159,8 +1184,8 @@ describe('PB-066: the Lead loop driver', () => {
     const subject = (fieldId: string) => record.subjects.find((s) => s.subjectId === fieldId)!;
     // The re-deriver for values computed in code is injected, as in the evaluation run.
     expect(record.rederiver).toEqual({
-      name: DENSITY_REDERIVER_NAME,
-      version: DENSITY_CALC_VERSION,
+      name: LEAD_REDERIVER_NAME,
+      version: `${DENSITY_CALC_VERSION}+${LOT_AREA_CALC_VERSION}+${LEAD_ACREAGE_CALC_VERSION}`,
     });
     expect(record.recordReader).toBeUndefined();
     expect(subject(ZONING_NAME).verdict).toBe('verified');
@@ -1358,12 +1383,13 @@ describe('PB-066: the Lead loop driver', () => {
       readArtifactJson(ws, result.verificationPath!) as unknown,
     );
     // Verification sets the replaced packet aside and verifies the new one.
-    expect(record.supersededPacketIds).toEqual([`packet-${ZONING_NAME}-1`]);
+    // The Lead stamps each attempt's packet id, whatever the reply wrote.
+    expect(record.supersededPacketIds).toEqual([leadPacketId(ZONING_NAME, 1)]);
     const subject = record.subjects.find((entry) => entry.subjectId === ZONING_NAME)!;
-    expect(subject.packetIds).toEqual([`packet2-${ZONING_NAME}-1`]);
+    expect(subject.packetIds).toEqual([leadPacketId(ZONING_NAME, 2)]);
     expect(subject.verdict).toBe('verified');
     expect(subject.candidates.map((candidate) => candidate.factId)).toEqual([
-      `fact2-${ZONING_NAME}-0@packet2-${ZONING_NAME}-1`,
+      `fact2-${ZONING_NAME}-0@${leadPacketId(ZONING_NAME, 2)}`,
     ]);
     expect(subject.notes.join(' ')).toContain('replaced by a later attempt');
   });
@@ -1603,12 +1629,14 @@ describe('the specialist task text', () => {
     objective: 'Research the site.',
     subject: { apn: '332-100-04', county: 'Fresno County', state: 'CA' },
     projectContext: { developmentIntent: 'One site.', notes: ['332-100-04 is the anchor parcel.'] },
-  } as unknown as Parameters<typeof realAgentTask>[0]['request'];
-  const task = realAgentTask(
-    { taskId: 'task-1', request },
-    { jurisdictions: ['County of Example'], availableDocumentIds: [] },
-    { fieldId: 'parcel.county' },
-  );
+  } as unknown as NonNullable<NonNullable<Parameters<typeof realAgentTask>[3]>['request']>;
+  const noDocuments: Parameters<typeof realAgentTask>[1] = {
+    jurisdictions: ['County of Example'],
+    availableDocumentIds: [],
+  };
+  const taskFor = (fieldId: string, plan = noDocuments) =>
+    realAgentTask({ taskId: 't' }, plan, { fieldId }, { request });
+  const task = taskFor('parcel.county');
 
   it('passes earlier findings of other fields as leads, and never the field itself', () => {
     const packet = (field: string, status: string, value?: string) => ({
@@ -1622,15 +1650,15 @@ describe('the specialist task text', () => {
     const withEarlier = realAgentTask(
       {
         taskId: 'task-1',
-        request,
         packets: [
           packet('land_use.base_zoning_code', 'evidenced', 'AE20'),
           packet('physical.flood_zone', 'not-found'),
           packet('parcel.county', 'evidenced', 'Fresno'),
         ] as unknown as NonNullable<Parameters<typeof realAgentTask>[0]['packets']>,
       },
-      { jurisdictions: ['County of Example'], availableDocumentIds: [] },
+      noDocuments,
       { fieldId: 'parcel.county' },
+      { request },
     );
     expect(withEarlier).toContain(
       '- land_use.base_zoning_code = AE20 (from https://gis.example/zoning/query)',
@@ -1641,25 +1669,24 @@ describe('the specialist task text', () => {
   });
 
   it('says how to write the value for the field kind, and keeps caveats out of it', () => {
-    const plan = { jurisdictions: ['County of Example'], availableDocumentIds: [] };
-    const acres = realAgentTask({ taskId: 't', request }, plan, { fieldId: 'parcel.gross_acres' });
-    expect(acres).toContain('Value kind: number.');
-    expect(acres).toContain('digits only');
-    const uses = realAgentTask({ taskId: 't', request }, plan, {
-      fieldId: 'standards.allowed_uses',
-    });
+    const coverage = taskFor('standards.max_lot_coverage');
+    expect(coverage).toContain('Value kind: number.');
+    expect(coverage).toContain('digits only');
+    expect(coverage).toContain("same string as one proposed fact's value");
+    const uses = taskFor('standards.allowed_uses');
     expect(uses).toContain('Value kind: list.');
     expect(uses).toContain('"[\\"Crop production\\",\\"Single-family dwelling\\"]"');
     expect(uses).toContain('Give each item its own proposed fact');
-    expect(acres).toContain("same string as one proposed fact's value");
     expect(task).toContain('limitations.inputLimitations, never in value');
+    // A number with its own value-format rule follows that rule alone.
+    const acres = taskFor('parcel.gross_acres');
+    expect(acres).toContain('Shape__Area');
+    expect(acres).not.toContain('digits only');
+    expect(acres).toContain('limitations.inputLimitations, never in value');
   });
 
   it('asks for a setback or height with its unit, which code types, and the fact keeps the number', () => {
-    const plan = { jurisdictions: ['County of Example'], availableDocumentIds: [] };
-    const front = realAgentTask({ taskId: 't', request }, plan, {
-      fieldId: 'standards.front_setback',
-    });
+    const front = taskFor('standards.front_setback');
     expect(front).toContain('"(35) feet" from "thirty-five (35) feet"');
     expect(front).toContain("same string as one proposed fact's value");
     expect(front).toContain('that fact (not the packet) carries normalizedValue');
@@ -1671,36 +1698,368 @@ describe('the specialist task text', () => {
       kind: 'number',
       value: 35,
     });
-    const county = realAgentTask({ taskId: 't', request }, plan, { fieldId: 'parcel.county' });
-    expect(county).toContain('the attribute value alone (for example X from');
+    expect(task).toContain('the attribute value alone (for example X from');
   });
 
   it('tells a specialist with no documents to research public sources', () => {
-    expect(task).toContain('Readable documents: none. If you have web_search and web_fetch');
-    const withDocs = realAgentTask(
-      { taskId: 't', request },
-      { jurisdictions: ['County of Example'], availableDocumentIds: ['doc-1'] },
-      { fieldId: 'parcel.county' },
-    );
-    expect(withDocs).toContain('Readable documents: doc-1.');
+    expect(task).toContain('No documents are readable in this workspace. If you have web_search');
+    const withDocs = taskFor('parcel.county', {
+      jurisdictions: ['County of Example'],
+      availableDocumentIds: ['doc-1'],
+    });
+    expect(withDocs).not.toContain('No documents are readable');
   });
 
-  it('names the property the field is about', () => {
-    expect(task).toContain('"apn":"332-100-04"');
-    expect(task).toContain('Objective: Research the site.');
-    expect(task).toContain('Note: 332-100-04 is the anchor parcel.');
-  });
-
-  it('shows the reply shape and every status, and leaves the Lead-owned fields out', () => {
-    expect(task).toContain('"catalogRowId":"parcel.county"');
-    for (const status of ResolutionStatus.options) expect(task).toContain(`"${status}"`);
-    expect(task).toContain('no code fence');
+  it('asks for research first, and leaves the Lead-owned fields and supportingPassages out', () => {
+    for (const status of ResolutionStatus.options) expect(task).toContain(status);
     expect(task).toContain('First research with your tools. When you are done, your final message');
     expect(task).toContain('"not-researched" only if your tools were missing or failed');
-    expect(task).toContain('"questionId":"parcel.county:q1"');
-    expect(task).toMatch(
-      /fills packetVersion, packetId, task, usage, producedAt, and supportingPassages/,
-    );
+    expect(task).toMatch(/producedAt, and supportingPassages \(from your facts\) itself/);
     expect(task).not.toContain('"supportingPassages"');
+  });
+});
+
+describe('the Lead publishes only what verification supports', () => {
+  const DENSITY = 'standards.max_density';
+  const ACRES = 'parcel.gross_acres';
+  const OVERLAYS = 'land_use.overlay_zones';
+  const TEMPLATE = '1 DU/based upon zone designation, as in 1/20 or 1/640';
+  const LINES = [
+    NOTE_LINE, // 1
+    'Maximum building height: 35 feet', // 2
+    'AE20', // 3
+    'AE-20', // 4
+    TEMPLATE, // 5
+    'Shape__Area: 537,500 sq ft', // 6
+    'Overlay zones: None', // 7
+  ] as const;
+
+  const lead = (
+    ws: string,
+    bundle: string,
+    taskId: string,
+    runtime: HarnessRuntime,
+    /** null: the run has no support reviewer. */
+    supportReviewer: PassageSupportReviewer | null = reviewer,
+  ) =>
+    runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      ...(supportReviewer !== null ? { supportReviewer } : {}),
+      verifiedOn: ON,
+    });
+  const publishedFacts = (ws: string, taskId: string, path: string) =>
+    Object.fromEntries(
+      readSavedResult(ws, taskId, path)
+        .dossierPatches.flatMap((patch) => patch.facts)
+        .map((fact) => [fact.fieldId, fact]),
+    );
+  const recordOf = (ws: string, path: string) =>
+    parseClaimVerificationRecord(readArtifactJson(ws, path) as unknown);
+
+  it('holds back a field whose verdict is not verified, with the verdict as its reason', async () => {
+    const taskId = 'gate-unsupported';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const result = await lead(ws, bundle, taskId, runtime, {
+      name: 'rejects-height',
+      version: '1',
+      reviewSupport: (request: PassageSupportRequest) =>
+        request.fieldId === HEIGHT
+          ? { outcome: 'insufficient' as const, rationale: 'stub' }
+          : { outcome: 'supports' as const, rationale: 'stub' },
+    });
+    expect(result.outcome).toBe('finished');
+    const reason = `${HEIGHT}: not published: its verification verdict is unsupported (support review found the passage insufficient: stub)`;
+    expect(result.compilationLimitations).toEqual([reason]);
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([ZONING_NAME]);
+    expect(saved.remainingFieldIds).toEqual([HEIGHT]);
+    expect(saved.summary).toContain(`${reason}.`);
+    expect(saved.summary).toContain(
+      'A field is published only when the final claim verification verified it',
+    );
+    expect(saved.summary).not.toContain('verified claims where the reviewer confirmed support');
+    const records = Object.fromEntries(readFieldCoverage(ws).records.map((r) => [r.fieldId, r]));
+    expect(records[HEIGHT]).toMatchObject({ state: 'remaining' });
+  });
+
+  it('holds back a field left unverifiable because its support review was refused', async () => {
+    const taskId = 'gate-review-refused';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const result = await lead(ws, bundle, taskId, runtime, {
+      name: 'refused-review',
+      version: '1',
+      reviewSupport: (request: PassageSupportRequest) => {
+        if (request.fieldId === HEIGHT) {
+          throw Object.assign(new Error('the run budget refused the review'), {
+            supportReviewFailure: { category: 'budget-refused', skipped: false },
+          });
+        }
+        return { outcome: 'supports' as const, rationale: 'stub' };
+      },
+    });
+    expect(result.compilationLimitations).toEqual([
+      expect.stringContaining(
+        `${HEIGHT}: not published: its verification verdict is unverifiable (the support review call failed (budget-refused)`,
+      ),
+    ]);
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.remainingFieldIds).toEqual([HEIGHT]);
+  });
+
+  it('saves no result when nothing verified because no reviewer ran', async () => {
+    const taskId = 'gate-no-reviewer';
+    const { ws, bundle } = buildWorkspace(taskId, [HEIGHT], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [HEIGHT]: { value: '35 feet', facts: [{ value: '35 feet', line: 2 }] },
+    });
+    const result = await lead(ws, bundle, taskId, runtime, null);
+    expect(result.researchResultPath).toBeUndefined();
+    expect(result.compilationLimitations).toEqual([
+      `${HEIGHT}: not published: its verification verdict is unverifiable (support review is not configured; containment alone never verifies a claim)`,
+      'no packet compiled into a finding; no research result was saved',
+    ]);
+  });
+
+  it('publishes max_density computed from the adopted zone code, verified by re-derivation', async () => {
+    const taskId = 'derived-density';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_CODE, DENSITY], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ZONING_CODE]: { value: 'AE20', facts: [{ value: 'AE20', line: 3 }] },
+        [DENSITY]: { value: TEMPLATE, facts: [{ value: TEMPLATE, line: 5 }] },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    expect(facts[DENSITY]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'number', value: 0.05 },
+    });
+    const subject = recordOf(ws, result.verificationPath!).subjects.find(
+      (entry) => entry.subjectId === DENSITY,
+    )!;
+    const computed = subject.candidates.find((entry) => entry.basis === 'derivation')!;
+    expect(computed).toMatchObject({ verdict: 'verified' });
+    expect(computed.checks.find((check) => check.checkId.endsWith('derivation'))!.note).toContain(
+      'the value matches',
+    );
+  });
+
+  it('publishes a derived packet as a derived finding that names the zone code', async () => {
+    const taskId = 'derived-status';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_CODE, MIN_LOT], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ZONING_CODE]: { value: 'AE-20', facts: [{ value: 'AE-20', line: 4 }] },
+        [MIN_LOT]: { value: '20', status: 'derived', facts: [{ value: TEMPLATE, line: 5 }] },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    expect(facts[MIN_LOT]).toMatchObject({
+      status: 'derived',
+      value: { kind: 'number', value: 20 },
+      inputFactIds: [ZONING_CODE],
+      method: expect.stringContaining(LOT_AREA_CALC_VERSION),
+    });
+  });
+
+  it('reads the zone code from the adopted packet only, across a retry and "AE-20" vs "AE20"', async () => {
+    const taskId = 'zone-retry';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_CODE, DENSITY], LINES);
+    currentWorkspace = ws;
+    const first = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ZONING_CODE]: { value: 'AE-20', facts: [{ value: 'AE-20', line: 4 }] },
+        [DENSITY]: { value: TEMPLATE, facts: [{ value: TEMPLATE, line: 5 }] },
+      },
+      LINES,
+    );
+    expect((await lead(ws, bundle, taskId, first.runtime)).compilationLimitations).toBeUndefined();
+    expect(
+      retryField(ws, ZONING_CODE, {
+        reason: 'the audit asked for the code as the map writes it',
+        auditCorrection: { auditId: 'audit-1', reviewId: 'review-1', correctionIds: ['c-1'] },
+      }).ok,
+    ).toBe(true);
+    const second = typedRuntime(
+      taskId,
+      ws,
+      { [ZONING_CODE]: { value: 'AE20', facts: [{ value: 'AE20', line: 3 }] } },
+      LINES,
+    );
+    const renamed: HarnessRuntime = {
+      ...second.runtime,
+      get tools() {
+        return second.runtime.tools;
+      },
+      get denials() {
+        return second.runtime.denials;
+      },
+      async launchSubagent(request: SubagentRequest) {
+        const reply = await second.runtime.launchSubagent(request);
+        return {
+          ...reply,
+          finalText: reply.finalText
+            .replace(/packet-land_use/g, 'packet2-land_use')
+            .replace(/fact-land_use/g, 'fact2-land_use'),
+        };
+      },
+    };
+    const result = await lead(ws, bundle, taskId, renamed);
+    expect(second.launches).toEqual([ZONING_CODE]);
+    // Both attempts' zone codes are stored; only the adopted one is read.
+    const codes = readEvidenceStore(ws, taskId)
+      .evidence.filter((item) => item.subjectId === ZONING_CODE)
+      .map((item) => item.fact.value)
+      .sort();
+    expect(codes).toEqual(['AE-20', 'AE20']);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    expect(facts[ZONING_CODE]).toMatchObject({ value: { kind: 'text', value: 'AE20' } });
+    expect(facts[DENSITY]).toMatchObject({ value: { kind: 'number', value: 0.05 } });
+  });
+
+  it('publishes gross acres converted from a cited square-feet area', async () => {
+    const taskId = 'derived-acres';
+    const { ws, bundle } = buildWorkspace(taskId, [ACRES], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ACRES]: {
+          value: '12.34',
+          facts: [{ value: '537,500 sq ft', line: 6, derivation: 'source-extracted-value' }],
+        },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    // 537,500 / 43,560 = 12.33930..., rounded to 4 places.
+    expect(facts[ACRES]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'number', value: 12.3393 },
+    });
+    const subject = recordOf(ws, result.verificationPath!).subjects.find(
+      (entry) => entry.subjectId === ACRES,
+    )!;
+    expect(subject.candidates.find((entry) => entry.basis === 'derivation')).toMatchObject({
+      verdict: 'verified',
+    });
+  });
+
+  it('refuses a computed acreage the packet states differently', async () => {
+    const taskId = 'derived-acres-disagree';
+    const { ws, bundle } = buildWorkspace(taskId, [ACRES], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ACRES]: {
+          value: '15 acres',
+          facts: [{ value: '537,500 sq ft', line: 6, derivation: 'source-extracted-value' }],
+        },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations?.[0]).toBe(
+      `${ACRES}: the packet's value "15 acres" does not agree with 12.3393 acres computed from the cited 537500 sq ft`,
+    );
+  });
+
+  it('publishes an explicit empty overlay list a cited source states', async () => {
+    const taskId = 'empty-overlays';
+    const { ws, bundle } = buildWorkspace(taskId, [OVERLAYS], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [OVERLAYS]: {
+          value: '[]',
+          facts: [{ value: 'None', line: 7, derivation: 'source-extracted-value' }],
+        },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    expect(facts[OVERLAYS]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'list', value: [] },
+    });
+    const subject = recordOf(ws, result.verificationPath!).subjects.find(
+      (entry) => entry.subjectId === OVERLAYS,
+    )!;
+    expect(subject.verdict).toBe('verified');
+    expect(subject.checks.find((check) => check.checkId.endsWith('value-anchor'))).toMatchObject({
+      passed: true,
+    });
+  });
+
+  it('compares only value-bearing facts: a context quotation does not refuse the field', async () => {
+    const taskId = 'same-value-context';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME], LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(
+      taskId,
+      ws,
+      {
+        [ZONING_NAME]: {
+          value: 'R-2 Medium Density Residential',
+          facts: [
+            {
+              value: 'R-2 Medium Density Residential',
+              line: 1,
+              derivation: 'source-extracted-value',
+            },
+            // The whole sentence, quoted as context.
+            { value: NOTE_LINE, line: 1 },
+          ],
+        },
+      },
+      LINES,
+    );
+    const result = await lead(ws, bundle, taskId, runtime);
+    expect(result.compilationLimitations).toBeUndefined();
+    const facts = publishedFacts(ws, taskId, result.researchResultPath!);
+    expect(facts[ZONING_NAME]).toMatchObject({
+      status: 'evidenced',
+      value: { kind: 'text', value: 'R-2 Medium Density Residential' },
+    });
   });
 });

@@ -33,24 +33,36 @@ import {
 } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   CAPTURED_DIR,
   CAPTURED_MANIFEST_PATH,
+  CAPTURED_SEARCH_DIR,
+  CAPTURED_SEARCH_MANIFEST_PATH,
   CapturedDocumentManifest,
+  CapturedSearchManifest,
+  CapturedSearchPage,
   CapturedSourceRecord,
   capturedSourceRecord,
   contentTypeToFormat,
   type CapturedSourceRecord as CapturedSourceRecordType,
+  type SuppliedHow,
 } from '../schemas/source-capture.js';
+import type { DocumentManifest } from '../schemas/document-manifest.js';
+import type { ResearchRequest } from '../schemas/research-request.js';
 import type { IsoDate } from '../schemas/project-input.js';
 import type { CaptureReceipt, GuardedCapture } from '../tools/guarded-fetch.js';
 import { documentRef } from '../schemas/document-research.js';
+import { ModelFacingToolError } from '../harness/types.js';
 
 export const CaptureLimits = z.strictObject({
   /** Most sources one task may capture (default 10, hard cap 100). */
   maxSources: z.number().int().min(1).max(100).default(10),
+  /** Most search results pages one task may save (default 200, hard cap
+   * 1,000). Counted apart from `maxSources`: a results page is never cited
+   * or extracted, so it must not crowd out the sources that are. */
+  maxSearchPages: z.number().int().min(1).max(1_000).default(200),
   /** Most bytes one captured source may hold (default 16 MiB, hard cap 64 MiB
    * — extraction's own per-document bound). */
   maxBytesPerSource: z
@@ -74,8 +86,9 @@ export interface CaptureInput {
   publisher?: string;
   asOf?: IsoDate;
   licence?: string;
-  /** Present only when a person supplied the bytes by hand (PB-076). */
-  supplied?: { how: 'supplied by hand'; by: string; at: string };
+  /** Present only when the run did not fetch the bytes: a person supplied
+   * them by hand (PB-076), or the research request supplied them. */
+  supplied?: { how: SuppliedHow; by: string; at: string };
 }
 
 export interface CaptureOptions {
@@ -86,7 +99,14 @@ export interface CaptureOptions {
 
 export type CaptureOutcome =
   | { ok: true; record: CapturedSourceRecordType; manifestPath: string; repeated: boolean }
-  | { ok: false; reason: string };
+  | {
+      ok: false;
+      reason: string;
+      /** Set when a run limit (source count, bytes per source) refused it:
+       * the reason is then told to the model, which cannot fix it by
+       * retrying. */
+      limit?: true;
+    };
 
 /** Read the task's current captured-source manifest, or an empty one. */
 export function readCapturedManifest(
@@ -162,12 +182,14 @@ export function captureSource(
     return {
       ok: false,
       reason: `capturing would exceed the per-task limit of ${limits.maxSources} sources; nothing was saved`,
+      limit: true,
     };
   }
   if (input.bytes.byteLength > limits.maxBytesPerSource) {
     return {
       ok: false,
       reason: `the payload exceeds the ${limits.maxBytesPerSource}-byte capture limit; nothing was saved`,
+      limit: true,
     };
   }
   const format = contentTypeToFormat(input.contentType);
@@ -249,6 +271,100 @@ export function captureCitation(
   };
 }
 
+/** The error a failed capture fails the tool call with: a run limit is
+ * told to the model (it is application text and says what to do); any
+ * other failure stays a plain error, reported as fixed text. */
+function captureFailure(outcome: { reason: string; limit?: true }): Error {
+  return outcome.limit === true
+    ? new ModelFacingToolError(
+        `${outcome.reason}. This is a run limit, not a site problem: do not retry; ` +
+          'answer from the sources already captured',
+      )
+    : new Error(outcome.reason);
+}
+
+/** Read the task's saved-search-pages record, or an empty one. */
+export function readCapturedSearchManifest(
+  workspacePath: string,
+  taskId: string,
+): CapturedSearchManifest {
+  const path = join(resolve(workspacePath), CAPTURED_SEARCH_MANIFEST_PATH);
+  if (!existsSync(path)) {
+    return { formatVersion: 'captured-search-pages-1', taskId, entries: [] };
+  }
+  return CapturedSearchManifest.parse(JSON.parse(readFileSync(path, 'utf8')));
+}
+
+/**
+ * Save one search results page apart from the citable sources (see
+ * CAPTURED_SEARCH_DIR): content-addressed, recorded, and bounded by
+ * `maxSearchPages` and `maxBytesPerSource`, never by `maxSources`.
+ */
+export function captureSearchPage(
+  workspacePath: string,
+  taskId: string,
+  input: CaptureInput,
+  options: CaptureOptions = {},
+):
+  | { ok: true; page: CapturedSearchPage; documentId: string; repeated: boolean }
+  | { ok: false; reason: string; limit?: true } {
+  const limits = CaptureLimits.parse(options.limits ?? {});
+  const sha256 = createHash('sha256').update(input.bytes).digest('hex');
+  const documentId = `search-${sha256.slice(0, 16)}`;
+  const manifest = readCapturedSearchManifest(workspacePath, taskId);
+  if (manifest.taskId !== taskId) {
+    return { ok: false, reason: 'the existing search-page record belongs to another task' };
+  }
+  const existing = manifest.entries.find((entry) => entry.sha256 === sha256);
+  if (existing !== undefined) return { ok: true, page: existing, documentId, repeated: true };
+  if (manifest.entries.length >= limits.maxSearchPages) {
+    return {
+      ok: false,
+      reason: `saving would exceed the per-task limit of ${limits.maxSearchPages} search pages; nothing was saved`,
+      limit: true,
+    };
+  }
+  if (input.bytes.byteLength > limits.maxBytesPerSource) {
+    return {
+      ok: false,
+      reason: `the payload exceeds the ${limits.maxBytesPerSource}-byte capture limit; nothing was saved`,
+      limit: true,
+    };
+  }
+  const base = input.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  const extension = base.includes('html') ? 'html' : base === 'application/json' ? 'json' : 'txt';
+  const parsed = CapturedSearchPage.safeParse({
+    url: input.url,
+    finalUrl: input.finalUrl,
+    retrievedAt: input.fetchedAt,
+    contentType: input.contentType,
+    sizeBytes: input.bytes.byteLength,
+    sha256,
+    storedPath: `${CAPTURED_SEARCH_DIR}/${sha256}.${extension}`,
+  });
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    return {
+      ok: false,
+      reason: `the search-page record failed validation (${issue?.path.join('.') ?? 'record'}): nothing was saved`,
+    };
+  }
+  const page = parsed.data;
+  const target = join(resolve(workspacePath), page.storedPath);
+  mkdirSync(dirname(target), { recursive: true });
+  if (!existsSync(target)) {
+    const temp = `${target}.${randomUUID()}.tmp`;
+    writeFileSyncFsynced(temp, input.bytes);
+    renameSync(temp, target);
+  }
+  const next = CapturedSearchManifest.parse({ ...manifest, entries: [...manifest.entries, page] });
+  const manifestTarget = join(resolve(workspacePath), CAPTURED_SEARCH_MANIFEST_PATH);
+  const temp = `${manifestTarget}.${randomUUID()}.tmp`;
+  writeFileSyncFsynced(temp, `${JSON.stringify(next, null, 2)}\n`);
+  renameSync(temp, manifestTarget);
+  return { ok: true, page, documentId, repeated: false };
+}
+
 /** The PB-063 capture sink backed by this store: it returns only after the
  * bytes are on disk and recorded, so tools never return unsaved content.
  * The receipt names the saved copy and how to cite it (PB-069). */
@@ -278,8 +394,17 @@ export function captureSink(
     if (meta.publisher !== undefined) input.publisher = meta.publisher;
     if (meta.asOf !== undefined) input.asOf = meta.asOf;
     if (meta.licence !== undefined) input.licence = meta.licence;
+    if (capture.kind === 'web-search') {
+      const saved = captureSearchPage(workspacePath, taskId, input, options);
+      if (!saved.ok) throw captureFailure(saved);
+      return {
+        storedPath: saved.page.storedPath,
+        documentId: saved.documentId,
+        sha256: saved.page.sha256,
+      };
+    }
     const outcome = captureSource(workspacePath, taskId, input, options);
-    if (!outcome.ok) throw new Error(outcome.reason);
+    if (!outcome.ok) throw captureFailure(outcome);
     return {
       storedPath: outcome.record.storedPath,
       documentId: outcome.record.documentId,
@@ -321,6 +446,10 @@ export interface SuppliedSourceInput {
   url: string;
   /** Who supplied it (a name or handle; recorded verbatim). */
   suppliedBy: string;
+  /** How it was supplied (default "supplied by hand"). A request document
+   * is "supplied with the request", and may carry a `urn:` URL when the
+   * request names no web address for it. */
+  how?: SuppliedHow;
   /** The content type when the extension is ambiguous; derived from the
    * file extension otherwise. */
   contentType?: string;
@@ -386,7 +515,9 @@ export function addSuppliedSource(
       reason: `the original URL "${input.url}" does not parse; nothing was saved`,
     };
   }
-  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+  const how: SuppliedHow = input.how ?? 'supplied by hand';
+  const requestUrn = how === 'supplied with the request' && parsedUrl.protocol === 'urn:';
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:' && !requestUrn) {
     return {
       ok: false,
       reason: `the original URL must be http(s), got ${parsedUrl.protocol}; nothing was saved`,
@@ -409,9 +540,112 @@ export function addSuppliedSource(
       ...(input.publisher !== undefined ? { publisher: input.publisher } : {}),
       ...(input.asOf !== undefined ? { asOf: input.asOf } : {}),
       ...(input.licence !== undefined ? { licence: input.licence } : {}),
-      supplied: { how: 'supplied by hand', by: input.suppliedBy.slice(0, 128), at: suppliedAt },
+      supplied: { how, by: input.suppliedBy.slice(0, 128), at: suppliedAt },
     },
     options,
   );
   return outcome;
+}
+
+// ─── Request documents (readable by Lead agents) ─────────────────────────────
+
+/** Who the record names as having supplied a request document. */
+export const REQUEST_DOCUMENT_SUPPLIER = 'the research request';
+
+/** The URL a request document is recorded under: the reference's own
+ * http(s) `url` when the request gives one, else a `urn:` naming the
+ * request document (it was never fetched from the web). */
+export function requestDocumentUrl(
+  reference: Record<string, unknown> | undefined,
+  documentId: string,
+): string {
+  const given = reference?.url;
+  if (typeof given === 'string') {
+    try {
+      const parsed = new URL(given);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return given;
+    } catch {
+      // Not a URL; fall back to the urn.
+    }
+  }
+  return `urn:prebreak:request-document:${encodeURIComponent(documentId)}`;
+}
+
+export interface RequestDocumentRegistration {
+  /** Request document ids now readable at a captured path. */
+  registered: { documentId: string; storedPath: string; repeated: boolean }[];
+  /** Request documents not registered, and why (unavailable at intake,
+   * changed since intake, refused by the store). */
+  skipped: { documentId: string; reason: string }[];
+}
+
+/**
+ * Register each available request document in the workspace's captured
+ * manifest as a "supplied with the request" copy, so Lead agents can `read`
+ * it (a PDF by page) and cite it through the same captured-source flow
+ * claim verification confirms. Uses the PB-076 supply path
+ * (`addSuppliedSource`). Bytes are checked against the intake manifest's
+ * sha256 first — a document that changed since intake is skipped, never
+ * registered under the request's name. Idempotent: identical bytes are
+ * stored once and a repeat returns the existing record.
+ */
+export function registerRequestDocuments(
+  workspacePath: string,
+  taskId: string,
+  input: {
+    manifest: Pick<DocumentManifest, 'entries'>;
+    request: Pick<ResearchRequest, 'documents'>;
+    bundleRoot: string;
+  },
+  options: CaptureOptions = {},
+): RequestDocumentRegistration {
+  const result: RequestDocumentRegistration = { registered: [], skipped: [] };
+  const root = resolve(input.bundleRoot);
+  for (const entry of input.manifest.entries) {
+    const skip = (reason: string) => result.skipped.push({ documentId: entry.documentId, reason });
+    if (entry.status !== 'available' || entry.sha256 === null) {
+      skip(`the document was ${entry.status} at intake`);
+      continue;
+    }
+    const filePath = resolve(root, entry.normalizedPath);
+    if (!filePath.startsWith(`${root}${sep}`)) {
+      skip('the document path resolves outside the input bundle');
+      continue;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = readFileSync(filePath);
+    } catch (cause) {
+      skip(`cannot read the document: ${cause instanceof Error ? cause.message : String(cause)}`);
+      continue;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
+      skip('the document changed since intake (its sha256 no longer matches the manifest)');
+      continue;
+    }
+    const reference = input.request.documents.find((doc) => doc.id === entry.documentId) as
+      Record<string, unknown> | undefined;
+    const outcome = addSuppliedSource(
+      workspacePath,
+      taskId,
+      {
+        filePath,
+        url: requestDocumentUrl(reference, entry.documentId),
+        suppliedBy: REQUEST_DOCUMENT_SUPPLIER,
+        how: 'supplied with the request',
+        displayName: entry.displayName.slice(0, 256),
+      },
+      options,
+    );
+    if (!outcome.ok) {
+      skip(outcome.reason);
+      continue;
+    }
+    result.registered.push({
+      documentId: entry.documentId,
+      storedPath: outcome.record.storedPath,
+      repeated: outcome.repeated,
+    });
+  }
+  return result;
 }

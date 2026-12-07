@@ -54,6 +54,7 @@ import {
   agentLaunchRequest,
   firstTurnBytes,
   makeAgentDispatch,
+  prospectiveRequestDocumentBriefs,
 } from './lead-dispatch.js';
 import {
   LEAD_DEFAULT_MODEL,
@@ -63,6 +64,8 @@ import {
   LEAD_RUN_CEILING,
   LEAD_RUNTIME,
   reviewHoldbackUsd,
+  LEAD_DEFAULT_ELAPSED_MINUTES,
+  REVIEW_HOLDBACK_ELAPSED_MS,
   runReservationBound,
   turnReserveUsd,
   type ReservationBound,
@@ -81,7 +84,13 @@ import {
   planJurisdictions,
   readLeadPlan,
 } from './lead-plan.js';
-import { captureSink, readCapturedManifest } from './source-capture.js';
+import {
+  captureSink,
+  readCapturedManifest,
+  registerRequestDocuments,
+  type RequestDocumentRegistration,
+} from './source-capture.js';
+import { suppliedByHand } from '../schemas/source-capture.js';
 import { FetchRefusalRecorder, readRefusedFetches } from './fetch-refusals.js';
 import { waitingOnDocumentFields, type WaitingOnDocument } from '../schemas/refused-fetch.js';
 import type { DiagnosticRecorder } from './diagnostics.js';
@@ -123,14 +132,28 @@ export const leadModel = (authorization?: { model?: ClaudeModel | undefined }): 
   authorization?.model ?? LEAD_DEFAULT_MODEL;
 
 /** What the final review is allowed to keep back from research: one review
- * per requested field, at most a quarter of the request cap. */
+ * per requested field, at most a quarter of the request cap; its dollars;
+ * and its time (REVIEW_HOLDBACK_ELAPSED_MS per review, at most a quarter of
+ * the run's time), so research cannot spend the time the review needs. */
 export function reviewHoldback(
   model: ClaudeModel,
   fieldCount: number,
   maxRequests: number,
-): { requests: number; costUsd: number } {
+  elapsedMs: number,
+): ReviewHoldback {
   const requests = Math.min(fieldCount, Math.floor(maxRequests / 4));
-  return { requests, costUsd: requests * reviewHoldbackUsd(model) };
+  return {
+    requests,
+    costUsd: requests * reviewHoldbackUsd(model),
+    elapsedMs: Math.min(requests * REVIEW_HOLDBACK_ELAPSED_MS, Math.floor(elapsedMs / 4)),
+  };
+}
+
+/** What research keeps back for the final review. */
+export interface ReviewHoldback {
+  requests: number;
+  costUsd: number;
+  elapsedMs: number;
 }
 
 export interface LeadRunOptions {
@@ -191,10 +214,13 @@ export interface PreparedLeadRun {
   runBudget: LeadRunBudget;
   budgetLimits: BudgetLimits;
   supportReviewer: PassageSupportReviewer | undefined;
-  holdback: { requests: number; costUsd: number };
+  holdback: ReviewHoldback;
   replyAllowance: ReplyAllowance;
   /** PB-076: records every refused fetch, stamped with its launch. */
   refusals: FetchRefusalRecorder;
+  /** The request's documents registered as "supplied with the request"
+   * captured copies, so agents can read and cite them, and any skipped. */
+  requestDocuments: RequestDocumentRegistration;
   /** PB-076: the follow-up pass's last-word task edit (how to cite
    * hand-supplied documents); absent for a plain run. */
   taskDecorator?: (task: string) => string;
@@ -305,20 +331,39 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
   const replyAllowance = new ReplyAllowance();
   // PB-076: every refused fetch is recorded with the launch it belonged to.
   const refusals = new FetchRefusalRecorder(workspace, request.taskId, options.now);
-  if (options.testing?.registerNoTools !== true) {
-    // Captures share extraction's 100-document bound with the intake documents.
-    const intake = manifest?.entries.length ?? 0;
-    const tools = makeResearchTools({
-      workspaceRoot: workspace,
-      capture: captureSink(
+  // Captures share extraction's 100-document bound with the intake documents.
+  const intake = manifest?.entries.length ?? 0;
+  const captureOptions = {
+    limits: { maxSources: Math.max(1, MAX_EXTRACTED_DOCUMENTS - intake) },
+    ...(options.now !== undefined ? { now: options.now } : {}),
+  };
+  // The request's own documents live in the input bundle, outside the
+  // workspace `read` is confined to, and a PDF is readable by page only as
+  // a captured copy. Register each as "supplied with the request" (the
+  // PB-076 supply path), so agents can read and cite it like a fetched page.
+  let requestDocuments: RequestDocumentRegistration = { registered: [], skipped: [] };
+  if (manifest !== undefined && manifest.entries.length > 0) {
+    try {
+      requestDocuments = registerRequestDocuments(
         workspace,
         request.taskId,
-        {},
-        {
-          limits: { maxSources: Math.max(1, MAX_EXTRACTED_DOCUMENTS - intake) },
-          ...(options.now !== undefined ? { now: options.now } : {}),
-        },
-      ),
+        { manifest, request, bundleRoot: options.bundleRoot },
+        captureOptions,
+      );
+    } catch (cause) {
+      const reason = `the captured manifest could not be read or written: ${
+        cause instanceof Error ? cause.message : String(cause)
+      }`;
+      requestDocuments = {
+        registered: [],
+        skipped: manifest.entries.map((entry) => ({ documentId: entry.documentId, reason })),
+      };
+    }
+  }
+  if (options.testing?.registerNoTools !== true) {
+    const tools = makeResearchTools({
+      workspaceRoot: workspace,
+      capture: captureSink(workspace, request.taskId, {}, captureOptions),
       refusals: (refusal) => refusals.record(refusal),
       allowance: replyAllowance,
       webFetch: { maxBytes: LEAD_FETCH_MAX_BYTES },
@@ -377,8 +422,8 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
         });
   const holdback =
     supportReviewer === undefined
-      ? { requests: 0, costUsd: 0 }
-      : reviewHoldback(model, request.requestedFieldIds.length, maxRequests);
+      ? { requests: 0, costUsd: 0, elapsedMs: 0 }
+      : reviewHoldback(model, request.requestedFieldIds.length, maxRequests, options.elapsedMs);
   return {
     options,
     taskId: request.taskId,
@@ -390,6 +435,7 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
     holdback,
     replyAllowance,
     refusals,
+    requestDocuments,
   };
 }
 
@@ -450,7 +496,8 @@ export async function driveLeadRun(
   const minimumFirstTurnUsd = turnReserveUsd(model, 2_000, LEAD_LAUNCH.maxOutputTokens);
   const canAffordLaunch = (): boolean =>
     runBudget.requestsLeft() - holdback.requests >= 1 &&
-    runBudget.remaining().maxEstimatedCostUsd - holdback.costUsd >= minimumFirstTurnUsd;
+    runBudget.remaining().maxEstimatedCostUsd - holdback.costUsd >= minimumFirstTurnUsd &&
+    runBudget.remaining().maxElapsedMs - holdback.elapsedMs >= 1;
   try {
     const result = await runLeadResearch(run.workspacePath, {
       runtime,
@@ -520,7 +567,7 @@ export function leadReceipt(
     const supplied = readCapturedManifest(
       resolve(prepared.options.workspacePath),
       prepared.taskId,
-    ).entries.filter((entry) => entry.supplied !== undefined);
+    ).entries.filter(suppliedByHand);
     if (supplied.length > 0) {
       suppliedSources = supplied.map((entry) => ({
         documentId: entry.documentId,
@@ -668,7 +715,7 @@ export interface LeadDryRun {
     launchesByRequests: number;
     /** Launches the ceiling can pay for at the per-launch maximum. */
     launchesByCost: number;
-    holdback: { requests: number; costUsd: number };
+    holdback: ReviewHoldback;
     /**
      * PB-072: with measured cost counted, how many planned launches fit at
      * the estimated cost per launch (ESTIMATED_LAUNCH), by the ceiling and
@@ -699,7 +746,11 @@ const money = (value: number): string => `$${value.toFixed(4)}`;
  */
 export function planLeadDryRun(
   workspacePath: string,
-  options: { authorization?: LeadAuthorization } = {},
+  options: {
+    authorization?: LeadAuthorization;
+    /** The run's time budget (default LEAD_DEFAULT_ELAPSED_MINUTES). */
+    elapsedMs?: number;
+  } = {},
 ): LeadDryRun {
   if (options.authorization !== undefined) checkLeadAuthorization(options.authorization);
   const { request, manifest } = readWorkspaceInputs(workspacePath);
@@ -732,12 +783,23 @@ export function planLeadDryRun(
   const toolHolder = {
     tools: makeResearchTools({ workspaceRoot: resolve(workspacePath), capture: () => {} }),
   };
+  // The task context a launch carries: the subject and the request's
+  // documents as the run will register them (nothing is written here).
+  const taskContext = {
+    request,
+    requestDocuments: prospectiveRequestDocumentBriefs(
+      resolve(workspacePath),
+      request.taskId,
+      manifest,
+    ),
+  };
   const planned: PlannedLaunch[] = steps.map((step) => {
     const launch = agentLaunchRequest(
-      { taskId: request.taskId, request },
+      { taskId: request.taskId },
       { jurisdictions, availableDocumentIds },
       step,
       { ...LEAD_LAUNCH },
+      taskContext,
     );
     return {
       fieldId: step.fieldId,
@@ -753,7 +815,12 @@ export function planLeadDryRun(
   let underAuthorization: LeadDryRun['underAuthorization'];
   if (options.authorization !== undefined) {
     const auth = options.authorization;
-    const holdback = reviewHoldback(model, maxReviews, auth.maxRequests);
+    const holdback = reviewHoldback(
+      model,
+      maxReviews,
+      auth.maxRequests,
+      options.elapsedMs ?? LEAD_DEFAULT_ELAPSED_MINUTES * 60_000,
+    );
     const bound = runReservationBound({
       model,
       launches: maxLaunches,
@@ -835,8 +902,8 @@ export function planLeadDryRun(
   if (underAuthorization !== undefined) {
     lines.push(
       `Under the authorization ($${underAuthorization.ceilingUsd}, ${underAuthorization.maxRequests} requests; ` +
-        `${underAuthorization.holdback.requests} request(s) and ${money(underAuthorization.holdback.costUsd)} ` +
-        'kept for the final review): the run can reserve at most ' +
+        `${underAuthorization.holdback.requests} request(s), ${money(underAuthorization.holdback.costUsd)}, ` +
+        `and ${underAuthorization.holdback.elapsedMs / 1000} s kept for the final review): the run can reserve at most ` +
         `${money(underAuthorization.boundUsd)}. The request cap pays for at least ` +
         `${underAuthorization.launchesByRequests} full launch(es) and the ceiling for at least ` +
         `${underAuthorization.launchesByCost}, against ${maxLaunches} the plan could make.`,

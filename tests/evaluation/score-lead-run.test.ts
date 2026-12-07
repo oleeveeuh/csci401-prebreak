@@ -5,7 +5,7 @@
  */
 import { getField } from '../../src/schemas/field-catalog.js';
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   LeadRunNotScorable,
@@ -16,6 +16,8 @@ import {
 import { renderComparisonTable, renderScorecardSummary } from '../../src/evaluation/score-run.js';
 import { LEAD_RECEIPT_FILE } from '../../src/orchestration/lead-run.js';
 import { readTaskContext } from '../../src/orchestration/task-artifacts.js';
+import { addSuppliedSource } from '../../src/orchestration/source-capture.js';
+import { REFUSED_FETCHES_PATH } from '../../src/schemas/refused-fetch.js';
 import { documentRef } from '../../src/schemas/document-research.js';
 import type { SourceRecord } from '../../src/schemas/evidence.js';
 import { tempRoots } from '../helpers/lead-fixtures.js';
@@ -215,5 +217,142 @@ describe('PB-075: where a source came from', () => {
       ['request', 'request', 'inputs/research-request.json'],
       ['named', 'not-a-saved-document', 'https://example.org/zoning'],
     ]);
+  });
+});
+
+describe('PB-075 fix: a copy supplied by hand (PB-076)', () => {
+  it('labels a supplied capture supplied by hand, with who supplied it and when', () => {
+    const taskId = 'pb075-supplied';
+    const { ws } = buildLeadWorkspace(roots.newRoot, taskId, [ZONING.fieldId]);
+    const dir = roots.newRoot();
+    const supply = (name: string, url: string, suppliedBy: string) => {
+      const filePath = join(dir, `${name}.txt`);
+      writeFileSync(filePath, `${name}: ${ZONING.line}\n`);
+      const outcome = addSuppliedSource(ws, taskId, { filePath, url, suppliedBy });
+      if (!outcome.ok) throw new Error(outcome.reason);
+      return outcome.record;
+    };
+    const refusedUrl = 'https://county.example.org/zoning';
+    const afterRefusal = supply('refused', refusedUrl, 'Jin');
+    const unrecorded = supply('unrecorded', 'https://county.example.org/other', 'Jin');
+    const withRequest = supply(
+      'request-doc',
+      'https://county.example.org/plan',
+      'supplied with the request',
+    );
+    writeFileSync(
+      join(ws, REFUSED_FETCHES_PATH),
+      JSON.stringify({
+        formatVersion: 'refused-fetch-record-1',
+        taskId,
+        updatedAt: '2026-11-21T00:00:00.000Z',
+        entries: [
+          {
+            tool: 'web-fetch',
+            url: refusedUrl,
+            reason: 'http-error',
+            status: 403,
+            detail: 'HTTP 403',
+            at: '2026-11-21T00:00:00.000Z',
+          },
+        ],
+      }),
+    );
+    const cite = (sourceId: string, record: typeof afterRefusal): SourceRecord => ({
+      sourceId,
+      citation: documentRef({ documentId: record.documentId, sha256: record.sha256 }),
+      publisher: 'Example',
+      authority: 'municipal-code',
+      retrievedOn: LEAD_FIXTURE_DATE,
+    });
+    const origins = sourceOrigins(ws, taskId, [
+      cite('after-refusal', afterRefusal),
+      cite('unrecorded', unrecorded),
+      cite('with-request', withRequest),
+    ]);
+    expect([...origins.values()]).toEqual([
+      {
+        sourceId: 'after-refusal',
+        origin: 'supplied-by-hand',
+        name: 'refused.txt',
+        supplied: { when: 'after-a-refused-fetch', by: 'Jin', url: refusedUrl },
+      },
+      {
+        sourceId: 'unrecorded',
+        origin: 'supplied-by-hand',
+        name: 'unrecorded.txt',
+        supplied: { when: 'not-recorded', by: 'Jin', url: 'https://county.example.org/other' },
+      },
+      {
+        sourceId: 'with-request',
+        origin: 'supplied-by-hand',
+        name: 'request-doc.txt',
+        supplied: {
+          when: 'with-the-request',
+          by: 'supplied with the request',
+          url: 'https://county.example.org/plan',
+        },
+      },
+    ]);
+
+    const table = renderSourceOrigins([
+      {
+        fieldId: ZONING.fieldId,
+        status: 'evidenced',
+        sources: [origins.get('after-refusal')!],
+      },
+      { fieldId: CODE.fieldId, status: 'evidenced', sources: [origins.get('unrecorded')!] },
+    ]);
+    expect(table).toContain(
+      `| \`${ZONING.fieldId}\` | supplied by hand by Jin, after a refused fetch | refused.txt (copy of ${refusedUrl}) |`,
+    );
+    expect(table).toContain(`| \`${CODE.fieldId}\` | supplied by hand by Jin |`);
+  });
+});
+
+describe('PB-075 fix: a run with follow-up passes', () => {
+  const writeFollowUp = (ws: string, pass: number, receipt: Record<string, unknown>) =>
+    writeFileSync(
+      join(ws, 'research', `lead-follow-up-receipt-${pass}.json`),
+      JSON.stringify({ ...receipt, followUp: { pass, researchedFieldIds: [CODE.fieldId] } }),
+    );
+
+  it('scores the latest pass that saved a result, and says which pass it is', async () => {
+    const { ws } = await finished('pb075-follow-up');
+    const main = JSON.parse(readFileSync(join(ws, LEAD_RECEIPT_FILE), 'utf8')) as Record<
+      string,
+      unknown
+    >;
+    expect(scoreLeadRun(ws)).toMatchObject({ pass: 0, receiptPath: LEAD_RECEIPT_FILE });
+
+    // Passes 2 and 10: 10 is the latest by number, not by name.
+    writeFollowUp(ws, 2, { ...main, stopReason: 'pass 2' });
+    writeFollowUp(ws, 10, { ...main, stopReason: 'pass 10' });
+    expect(scoreLeadRun(ws)).toMatchObject({
+      pass: 10,
+      receiptPath: 'research/lead-follow-up-receipt-10.json',
+      stopReason: 'pass 10',
+    });
+
+    // A later pass that saved no result: the latest result is scored, and
+    // the limitation says so.
+    const { researchResultPath: _result, ...noResult } = main;
+    writeFollowUp(ws, 11, { ...noResult, outcome: 'interrupted' });
+    const score = scoreLeadRun(ws);
+    expect(score).toMatchObject({ pass: 10, stopReason: 'pass 10' });
+    expect(score.limitations).toContain(
+      'follow-up pass 11 (outcome interrupted) saved no research result, so this scores the result of follow-up pass 10.',
+    );
+  }, 60_000);
+
+  it('refuses when no pass saved a result, naming the latest pass', () => {
+    const { ws } = buildLeadWorkspace(roots.newRoot, 'pb075-follow-up-none', [ZONING.fieldId]);
+    mkdirSync(join(ws, 'research'), { recursive: true });
+    const receipt = { taskId: 'pb075-follow-up-none', outcome: 'failed', error: 'configuration' };
+    writeFileSync(join(ws, LEAD_RECEIPT_FILE), JSON.stringify(receipt));
+    writeFollowUp(ws, 1, { ...receipt, error: 'no document was supplied' });
+    expect(() => scoreLeadRun(ws)).toThrow(
+      "the Lead run's follow-up pass 1 (outcome failed) saved no research result, so there is nothing to score: no document was supplied",
+    );
   });
 });
