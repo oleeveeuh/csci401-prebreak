@@ -308,7 +308,8 @@ export const PACKET_TEMPLATE_INSTRUCTIONS = [
     'carries no facts.',
   'proposedFacts item: {"factId":"fact-1","value":"…","supportingPassage":"…",' +
     '"supportingLocator":"…","sourceId":"…","claimType":"document-extract",' +
-    '"derivation":"source-extracted-value"}. authoritiesSearched item: {"name":"…",' +
+    '"derivation":"source-extracted-value"}. sources item: the sourceId string of a page you ' +
+    'fetched ("…"); the Lead adds its record. authoritiesSearched item: {"name":"…",' +
     '"authority":"municipal-code|agency-database|primary-document|statute|regulation|' +
     'secondary-source","query":"…","found":true}. openQuestions item: {"questionId":"q-1",' +
     '"question":"…","blocker":"…","requestedDocuments":["…"]}. conflicting also needs ' +

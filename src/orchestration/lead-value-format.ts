@@ -30,7 +30,6 @@ const FIELD_RULES: readonly (readonly [prefix: string, fields: readonly string[]
     ['standards.max_density', 'standards.min_lot_area'],
   ],
   ['- parcel.gross_acres:', ['parcel.gross_acres']],
-  ['- Use status "derived"', ['standards.max_density', 'standards.min_lot_area']],
   ['- An explicit "none" for a list', []],
 ];
 

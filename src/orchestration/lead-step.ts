@@ -261,12 +261,20 @@ function withLeadDerivedParts(
       ];
     });
   }
-  // A bare sourceId of a page this run captured stands for that page's
-  // record; any other string is left for validation to refuse.
+  // A sourceId of a page this run captured stands for that page's record,
+  // written bare or as an object with no citation ({"sourceId": "…"}: a
+  // paid run lost seven replies to that form). Anything else is left for
+  // validation to refuse.
   if (capturedSource !== undefined && Array.isArray(filled['sources'])) {
-    filled['sources'] = (filled['sources'] as unknown[]).map((entry) =>
-      typeof entry === 'string' ? (capturedSource(entry) ?? entry) : entry,
-    );
+    filled['sources'] = (filled['sources'] as unknown[]).map((entry) => {
+      if (typeof entry === 'string') return capturedSource(entry) ?? entry;
+      if (entry !== null && typeof entry === 'object' && !Array.isArray(entry)) {
+        const id = (entry as Record<string, unknown>)['sourceId'];
+        const citation = (entry as Record<string, unknown>)['citation'];
+        if (typeof id === 'string' && citation === undefined) return capturedSource(id) ?? entry;
+      }
+      return entry;
+    });
   }
   return filled;
 }
