@@ -251,6 +251,9 @@ export const TaskRecord = z.strictObject({
         // Present (true) only for a document a person supplied by hand
         // (PB-076); omitted for a source the run fetched itself.
         suppliedByHand: z.boolean().optional(),
+        // Present (true) only for the workspace copy of a document the
+        // research request itself supplied; omitted otherwise.
+        suppliedWithRequest: z.boolean().optional(),
       }),
     )
     .default([]),

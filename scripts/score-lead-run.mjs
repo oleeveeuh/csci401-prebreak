@@ -5,8 +5,9 @@
  *   pnpm build
  *   node scripts/score-lead-run.mjs <workspace> [reference.json] [classifications.json]
  *
- * `<workspace>` is the workspace `lead:run` drove. Its receipt names the saved
- * result and verification record. The reference and classifications files
+ * `<workspace>` is the workspace `lead:run` drove. The latest receipt that
+ * names a saved result (a `lead:follow-up` pass's, or the main run's) gives the
+ * result and verification record scored. The reference and classifications files
  * are the ones `score-evaluation-run.mjs` takes; keep the reference out of the
  * repository. The scorecard is the evaluation run's, followed by where each
  * answered field's source came from.
@@ -15,7 +16,11 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
-import { scoreLeadRun, renderSourceOrigins } from '../dist/evaluation/score-lead-run.js';
+import {
+  describePass,
+  scoreLeadRun,
+  renderSourceOrigins,
+} from '../dist/evaluation/score-lead-run.js';
 import { renderComparisonTable, renderScorecardSummary } from '../dist/evaluation/score-run.js';
 import { DisagreementClassification } from '../dist/schemas/run-scoring.js';
 
@@ -48,6 +53,7 @@ if (score !== undefined) {
   console.log(
     `Lead run, task ${score.taskId}${score.apn ? ` (APN ${score.apn})` : ''}: ${score.outcome}${score.stopReason ? ` (${score.stopReason})` : ''}`,
   );
+  console.log(`Scored: the result of ${describePass(score.pass)} (${score.receiptPath})`);
   console.log(
     score.reference
       ? `Reference: ${score.reference.sha256} (case ${score.reference.caseId}, not recorded by the run${score.reference.fictional ? ', fictional' : ''})`

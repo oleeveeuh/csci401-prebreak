@@ -45,7 +45,7 @@ import {
   waitingOnDocumentFields,
   type WaitingOnDocument,
 } from '../schemas/refused-fetch.js';
-import type { CapturedSourceRecord } from '../schemas/source-capture.js';
+import { suppliedByHand, type CapturedSourceRecord } from '../schemas/source-capture.js';
 import { readCapturedManifest, captureCitation } from './source-capture.js';
 import { LeadRunError } from './lead-run.js';
 import { readFieldCoverage } from './field-coverage.js';
@@ -145,7 +145,7 @@ export function suppliedSourceBriefs(workspacePath: string, taskId: string): Sup
   const entries: CapturedSourceRecord[] = readCapturedManifest(
     resolve(workspacePath),
     taskId,
-  ).entries.filter((entry) => entry.supplied !== undefined);
+  ).entries.filter(suppliedByHand);
   return entries.map((entry) => {
     const cite = captureCitation(entry, taskId);
     return {

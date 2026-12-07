@@ -483,16 +483,32 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(end.figures.toolCalls).toBe(1);
     expect(server.requests.map((request) => request.path)).toEqual(['/zoning']);
 
-    // The page was captured (PB-064) and extracted for verification.
+    // The page was captured (PB-064) and extracted for verification. The
+    // request's own document is registered beside it as a copy "supplied
+    // with the request", never as a fetch.
     const manifest = readCapturedManifest(ws, taskId);
-    expect(manifest.entries).toHaveLength(1);
+    const fetchedEntries = manifest.entries.filter((entry) => entry.supplied === undefined);
+    expect(fetchedEntries).toHaveLength(1);
+    expect(manifest.entries.filter((entry) => entry.supplied !== undefined)).toEqual([
+      expect.objectContaining({
+        displayName: 'notes',
+        url: 'urn:prebreak:request-document:notes',
+        supplied: expect.objectContaining({
+          how: 'supplied with the request',
+          by: 'the research request',
+        }),
+      }),
+    ]);
     const extraction = readArtifactJson(resolve(ws), end.result.extractionPath) as {
       captured?: { baseline: { documentId: string }; status: string }[];
     };
-    expect(extraction.captured?.map((r) => r.baseline.documentId)).toEqual([
-      manifest.entries[0]!.documentId,
-    ]);
-    expect(extraction.captured?.[0]?.status).toBe('success');
+    const fetchedExtraction = extraction.captured?.find(
+      (r) => r.baseline.documentId === fetchedEntries[0]!.documentId,
+    );
+    expect(extraction.captured?.map((r) => r.baseline.documentId).sort()).toEqual(
+      manifest.entries.map((entry) => entry.documentId).sort(),
+    );
+    expect(fetchedExtraction?.status).toBe('success');
 
     // The packet was accepted and ingested, and its claim verified.
     expect(end.result.coverage.completed).toBe(1);
@@ -575,9 +591,10 @@ describe('PB-065: a scout candidate source becomes a finding in the research res
     if (end.outcome === 'failed') throw new Error(end.error);
     expect(end.outcome).toBe('finished');
 
-    // Each scout launch fetched one candidate source, captured by PB-064.
+    // Each scout launch fetched one candidate source, captured by PB-064
+    // (beside the request document's "supplied with the request" copy).
     const manifest = readCapturedManifest(ws, taskId);
-    expect(manifest.entries).toHaveLength(2);
+    expect(manifest.entries.filter((entry) => entry.supplied === undefined)).toHaveLength(2);
     const sourceIdFor = (suffix: string): string => {
       const entry = manifest.entries.find((e) => e.url.endsWith(suffix));
       if (entry === undefined) throw new Error(`no captured entry for ${suffix}`);
@@ -1011,7 +1028,15 @@ describe('PB-069: one budget, each turn counted once', () => {
     if (end.outcome === 'failed') throw new Error(end.error);
     expect(end.outcome).toBe('finished');
     expect(end.figures.requests).toBe(4);
-    expect(end.result.coverage.completed).toBe(2);
+    // Both fields were researched to the end. With no support reviewer
+    // nothing verifies, so the verification gate publishes neither: both are
+    // remaining with the unverifiable verdict as the reason.
+    expect(end.result.coverage).toMatchObject({ completed: 0, remaining: 2 });
+    expect(end.result.compilationLimitations).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining('not published: its verification verdict is unverifiable'),
+      ]),
+    );
     expect(end.figures.estimatedCostUsd).toBeLessThan(0.001);
   });
 

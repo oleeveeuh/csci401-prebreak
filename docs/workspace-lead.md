@@ -111,8 +111,12 @@ file and rename), as elsewhere in the repo.
 4. **Delegate.** Take the next `planned` step, move its field
    `pending → assigned`, and launch one specialist at depth 1 through
    `HarnessRuntime`.
-5. **Validate.** Parse the reply with `parseResearchPacket`. The packet must
-   be for the field that was delegated. A valid packet is written to
+5. **Validate.** Read the reply's JSON (`parsePacketReply`: the whole text,
+   else a ` ```json ` fence, else the first `{` to the last `}`, so
+   prose around the object is fine), stamp the Lead's bookkeeping fields
+   onto it (`stampLeadPacket`, below), and check the result with
+   `parseResearchPacket`. A reply that names a different field is refused,
+   never re-labelled. A valid packet is written to
    `research/packets/` and the field moves `assigned → attempted`. An invalid
    one is recorded in the plan history, the field goes back to `pending`, and
    nothing is adopted.
@@ -333,6 +337,73 @@ ceiling and by the request cap, and whether every planned launch does. For
 the 22-field request under $5 and 160 requests: 50 by the ceiling, 46 by the
 request cap, so all 44 fit; at the old 100-request cap only 26 would.
 
+### What the agent is told, and what the Lead stamps
+
+The task text (`realAgentTask` in `src/orchestration/lead-dispatch.ts`)
+carries, in order:
+
+- the task id and the field (with its catalog label);
+- a **subject block** from the request: APN, related APNs (a subject's
+  `relatedApns` or `assemblageApns`, when the request carries them),
+  address, coordinates, county and state, the jurisdiction the request
+  names, the objective, the development intent, and the request's notes
+  (the Sanger requests name the four-parcel assemblage there). It is marked
+  as data, not instructions, and every part is clipped (`SUBJECT_BOUNDS`:
+  200 characters a value, 300 for objective and intent, 4 notes of 400, 20
+  related APNs);
+- the plan's jurisdictions;
+- the **documents supplied with the request** (below): how to read and cite
+  them, and one `request-document:` line per document (at most 4) with its
+  stored path, source record, and locator prefix;
+- a **reply template** holding only what the model fills —
+  `resolutionStatus`, `value`, `proposedFacts`, `sources`,
+  `supportingPassages`, `authoritiesSearched`, `openQuestions`,
+  `limitations`, and `conflicts` for a conflicting field — with the status
+  rules and one example item per list;
+- the citing rules for a fetched page (`CITATION_INSTRUCTIONS`).
+
+**Lead-stamped fields** (`LEAD_STAMPED_FIELDS`). The model does not write
+these; whatever a reply writes for them is replaced before validation:
+
+| Field           | Stamped value                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packetVersion` | `1`                                                                                                                                                                    |
+| `packetId`      | `lead:<field>:attempt-<n>` (`leadPacketId`), so a retry never reuses an earlier attempt's id                                                                           |
+| `task`          | the field's assignment, identical on every attempt: `packetTaskId`, the field, the plan's jurisdictions, the role its domain routes to, and the intake manifest's date |
+| `catalogRowId`  | the delegated field (a reply naming another field is refused)                                                                                                          |
+| `usage`         | the `{ toolCalls: 0, elapsedMs: 0 }` placeholder: packet identity never varies with the wall clock; measured usage is on the run (ledger, events, checkpoints)         |
+| `producedAt`    | the Lead's date                                                                                                                                                        |
+
+An open question without `raisedAt`, or a conflict without `recordedAt`,
+gets the Lead's date. Everything else is the model's, and
+`research-packet.ts` is still the strict check on the stamped packet.
+
+The first turn (system prompt, task, and the three tool definitions) is
+about 8.8 KB for the Sanger site request with its zoning-ordinance PDF
+(about 5.8 KB before the subject block and template), and at most about
+15.2 KB for a request that fills every bound
+(`tests/orchestration/lead-agent-task.test.ts` measures both). The rest of
+the 32,768-byte cap, less `TURN_OVERHEAD_BYTES` per turn, is the launch's
+reply allowance. The dry run sizes the same first turn, including the
+request documents the run will register.
+
+**Documents supplied with the request.** They live in the input bundle,
+outside the workspace `read` is confined to, and a PDF is readable by page
+only as a captured copy. So `prepareLeadRun` registers every available
+request document in the captured manifest (`registerRequestDocuments`,
+through PB-076's `addSuppliedSource`) as a copy whose record says
+`supplied: { how: "supplied with the request", by: "the research
+request" }`. Its URL is the reference's own `url` when the request gives an
+http(s) one, otherwise `urn:prebreak:request-document:<id>` (it was never
+fetched). The bytes are checked against the intake manifest's sha256 first:
+a document that changed since intake is skipped, never registered under the
+request's name (`prepared.requestDocuments` lists what was registered and
+skipped). Registration is idempotent. The agent then reads the copy with
+`read` (a PDF by `page` or `find`) and cites it exactly like a fetched page,
+so claim verification confirms it the same way. These copies are not
+"supplied by hand": receipts, results, the follow-up pass, and the
+evaluation record (`suppliedWithRequest`) keep the two apart.
+
 ### Tools, capture, and citing
 
 The command registers `read`, `web_search`, and `web_fetch` on the runtime,
@@ -396,8 +467,10 @@ the inputs the evaluation runner gives it:
   is the whole passage is reviewed against its typed value instead of being
   set aside (PB-057). Fields that do not compile have no typed value, as
   before.
-- **The re-deriver** for values computed in code
-  (`deterministicDensityRederiver`, as in the evaluation run).
+- **The re-deriver** for values computed in code (`leadRederiver` in
+  `src/orchestration/lead-derivations.ts`: the PB-033 density rule the
+  evaluation run uses, the minimum lot area rule, and the acreage rule; see
+  "Values computed in code" below).
 - **A saved-record reader, only when one is injected.** Decision: a Lead run
   may use a reader for lookup records saved and hash-checked before the run,
   such as the evaluation case's Sanger exports in its input bundle, through
@@ -468,31 +541,98 @@ the per-launch bounds alone.
 ### The research result (PB-070)
 
 A finished or `budget-exhausted` run compiles a finding for every completed
-field whose accepted packet is `evidenced` (`compilePreparedInput` in
-`lead-run.ts`). The value is typed in code by `readFieldReading`
+field whose accepted packet is `evidenced` (or `derived`, for a value code
+computes; below) (`compilePreparedInput` in `lead-run.ts`), then publishes
+only the findings the final verification verified (`gateOnVerification`).
+The value is typed in code by `readFieldReading`
 (`src/evidence/finding-rules.ts`), the same rule the evaluation runner uses,
 never taken from the model alone:
 
 - Text, date, boolean, range, and location fields read as the stages' values
   read. A number must parse as a number.
 - The Table 2-3 standards go through `normalizeDevelopmentStandard`.
-  `min_lot_area` and `max_density` need the parcel's zone code, which comes
-  from the run's own `land_use.base_zoning_code` evidence (one value, no
-  conflict); without it they are not typed.
+  `min_lot_area` and `max_density` need the parcel's zone code: the adopted
+  `land_use.base_zoning_code` packet's value, with an adopted fact stating it
+  (no stored conflict). Only the adopted packet counts, so a retried field's
+  earlier attempt is not read, and "AE20" and "AE-20" are one code
+  (`zoneCodeKey`). Without it they are not typed.
 - A list must arrive as a JSON array of non-empty strings, and each of the
   packet's facts is one item, cited where it was read (PB-059). A fact whose
-  value is not an item of the list stops the field.
-- For any other kind the packet's facts must carry one value. When that value
-  types on its own (a fact reading "35 feet"), it must type to the packet's
-  value; a fact that does not type, such as a whole quoted passage, is a
-  quotation for verification to check.
+  value is not an item of the list stops the field. The empty list `[]` is
+  an explicit "none found" (no overlay zone applies): its facts state the
+  absence, each is reviewed against the empty list, and it is published only
+  when they verify (see "Empty lists" below).
+- For any other kind, the **same-value rule** compares only value-bearing
+  facts: each that types on its own (a fact reading "35 feet") must type to
+  the packet's value, and those that do not type must be one value. A fact
+  quoting its whole passage (derivation `direct-source-quotation`, value
+  equal to the passage) is context, not a second value: it must carry the
+  packet's value (a text field's value in its words; any other kind, typed
+  the same when it types), and verification checks it like every fact. So
+  an extra context quotation no longer stops the field. Agents are told this
+  in `LEAD_VALUE_FORMAT_INSTRUCTIONS` (`src/orchestration/lead-value-format.ts`).
 
-**Decision: a run saves what compiled.** A completed field that cannot be
-compiled is moved back to `remaining` in coverage (through `reopenFields`,
-then finalization), because the export requires every completed field to
-carry a finding. The result's summary lists every remaining field with its
-reason, and so do the run's `compilationLimitations` and receipt. A run
-with nothing compiled saves no result.
+**Values computed in code.** Three fields are computed from the cited inputs
+when their adopted packet cites what the rule reads
+(`src/orchestration/lead-derivations.ts`):
+
+| Field                    | Input the packet cites                                                          | Rule (calculation version)                                                |
+| ------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `standards.max_density`  | a Table 2-3 quotation containing "zone designation", plus the adopted zone code | 1 du per designation-number acres: AE20 → 0.05 (`pb033-v1`)               |
+| `standards.min_lot_area` | the same kind of quotation, plus the adopted zone code                          | the designation number in acres: AE20 → 20 (`lead-lot-area-v1`)           |
+| `parcel.gross_acres`     | an area stated in square feet, square metres, or hectares                       | converted at 43,560 sq ft per acre, rounded to 4 places (`lead-acres-v1`) |
+
+The run stores the computed value as its own evidence item
+(`arithmetic-from-cited-inputs`, with the calculation version), citing the
+input's source and locator and naming the inputs' evidence IDs in its
+passage, before verification. Verification re-derives it from those stored
+inputs with `leadRederiver`; no passage has to state the number (a number
+such as 0.05 never appears in "1/20"). The finding publishes the computed
+value: `evidenced` when the packet was `evidenced`, or `derived` (with
+`inputFactIds: ["land_use.base_zoning_code"]` and the rule as its `method`)
+when the packet was `derived`. A `derived` packet for any other field, or
+for acreage (whose input is its own evidence, not another finding, so ADR
+0001 does not allow `derived`), stays remaining with that reason. A
+quotation that states its own number ("20 acres") is read as stated, not
+computed. An acreage the packet states differently from the conversion (to
+the precision it was written with) stays remaining. An ArcGIS
+`Shape__Area` value carries no unit, so it is converted only when the fact
+states its unit (in its value, or as `normalizedValue`).
+
+**Decision: only what verification verified is published.** A compiled
+finding is published when the final claim verification verified what it
+rests on: for a value stated by the evidence, the field's subject verdict is
+`verified`; for a computed value, its computed item verified by re-derivation
+and every input it read verified (a context quotation that claims no value
+counts when it passed its source and wording checks), and a `derived`
+finding's input findings are published too. Every other verdict leaves the
+field remaining, with the verdict and its first failed check as the reason
+("not published: its verification verdict is unsupported (support review
+found the passage insufficient: ...)"). **An `unverifiable` verdict because
+the support review did not run** — no reviewer configured, a failed review
+call, or the run budget refused it — is handled the same way: the field is
+remaining, never published, and its reason names why the review did not
+run. A resumed run reopens it like any other uncompiled field (which
+researches it again). The result summary says this rule in words. This is
+a light gate in the Lead's compile, not PB-042's `releaseVerifiedResponse`.
+
+**Empty lists.** ADR 0001 defines a list as an array of nonblank strings in
+caller order; nothing requires an item, and an empty list is a value, not
+a null or placeholder. So an `evidenced` empty list with a cited source is
+allowed, and the Lead publishes one when the source states the absence and
+that fact verifies (the verifier anchors an empty packet list in the facts
+stating the absence). A source that simply does not mention the item is
+`not-found`, not an empty list. Only the Lead opts in
+(`readFieldReading(..., { allowEmptyList: true })`); the evaluation runner
+still refuses `[]`.
+
+**Decision: a run saves what compiled and verified.** A completed field that
+cannot be compiled or published is moved back to `remaining` in coverage
+(through `reopenFields`, then finalization), because the export requires
+every completed field to carry a finding. The result's summary lists every
+remaining field with its reason, and so do the run's
+`compilationLimitations` and receipt. A run with nothing published saves no
+result.
 
 **A budget stop saves what compiled too** (code review fix). Before, a
 `budget-exhausted` run saved no result, so fields that had already finished
@@ -526,9 +666,9 @@ unverifiable.
 ### Scoring a run (PB-075)
 
 `node scripts/score-lead-run.mjs <workspace> [reference.json]` scores the
-saved result with the evaluation runs' scorer, through the receipt's
-`researchResultPath` and `verificationPath`, and lists where each answer's
-source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
+saved result with the evaluation runs' scorer, through the latest receipt's
+`researchResultPath` and `verificationPath` (a follow-up pass's receipt when
+one saved a result), and lists where each answer's source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
 
 ### Refused sources and hand-supplied documents (PB-076)
 
@@ -600,10 +740,18 @@ its summary name every source supplied by hand.
 
 ### Known limits
 
-- Only `evidenced` packets compile. A completed field whose packet is
-  `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
-  left out of the result as remaining, with that reason, rather than
-  becoming a limitation finding.
+- Only `evidenced` packets compile, and `derived` ones for a value code
+  computes. A completed field whose packet is `not-found`, `unavailable`,
+  `not-applicable`, or `requires-document` is left out of the result as
+  remaining, with that reason, rather than becoming a limitation finding.
+- A computed value's subject verdict in the verification record can stay
+  short of `verified` while the value is published: the packet's own reading
+  (the Table 2-3 template, or "12.34" acres) is not what the computed item
+  states, so the packet's value anchor does not hold. The gate reads the
+  computed item and its inputs, not that anchor.
+- A field held back only because its support review did not run is
+  researched again by a resumed run (the PB-070 reopen), not just
+  re-verified.
 - Which sites refuse a scripted download is discovered by the research
   run itself (PB-068's boundary), not by PB-076: the card records what
   happened and takes a hand-supplied copy. A timeout or dns failure is

@@ -33,7 +33,7 @@ import {
 } from 'node:fs';
 import { Buffer } from 'node:buffer';
 import { createHash, randomUUID } from 'node:crypto';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import {
   CAPTURED_DIR,
@@ -47,7 +47,10 @@ import {
   capturedSourceRecord,
   contentTypeToFormat,
   type CapturedSourceRecord as CapturedSourceRecordType,
+  type SuppliedHow,
 } from '../schemas/source-capture.js';
+import type { DocumentManifest } from '../schemas/document-manifest.js';
+import type { ResearchRequest } from '../schemas/research-request.js';
 import type { IsoDate } from '../schemas/project-input.js';
 import type { CaptureReceipt, GuardedCapture } from '../tools/guarded-fetch.js';
 import { documentRef } from '../schemas/document-research.js';
@@ -83,8 +86,9 @@ export interface CaptureInput {
   publisher?: string;
   asOf?: IsoDate;
   licence?: string;
-  /** Present only when a person supplied the bytes by hand (PB-076). */
-  supplied?: { how: 'supplied by hand'; by: string; at: string };
+  /** Present only when the run did not fetch the bytes: a person supplied
+   * them by hand (PB-076), or the research request supplied them. */
+  supplied?: { how: SuppliedHow; by: string; at: string };
 }
 
 export interface CaptureOptions {
@@ -442,6 +446,10 @@ export interface SuppliedSourceInput {
   url: string;
   /** Who supplied it (a name or handle; recorded verbatim). */
   suppliedBy: string;
+  /** How it was supplied (default "supplied by hand"). A request document
+   * is "supplied with the request", and may carry a `urn:` URL when the
+   * request names no web address for it. */
+  how?: SuppliedHow;
   /** The content type when the extension is ambiguous; derived from the
    * file extension otherwise. */
   contentType?: string;
@@ -507,7 +515,9 @@ export function addSuppliedSource(
       reason: `the original URL "${input.url}" does not parse; nothing was saved`,
     };
   }
-  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+  const how: SuppliedHow = input.how ?? 'supplied by hand';
+  const requestUrn = how === 'supplied with the request' && parsedUrl.protocol === 'urn:';
+  if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:' && !requestUrn) {
     return {
       ok: false,
       reason: `the original URL must be http(s), got ${parsedUrl.protocol}; nothing was saved`,
@@ -530,9 +540,112 @@ export function addSuppliedSource(
       ...(input.publisher !== undefined ? { publisher: input.publisher } : {}),
       ...(input.asOf !== undefined ? { asOf: input.asOf } : {}),
       ...(input.licence !== undefined ? { licence: input.licence } : {}),
-      supplied: { how: 'supplied by hand', by: input.suppliedBy.slice(0, 128), at: suppliedAt },
+      supplied: { how, by: input.suppliedBy.slice(0, 128), at: suppliedAt },
     },
     options,
   );
   return outcome;
+}
+
+// ─── Request documents (readable by Lead agents) ─────────────────────────────
+
+/** Who the record names as having supplied a request document. */
+export const REQUEST_DOCUMENT_SUPPLIER = 'the research request';
+
+/** The URL a request document is recorded under: the reference's own
+ * http(s) `url` when the request gives one, else a `urn:` naming the
+ * request document (it was never fetched from the web). */
+export function requestDocumentUrl(
+  reference: Record<string, unknown> | undefined,
+  documentId: string,
+): string {
+  const given = reference?.url;
+  if (typeof given === 'string') {
+    try {
+      const parsed = new URL(given);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return given;
+    } catch {
+      // Not a URL; fall back to the urn.
+    }
+  }
+  return `urn:prebreak:request-document:${encodeURIComponent(documentId)}`;
+}
+
+export interface RequestDocumentRegistration {
+  /** Request document ids now readable at a captured path. */
+  registered: { documentId: string; storedPath: string; repeated: boolean }[];
+  /** Request documents not registered, and why (unavailable at intake,
+   * changed since intake, refused by the store). */
+  skipped: { documentId: string; reason: string }[];
+}
+
+/**
+ * Register each available request document in the workspace's captured
+ * manifest as a "supplied with the request" copy, so Lead agents can `read`
+ * it (a PDF by page) and cite it through the same captured-source flow
+ * claim verification confirms. Uses the PB-076 supply path
+ * (`addSuppliedSource`). Bytes are checked against the intake manifest's
+ * sha256 first — a document that changed since intake is skipped, never
+ * registered under the request's name. Idempotent: identical bytes are
+ * stored once and a repeat returns the existing record.
+ */
+export function registerRequestDocuments(
+  workspacePath: string,
+  taskId: string,
+  input: {
+    manifest: Pick<DocumentManifest, 'entries'>;
+    request: Pick<ResearchRequest, 'documents'>;
+    bundleRoot: string;
+  },
+  options: CaptureOptions = {},
+): RequestDocumentRegistration {
+  const result: RequestDocumentRegistration = { registered: [], skipped: [] };
+  const root = resolve(input.bundleRoot);
+  for (const entry of input.manifest.entries) {
+    const skip = (reason: string) => result.skipped.push({ documentId: entry.documentId, reason });
+    if (entry.status !== 'available' || entry.sha256 === null) {
+      skip(`the document was ${entry.status} at intake`);
+      continue;
+    }
+    const filePath = resolve(root, entry.normalizedPath);
+    if (!filePath.startsWith(`${root}${sep}`)) {
+      skip('the document path resolves outside the input bundle');
+      continue;
+    }
+    let bytes: Uint8Array;
+    try {
+      bytes = readFileSync(filePath);
+    } catch (cause) {
+      skip(`cannot read the document: ${cause instanceof Error ? cause.message : String(cause)}`);
+      continue;
+    }
+    if (createHash('sha256').update(bytes).digest('hex') !== entry.sha256) {
+      skip('the document changed since intake (its sha256 no longer matches the manifest)');
+      continue;
+    }
+    const reference = input.request.documents.find((doc) => doc.id === entry.documentId) as
+      Record<string, unknown> | undefined;
+    const outcome = addSuppliedSource(
+      workspacePath,
+      taskId,
+      {
+        filePath,
+        url: requestDocumentUrl(reference, entry.documentId),
+        suppliedBy: REQUEST_DOCUMENT_SUPPLIER,
+        how: 'supplied with the request',
+        displayName: entry.displayName.slice(0, 256),
+      },
+      options,
+    );
+    if (!outcome.ok) {
+      skip(outcome.reason);
+      continue;
+    }
+    result.registered.push({
+      documentId: entry.documentId,
+      storedPath: outcome.record.storedPath,
+      repeated: outcome.repeated,
+    });
+  }
+  return result;
 }
