@@ -1541,6 +1541,21 @@ describe('the specialist task text', () => {
     expect(task).not.toContain('Found earlier in this run');
   });
 
+  it('says how to write the value for the field kind, and keeps caveats out of it', () => {
+    const plan = { jurisdictions: ['County of Example'], availableDocumentIds: [] };
+    const acres = realAgentTask({ taskId: 't', request }, plan, { fieldId: 'parcel.gross_acres' });
+    expect(acres).toContain('Value kind: number.');
+    expect(acres).toContain('digits only');
+    const uses = realAgentTask({ taskId: 't', request }, plan, {
+      fieldId: 'standards.allowed_uses',
+    });
+    expect(uses).toContain('Value kind: list.');
+    expect(uses).toContain('"[\\"Crop production\\",\\"Single-family dwelling\\"]"');
+    expect(uses).toContain('Give each item its own proposed fact');
+    expect(acres).toContain("same string as one proposed fact's value");
+    expect(task).toContain('limitations.inputLimitations, never in value');
+  });
+
   it('names the property the field is about', () => {
     expect(task).toContain('"apn":"332-100-04"');
     expect(task).toContain('Objective: Research the site.');

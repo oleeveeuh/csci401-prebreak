@@ -37,6 +37,7 @@ import type { ClaudeModel } from '../harness/claude-config.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import type { LeadPlan, LeadStep, SpecialistRole } from '../schemas/workspace-lead.js';
 import { ResolutionStatus } from '../schemas/evidence.js';
+import { getField } from '../schemas/field-catalog.js';
 import type { ResearchRequest } from '../schemas/research-request.js';
 import type { ResearchPacket } from '../schemas/research-packet.js';
 import type { LeadState } from './lead-state.js';
@@ -153,6 +154,7 @@ export function realAgentTask(
   return [
     `Research one site-dossier field for task ${state.taskId}.`,
     `Field: ${field}.`,
+    ...fieldValueLines(field),
     ...propertyLines(state.request),
     ...earlierFindingLines(state.packets ?? [], field),
     `Jurisdictions: ${plan.jurisdictions.join(', ')}.`,
@@ -171,6 +173,43 @@ export function realAgentTask(
 
 const RESOLUTION_STATUSES = ResolutionStatus.options;
 const PROPERTY_CONTEXT_MAX_CHARS = 4000;
+
+/** How to write value for each value kind, so code can type and verify it. */
+const VALUE_RULES: Readonly<Record<string, string>> = {
+  number:
+    'value is the number alone, digits only, as the passage gives it (for example "20"), ' +
+    "with no unit or words; give the unit in the fact's normalizedValue " +
+    '{"numeric":20,"unit":"feet"}.',
+  list:
+    'value is a JSON array of strings written as one string (for example ' +
+    JSON.stringify(JSON.stringify(['Crop production', 'Single-family dwelling'])) +
+    '); every item is copied from a cited passage.',
+  text: 'value is the text exactly as the cited passage writes it, with nothing added.',
+  boolean: 'value is "true" or "false".',
+  date: 'value is the date as YYYY-MM-DD.',
+};
+
+/**
+ * The field's label and value kind, and how to write its value. The first
+ * full paid run lost answers that were right because value carried
+ * commentary ("80.0 acres (LOT_AREA, ...)") that code cannot type or find
+ * in the passage.
+ */
+function fieldValueLines(field: string): string[] {
+  const entry = getField(field);
+  if (entry === undefined) return [];
+  return [
+    `Label: ${entry.label}. Value kind: ${entry.valueKind}.`,
+    `${VALUE_RULES[entry.valueKind] ?? VALUE_RULES['text']!} ` +
+      (entry.valueKind === 'list'
+        ? "Give each item its own proposed fact: the fact's value is the item, and its " +
+          'supportingPassage contains it. '
+        : "The packet's value is the same string as one proposed fact's value, and that " +
+          "fact's supportingPassage contains it. ") +
+      'Put caveats and scope notes (for example, which parcels you checked) in ' +
+      'limitations.inputLimitations, never in value.',
+  ];
+}
 const EARLIER_FINDINGS_MAX_CHARS = 2000;
 
 /**
@@ -253,6 +292,7 @@ function packetReplyShape(field: string): string {
     supportingPassages: [
       { factId: 'f1', sourceId: '<sourceId>', passage: '<same words>', locator: '<same locator>' },
     ],
+    limitations: { inputLimitations: ['<caveats and scope notes>'] },
     openQuestions: [
       {
         questionId: `${field}:q1`,
