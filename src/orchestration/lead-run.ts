@@ -60,6 +60,7 @@ import { readSavedPacketsAndIngest } from './packet-ingestion.js';
 import { extractWorkspaceDocuments } from '../documents/extraction.js';
 import { prepareEvidenceOutput } from '../evidence/prepare-output.js';
 import { readFieldReading } from '../evidence/finding-rules.js';
+import { Finding } from '../schemas/finding.js';
 import { saveResearchResult } from '../output/research-result.js';
 import { readEvidenceStore } from '../evidence/store.js';
 import {
@@ -362,6 +363,7 @@ function compilePreparedInput(
     coverage.records.filter((record) => record.state === 'completed').map((r) => r.fieldId),
   );
   const zoneCode = zoneCodeFromStore(state);
+  const exportable = new Set(state.exportSources.map((source) => source.sourceId));
   const decisions: unknown[] = [];
   const uncompiled: UncompiledField[] = [];
   const verificationMappings: TypedValueMapping[] = [];
@@ -384,10 +386,27 @@ function compilePreparedInput(
       continue;
     }
     if (packet.resolutionStatus !== 'evidenced' || packet.value === undefined) {
-      refuse(
-        waitingOnDocumentReason(coverage, fieldId, refusalEntries) ??
-          `the packet's ${packet.resolutionStatus} status is not compiled into the result`,
-      );
+      // A field waiting on a hand-supplied document keeps PB-076's path.
+      const waiting = waitingOnDocumentReason(coverage, fieldId, refusalEntries);
+      if (waiting !== undefined) {
+        refuse(waiting);
+        continue;
+      }
+      const limitation = limitationFinding(fieldId, packet, exportable);
+      if ('refused' in limitation) {
+        refuse(limitation.refused);
+        continue;
+      }
+      decisions.push({
+        finding: limitation.finding,
+        evidenceIds: [],
+        packetIds: [packet.packetId],
+        valueMappings: [],
+        rationale:
+          `Compiled from the accepted packet ${packet.packetId}, which recorded ` +
+          `${packet.resolutionStatus}; the status and its notes are the specialist's own, ` +
+          'carried without a value.',
+      });
       continue;
     }
     const field = getField(fieldId);
@@ -554,6 +573,71 @@ function reopenStoppedFields(workspacePath: string, now?: () => Date): string[] 
   }
 }
 
+const LIMITATION_STATUSES: ReadonlySet<string> = new Set([
+  'not-found',
+  'unavailable',
+  'not-applicable',
+  'requires-document',
+]);
+
+/**
+ * A limitation finding from a packet that recorded one (not-found,
+ * unavailable, not-applicable, requires-document). The sponsor's format
+ * counts these as answers, so a run that stated them honestly no longer
+ * reports the field as remaining. Everything comes from the packet: its
+ * cited sources (only those with export metadata), its limitations as the
+ * search notes or reason, and, for requires-document, the documents its
+ * open questions name. A packet missing what the status needs (a
+ * not-applicable with no source, a requires-document naming no document)
+ * stays remaining with the reason. `derived` stays out: model arithmetic
+ * is not a finding.
+ */
+function limitationFinding(
+  fieldId: string,
+  packet: ResearchPacket,
+  exportable: ReadonlySet<string>,
+): { finding: Finding } | { refused: string } {
+  const status = packet.resolutionStatus;
+  if (!LIMITATION_STATUSES.has(status)) {
+    return { refused: `the packet's ${status} status is not compiled into the result` };
+  }
+  const sourceIds = [
+    ...new Set(packet.sources.map((source) => source.sourceId).filter((id) => exportable.has(id))),
+  ].sort();
+  const notes = [...packet.limitations.inputLimitations, ...packet.limitations.toolLimitations]
+    .map((line) => line.trim())
+    .filter((line) => line !== '')
+    .join(' ');
+  const base = { fieldId, sourceIds, inputFactIds: [], candidates: [], documentTypes: [] };
+  let candidate: Record<string, unknown>;
+  if (status === 'not-found') {
+    candidate = { ...base, status, ...(notes !== '' ? { searchNotes: notes } : {}) };
+  } else if (status === 'requires-document') {
+    const questions = packet.openQuestions.filter(
+      (question) => question.subjectId === undefined || question.subjectId === fieldId,
+    );
+    const documentTypes = [
+      ...new Set(
+        questions.flatMap((question) =>
+          question.requestedDocuments.map((document) => document.trim()).filter((d) => d !== ''),
+        ),
+      ),
+    ];
+    const blockers = questions.map((question) => question.blocker.trim()).join(' ');
+    candidate = { ...base, status, documentTypes, reason: blockers !== '' ? blockers : notes };
+  } else {
+    candidate = { ...base, status, reason: notes };
+  }
+  const parsed = Finding.safeParse(candidate);
+  return parsed.success
+    ? { finding: parsed.data }
+    : {
+        refused:
+          `the packet's ${status} status lacks what the output needs: ` +
+          parsed.error.issues.map((issue) => issue.message).join('; '),
+      };
+}
+
 /**
  * The packet ingestion adopted for a field: its latest attempt. The packets
  * live as files (sha256(fieldId)-attempt.json).
@@ -632,6 +716,7 @@ function verificationTypedValues(workspacePath: string, taskId: string): TypedVa
 function resultSummary(
   taskId: string,
   compiled: number,
+  statuses: number,
   uncompiled: readonly UncompiledField[],
   notCompleted: readonly string[],
   suppliedByHand: readonly { displayName: string; url: string; by: string }[],
@@ -647,6 +732,12 @@ function resultSummary(
       'the Workspace Lead accepted and ingested, each value typed in code; values are ' +
       'evidence-backed and verified claims where the reviewer confirmed support.',
   ];
+  if (statuses > 0) {
+    parts.push(
+      `${statuses} field(s) carry an explicit status the specialist recorded (not found, ` +
+        'unavailable, not applicable, or requires a document), with its sources and notes.',
+    );
+  }
   if (uncompiled.length > 0 || notCompleted.length > 0) {
     parts.push(
       `${uncompiled.length + notCompleted.length} requested field(s) are remaining:`,
@@ -1112,7 +1203,12 @@ export async function runLeadResearch(
         taskId: options.taskId,
         summary: resultSummary(
           options.taskId,
-          preparedInput.decisions.length,
+          (preparedInput.decisions as { finding: { status: string } }[]).filter(
+            (decision) => decision.finding.status === 'evidenced',
+          ).length,
+          (preparedInput.decisions as { finding: { status: string } }[]).filter(
+            (decision) => decision.finding.status !== 'evidenced',
+          ).length,
           preparedInput.uncompiled,
           notCompleted,
           suppliedByHand,

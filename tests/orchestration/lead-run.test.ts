@@ -278,7 +278,11 @@ const MIN_LOT = 'standards.min_lot_area';
 function typedRuntime(
   taskId: string,
   ws: string,
-  byField: Record<string, { value: string; facts: { value: string; line: number }[] }>,
+  byField: Record<
+    string,
+    | { value: string; facts: { value: string; line: number }[] }
+    | { status: string; notes: string[]; cite: boolean; documents?: string[] }
+  >,
 ): { runtime: HarnessRuntime; launches: string[] } {
   const launches: string[] = [];
   const { runtime: base } = scriptedRuntime(taskId);
@@ -301,6 +305,40 @@ function typedRuntime(
       const ref = documentRef({ documentId: entry.documentId, sha256: entry.sha256! });
       const sourceId = documentSourceId(taskId, entry.documentId);
       const packet = packetFor(taskId, fieldId, 1) as Record<string, unknown>;
+      if ('status' in spec) {
+        // A packet that records a limitation: no value, no facts.
+        delete packet['value'];
+        packet['proposedFacts'] = [];
+        packet['supportingPassages'] = [];
+        packet['resolutionStatus'] = spec.status;
+        packet['limitations'] = { toolLimitations: [], inputLimitations: spec.notes };
+        if (!spec.cite) packet['sources'] = [];
+        if (spec.documents !== undefined) {
+          packet['openQuestions'] = [
+            {
+              questionId: `${fieldId}:q1`,
+              subjectId: fieldId,
+              question: `What is ${fieldId}?`,
+              blocker: 'The answer is recorded only in a document the run does not have.',
+              requestedDocuments: spec.documents,
+              raisedAt: ON,
+            },
+          ];
+        }
+        return {
+          finalText: JSON.stringify(packet),
+          structured: undefined,
+          sessionId: `typed-${launches.length}`,
+          childSessionIds: [],
+          usage: {
+            inputTokens: 100,
+            outputTokens: 20,
+            toolCalls: 1,
+            elapsedMs: 50,
+            estimatedCostUsd: 0.0004,
+          },
+        };
+      }
       const facts = spec.facts.map((fact, index) => ({
         factId: `fact-${fieldId}-${index}`,
         value: fact.value,
@@ -743,6 +781,66 @@ describe('PB-066: the Lead loop driver', () => {
       status: 'evidenced',
       value: { kind: 'list', value: ['Single-family dwelling', 'Farmworker housing'] },
     });
+  });
+
+  it('saves an honest status as a finding, and keeps a status missing what the output needs remaining', async () => {
+    const taskId = 'lead-status-findings';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, HEIGHT, USES, APN], TYPED_LINES);
+    currentWorkspace = ws;
+    const { runtime } = typedRuntime(taskId, ws, {
+      [ZONING_NAME]: { value: NOTE_LINE, facts: [{ value: NOTE_LINE, line: 1 }] },
+      [HEIGHT]: {
+        status: 'not-found',
+        notes: ['The zoning ordinance chapter fetched gives no height limit for this zone.'],
+        cite: true,
+      },
+      [USES]: {
+        status: 'requires-document',
+        notes: ['The use table is in the full ordinance, which was not readable.'],
+        cite: false,
+        documents: ['zoning ordinance use table'],
+      },
+      // requires-document naming no document cannot say what to supply.
+      [APN]: {
+        status: 'requires-document',
+        notes: ['The assessor page was not reached.'],
+        cite: false,
+        documents: [],
+      },
+    });
+    const result = await runLeadResearch(ws, {
+      runtime,
+      taskId,
+      inputBundleRoot: bundle,
+      budgetLimits: LIMITS,
+      maxRequests: UNLIMITED_REQUESTS,
+      dispatch: realAgentDispatch,
+      supportReviewer: reviewer,
+      verifiedOn: ON,
+    });
+    expect(result.outcome).toBe('finished');
+    const saved = readSavedResult(ws, taskId, result.researchResultPath!);
+    expect(saved.attemptedFieldIds).toEqual([ZONING_NAME, HEIGHT, USES]);
+    expect(saved.remainingFieldIds).toEqual([APN]);
+    const facts = Object.fromEntries(
+      saved.dossierPatches.flatMap((patch) => patch.facts).map((fact) => [fact.fieldId, fact]),
+    );
+    expect(facts[HEIGHT]).toMatchObject({
+      status: 'not-found',
+      searchNotes: 'The zoning ordinance chapter fetched gives no height limit for this zone.',
+    });
+    expect((facts[HEIGHT] as { sourceIds: string[] }).sourceIds).toHaveLength(1);
+    expect(facts[USES]).toMatchObject({
+      status: 'requires-document',
+      documentTypes: ['zoning ordinance use table'],
+      reason: 'The answer is recorded only in a document the run does not have.',
+      sourceIds: [],
+    });
+    expect(facts[HEIGHT]).not.toHaveProperty('value');
+    expect(result.compilationLimitations).toEqual([
+      expect.stringMatching(new RegExp(`^${APN}: the packet's requires-document status lacks`)),
+    ]);
+    expect(saved.summary).toContain('2 field(s) carry an explicit status the specialist recorded');
   });
 
   it('PB-070: a value code cannot type stays remaining with its reason; the others still save', async () => {

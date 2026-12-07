@@ -581,10 +581,15 @@ its summary name every source supplied by hand.
 
 ### Known limits
 
-- Only `evidenced` packets compile. A completed field whose packet is
-  `not-found`, `unavailable`, `not-applicable`, or `requires-document` is
-  left out of the result as remaining, with that reason, rather than
-  becoming a limitation finding.
+- A completed field whose packet is `not-found`, `unavailable`,
+  `not-applicable`, or `requires-document` becomes that limitation finding,
+  built only from the packet: its cited sources, its limitations as the
+  search notes or reason, and, for `requires-document`, the documents its
+  open questions name. A packet missing what the status needs (a
+  `requires-document` naming no document, a `not-applicable` or
+  `unavailable` citing no source) stays remaining with that reason, as does
+  a field waiting on a hand-supplied document (PB-076). `derived` packets
+  stay remaining: model arithmetic is not a finding.
 - Which sites refuse a scripted download is discovered by the research
   run itself (PB-068's boundary), not by PB-076: the card records what
   happened and takes a hand-supplied copy. A timeout or dns failure is
