@@ -26,6 +26,9 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 | 6   | Security/Privacy and Accessibility/UX notes | Short notes on both                                                                                                                  | Rishi  | Done   | [PDF](d7/pdf/Security_Privacy_and_Accessibility_UX_Notes.pdf) · [source](d7/Security_Privacy_and_Accessibility_UX_Notes.md)       |
 | 7   | Backlog_Known_Issues_Roadmap.pdf            | What is done and not done; known issues; prioritized next steps                                                                      | Rishi  | Done   | [PDF](d7/pdf/Backlog_Known_Issues_Roadmap.pdf) · [source](d7/Backlog_Known_Issues_Roadmap.md)                                     |
 | 8   | ChangeLog_and_Version_History.md            | Version history D3–D7; final release tagged `v1.0.0-d7`                                                                              | Rishi  | Done   | [Markdown](d7/ChangeLog_and_Version_History.md) · [release](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7) |
+| 9   | README_QuickStart.md                        | Purpose; live URL (none — local CLI); stack in one line; 5-step local run; 5-step release; links to every other document             | Olivia | Done   | [Markdown](d7/README_QuickStart.md)                                                                                               |
+| 10  | Team2_Project_D7_Demo.mp4                   | Final demo video (4–8 min, voiceover, 1080p): context → what we built → end-to-end demo → what's next and where docs live            | _TBD_  | To do  | —                                                                                                                                 |
+| 11  | Handoff_Checklist_and_Verification_Log.pdf  | The D7 handoff checklist completed and dated: repo access, 2FA, secrets handoff, smoke test, expiry dates, stakeholder sign-off      | _TBD_  | To do  | —                                                                                                                                 |
 
 ## Existing material to draw on
 
@@ -38,7 +41,7 @@ Most of rows 1–4 can be assembled from docs already in the repo:
 
 ## Before submitting
 
-- [ ] Rows 1–4 are done and linked.
+- [ ] Rows 1–4 are done and linked; rows 10–11 (demo video, handoff checklist) are produced and linked.
 - [ ] Everyone has checked their owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2. Some were taken from PR authors.
 - [ ] Every PDF opens and its file name matches the table.
 - [ ] If any document changes after the `v1.0.0-d7` tag, re-tag the final commit or add a `v1.0.1-d7` entry to the changelog.
