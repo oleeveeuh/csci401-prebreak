@@ -3,7 +3,7 @@
  * as a captured source, with its original URL, the words "supplied by
  * hand", who supplied it, and when.
  *
- *   npm run build
+ *   corepack pnpm build
  *   node scripts/lead-supply-document.mjs <workspace-path> \
  *     --file <path-to-saved-file> --url <original-url> --supplied-by <who> \
  *     [--display-name <name>] [--publisher <name>] [--as-of YYYY-MM-DD] \
@@ -16,15 +16,25 @@
  * are stored once. The lead lock is held while the manifest is written,
  * so this never interleaves with a running drive.
  *
- * After supplying, run `npm run lead:follow-up` under its own
+ * It refuses when dist/ is missing or older than src/
+ * (scripts/dist-freshness.mjs). After supplying, run `npm run lead:follow-up` under its own
  * authorization to research the fields that were waiting on it.
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import console from 'node:console';
 import process from 'node:process';
-import { addSuppliedSource, captureCitation } from '../dist/orchestration/source-capture.js';
-import { acquireLeadLock } from '../dist/orchestration/lead-lock.js';
+import { fileURLToPath, URL } from 'node:url';
+import { requireFreshDist } from './dist-freshness.mjs';
+
+// dist/ is imported only once it is known to be built from this src/.
+requireFreshDist(fileURLToPath(new URL('../', import.meta.url)), [
+  'dist/orchestration/source-capture.js',
+  'dist/orchestration/lead-lock.js',
+]);
+const { addSuppliedSource, captureCitation } =
+  await import('../dist/orchestration/source-capture.js');
+const { acquireLeadLock } = await import('../dist/orchestration/lead-lock.js');
 
 const args = process.argv.slice(2);
 const flag = (name) => {

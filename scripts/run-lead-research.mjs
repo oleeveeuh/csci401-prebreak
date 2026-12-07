@@ -4,7 +4,7 @@
  *
  * Two ways to begin:
  *
- *   npm run build
+ *   corepack pnpm build
  *   node scripts/run-lead-research.mjs <workspace> --bundle <dir> --dry-run \
  *     [--authorization <file>] [--elapsed-minutes N]
  *   node scripts/run-lead-research.mjs <workspace> --bundle <dir> \
@@ -47,6 +47,14 @@
  * Lead's saved plan, coverage, and run ledger are the resume point. A
  * second Ctrl+C exits at once without a receipt.
  *
+ * The script runs the compiled dist/ and refuses, before anything else,
+ * when dist/ is missing or older than src/ (scripts/dist-freshness.mjs):
+ * run `corepack pnpm build` first. Every check that can refuse a live run —
+ * the authorization parses, is dated today, and the key is set — runs
+ * BEFORE --request creates the workspace, so a refused run leaves no
+ * workspace behind. --elapsed-minutes defaults to 90
+ * (LEAD_DEFAULT_ELAPSED_MINUTES).
+ *
  * --git-head <hash> records that revision in the trace metadata instead of
  * running `git rev-parse HEAD` (as the evaluation CLI's flag does).
  *
@@ -71,13 +79,22 @@ import { loadEnvFile } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
-import {
-  LeadAuthorization,
-  LeadRunError,
-  writeAttemptMarker,
-  writeReceipt,
-} from '../dist/orchestration/lead-run.js';
-import {
+import { requireFreshDist } from './dist-freshness.mjs';
+
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+// dist/ is imported only once it is known to be built from this src/.
+const DIST_ENTRIES = [
+  'dist/orchestration/lead-run.js',
+  'dist/orchestration/lead-command.js',
+  'dist/orchestration/lead-launch-limits.js',
+  'dist/schemas/research-request.js',
+  'dist/orchestration/diagnostics-langfuse.js',
+  'dist/evaluation/run-case.js',
+];
+requireFreshDist(projectRoot, DIST_ENTRIES);
+const { LeadAuthorization, LeadRunError, writeAttemptMarker, writeReceipt } =
+  await import('../dist/orchestration/lead-run.js');
+const {
   authorizationSha256,
   closeLeadRun,
   createLeadWorkspaceFromRequest,
@@ -85,12 +102,13 @@ import {
   leadReceipt,
   planLeadDryRun,
   prepareLeadRun,
-} from '../dist/orchestration/lead-command.js';
-import { parseResearchRequest } from '../dist/schemas/research-request.js';
-import { langfuseConfigurationFromEnv } from '../dist/orchestration/diagnostics-langfuse.js';
-import { pacificDate } from '../dist/evaluation/run-case.js';
-
-const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+} = await import('../dist/orchestration/lead-command.js');
+const { LEAD_DEFAULT_ELAPSED_MINUTES } =
+  await import('../dist/orchestration/lead-launch-limits.js');
+const { parseResearchRequest } = await import('../dist/schemas/research-request.js');
+const { langfuseConfigurationFromEnv } =
+  await import('../dist/orchestration/diagnostics-langfuse.js');
+const { pacificDate } = await import('../dist/evaluation/run-case.js');
 const args = process.argv.slice(2);
 const flag = (name) => {
   const i = args.indexOf(name);
@@ -153,6 +171,54 @@ function gitHead() {
 }
 const gitRevision = gitHead();
 
+// ─── Every refusal before anything is created (code review fix) ────────────
+// In --request mode the workspace used to be created before the
+// authorization, the date, and the key were checked, so a refused run left
+// a workspace behind that the next attempt then refused to overwrite.
+let authorization;
+let authorizationBytes;
+if (authorizationPath !== undefined) {
+  authorizationBytes = readFileSync(authorizationPath);
+  try {
+    authorization = LeadAuthorization.parse(JSON.parse(String(authorizationBytes)));
+  } catch (error) {
+    fail(
+      `the authorization does not parse: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
+const elapsedMinutes =
+  flag('--elapsed-minutes') !== undefined
+    ? Number(flag('--elapsed-minutes'))
+    : LEAD_DEFAULT_ELAPSED_MINUTES;
+if (!Number.isFinite(elapsedMinutes) || elapsedMinutes <= 0)
+  fail('--elapsed-minutes must be a positive number; nothing was run');
+const elapsedMs = Math.round(elapsedMinutes * 60_000);
+
+// A live run: the authorization approves one run on its own date, and the
+// key must be set. The default run date follows the runner's convention
+// (Pacific-local calendar), so a same-day authorization is valid through
+// its own local day.
+const runDate = flag('--decided-on') ?? pacificDate(new Date());
+let apiKey = '';
+if (!dryRun) {
+  if (authorization.date !== runDate) {
+    fail(
+      `the authorization is dated ${authorization.date} but the run date is ${runDate}; ` +
+        'an authorization approves one run on its own date. Nothing was run',
+    );
+  }
+  // Local configuration: the gitignored .env, documented by the committed
+  // .env.example — loaded BEFORE any key is read, as the evaluation CLI
+  // does. loadEnvFile does not override variables already set.
+  const envPath = join(projectRoot, '.env');
+  if (existsSync(envPath)) loadEnvFile(envPath);
+  apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';
+  if (!apiKey.trim())
+    fail('a live run needs ANTHROPIC_API_KEY in the environment or .env; nothing was run');
+}
+
 // ─── The workspace: given, or created from the request file (PB-074) ────────
 let workspace;
 let taskId;
@@ -191,25 +257,6 @@ if (requestPath !== undefined) {
   }
 }
 
-let authorization;
-let authorizationBytes;
-if (authorizationPath !== undefined) {
-  authorizationBytes = readFileSync(authorizationPath);
-  try {
-    authorization = LeadAuthorization.parse(JSON.parse(String(authorizationBytes)));
-  } catch (error) {
-    fail(
-      `the authorization does not parse: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-}
-
-const elapsedMinutes =
-  flag('--elapsed-minutes') !== undefined ? Number(flag('--elapsed-minutes')) : 30;
-if (!Number.isFinite(elapsedMinutes) || elapsedMinutes <= 0)
-  fail('--elapsed-minutes must be a positive number; nothing was run');
-const elapsedMs = Math.round(elapsedMinutes * 60_000);
-
 // ─── Langfuse export (opt-in by env keys; a live run only) ──────────────────
 // One trace per run: the Lead step's delegation/checkpoint events, each
 // launch's turns and tool calls (the runtime's observations, wrapped in
@@ -222,11 +269,7 @@ const elapsedMs = Math.round(elapsedMinutes * 60_000);
 let langfuseSink;
 let captureContent = false;
 if (!dryRun) {
-  // Local configuration: the gitignored .env, documented by the committed
-  // .env.example — loaded BEFORE the keys are read, as the evaluation CLI
-  // does. loadEnvFile does not override variables already set.
-  const envPath = join(projectRoot, '.env');
-  if (existsSync(envPath)) loadEnvFile(envPath);
+  // The .env was loaded with the key check above.
   captureContent = ['1', 'true'].includes(
     (process.env['LANGFUSE_CAPTURE_CONTENT'] ?? '').trim().toLowerCase(),
   );
@@ -244,7 +287,7 @@ if (!dryRun) {
       release: gitRevision,
       metadata: {
         taskId,
-        runDate: flag('--decided-on') ?? pacificDate(new Date()),
+        runDate,
         gitHead: gitRevision,
       },
     },
@@ -270,7 +313,10 @@ if (!dryRun) {
 // ─── Dry run: no key, no request, no write ──────────────────────────────────
 if (dryRun) {
   try {
-    const plan = planLeadDryRun(workspace, authorization !== undefined ? { authorization } : {});
+    const plan = planLeadDryRun(workspace, {
+      ...(authorization !== undefined ? { authorization } : {}),
+      elapsedMs,
+    });
     for (const line of plan.lines) console.log(line);
   } catch (cause) {
     fail(
@@ -285,20 +331,7 @@ if (dryRun) {
 }
 
 async function live() {
-  // The default run date follows the runner's convention (Pacific-local
-  // calendar), so a same-day authorization is valid through its own local day.
-  const runDate = flag('--decided-on') ?? pacificDate(new Date());
-  if (authorization.date !== runDate) {
-    fail(
-      `the authorization is dated ${authorization.date} but the run date is ${runDate}; ` +
-        'an authorization approves one run on its own date. Nothing was run',
-    );
-  }
-  // The .env was loaded before the Langfuse block above.
-  const apiKey = process.env['ANTHROPIC_API_KEY'] ?? '';
-  if (!apiKey.trim())
-    fail('a live run needs ANTHROPIC_API_KEY in the environment or .env; nothing was run');
-
+  // The date and the key were checked before anything was created.
   // Ctrl+C stops between steps; the Lead's saved state is the resume point.
   // A second SIGINT exits for real.
   const abort = new globalThis.AbortController();

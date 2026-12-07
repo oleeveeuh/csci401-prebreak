@@ -177,6 +177,14 @@ dropped).
 
 ## The research command: `npm run lead:run` (PB-066, PB-069)
 
+> The lead scripts (`lead:run`, `lead:supply`, `lead:follow-up`) run the
+> compiled `dist/`, and refuse before doing anything when `dist/` is missing
+> or older than any file under `src/` (`scripts/dist-freshness.mjs`): run
+> `corepack pnpm build` first. With `--request`, every check that can refuse
+> a live run (the authorization parses and is dated today, the key is set)
+> runs before the workspace is created, so a refused run leaves nothing
+> behind.
+>
 > Code: `scripts/run-lead-research.mjs` (arguments, key, authorization file,
 > attempt marker, receipt, Ctrl+C), `src/orchestration/lead-command.ts` (the
 > wiring, and PB-074's workspace-from-a-request-file creation), `lead-run.ts`
@@ -252,7 +260,10 @@ of one workspace:
 | `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
 | `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
 
-`--elapsed-minutes` (default 30) is the run's wall-clock budget.
+`--elapsed-minutes` (default 90, `LEAD_DEFAULT_ELAPSED_MINUTES`) is the run's
+time budget: the model request time of every launch and review. At about 3
+turns of 10 to 30 s per launch, 22 to 44 launches take 11 to 66 minutes, so
+the old default of 30 stopped a full run part-way.
 
 ### Per launch
 
@@ -266,7 +277,7 @@ what the run has left:
 | `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                    |
 | `maxTotalTokens`  | 100,000      | 5 × (about 16,000 input tokens at the 32,768-byte cap + 4,096 output)                 |
 | `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback |
-| `maxElapsedMs`    | 120 s        | the adapter's maximum; lowered to the run's remaining wall clock                      |
+| `maxElapsedMs`    | 300 s        | the adapter's maximum; lowered to the run's remaining time less the review holdback   |
 
 Every turn's input (system prompt, tool definitions, and the whole
 conversation) stays under 32,768 bytes. What one turn, one launch, and one
@@ -287,7 +298,11 @@ request counters in
 authorization bounds the totals so far, not only the new spending.
 
 The research phase keeps back room for the final review: one request per
-requested field (at most a quarter of `maxRequests`) and $0.073728 each.
+requested field (at most a quarter of `maxRequests`), $0.073728 each, and 15
+s of time each (at most a quarter of the run's time;
+`REVIEW_HOLDBACK_ELAPSED_MS`). Each launch's time bound is the run's
+remaining time less that holdback, and no launch starts once only the
+holdback is left, so the review is never starved of time.
 
 **The ceiling counts measured cost (PB-072).** Every request is still
 reserved before it is sent, and refused (`RunBudgetRefusal`) when its
