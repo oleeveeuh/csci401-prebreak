@@ -162,14 +162,18 @@ export function realAgentTask(
       ? `Readable documents: ${plan.availableDocumentIds.join(', ')}.`
       : 'Readable documents: none. If you have web_search and web_fetch, find and fetch public ' +
         'sources for this field before you reply; the property input is a lead, not a source.',
-    'Reply with only one JSON object: no prose before or after it and no code fence. The Lead ' +
+    // Run 6 lost six fields to launches that answered in one turn with no
+    // tool call: "Reply with only one JSON object" read as "answer now".
+    'First research with your tools. When you are done, your final message is only one JSON ' +
+      'object: no prose before or after it and no code fence. The Lead ' +
       'fills packetVersion, packetId, task, usage, producedAt, and supportingPassages (from your ' +
       'facts), so leave them out. Shape:',
     packetReplyShape(field),
     `resolutionStatus is one of ${RESOLUTION_STATUSES.map((s) => `"${s}"`).join(', ')}. ` +
       '"evidenced" needs value, at least one proposed fact, and the source it cites; ' +
       '"not-found" and "not-applicable" carry no value; "requires-document" needs an open ' +
-      'question naming the document; "not-researched" if you did no research. Use the honest ' +
+      'question naming the document; "not-researched" only if your tools were missing or failed. ' +
+      'Use the honest ' +
       'status. Do not invent sources or values. Leave out keys you have nothing for.',
     CITATION_INSTRUCTIONS,
   ].join('\n');

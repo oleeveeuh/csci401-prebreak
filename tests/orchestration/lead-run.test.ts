@@ -1596,6 +1596,8 @@ describe('the specialist task text', () => {
     expect(task).toContain('"catalogRowId":"parcel.county"');
     for (const status of ResolutionStatus.options) expect(task).toContain(`"${status}"`);
     expect(task).toContain('no code fence');
+    expect(task).toContain('First research with your tools. When you are done, your final message');
+    expect(task).toContain('"not-researched" only if your tools were missing or failed');
     expect(task).toContain('"questionId":"parcel.county:q1"');
     expect(task).toMatch(
       /fills packetVersion, packetId, task, usage, producedAt, and supportingPassages/,
