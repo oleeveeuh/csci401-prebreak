@@ -229,8 +229,9 @@ Two ways to drive this pipeline:
    reservations count against one run budget (within one runtime — the
    shared-budget caveat is in the security notes, A.7); live runs require a
    dated authorization file that pays for exactly one run. Unknown usage is
-   never counted as zero. Decided ceiling: $5 and 160 requests per run; the
-   team's two real runs each cost about $0.50. These are the team's own
+   never counted as zero. Decided ceiling: $5 and 160 requests per run; live
+   runs to date cost about $0.50 each (November 2026) and $1.99 (December
+   6, committed on the results branch). These are the team's own
    enforcement limits, not a provider-side cap.
 5. **Honesty is a schema requirement.** Unresolved information is expressed
    as statuses (`not-found`, `unavailable`, `requires-document`) and

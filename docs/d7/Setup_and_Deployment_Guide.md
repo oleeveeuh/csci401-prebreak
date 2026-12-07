@@ -217,10 +217,36 @@ Expected: a workspace is created under `tmp/lead-runs/task-<hash>/`, the run
 plans and launches per-field agents (visible as they go), and it writes a
 typed run result, a spend receipt, and — with Langfuse configured — one
 `lead-run` trace. With no authorization file the run exits with a clear
-error; the date in the file must be today's date. The team's two recorded
-live runs each cost about $0.50 against the $5 ceiling. Full command
-reference: `docs/workspace-lead.md`; scoring: `pnpm audit:run` and
-`docs/run-scoring.md`.
+error; the date in the file must be today's date. Live runs to date: the two
+November 2026 runs cost about $0.50 each; the December 6 run — committed on
+the `results/sanger-lead-runs-2026-12-06` branch — cost $1.99 of the $5
+ceiling. Full command reference: `docs/workspace-lead.md`; scoring:
+`pnpm audit:run` and `docs/run-scoring.md`.
+
+### 5.4 Run your own research task
+
+The same command researches any property, not just the team's example. A
+task is a PB-008 request file; the committed example doubles as a template:
+
+```sh
+cp examples/lead/sanger-site-no-documents/request.json tmp/my-task.json # then edit
+pnpm build
+mkdir -p tmp/my-runs
+pnpm lead:run -- tmp/my-runs --request tmp/my-task.json --dry-run # free rehearsal
+# live: repeat without --dry-run and with --authorization (§5.3, step 2)
+```
+
+What to edit in the file: `taskId` (any unique string), `subject` (APN plus
+jurisdiction/county/state), `projectContext` notes, and `requestedFieldIds`
+— field IDs come from the 139-field catalog
+(`examples/sponsor/site-dossier-catalog.v1.json`). `documents` is optional;
+if your task has its own PDFs or pages, keep the request file beside their
+folder (the bundle defaults to the request's own directory) or pass
+`--bundle <dir>` explicitly. Contract details: `docs/research-request.md`;
+the full command reference (limits, refusals, tracing):
+`docs/workspace-lead.md`. Every run — yours included — produces the same
+durable workspace, evidence ledger, verification records, and dossier
+output as the Sanger examples.
 
 ## 6. Continuous integration
 
