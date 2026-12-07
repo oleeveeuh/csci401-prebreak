@@ -81,7 +81,10 @@ import { normalizeQuoted } from '../schemas/document-research.js';
 import { carriesValue } from '../evidence/value-match.js';
 import { zoneCodeKey } from './standards-stage.js';
 import { leadRederiver, planLeadDerivation, type AdoptedZoneCode } from './lead-derivations.js';
-import { CAPTURED_MANIFEST_PATH } from '../schemas/source-capture.js';
+import {
+  CAPTURED_MANIFEST_PATH,
+  suppliedByHand as isSuppliedByHand,
+} from '../schemas/source-capture.js';
 import { readCapturedManifest } from './source-capture.js';
 import { parseResearchPacket, type ResearchPacket } from '../schemas/research-packet.js';
 import {
@@ -1453,7 +1456,7 @@ export async function runLeadResearch(
       );
       // PB-076: the result names the sources a person supplied by hand.
       const suppliedByHand = readCapturedManifest(resolve(workspacePath), options.taskId)
-        .entries.filter((entry) => entry.supplied !== undefined)
+        .entries.filter(isSuppliedByHand)
         .map((entry) => ({
           displayName: entry.displayName,
           url: entry.finalUrl,

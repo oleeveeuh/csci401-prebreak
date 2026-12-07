@@ -111,8 +111,12 @@ file and rename), as elsewhere in the repo.
 4. **Delegate.** Take the next `planned` step, move its field
    `pending → assigned`, and launch one specialist at depth 1 through
    `HarnessRuntime`.
-5. **Validate.** Parse the reply with `parseResearchPacket`. The packet must
-   be for the field that was delegated. A valid packet is written to
+5. **Validate.** Read the reply's JSON (`parsePacketReply`: the whole text,
+   else a ` ```json ` fence, else the first `{` to the last `}`, so
+   prose around the object is fine), stamp the Lead's bookkeeping fields
+   onto it (`stampLeadPacket`, below), and check the result with
+   `parseResearchPacket`. A reply that names a different field is refused,
+   never re-labelled. A valid packet is written to
    `research/packets/` and the field moves `assigned → attempted`. An invalid
    one is recorded in the plan history, the field goes back to `pending`, and
    nothing is adopted.
@@ -317,6 +321,73 @@ many launches fit at the estimated $0.05 and 3 requests per launch
 ceiling and by the request cap, and whether every planned launch does. For
 the 22-field request under $5 and 160 requests: 50 by the ceiling, 46 by the
 request cap, so all 44 fit; at the old 100-request cap only 26 would.
+
+### What the agent is told, and what the Lead stamps
+
+The task text (`realAgentTask` in `src/orchestration/lead-dispatch.ts`)
+carries, in order:
+
+- the task id and the field (with its catalog label);
+- a **subject block** from the request: APN, related APNs (a subject's
+  `relatedApns` or `assemblageApns`, when the request carries them),
+  address, coordinates, county and state, the jurisdiction the request
+  names, the objective, the development intent, and the request's notes
+  (the Sanger requests name the four-parcel assemblage there). It is marked
+  as data, not instructions, and every part is clipped (`SUBJECT_BOUNDS`:
+  200 characters a value, 300 for objective and intent, 4 notes of 400, 20
+  related APNs);
+- the plan's jurisdictions;
+- the **documents supplied with the request** (below): how to read and cite
+  them, and one `request-document:` line per document (at most 4) with its
+  stored path, source record, and locator prefix;
+- a **reply template** holding only what the model fills —
+  `resolutionStatus`, `value`, `proposedFacts`, `sources`,
+  `supportingPassages`, `authoritiesSearched`, `openQuestions`,
+  `limitations`, and `conflicts` for a conflicting field — with the status
+  rules and one example item per list;
+- the citing rules for a fetched page (`CITATION_INSTRUCTIONS`).
+
+**Lead-stamped fields** (`LEAD_STAMPED_FIELDS`). The model does not write
+these; whatever a reply writes for them is replaced before validation:
+
+| Field           | Stamped value                                                                                                                                                          |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packetVersion` | `1`                                                                                                                                                                    |
+| `packetId`      | `lead:<field>:attempt-<n>` (`leadPacketId`), so a retry never reuses an earlier attempt's id                                                                           |
+| `task`          | the field's assignment, identical on every attempt: `packetTaskId`, the field, the plan's jurisdictions, the role its domain routes to, and the intake manifest's date |
+| `catalogRowId`  | the delegated field (a reply naming another field is refused)                                                                                                          |
+| `usage`         | the `{ toolCalls: 0, elapsedMs: 0 }` placeholder: packet identity never varies with the wall clock; measured usage is on the run (ledger, events, checkpoints)         |
+| `producedAt`    | the Lead's date                                                                                                                                                        |
+
+An open question without `raisedAt`, or a conflict without `recordedAt`,
+gets the Lead's date. Everything else is the model's, and
+`research-packet.ts` is still the strict check on the stamped packet.
+
+The first turn (system prompt, task, and the three tool definitions) is
+about 8.8 KB for the Sanger site request with its zoning-ordinance PDF
+(about 5.8 KB before the subject block and template), and at most about
+15.2 KB for a request that fills every bound
+(`tests/orchestration/lead-agent-task.test.ts` measures both). The rest of
+the 32,768-byte cap, less `TURN_OVERHEAD_BYTES` per turn, is the launch's
+reply allowance. The dry run sizes the same first turn, including the
+request documents the run will register.
+
+**Documents supplied with the request.** They live in the input bundle,
+outside the workspace `read` is confined to, and a PDF is readable by page
+only as a captured copy. So `prepareLeadRun` registers every available
+request document in the captured manifest (`registerRequestDocuments`,
+through PB-076's `addSuppliedSource`) as a copy whose record says
+`supplied: { how: "supplied with the request", by: "the research
+request" }`. Its URL is the reference's own `url` when the request gives an
+http(s) one, otherwise `urn:prebreak:request-document:<id>` (it was never
+fetched). The bytes are checked against the intake manifest's sha256 first:
+a document that changed since intake is skipped, never registered under the
+request's name (`prepared.requestDocuments` lists what was registered and
+skipped). Registration is idempotent. The agent then reads the copy with
+`read` (a PDF by `page` or `find`) and cites it exactly like a fetched page,
+so claim verification confirms it the same way. These copies are not
+"supplied by hand": receipts, results, the follow-up pass, and the
+evaluation record (`suppliedWithRequest`) keep the two apart.
 
 ### Tools, capture, and citing
 
@@ -574,9 +645,9 @@ unverifiable.
 ### Scoring a run (PB-075)
 
 `node scripts/score-lead-run.mjs <workspace> [reference.json]` scores the
-saved result with the evaluation runs' scorer, through the receipt's
-`researchResultPath` and `verificationPath`, and lists where each answer's
-source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
+saved result with the evaluation runs' scorer, through the latest receipt's
+`researchResultPath` and `verificationPath` (a follow-up pass's receipt when
+one saved a result), and lists where each answer's source came from. See [run-scoring.md](run-scoring.md#scoring-a-lead-research-run-pb-075).
 
 ### Refused sources and hand-supplied documents (PB-076)
 

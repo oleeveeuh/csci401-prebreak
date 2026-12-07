@@ -24,7 +24,7 @@ import {
   writeAttemptMarker,
   writeReceipt,
 } from '../../src/orchestration/lead-run.js';
-import { realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
+import { leadPacketId, realAgentDispatch } from '../../src/orchestration/lead-dispatch.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import { buildDocumentManifestFromDocuments } from '../../src/orchestration/document-manifest.js';
 import { initializeStakeholderWorkspace } from '../../src/orchestration/stakeholder-workspace.js';
@@ -1249,12 +1249,13 @@ describe('PB-066: the Lead loop driver', () => {
       readArtifactJson(ws, result.verificationPath!) as unknown,
     );
     // Verification sets the replaced packet aside and verifies the new one.
-    expect(record.supersededPacketIds).toEqual([`packet-${ZONING_NAME}-1`]);
+    // The Lead stamps each attempt's packet id, whatever the reply wrote.
+    expect(record.supersededPacketIds).toEqual([leadPacketId(ZONING_NAME, 1)]);
     const subject = record.subjects.find((entry) => entry.subjectId === ZONING_NAME)!;
-    expect(subject.packetIds).toEqual([`packet2-${ZONING_NAME}-1`]);
+    expect(subject.packetIds).toEqual([leadPacketId(ZONING_NAME, 2)]);
     expect(subject.verdict).toBe('verified');
     expect(subject.candidates.map((candidate) => candidate.factId)).toEqual([
-      `fact2-${ZONING_NAME}-0@packet2-${ZONING_NAME}-1`,
+      `fact2-${ZONING_NAME}-0@${leadPacketId(ZONING_NAME, 2)}`,
     ]);
     expect(subject.notes.join(' ')).toContain('replaced by a later attempt');
   });

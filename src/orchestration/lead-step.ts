@@ -31,7 +31,13 @@ import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
-import { LeadConfigurationError } from './lead-dispatch.js';
+import {
+  LeadConfigurationError,
+  parsePacketReply,
+  REPLY_NOT_JSON,
+  stampLeadPacket,
+  type PacketStampContext,
+} from './lead-dispatch.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import {
@@ -195,22 +201,34 @@ function specialistTask(state: LeadState, plan: LeadPlan, step: LeadStep): strin
   ].join('\n');
 }
 
-/** Read the specialist's reply as a packet for the delegated field, or explain why not. */
-function acceptPacket(
+/**
+ * Read the specialist's reply as a packet for the delegated field, or
+ * explain why not. The reply may wrap its JSON in a ```json fence or prose
+ * (`parsePacketReply`); the Lead then stamps its own bookkeeping
+ * (LEAD_STAMPED_FIELDS: packet identity, task, usage placeholder, date)
+ * before the strict schema check, so the model fills only the research.
+ */
+export function acceptPacket(
   reply: { finalText: string; structured: unknown },
-  fieldId: string,
+  stamp: PacketStampContext,
 ): { ok: true; packet: ResearchPacket } | { ok: false; reason: string } {
+  const fieldId = stamp.fieldId;
   let candidate = reply.structured;
   if (candidate === undefined) {
     try {
-      candidate = JSON.parse(reply.finalText) as unknown;
+      candidate = parsePacketReply(reply.finalText);
     } catch {
-      return { ok: false, reason: 'reply is not JSON' };
+      return {
+        ok: false,
+        reason: `${REPLY_NOT_JSON}: no JSON object found in the reply (expected one Research Packet, optionally in a \`\`\`json fence)`,
+      };
     }
   }
+  const stamped = stampLeadPacket(candidate, stamp);
+  if (!stamped.ok) return stamped;
   let packet: ResearchPacket;
   try {
-    packet = parseResearchPacket(candidate);
+    packet = parseResearchPacket(stamped.candidate);
   } catch (cause) {
     return {
       ok: false,
@@ -928,14 +946,22 @@ async function runLocked(
     });
   }
 
-  const accepted = acceptPacket(reply, fieldId);
+  const accepted = acceptPacket(reply, {
+    taskId: state.taskId,
+    fieldId,
+    attempt,
+    jurisdictions: plan.jurisdictions,
+    assignedAt: state.manifest.createdAt,
+    now: now(),
+  });
   if (!accepted.ok) {
     coverage = transitionField(coverage, fieldId, 'pending');
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';
     step.note = `rejected: ${accepted.reason}`;
     changes.push(`${fieldId}: reply rejected (${step.status}): ${accepted.reason}`);
     const rejectionCode =
-      accepted.reason === 'reply is not JSON'
+      accepted.reason.startsWith(REPLY_NOT_JSON) ||
+      accepted.reason.startsWith('reply is not a JSON object')
         ? 'malformed-response'
         : accepted.reason.includes('not the delegated')
           ? 'identity-mismatch'
