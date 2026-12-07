@@ -1119,9 +1119,9 @@ describe('PB-069: the dry run', () => {
       [APN, 'document-scout'],
     ]);
     expect(plan.maxLaunches).toBe(4);
-    // 4 launches × 5 turns × $0.241664, plus 2 reviews × $0.155648.
+    // 4 launches × 7 turns × $0.241664, plus 2 reviews × $0.155648.
     expect(plan.fromLimits.launchUsd).toBeCloseTo(launchReserveUsd('claude-sonnet-5-5'), 5);
-    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 1.20832 + 2 * 0.155648, 5);
+    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 1.691648 + 2 * 0.155648, 5);
     expect(plan.underAuthorization?.boundUsd).toBeCloseTo(3, 6);
     expect(plan.lines.join('\n')).toContain('the run can reserve at most $3.0000');
     expect(plan.lines.join('\n')).toContain(`${LEAD_LAUNCH.maxRequests} requests`);
@@ -1157,21 +1157,23 @@ describe('PB-069: the dry run', () => {
       requests: 22,
       costUsd: expect.closeTo(1.622016, 6) as number,
     });
-    // Counted by reservations, only 2 full launches would fit.
-    expect(under.launchesByCost).toBe(2);
-    // Counted by measured cost at the estimate: (3.377984 - 1.20832) / 0.05 + 1
-    // = 44 by the ceiling, (240 - 22) / 3 = 72 by the request cap.
+    // Counted by reservations, only 1 full 7-turn launch would fit.
+    expect(under.launchesByCost).toBe(1);
+    // Counted by measured cost at the estimate: (3.377984 - 1.691648) / 0.05 + 1
+    // = 34 by the ceiling, (240 - 22) / 3 = 72 by the request cap. The
+    // estimate keeps one whole launch's reservation back; a live launch needs
+    // only its first turn to fit, and paid runs made 31 to 38 launches.
     expect(under.atEstimate).toEqual({
       costPerLaunchUsd: 0.05,
       turnsPerLaunch: 3,
-      launchesByCost: 44,
+      launchesByCost: 34,
       launchesByRequests: 72,
-      launchesThatFit: 44,
-      everyLaunchFits: true,
+      launchesThatFit: 34,
+      everyLaunchFits: false,
     });
     const text = decided.lines.join('\n');
-    expect(text).toContain('could reserve at most $56.5903');
-    expect(text).toContain('every planned launch fits (44).');
+    expect(text).toContain('could reserve at most $77.8568');
+    expect(text).toContain('34 of the 44 planned launches fit.');
 
     // At the old 100-request cap the request cap binds: 26 of 44 fit.
     const old = planLeadDryRun(ws, {

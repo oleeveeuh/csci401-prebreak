@@ -11,6 +11,7 @@ import { LEAD_PACKETS_DIR, loadLeadState } from '../../src/orchestration/lead-st
 import {
   LEAD_LOCK_FILE,
   LEAD_REJECTED_REPLIES_DIR,
+  nextRole,
   packetFileName,
   runLeadStep,
   type LeadStepResult,
@@ -524,5 +525,17 @@ describe('runLeadStep: delegation depth (PB-017)', () => {
     const loaded = loadLeadState(workspace);
     expect(loaded.ok).toBe(true);
     if (loaded.ok) expect(loaded.state.plan!.delegationRejections).toEqual([]);
+  });
+});
+
+describe('the role a retried field goes to', () => {
+  it('goes to the next role, and skips a role without web tools when there are no documents', () => {
+    expect(nextRole('zoning-scout', true)).toBe('document-scout');
+    expect(nextRole('document-scout', true)).toBe('analyst');
+    expect(nextRole('analyst', true)).toBe('zoning-scout');
+    // No documents: the analyst could only read what is not there.
+    expect(nextRole('document-scout', false)).toBe('zoning-scout');
+    expect(nextRole('zoning-scout', false)).toBe('document-scout');
+    expect(nextRole('analyst', false)).toBe('zoning-scout');
   });
 });

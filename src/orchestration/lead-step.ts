@@ -31,7 +31,7 @@ import { artifactHash } from './task-artifacts.js';
 import { BudgetController, BudgetError, type BudgetRemaining } from './budget-controller.js';
 import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
-import { LeadConfigurationError, packetTaskId } from './lead-dispatch.js';
+import { AGENT_TOOLS, LeadConfigurationError, packetTaskId } from './lead-dispatch.js';
 import { parseJsonReply } from '../harness/claude-adapter.js';
 import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
@@ -160,9 +160,20 @@ export function packetFileName(fieldId: string, attempt: number): string {
   return `${createHash('sha256').update(fieldId).digest('hex')}-${attempt}.json`;
 }
 
-function nextRole(current: SpecialistRole): SpecialistRole {
+/**
+ * The role a retried field goes to: the next one in order. With no readable
+ * documents, a role without web tools (the analyst) cannot research
+ * anything, so it is skipped: in the sixth and seventh paid Sanger runs,
+ * county and state were retried by the analyst and dropped as "did not
+ * research the field".
+ */
+export function nextRole(current: SpecialistRole, hasDocuments: boolean): SpecialistRole {
   const index = SPECIALIST_ROLES.indexOf(current);
-  return SPECIALIST_ROLES[(index + 1) % SPECIALIST_ROLES.length]!;
+  for (let offset = 1; offset <= SPECIALIST_ROLES.length; offset += 1) {
+    const role = SPECIALIST_ROLES[(index + offset) % SPECIALIST_ROLES.length]!;
+    if (hasDocuments || AGENT_TOOLS[role].includes('web_fetch')) return role;
+  }
+  return current;
 }
 
 function countCoverage(coverage: FieldCoverage): Record<CoverageState, number> {
@@ -1187,7 +1198,7 @@ async function runLocked(
     );
   } else if (RETRY_STATUSES.has(status)) {
     if (attemptsLeft) {
-      const role = nextRole(step.role);
+      const role = nextRole(step.role, plan.availableDocumentIds.length > 0);
       step.note = `${status} from ${step.role}; retrying with ${role}`;
       step.role = role;
       step.status = 'planned';

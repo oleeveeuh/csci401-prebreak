@@ -13,8 +13,8 @@
  *   output 4,096 tokens                    × $10/M      = $0.040960
  *   one turn                                             = $0.241664
  *
- * and one launch (at most LEAD_LAUNCH.maxRequests = 5 turns) can reserve at
- * most 5 × $0.241664 = $1.20832. A support review (2,048 output tokens,
+ * and one launch (at most LEAD_LAUNCH.maxRequests = 7 turns) can reserve at
+ * most 7 × $0.241664 = $1.691648. A support review (2,048 output tokens,
  * 32,768 input bytes) reserves at most $0.135168 + $0.02048 = $0.155648.
  *
  * Every reservation is checked against the run's remaining ceiling before
@@ -80,15 +80,18 @@ export const LEAD_RUNTIME = {
 /**
  * Per-launch loop bounds. Every launch carries all six (the tool loop
  * refuses a launch missing any). Why these values:
- * - maxRequests 5: the first turn, three turns of tool calls, and the reply
- *   with the packet. Each turn costs reply room (TURN_OVERHEAD_BYTES), so
- *   more turns leave less room for what the tools return.
+ * - maxRequests 7: the first turn, five turns of tool calls, and the reply
+ *   with the packet. Was 5: in the fifth to seventh paid Sanger runs and a
+ *   retry, the setback and general-plan scouts stopped at 5 every time
+ *   (search, fetch the ordinance, read two or three windows of it, reply).
+ *   Each turn costs reply room (TURN_OVERHEAD_BYTES): at 7 a launch keeps
+ *   about 29.5 KB for tool replies, against about 33 KB at 5.
  * - maxToolCalls 12: a turn may ask for several tools at once, so five turns
  *   still cover a search, a map service, a parcel query, and a layer query.
  * - maxOutputTokens 4,096: a packet with two cited facts is about 1,000
  *   tokens; effort is low, so thinking is short. A reply cut off at the cap
  *   is paid for and refused, so the cap keeps four times that.
- * - maxTotalTokens 150,000: 5 turns × (about 25,000 input tokens at the
+ * - maxTotalTokens 210,000: 7 turns × (about 25,000 input tokens at the
  *   49,152-byte cap + 4,096 output), rounded.
  * - maxTotalCostUsd $0.50: a measured-cost stop well above a typical
  *   launch; lowered to what remains of the run ceiling (see launchLimits).
@@ -96,10 +99,10 @@ export const LEAD_RUNTIME = {
  *   remaining wall clock.
  */
 export const LEAD_LAUNCH = {
-  maxRequests: 5,
+  maxRequests: 7,
   maxToolCalls: 12,
   maxOutputTokens: LEAD_RUNTIME.maxOutputTokens,
-  maxTotalTokens: 150_000,
+  maxTotalTokens: 210_000,
   maxTotalCostUsd: 0.5,
   maxElapsedMs: LEAD_RUNTIME.maxElapsedMs,
 } as const satisfies Required<SubagentLimits>;

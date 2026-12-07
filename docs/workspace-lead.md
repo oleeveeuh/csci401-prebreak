@@ -259,18 +259,18 @@ of one workspace:
 Every launch carries all six loop bounds (`LEAD_LAUNCH`), each lowered to
 what the run has left:
 
-| Bound             | Value        | Why                                                                                   |
-| ----------------- | ------------ | ------------------------------------------------------------------------------------- |
-| `maxRequests`     | 5 turns      | search, fetch, two more windows of the saved page, and the reply                      |
-| `maxToolCalls`    | 8            | a turn may ask for several tools at once                                              |
-| `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                    |
-| `maxTotalTokens`  | 100,000      | 5 × (about 16,000 input tokens at the 32,768-byte cap + 4,096 output)                 |
-| `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback |
-| `maxElapsedMs`    | 120 s        | the adapter's maximum; lowered to the run's remaining wall clock                      |
+| Bound             | Value        | Why                                                                                                          |
+| ----------------- | ------------ | ------------------------------------------------------------------------------------------------------------ |
+| `maxRequests`     | 7 turns      | search, fetch, several windows of the saved page, and the reply (was 5; paid runs' ordinance scouts ran out) |
+| `maxToolCalls`    | 12           | a turn may ask for several tools at once                                                                     |
+| `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                                           |
+| `maxTotalTokens`  | 210,000      | 7 × (about 25,000 input tokens at the 49,152-byte cap + 4,096 output)                                        |
+| `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback                        |
+| `maxElapsedMs`    | 120 s        | the adapter's maximum; lowered to the run's remaining wall clock                                             |
 
 Every turn's input (system prompt, tool definitions, and the whole
-conversation) stays under 32,768 bytes. What one turn, one launch, and one
-review can reserve with Sonnet 5.5: $0.176128, $0.88064 (5 turns), and
+conversation) stays under 49,152 bytes. What one turn, one launch, and one
+review can reserve with Sonnet 5.5: $0.241664, $1.691648 (7 turns), and
 $0.155648. A reservation is checked against the run's remaining ceiling
 before it is sent, so a run never spends past `ceilingUsd`.
 
@@ -590,6 +590,9 @@ its summary name every source supplied by hand.
   `unavailable` citing no source) stays remaining with that reason, as does
   a field waiting on a hand-supplied document (PB-076). `derived` packets
   stay remaining: model arithmetic is not a finding.
+- A retried field goes to the next specialist role; when the request has
+  no readable documents, a role without web tools (the analyst) is skipped,
+  since it could only read what is not there.
 - Which sites refuse a scripted download is discovered by the research
   run itself (PB-068's boundary), not by PB-076: the card records what
   happened and takes a hand-supplied copy. A timeout or dns failure is
