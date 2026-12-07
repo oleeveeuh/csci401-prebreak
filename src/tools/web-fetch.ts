@@ -40,6 +40,7 @@ import {
   type ReplyAllowance,
   TextWindowSchema,
 } from './text-window.js';
+import { readableText } from '../documents/html-text.js';
 
 export const WebFetchInput = z.strictObject({
   /** An absolute http(s) URL. */
@@ -214,7 +215,9 @@ export function makeWebFetchTool(options: WebFetchToolOptions): TypedTool {
         return reply;
       }
       return fitWindowedReply(
-        result.text,
+        // An HTML page is shown as its readable text, by the rule extraction
+        // segments it with, so the line numbers agree (html-text.ts).
+        readableText(result.text).text,
         {},
         {
           windowBytes,

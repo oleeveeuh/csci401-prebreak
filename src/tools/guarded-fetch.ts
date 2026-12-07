@@ -41,6 +41,12 @@ export const GUARD_REFUSAL_REASONS = [
 ] as const;
 export type GuardRefusalReason = (typeof GUARD_REFUSAL_REASONS)[number];
 
+/** web_search's own refusals, beside the guard's: a page in no results
+ * format it can read (`parse-failed`, an empty page), and a page that is a
+ * bot challenge rather than results (`search-blocked`). */
+export const SEARCH_REFUSAL_REASONS = ['parse-failed', 'search-blocked'] as const;
+export type SearchRefusalReason = (typeof SEARCH_REFUSAL_REASONS)[number];
+
 /** The bytes and request facts of one completed guarded response. */
 export interface GuardedCapture {
   kind: 'web-fetch' | 'web-search';
@@ -83,7 +89,7 @@ export type CaptureSink = (
 export type RefusalSink = (refusal: {
   tool: GuardedCapture['kind'];
   url: string;
-  reason: GuardRefusalReason;
+  reason: GuardRefusalReason | SearchRefusalReason;
   status?: number;
   detail: string;
 }) => void;

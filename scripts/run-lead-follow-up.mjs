@@ -2,7 +2,7 @@
  * PB-076: the follow-up pass — research only the fields waiting on a
  * hand-supplied document, under its own authorization.
  *
- *   npm run build
+ *   corepack pnpm build
  *   node scripts/run-lead-follow-up.mjs <workspace-path> --bundle <dir> \
  *     --authorization <file> [--decided-on YYYY-MM-DD] [--elapsed-minutes N]
  *
@@ -15,7 +15,9 @@
  * untouched. Everything else is the lead:run wiring
  * (src/orchestration/lead-command.ts): one budget, bounded launches,
  * refusal recording, the review holdback, verification, and the result —
- * whose summary names the sources supplied by hand.
+ * whose summary names the sources supplied by hand. It refuses when dist/
+ * is missing or older than src/ (scripts/dist-freshness.mjs).
+ * --elapsed-minutes defaults to 90 (LEAD_DEFAULT_ELAPSED_MINUTES).
  */
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
@@ -23,18 +25,29 @@ import { loadEnvFile } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
 import console from 'node:console';
 import process from 'node:process';
-import { LeadAuthorization, LeadRunError } from '../dist/orchestration/lead-run.js';
-import { closeLeadRun, driveLeadRun } from '../dist/orchestration/lead-command.js';
-import {
+import { requireFreshDist } from './dist-freshness.mjs';
+
+const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+// dist/ is imported only once it is known to be built from this src/.
+requireFreshDist(projectRoot, [
+  'dist/orchestration/lead-run.js',
+  'dist/orchestration/lead-command.js',
+  'dist/orchestration/lead-follow-up.js',
+  'dist/orchestration/lead-launch-limits.js',
+  'dist/evaluation/run-case.js',
+]);
+const { LeadAuthorization, LeadRunError } = await import('../dist/orchestration/lead-run.js');
+const { authorizationSha256, closeLeadRun, driveLeadRun } =
+  await import('../dist/orchestration/lead-command.js');
+const {
   leadFollowUpReceipt,
   prepareLeadFollowUp,
   waitingOnDocumentFieldsIn,
   writeFollowUpReceipt,
-} from '../dist/orchestration/lead-follow-up.js';
-import { authorizationSha256 } from '../dist/orchestration/lead-command.js';
-import { pacificDate } from '../dist/evaluation/run-case.js';
-
-const projectRoot = fileURLToPath(new URL('../', import.meta.url));
+} = await import('../dist/orchestration/lead-follow-up.js');
+const { LEAD_DEFAULT_ELAPSED_MINUTES } =
+  await import('../dist/orchestration/lead-launch-limits.js');
+const { pacificDate } = await import('../dist/evaluation/run-case.js');
 const args = process.argv.slice(2);
 const flag = (name) => {
   const i = args.indexOf(name);
@@ -82,7 +95,9 @@ if (authorization.date !== runDate)
   );
 
 const elapsedMinutes =
-  flag('--elapsed-minutes') !== undefined ? Number(flag('--elapsed-minutes')) : 30;
+  flag('--elapsed-minutes') !== undefined
+    ? Number(flag('--elapsed-minutes'))
+    : LEAD_DEFAULT_ELAPSED_MINUTES;
 if (!Number.isFinite(elapsedMinutes) || elapsedMinutes <= 0)
   fail('--elapsed-minutes must be a positive number; nothing was run');
 const elapsedMs = Math.round(elapsedMinutes * 60_000);

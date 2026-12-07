@@ -49,8 +49,9 @@ describe('PB-063: web_fetch (loopback only)', () => {
     expect(result.finalUrl).toBe(`${server.url}/page`);
     expect(result.status).toBe(200);
     expect(result.contentType).toBe('text/html');
-    // PB-069: one window of numbered lines (`<line>	<text>`).
-    expect(result.text).toBe('1\t<html>zoning</html>');
+    // PB-069: one window of numbered lines (`<line>	<text>`), an HTML page
+    // shown as its readable text (html-text.ts).
+    expect(result.text).toBe('1\tzoning');
     expect(result.fetchedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     // Capture happened first and holds the same bytes as a PB-064 record.
     expect(captured).toHaveLength(1);

@@ -181,6 +181,14 @@ dropped).
 
 ## The research command: `npm run lead:run` (PB-066, PB-069)
 
+> The lead scripts (`lead:run`, `lead:supply`, `lead:follow-up`) run the
+> compiled `dist/`, and refuse before doing anything when `dist/` is missing
+> or older than any file under `src/` (`scripts/dist-freshness.mjs`): run
+> `corepack pnpm build` first. With `--request`, every check that can refuse
+> a live run (the authorization parses and is dated today, the key is set)
+> runs before the workspace is created, so a refused run leaves nothing
+> behind.
+>
 > Code: `scripts/run-lead-research.mjs` (arguments, key, authorization file,
 > attempt marker, receipt, Ctrl+C), `src/orchestration/lead-command.ts` (the
 > wiring, and PB-074's workspace-from-a-request-file creation), `lead-run.ts`
@@ -256,7 +264,10 @@ of one workspace:
 | `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
 | `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
 
-`--elapsed-minutes` (default 30) is the run's wall-clock budget.
+`--elapsed-minutes` (default 90, `LEAD_DEFAULT_ELAPSED_MINUTES`) is the run's
+time budget: the model request time of every launch and review. At about 3
+turns of 10 to 30 s per launch, 22 to 44 launches take 11 to 66 minutes, so
+the old default of 30 stopped a full run part-way.
 
 ### Per launch
 
@@ -270,7 +281,7 @@ what the run has left:
 | `maxOutputTokens` | 4,096 / turn | a packet with two cited facts is about 1,000 tokens; effort is low                    |
 | `maxTotalTokens`  | 100,000      | 5 × (about 16,000 input tokens at the 32,768-byte cap + 4,096 output)                 |
 | `maxTotalCostUsd` | $0.50        | a measured-cost stop; lowered to the run's remaining ceiling less the review holdback |
-| `maxElapsedMs`    | 120 s        | the adapter's maximum; lowered to the run's remaining wall clock                      |
+| `maxElapsedMs`    | 300 s        | the adapter's maximum; lowered to the run's remaining time less the review holdback   |
 
 Every turn's input (system prompt, tool definitions, and the whole
 conversation) stays under 32,768 bytes. What one turn, one launch, and one
@@ -291,7 +302,11 @@ request counters in
 authorization bounds the totals so far, not only the new spending.
 
 The research phase keeps back room for the final review: one request per
-requested field (at most a quarter of `maxRequests`) and $0.073728 each.
+requested field (at most a quarter of `maxRequests`), $0.073728 each, and 15
+s of time each (at most a quarter of the run's time;
+`REVIEW_HOLDBACK_ELAPSED_MS`). Each launch's time bound is the run's
+remaining time less that holdback, and no launch starts once only the
+holdback is left, so the review is never starved of time.
 
 **The ceiling counts measured cost (PB-072).** Every request is still
 reserved before it is sent, and refused (`RunBudgetRefusal`) when its
@@ -394,8 +409,14 @@ evaluation record (`suppliedWithRequest`) keep the two apart.
 The command registers `read`, `web_search`, and `web_fetch` on the runtime,
 with the PB-064 capture store for the task's workspace as their sink. A
 fetched page is saved under `research/captured/` before the agent sees any of
-it. `read` and `web_fetch` reply with one window of the text at a time (see
-[tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
+it. A search results page is saved apart, under `research/captured-search/`
+(with its own `manifest.json`, `captured-search-pages-1`): it is never cited
+or extracted, so it does not spend the run's citable-source cap (100 less the
+intake documents, extraction's bound) and has its own cap of 200 pages. When
+a cap is reached, the tool call fails with the reason, which the agent is
+shown (`ModelFacingToolError`), instead of a bare "execution failed". `read` and `web_fetch` reply with one window of the text at a time, an
+HTML page as its readable text rather than its markup, numbered as
+extraction numbers it (see [tool-permissions.md](tool-permissions.md)); the `web_fetch` reply names the
 saved copy and how to cite it, and the task text tells the agent the form:
 the source record copied unchanged, `locatorPrefix` + `line:<n>`, and a
 passage copied from that one line. A source captured in a round is extracted
@@ -679,7 +700,10 @@ remaining in coverage (the PB-070 finality for an uncompiled field), with
 the URL in the result's summary and `waitingOnDocument` in the result and
 receipt. Availability failures (dns, timeout, network) and rule failures
 (private address, scheme, redirects) are recorded but never mark a field
-waiting: the URL itself is the problem.
+waiting: the URL itself is the problem. A refused **search** never marks a
+field waiting either: the search provider refusing (a 403 or 429, a bot
+challenge) says nothing about any source, and there is no document a person
+could supply for it.
 
 **Supplying a document.** A person saves the page in a browser and adds
 it with `npm run lead:supply` (`scripts/lead-supply-document.mjs`,

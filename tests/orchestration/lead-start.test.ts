@@ -175,6 +175,70 @@ describe('PB-074: the CLI begins from a request file', () => {
     },
   );
 
+  it.skipIf(!HAS_BUILD)(
+    'review fix: a live run refused for its authorization, date, or key creates no workspace',
+    () => {
+      const created = (root: string) =>
+        existsSync(join(root, `task-${createHash('sha256').update(TASK_ID).digest('hex')}`));
+      const env = { ...process.env, ANTHROPIC_API_KEY: '' };
+      const run = (root: string, authorization: string, extra: string[] = []) =>
+        spawnSync(
+          process.execPath,
+          [
+            resolve('scripts/run-lead-research.mjs'),
+            root,
+            '--request',
+            writeRequest(root),
+            '--authorization',
+            authorization,
+            ...extra,
+          ],
+          { encoding: 'utf8', env, timeout: 120_000 },
+        );
+      const authorizationFile = (root: string, body: unknown) => {
+        const path = join(root, 'authorization.json');
+        writeFileSync(path, typeof body === 'string' ? body : JSON.stringify(body), 'utf8');
+        return path;
+      };
+      const valid = {
+        ceilingUsd: 1,
+        maxRequests: 20,
+        authorizedBy: 'test',
+        date: '2026-12-01',
+      };
+
+      // An authorization that does not parse.
+      const unparsed = roots.newRoot();
+      const first = run(unparsed, authorizationFile(unparsed, '{"ceilingUsd":'));
+      expect(first.status).toBe(2);
+      expect(first.stderr).toContain('the authorization does not parse');
+      expect(created(unparsed)).toBe(false);
+
+      // An authorization dated another day.
+      const misdated = roots.newRoot();
+      const second = run(misdated, authorizationFile(misdated, valid), [
+        '--decided-on',
+        '2026-12-02',
+      ]);
+      expect(second.status).toBe(2);
+      expect(second.stderr).toContain('is dated 2026-12-01 but the run date is 2026-12-02');
+      expect(created(misdated)).toBe(false);
+
+      // No key. Skipped where a local .env could supply one, so this test
+      // can never start a live run.
+      if (!existsSync(resolve('.env'))) {
+        const keyless = roots.newRoot();
+        const third = run(keyless, authorizationFile(keyless, valid), [
+          '--decided-on',
+          '2026-12-01',
+        ]);
+        expect(third.status).toBe(2);
+        expect(third.stderr).toContain('needs ANTHROPIC_API_KEY');
+        expect(created(keyless)).toBe(false);
+      }
+    },
+  );
+
   it.skipIf(!HAS_BUILD)('a missing root or request file is refused before anything runs', () => {
     const root = roots.newRoot();
     const env = { ...process.env };

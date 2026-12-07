@@ -19,6 +19,7 @@ import {
   leadRunFigures,
   planLeadDryRun,
   prepareLeadRun,
+  reviewHoldback,
   type LeadRunOptions,
 } from '../../src/orchestration/lead-command.js';
 import {
@@ -35,6 +36,7 @@ import {
 } from '../../src/orchestration/lead-dispatch.js';
 import { LeadRunBudget } from '../../src/orchestration/lead-run-budget.js';
 import {
+  LEAD_DEFAULT_ELAPSED_MINUTES,
   LEAD_LAUNCH,
   LEAD_RUN_CEILING,
   LEAD_RUNTIME,
@@ -564,8 +566,9 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(fetched!.window.totalBytes).toBeGreaterThan(LEAD_RUNTIME.maxInputBytes);
     expect(Buffer.byteLength(fetched!.text, 'utf8')).toBeLessThanOrEqual(4_000);
     expect(next!.window.startLine).toBe(fetched!.window.next!.startLine);
-    // Two header lines precede the 600 rows; the zoning line is line 453.
-    expect(found!.window.matchLines).toContain(453);
+    // The page is read as its readable text: the markup line is dropped, so
+    // one heading line precedes the 600 rows and the zoning line is line 452.
+    expect(found!.window.matchLines).toContain(452);
     const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
       subjects: { subjectId: string; verdict: string }[];
     };
@@ -844,6 +847,60 @@ describe('PB-069: a wiring error is not a spent budget', () => {
       expect(budget.snapshot().counters.requests).toBe(0);
     });
   }
+});
+
+describe('review fix: time is held back for the final review', () => {
+  it('holds back 15 s per review, at most a quarter of the run time', () => {
+    expect(reviewHoldback('claude-sonnet-5-5', 22, 160, 90 * 60_000).elapsedMs).toBe(330_000);
+    // A quarter of a 60-second run is 15 s, below 2 × 15 s.
+    expect(reviewHoldback('claude-sonnet-5-5', 2, 40, 60_000).elapsedMs).toBe(15_000);
+    expect(reviewHoldback('claude-sonnet-5-5', 0, 40, 60_000).elapsedMs).toBe(0);
+  });
+
+  it('sizes each launch to the time left less the holdback, and only with a reviewer', async () => {
+    for (const withReviewer of [true, false]) {
+      const taskId = `time-holdback-${withReviewer}`;
+      const { ws, bundle } = buildWorkspace(taskId, [ZONING, APN]);
+      const server = await startPages();
+      const model = scriptedModel({ server, taskId });
+      const launchElapsed: number[] = [];
+      // The preflight also calls the override (with the unlowered bounds);
+      // only the launches' own sizing is recorded.
+      let driving = false;
+      const prepared = await prepareLeadRun(
+        baseOptions(ws, bundle, model.transport, {
+          supportReviewer: withReviewer ? countingReviewer() : null,
+          // A 60-second run: two reviews hold back min(30 s, 15 s).
+          elapsedMs: 60_000,
+          testing: {
+            allowLoopback: true,
+            searchEndpointPrefix: 'http://127.0.0.1:9/search?q=',
+            limitsOverride: (limits) => {
+              if (driving) launchElapsed.push(limits.maxElapsedMs);
+              return limits;
+            },
+          },
+        }),
+      );
+      expect(prepared.holdback.elapsedMs).toBe(withReviewer ? 15_000 : 0);
+      driving = true;
+      const end = await driveLeadRun(prepared);
+      await closeLeadRun(prepared);
+      expect(end.outcome).toBe('finished');
+      expect(launchElapsed.length).toBeGreaterThan(0);
+      // The first launch: 60 s of run time (nothing spent yet), less the
+      // holdback; under LEAD_LAUNCH.maxElapsedMs either way.
+      expect(launchElapsed[0]).toBe(withReviewer ? 45_000 : 60_000);
+      for (const elapsed of launchElapsed)
+        expect(elapsed).toBeLessThanOrEqual(withReviewer ? 45_000 : 60_000);
+    }
+  });
+
+  it('raises the per-launch wall clock to 300 s, within the adapter maximum', () => {
+    expect(LEAD_RUNTIME.maxElapsedMs).toBe(300_000);
+    expect(LEAD_LAUNCH.maxElapsedMs).toBe(300_000);
+    expect(LEAD_DEFAULT_ELAPSED_MINUTES).toBe(90);
+  });
 });
 
 describe('PB-069: one budget, each turn counted once', () => {
@@ -1127,9 +1184,11 @@ describe('PB-069: the dry run', () => {
     });
     expect(decided.maxLaunches).toBe(44);
     const under = decided.underAuthorization!;
-    // 22 reviews held back at $0.073728: $1.622016, leaving $3.377984.
+    // 22 reviews held back at $0.073728: $1.622016, leaving $3.377984; and
+    // 22 × 15 s of the default 90 minutes (a quarter at most) for their time.
     expect(under.holdback).toEqual({
       requests: 22,
+      elapsedMs: 330_000,
       costUsd: expect.closeTo(1.622016, 6) as number,
     });
     // Counted by reservations, only 3 full launches would fit.

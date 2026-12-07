@@ -11,18 +11,29 @@
  * and a server-side reply's fetched content never passes through this
  * process — so it cannot be captured for PB-064. An application-owned
  * search shares the guarded-fetch machinery, keeps one provider call shape,
- * and captures its raw results like any other fetch. The endpoint is
- * injectable; the default is DuckDuckGo's HTML endpoint (no key required,
- * best-effort parsing), and a keyed search API can replace it without a
- * shape change.
+ * and captures its raw results page (saved apart from citable sources; see
+ * source-capture.ts). The endpoint is injectable; the default is
+ * DuckDuckGo's HTML endpoint (no key required, best-effort parsing), and a
+ * keyed search API can replace it without a shape change.
+ *
+ * Result links are returned as the target URLs web_fetch can fetch:
+ * DuckDuckGo wraps each result in a redirect (`//duckduckgo.com/l/?uddg=
+ * <encoded target>`), which is decoded, and a protocol-relative or relative
+ * link is resolved against the results page. An ad link (`/y.js`) or a link
+ * that is not http(s) is dropped. A results page with no results is the
+ * honest zero, except a page that is a bot challenge (`search-blocked`) or
+ * empty (`parse-failed`): those are refusals, so the agent does not read
+ * "the search was blocked" as "nothing exists".
  */
 import { z } from 'zod';
 import type { TypedTool } from '../harness/types.js';
 import {
   GUARD_REFUSAL_REASONS,
+  SEARCH_REFUSAL_REASONS,
   guardedFetch,
   type CaptureSink,
   type RefusalSink,
+  type SearchRefusalReason,
 } from './guarded-fetch.js';
 
 /** The default public search endpoint: DuckDuckGo's no-key HTML results. */
@@ -31,8 +42,8 @@ export const DEFAULT_SEARCH_ENDPOINT = 'https://html.duckduckgo.com/html/?q=';
 export const WebSearchInput = z.strictObject({
   query: z.string().trim().min(1).max(400),
 });
-/** Search refusals add one parse-specific reason to the fetch guards'. */
-const SEARCH_REFUSAL_REASONS = [...GUARD_REFUSAL_REASONS, 'parse-failed'] as const;
+/** Search refusals add the search-specific reasons to the fetch guards'. */
+const ALL_SEARCH_REFUSAL_REASONS = [...GUARD_REFUSAL_REASONS, ...SEARCH_REFUSAL_REASONS] as const;
 const WebSearchOutput = z.discriminatedUnion('outcome', [
   z.strictObject({
     outcome: z.literal('searched'),
@@ -51,7 +62,7 @@ const WebSearchOutput = z.discriminatedUnion('outcome', [
   }),
   z.strictObject({
     outcome: z.literal('refused'),
-    reason: z.enum(SEARCH_REFUSAL_REASONS),
+    reason: z.enum(ALL_SEARCH_REFUSAL_REASONS),
     detail: z.string().max(512),
   }),
 ]);
@@ -83,6 +94,7 @@ export interface WebSearchToolOptions {
 function parseResults(
   html: string,
   maxResults: number,
+  pageUrl: string,
 ): { title: string; url: string; snippet: string }[] {
   const results: { title: string; url: string; snippet: string }[] = [];
   const anchor = /<a[^>]*class="[^"]*result__a[^"]*"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
@@ -94,11 +106,11 @@ function parseResults(
   const anchorSpans = [...html.matchAll(anchor)].map((match) => ({
     index: match.index ?? 0,
     end: (match.index ?? 0) + match[0].length,
-    url: decodeEntities((match[1] ?? '').trim()),
+    url: resultTarget(decodeEntities((match[1] ?? '').trim()), pageUrl),
     title: stripTags(match[2] ?? ''),
   }));
   for (const [position, span] of anchorSpans.entries()) {
-    if (span.title === '' || span.url === '') continue;
+    if (span.title === '' || span.url === null) continue;
     const limit = anchorSpans[position + 1]?.index ?? Number.POSITIVE_INFINITY;
     const snippet = snippetSpans.find(
       (candidate) => candidate.index >= span.end && candidate.index < limit,
@@ -111,6 +123,65 @@ function parseResults(
     if (results.length >= maxResults) break;
   }
   return results;
+}
+
+/** Hosts whose `/l/?uddg=` links are result redirects. */
+const isDuckDuckGo = (host: string): boolean =>
+  host === 'duckduckgo.com' || host.endsWith('.duckduckgo.com');
+
+/**
+ * The URL a result link leads to, as web_fetch can fetch it: resolved
+ * against the results page (a protocol-relative `//host/…` or a relative
+ * link), unwrapped from DuckDuckGo's `/l/?uddg=` redirect, and null for an
+ * ad link (`/y.js`), an unparseable link, or one that is not http(s).
+ */
+export function resultTarget(href: string, pageUrl: string): string | null {
+  if (href === '') return null;
+  let url: URL;
+  try {
+    url = new URL(href, pageUrl);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  // The redirect is DuckDuckGo's, or the results page's own host's (a
+  // relative `/l/?uddg=` link, or a self-hosted endpoint in its format).
+  const redirectHost = isDuckDuckGo(host) || host === new URL(pageUrl).hostname.toLowerCase();
+  const target = redirectHost && url.pathname === '/l/' ? url.searchParams.get('uddg') : null;
+  if (target !== null) {
+    try {
+      url = new URL(target);
+    } catch {
+      return null;
+    }
+  } else if (isDuckDuckGo(host)) {
+    // DuckDuckGo's own links (ads through /y.js, navigation) are not results.
+    return null;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  const text = url.toString();
+  return text.length <= 2048 ? text : null;
+}
+
+/** Markers of a bot challenge served in place of results: DuckDuckGo's
+ * anomaly page, and the common CAPTCHA and challenge widgets. */
+const CHALLENGE_MARKERS =
+  /anomaly-modal|challenge-form|anomaly\.js|bots use DuckDuckGo too|confirm this search was made by a human|g-recaptcha|h-captcha|cf-challenge|challenge-platform/i;
+
+/** Why a page with no parsed results is not an honest zero, or null. */
+function noResultsRefusal(page: string): { reason: SearchRefusalReason; detail: string } | null {
+  if (page.trim() === '') {
+    return { reason: 'parse-failed', detail: 'the search endpoint returned an empty page' };
+  }
+  if (CHALLENGE_MARKERS.test(page)) {
+    return {
+      reason: 'search-blocked',
+      detail:
+        'the search endpoint answered with a bot challenge instead of results; ' +
+        'this says nothing about whether sources exist',
+    };
+  }
+  return null;
 }
 
 const stripTags = (html: string) =>
@@ -151,8 +222,9 @@ export function makeWebSearchTool(options: WebSearchToolOptions): TypedTool {
     description:
       'Search the public web. Returns { outcome: "searched", query, results: ' +
       '[{ title, url, snippet }], resultCount, fetchedAt } — zero results is an ' +
-      'honest outcome — or { outcome: "refused", reason, detail }. Fetch a ' +
-      'result with web_fetch before citing it.',
+      'honest outcome — or { outcome: "refused", reason, detail }; reason ' +
+      '"search-blocked" means the search provider served a bot challenge, not ' +
+      'that nothing exists. Fetch a result with web_fetch before citing it.',
     mutability: 'read-only',
     inputSchema: WebSearchInput,
     outputSchema: WebSearchOutput,
@@ -180,7 +252,20 @@ export function makeWebSearchTool(options: WebSearchToolOptions): TypedTool {
           detail: result.detail,
         });
       }
-      const results = parseResults(result.text ?? '', maxResults);
+      const page = result.text ?? '';
+      const results = parseResults(page, maxResults, result.finalUrl);
+      const blocked = results.length === 0 ? noResultsRefusal(page) : null;
+      if (blocked !== null) {
+        // A challenge or an empty page is not "zero results": it is
+        // recorded and reported as a refusal (the page is still saved).
+        options.refusals?.({
+          tool: 'web-search',
+          url: `${endpointPrefix}${encodeURIComponent(query)}`,
+          reason: blocked.reason,
+          detail: blocked.detail,
+        });
+        return WebSearchOutput.parse({ outcome: 'refused', ...blocked });
+      }
       return WebSearchOutput.parse({
         outcome: 'searched',
         query,

@@ -66,9 +66,25 @@ export const LEAD_RUNTIME = {
   maxInputBytes: 32_768,
   /** Output cap on every turn of a launch. */
   maxOutputTokens: 4_096,
-  /** One launch's wall clock (the tool loop's deadline); the adapter's maximum. */
-  maxElapsedMs: 120_000,
+  /** One launch's wall clock (the tool loop's deadline); the adapter's
+   * maximum. 300 s: five turns of up to 4,096 output tokens each, at the
+   * slow end of generation, plus a retried 429/529 (claude-retry.ts), did
+   * not fit 120 s. It is a ceiling, not a reservation: each launch is
+   * lowered to the run's remaining time less the review holdback. */
+  maxElapsedMs: 300_000,
 } as const;
+
+/**
+ * The run's default wall-clock budget, in minutes (`--elapsed-minutes`): 90.
+ * The budget counts model request time. At about 3 turns of 10 to 30 s per
+ * launch, 22 to 44 launches take 11 to 66 minutes, and 22 reviews a few more;
+ * 30 minutes stopped a full Sanger run part-way.
+ */
+export const LEAD_DEFAULT_ELAPSED_MINUTES = 90;
+
+/** Time held back from research for each final support review: a review
+ * call is capped at LEAD_REVIEWER.maxElapsedMs (60 s) but takes seconds. */
+export const REVIEW_HOLDBACK_ELAPSED_MS = 15_000;
 
 /**
  * Per-launch loop bounds. Every launch carries all six (the tool loop
@@ -83,8 +99,8 @@ export const LEAD_RUNTIME = {
  *   32,768-byte cap + 4,096 output), rounded.
  * - maxTotalCostUsd $0.50: a measured-cost stop well above a typical
  *   launch; lowered to what remains of the run ceiling (see launchLimits).
- * - maxElapsedMs 120,000: the adapter's maximum; lowered to the run's
- *   remaining wall clock.
+ * - maxElapsedMs 300,000: the adapter's maximum; lowered to the run's
+ *   remaining wall clock less the review holdback.
  */
 export const LEAD_LAUNCH = {
   maxRequests: 5,

@@ -42,6 +42,15 @@ windows-1252, as browsers do. Such a result records method `charset-lines`
 with the encoding in its version (`1:windows-1252`). A page whose non-Latin
 legacy encoding is declared only in its HTTP header falls back to
 windows-1252, because a captured page keeps its bytes but not its headers.
+An HTML page (text that, after a byte-order mark, whitespace, comments and
+an XML prolog, starts with `<!doctype html`, `<html`, `<head` or `<body`) is
+then segmented as its **readable text** (`src/documents/html-text.ts`): head,
+scripts, styles, comments and other non-text elements dropped, block elements
+and `<br>` as line breaks, character references decoded, whitespace collapsed
+and blank lines dropped. Such a result records method `html-text` with the
+encoding in its version (`1:utf-8`, `1:windows-1252`). `web_fetch` and `read`
+show an HTML page by the same rule, so the line a model cites is the line
+verified; the stored bytes and their hash are unchanged.
 Other invalid UTF-8, NUL-bearing text and malformed JSON are corrupt. Unsupported
 Office/CAD and image formats stay visible and unattempted. OCR is not implemented.
 

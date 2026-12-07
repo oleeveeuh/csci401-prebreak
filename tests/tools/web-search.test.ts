@@ -4,7 +4,11 @@
  * no public site is contacted.
  */
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_SEARCH_ENDPOINT, makeWebSearchTool } from '../../src/tools/web-search.js';
+import {
+  DEFAULT_SEARCH_ENDPOINT,
+  makeWebSearchTool,
+  resultTarget,
+} from '../../src/tools/web-search.js';
 import { type GuardedCapture } from '../../src/tools/guarded-fetch.js';
 import { startLoopback, type LoopbackServer } from '../helpers/loopback-server.js';
 
@@ -166,5 +170,92 @@ describe('PB-063: web_search (loopback only)', () => {
     const { run } = tool(`${server.url}/search?q=`, { maxResults: 50 });
     const result = (await run({ query: 'many' })) as { resultCount: number };
     expect(result.resultCount).toBe(20);
+  });
+
+  it('unwraps DuckDuckGo redirect links to the target URL web_fetch can fetch', async () => {
+    // The live endpoint's result hrefs are protocol-relative redirects with
+    // the target URL-encoded in `uddg`; ads go through /y.js and are dropped.
+    const target = 'https://www.cityofsanger.com/DocumentCenter/View/123/Zoning?x=1&y=2';
+    const page = `<html><body>
+      <a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent(target)}&amp;rut=abc">Zoning</a>
+      <a class="result__snippet">Sanger zoning map.</a>
+      <a class="result__a" href="https://duckduckgo.com/y.js?ad_domain=x.example&amp;u3=zz">Ad</a>
+      <a class="result__a" href="//county.example/gis">GIS</a>
+      <a class="result__a" href="/l/?uddg=${encodeURIComponent('http://plain.example/a b')}">Relative</a>
+      <a class="result__a" href="//duckduckgo.com/l/?uddg=${encodeURIComponent('javascript:alert(1)')}">Bad</a>
+    </body></html>`;
+    const server = await startLoopback({
+      '/search?q=sanger': { headers: { 'content-type': 'text/html' }, body: page },
+    });
+    servers.push(server);
+    const { run } = tool(`${server.url}/search?q=`);
+    const result = (await run({ query: 'sanger' })) as {
+      outcome: string;
+      results: { title: string; url: string; snippet: string }[];
+    };
+    expect(result.outcome).toBe('searched');
+    expect(result.results).toEqual([
+      { title: 'Zoning', url: target, snippet: 'Sanger zoning map.' },
+      { title: 'GIS', url: 'http://county.example/gis', snippet: '' },
+      { title: 'Relative', url: 'http://plain.example/a%20b', snippet: '' },
+    ]);
+  });
+
+  it('resolves result links against the results page', () => {
+    const page = 'https://html.duckduckgo.com/html/?q=x';
+    expect(resultTarget('//example.com/a', page)).toBe('https://example.com/a');
+    expect(
+      resultTarget(
+        `//duckduckgo.com/l/?uddg=${encodeURIComponent('https://e.example/p?q=1')}`,
+        page,
+      ),
+    ).toBe('https://e.example/p?q=1');
+    expect(resultTarget('https://duckduckgo.com/y.js?ad=1', page)).toBeNull();
+    expect(resultTarget('//duckduckgo.com/l/?nouddg=1', page)).toBeNull();
+    expect(resultTarget('mailto:a@b.example', page)).toBeNull();
+    expect(resultTarget('', page)).toBeNull();
+  });
+
+  it('reports a bot-challenge page as search-blocked, not as zero results, and records it', async () => {
+    const challenge = `<html><body><div class="anomaly-modal__title">Unfortunately, bots use DuckDuckGo too.</div>
+      <form id="challenge-form" action="//duckduckgo.com/anomaly.js?sv=html"></form></body></html>`;
+    const server = await startLoopback({
+      '/search?q=blocked': { headers: { 'content-type': 'text/html' }, body: challenge },
+    });
+    servers.push(server);
+    const refusals: unknown[] = [];
+    const captured: GuardedCapture[] = [];
+    const impl = makeWebSearchTool({
+      capture: (capture) => {
+        captured.push(capture);
+      },
+      refusals: (refusal) => {
+        refusals.push(refusal);
+      },
+      endpointPrefix: `${server.url}/search?q=`,
+      allowLoopback: true,
+    });
+    const result = (await impl.execute!({ query: 'blocked' })) as {
+      outcome: string;
+      reason: string;
+    };
+    expect(result).toMatchObject({ outcome: 'refused', reason: 'search-blocked' });
+    expect(refusals).toEqual([
+      expect.objectContaining({ tool: 'web-search', reason: 'search-blocked' }),
+    ]);
+    // The page itself is still saved, for audit.
+    expect(captured).toHaveLength(1);
+  });
+
+  it('reports an empty results page as parse-failed', async () => {
+    const server = await startLoopback({
+      '/search?q=empty': { headers: { 'content-type': 'text/html' }, body: '  \n' },
+    });
+    servers.push(server);
+    const { run } = tool(`${server.url}/search?q=`);
+    expect(await run({ query: 'empty' })).toMatchObject({
+      outcome: 'refused',
+      reason: 'parse-failed',
+    });
   });
 });
