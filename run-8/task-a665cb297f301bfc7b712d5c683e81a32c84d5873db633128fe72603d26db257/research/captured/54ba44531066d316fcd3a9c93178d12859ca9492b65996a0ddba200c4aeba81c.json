@@ -1,0 +1,1 @@
+{"displayFieldName":"NAME1","fieldAliases":{"APN":"APN","LOT_AREA":"LOT_AREA"},"fields":[{"name":"APN","type":"esriFieldTypeString","alias":"APN","length":10},{"name":"LOT_AREA","type":"esriFieldTypeDouble","alias":"LOT_AREA"}],"features":[{"attributes":{"APN":"33210004","LOT_AREA":80.0}}]}

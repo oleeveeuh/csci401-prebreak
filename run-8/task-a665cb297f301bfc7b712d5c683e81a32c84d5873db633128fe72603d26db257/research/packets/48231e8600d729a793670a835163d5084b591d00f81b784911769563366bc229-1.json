@@ -1,0 +1,48 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-21d777e68c564207d0306a12",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_lot_coverage:attempt-1",
+    "catalogRowId": "standards.max_lot_coverage",
+    "question": "Research the site-dossier field standards.max_lot_coverage.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:09:14.091Z"
+  },
+  "catalogRowId": "standards.max_lot_coverage",
+  "resolutionStatus": "not-applicable",
+  "proposedFacts": [],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Fresno County Zoning Ordinance Section 816.5-G (AE Exclusive Agricultural District), page 12, line 5-6, says: 'G. LOT COVERAGE No requirements.' The AE district therefore sets no numeric maximum lot coverage, and there is no number to report.",
+      "I confirmed the AE zoning only from the earlier lead for the anchor parcel 332-100-04. I did not check the zoning of the other three parcels (332-080-39, 332-100-22, 332-100-23).",
+      "Other limits, such as setbacks, height, and the 816.1 G limit that no more than 10 percent of the land be used for secondary occupations, may still constrain development. Those are separate from lot coverage."
+    ]
+  },
+  "usage": {
+    "toolCalls": 2,
+    "elapsedMs": 7046
+  },
+  "producedAt": "2026-12-07T03:09:14.091Z"
+}

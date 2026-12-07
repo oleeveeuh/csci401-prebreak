@@ -1,0 +1,1 @@
+{"displayFieldName":"NAME1","fieldAliases":{"APN":"APN"},"fields":[{"name":"APN","type":"esriFieldTypeString","alias":"APN","length":10}],"features":[{"attributes":{"APN":"33208039"}},{"attributes":{"APN":"33210004"}},{"attributes":{"APN":"33210022"}},{"attributes":{"APN":"33210023"}}]}

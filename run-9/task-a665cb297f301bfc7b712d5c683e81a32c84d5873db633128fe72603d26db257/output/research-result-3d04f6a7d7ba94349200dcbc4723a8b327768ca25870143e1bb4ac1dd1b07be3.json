@@ -1,0 +1,536 @@
+{
+  "coverage": {
+    "catalog": {
+      "id": "prebreak-site-dossier",
+      "version": 1
+    },
+    "coverageVersion": 1,
+    "records": [
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.apn",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.gross_acres",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.county",
+        "findingStatus": "not-found",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.state",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "parcel",
+        "fieldId": "parcel.boundary",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "ownership",
+        "fieldId": "ownership.vesting_owner",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "jurisdiction",
+        "fieldId": "jurisdiction.controlling_entity",
+        "findingStatus": "not-found",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "jurisdiction",
+        "fieldId": "jurisdiction.planning_agency",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "jurisdiction",
+        "fieldId": "jurisdiction.sphere_or_annexation",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "land_use",
+        "fieldId": "land_use.base_zoning_code",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "land_use",
+        "fieldId": "land_use.base_zoning_name",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      },
+      {
+        "domain": "land_use",
+        "fieldId": "land_use.general_plan_designation",
+        "state": "remaining",
+        "valueKind": "text"
+      },
+      {
+        "domain": "land_use",
+        "fieldId": "land_use.overlay_zones",
+        "state": "remaining",
+        "valueKind": "list"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.allowed_uses",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "list"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.max_density",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.min_lot_area",
+        "findingStatus": "requires-document",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.front_setback",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.side_setback",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.rear_setback",
+        "state": "remaining",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.max_height",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "standards",
+        "fieldId": "standards.max_lot_coverage",
+        "findingStatus": "not-applicable",
+        "state": "completed",
+        "valueKind": "number"
+      },
+      {
+        "domain": "physical",
+        "fieldId": "physical.flood_zone",
+        "findingStatus": "evidenced",
+        "state": "completed",
+        "valueKind": "text"
+      }
+    ],
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+  },
+  "formatVersion": "research-result-2",
+  "output": {
+    "attemptedFieldIds": [
+      "parcel.apn",
+      "parcel.gross_acres",
+      "parcel.county",
+      "parcel.state",
+      "parcel.boundary",
+      "ownership.vesting_owner",
+      "jurisdiction.controlling_entity",
+      "jurisdiction.planning_agency",
+      "jurisdiction.sphere_or_annexation",
+      "land_use.base_zoning_code",
+      "land_use.base_zoning_name",
+      "standards.allowed_uses",
+      "standards.max_density",
+      "standards.min_lot_area",
+      "standards.front_setback",
+      "standards.side_setback",
+      "standards.max_height",
+      "standards.max_lot_coverage",
+      "physical.flood_zone"
+    ],
+    "dossierPatches": [
+      {
+        "authoritySearches": [],
+        "controls": [],
+        "facts": [
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.apn",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-c00dc0f09438c473"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "33210004"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.gross_acres",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-548aa970db3c950c"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 80
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.county",
+            "inputFactIds": [],
+            "searchNotes": "I fetched the Fresno County parcel service (FC_PARCEL_SELECT/MapServer/0) for APN 33210004. It has no county attribute. The reply gives only the owner, site address (3647 S BETHEL AVE, SANGER 93657) and tax area code. 'Fresno County' appears only in the task input, which is a lead and not a source. I did not fetch any page that states the county. I did not check APNs 332-080-39, 332-100-22 and 332-100-23.",
+            "sourceIds": [],
+            "status": "not-found"
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.state",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-548aa970db3c950c"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "CA"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "parcel.boundary",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-c8e79af0a5d5ab0b"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "ownership.vesting_owner",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-548aa970db3c950c"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "CHOOLJIAN FARMS"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "jurisdiction.controlling_entity",
+            "inputFactIds": [],
+            "searchNotes": "I fetched only the Fresno County AE zoning section (Section 816, page 1). It describes the AE district but does not name a controlling land-use entity for these parcels. I did not find or fetch any source that states which entity controls land use for APN 332-100-04 or the other three parcels. The task note says Fresno County is the permitting jurisdiction. That note is a lead, not evidence, and I did not confirm it from a source I fetched.",
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "not-found"
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "jurisdiction.planning_agency",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-091652b9e996da56"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "Public Works and Planning"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "jurisdiction.sphere_or_annexation",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-9c66462a7ab56ff2"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "Sanger"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "land_use.base_zoning_code",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-f307015a8663a46e"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "AE20"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "land_use.base_zoning_name",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-f307015a8663a46e"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "Exclusive Agricultural"
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.allowed_uses",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "list",
+              "value": [
+                "The maintaining, breeding, and raising of livestock of all kinds",
+                "The maintaining, breeding, and raising of poultry of all kinds",
+                "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+                "One family dwellings and accessory buildings and farm buildings of all kinds",
+                "Home Occupations, Class I",
+                "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+              ]
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.max_density",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 0.05
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [
+              "Fresno County zoning map or zoning layer result for the four APNs",
+              "Zoning verification letter from Fresno County Public Works and Planning"
+            ],
+            "fieldId": "standards.min_lot_area",
+            "inputFactIds": [],
+            "reason": "I did not query the county zoning layer. Without it, the minimum lot area cannot be read from Section 816.",
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "requires-document"
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.front_setback",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 35
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.side_setback",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 20
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.max_height",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "number",
+              "value": 35
+            }
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "standards.max_lot_coverage",
+            "inputFactIds": [],
+            "reason": "Fresno County Zoning Ordinance Section 816.5-G (Lot Coverage), page 12 of the PDF, says only \"No requirements.\" The AE district therefore sets no numeric maximum lot coverage. The passage is at line 6 of the page 12 text. Its locator is document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:12. I did not confirm the zoning district of any of the four parcels (332-080-39, 332-100-04, 332-100-22, 332-100-23). I assumed AE from the earlier leads, which cite the AE section for the other standards. Other limits may still apply, such as setbacks, and a use permit or a different zone on any parcel could add limits.",
+            "sourceIds": [
+              "docsrc-fed4fa3b9e4e5286"
+            ],
+            "status": "not-applicable"
+          },
+          {
+            "candidates": [],
+            "documentTypes": [],
+            "fieldId": "physical.flood_zone",
+            "inputFactIds": [],
+            "sourceIds": [
+              "docsrc-0327d9bb7b43a1f9"
+            ],
+            "status": "evidenced",
+            "value": {
+              "kind": "text",
+              "value": "X"
+            }
+          }
+        ],
+        "id": "patch-6ddab93a-68a3-4571-b11e-c55026e447ee",
+        "sources": [
+          {
+            "id": "docsrc-0327d9bb7b43a1f9",
+            "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=2228&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE&returnGeometry=false&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-480c6571fb61523d;sha256:480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629"
+          },
+          {
+            "id": "docsrc-091652b9e996da56",
+            "locator": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-ccaa434dfb7c3245;sha256:ccaa434dfb7c3245ee61fe26366db62d47990fa7fb45b04bc249da0a67c6970a"
+          },
+          {
+            "id": "docsrc-548aa970db3c950c",
+            "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446"
+          },
+          {
+            "id": "docsrc-9c66462a7ab56ff2",
+            "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/6/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=AGENCY_NAME&returnGeometry=false&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-d5027c26b8d7770e;sha256:d5027c26b8d7770e02fa80a8e79b612649a972317f5d1a0dffacddd26873a242"
+          },
+          {
+            "id": "docsrc-c00dc0f09438c473",
+            "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664"
+          },
+          {
+            "id": "docsrc-c8e79af0a5d5ab0b",
+            "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-b289b70623215252;sha256:b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25"
+          },
+          {
+            "id": "docsrc-f307015a8663a46e",
+            "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba"
+          },
+          {
+            "id": "docsrc-fed4fa3b9e4e5286",
+            "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+            "primary": true,
+            "publisher": "not recorded at capture time",
+            "sourceType": "primary-document",
+            "title": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1"
+          }
+        ]
+      }
+    ],
+    "remainingFieldIds": [
+      "land_use.general_plan_designation",
+      "land_use.overlay_zones",
+      "standards.rear_setback"
+    ],
+    "summary": "Lead research run over task 6ddab93a-68a3-4571-b11e-c55026e447ee: 15 field(s) compiled from the packets the Workspace Lead accepted and ingested, each value typed in code; values are evidence-backed and verified claims where the reviewer confirmed support. 4 field(s) carry an explicit status the specialist recorded (not found, unavailable, not applicable, or requires a document), with its sources and notes. 3 requested field(s) are remaining: standards.rear_setback: the packet's derived status is not compiled into the result. land_use.general_plan_designation: the run did not complete this field. land_use.overlay_zones: the run did not complete this field.",
+    "supportingPaths": [
+      "evidence/prepared-05bfad2b6cac91c84662efde1e43d470ecd845aaec2adc716acf03177489981e.json",
+      "research/extractions/extraction-b129a95c59c4f56670ecf806d8c45b4788d5c3c960e18d660b9a468cba770397.json"
+    ]
+  },
+  "requestSha256": "4ea49bfb80ec0e8faaf5d8fcbd1df7a06097955f06e7048decdda7d718d3ae23",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}

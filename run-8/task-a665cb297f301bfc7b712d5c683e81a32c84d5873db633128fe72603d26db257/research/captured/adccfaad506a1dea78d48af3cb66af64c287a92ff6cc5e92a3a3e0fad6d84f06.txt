@@ -1,0 +1,626 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<!--[if IE 6]><html class="ie6" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if IE 7]><html class="lt-ie8 lt-ie9" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if IE 8]><html class="lt-ie9" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if gt IE 8]><!--><html xmlns="http://www.w3.org/1999/xhtml"><!--<![endif]-->
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=1" />
+  <meta name="referrer" content="origin" />
+  <meta name="HandheldFriendly" content="true" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>gisprod10.co.fresno.ca.us rest services zoning MapServer Fresno County zone district at DuckDuckGo</title>
+  <link title="DuckDuckGo (HTML)" type="application/opensearchdescription+xml" rel="search" href="//duckduckgo.com/opensearch_html_v2.xml" />
+  <link href="//duckduckgo.com/favicon.ico" rel="shortcut icon" />
+  <link rel="icon" href="//duckduckgo.com/favicon.ico" type="image/x-icon" />
+  <link id="icon60" rel="apple-touch-icon" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_60x60.png?v=2"/>
+  <link id="icon76" rel="apple-touch-icon" sizes="76x76" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_76x76.png?v=2"/>
+  <link id="icon120" rel="apple-touch-icon" sizes="120x120" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_120x120.png?v=2"/>
+  <link id="icon152" rel="apple-touch-icon" sizes="152x152" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_152x152.png?v=2"/>
+  <link rel="image_src" href="//duckduckgo.com/assets/icons/meta/DDG-icon_256x256.png">
+  <link rel="stylesheet" media="handheld, all" href="//duckduckgo.com/dist/h.40db1dfa329743dc7d0b.css" type="text/css"/>
+</head>
+
+<body class="body--html">
+  <a name="top" id="top"></a>
+
+  <form action="/html/" method="post">
+    <input type="text" name="state_hidden" id="state_hidden" />
+  </form>
+
+  <div>
+    <div class="site-wrapper-border"></div>
+
+    <div id="header" class="header cw header--html">
+      <a title="DuckDuckGo" href="/html/" class="header__logo-wrap"></a>
+
+      <form name="x" class="header__form" action="/html/" method="post">
+        <div class="search search--header">
+          <input name="q" autocomplete="off" class="search__input" id="search_form_input_homepage" type="text" value="gisprod10.co.fresno.ca.us rest services zoning MapServer Fresno County zone district" />
+          <input name="b" id="search_button_homepage" class="search__button search__button--html" value="" title="Search" alt="Search" type="submit" />
+        </div>
+
+        
+        
+        
+        
+
+        <div class="frm__select">
+          <select name="kl">
+            
+              <option value="" >All Regions</option>
+            
+              <option value="ar-es" >Argentina</option>
+            
+              <option value="au-en" >Australia</option>
+            
+              <option value="at-de" >Austria</option>
+            
+              <option value="be-fr" >Belgium (fr)</option>
+            
+              <option value="be-nl" >Belgium (nl)</option>
+            
+              <option value="br-pt" >Brazil</option>
+            
+              <option value="bg-bg" >Bulgaria</option>
+            
+              <option value="ca-en" >Canada (en)</option>
+            
+              <option value="ca-fr" >Canada (fr)</option>
+            
+              <option value="ct-ca" >Catalonia</option>
+            
+              <option value="cl-es" >Chile</option>
+            
+              <option value="cn-zh" >China</option>
+            
+              <option value="co-es" >Colombia</option>
+            
+              <option value="hr-hr" >Croatia</option>
+            
+              <option value="cz-cs" >Czech Republic</option>
+            
+              <option value="dk-da" >Denmark</option>
+            
+              <option value="ee-et" >Estonia</option>
+            
+              <option value="fi-fi" >Finland</option>
+            
+              <option value="fr-fr" >France</option>
+            
+              <option value="de-de" >Germany</option>
+            
+              <option value="gr-el" >Greece</option>
+            
+              <option value="hk-tzh" >Hong Kong</option>
+            
+              <option value="hu-hu" >Hungary</option>
+            
+              <option value="is-is" >Iceland</option>
+            
+              <option value="in-en" >India (en)</option>
+            
+              <option value="id-en" >Indonesia (en)</option>
+            
+              <option value="ie-en" >Ireland</option>
+            
+              <option value="il-en" >Israel (en)</option>
+            
+              <option value="it-it" >Italy</option>
+            
+              <option value="jp-jp" >Japan</option>
+            
+              <option value="kr-kr" >Korea</option>
+            
+              <option value="lv-lv" >Latvia</option>
+            
+              <option value="lt-lt" >Lithuania</option>
+            
+              <option value="my-en" >Malaysia (en)</option>
+            
+              <option value="mx-es" >Mexico</option>
+            
+              <option value="nl-nl" >Netherlands</option>
+            
+              <option value="nz-en" >New Zealand</option>
+            
+              <option value="no-no" >Norway</option>
+            
+              <option value="pk-en" >Pakistan (en)</option>
+            
+              <option value="pe-es" >Peru</option>
+            
+              <option value="ph-en" >Philippines (en)</option>
+            
+              <option value="pl-pl" >Poland</option>
+            
+              <option value="pt-pt" >Portugal</option>
+            
+              <option value="ro-ro" >Romania</option>
+            
+              <option value="ru-ru" >Russia</option>
+            
+              <option value="xa-ar" >Saudi Arabia</option>
+            
+              <option value="sg-en" >Singapore</option>
+            
+              <option value="sk-sk" >Slovakia</option>
+            
+              <option value="sl-sl" >Slovenia</option>
+            
+              <option value="za-en" >South Africa</option>
+            
+              <option value="es-ca" >Spain (ca)</option>
+            
+              <option value="es-es" >Spain (es)</option>
+            
+              <option value="se-sv" >Sweden</option>
+            
+              <option value="ch-de" >Switzerland (de)</option>
+            
+              <option value="ch-fr" >Switzerland (fr)</option>
+            
+              <option value="tw-tzh" >Taiwan</option>
+            
+              <option value="th-en" >Thailand (en)</option>
+            
+              <option value="tr-tr" >Turkey</option>
+            
+              <option value="us-en" >US (English)</option>
+            
+              <option value="us-es" >US (Spanish)</option>
+            
+              <option value="ua-uk" >Ukraine</option>
+            
+              <option value="uk-en" >United Kingdom</option>
+            
+              <option value="vn-en" >Vietnam (en)</option>
+            
+          </select>
+        </div>
+
+        <div class="frm__select frm__select--last">
+          <select class="" name="df">
+            
+              <option value="" selected>Any Time</option>
+            
+              <option value="d" >Past Day</option>
+            
+              <option value="w" >Past Week</option>
+            
+              <option value="m" >Past Month</option>
+            
+              <option value="y" >Past Year</option>
+            
+          </select>
+        </div>
+      </form>
+    </div>
+
+    
+
+    
+      <!-- Web results are present -->
+      <div>
+        <div class="serp__results">
+          <div id="links" class="results">
+            
+
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F0&amp;rut=d4c7559c92d64cdd085bf4f8554f839752055f6acab95141b32adaccc48c5001">Layer: County of Fresno (ID: 0) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F0&amp;rut=d4c7559c92d64cdd085bf4f8554f839752055f6acab95141b32adaccc48c5001">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F0&amp;rut=d4c7559c92d64cdd085bf4f8554f839752055f6acab95141b32adaccc48c5001">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/0
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F0&amp;rut=d4c7559c92d64cdd085bf4f8554f839752055f6acab95141b32adaccc48c5001">Home &gt; <b>services</b> &gt; PublicWorks &gt; PublicWorks_Zoning (<b>MapServer</b>) &gt; <b>County</b> of <b>Fresno</b> JSON</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Db921843d343d4df998b5b3c6a301756a&amp;rut=c7b91dddec2466ee9c28ea35346de63e86a68106fa1c201881c0e87c1d53bfef">County of Fresno - Zoning</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Db921843d343d4df998b5b3c6a301756a&amp;rut=c7b91dddec2466ee9c28ea35346de63e86a68106fa1c201881c0e87c1d53bfef">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisportal.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Db921843d343d4df998b5b3c6a301756a&amp;rut=c7b91dddec2466ee9c28ea35346de63e86a68106fa1c201881c0e87c1d53bfef">
+                            gisportal.co.fresno.ca.us/portal/apps/webappviewer/index.html?id=b921843d343d4df998b5b3c6a301756a
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Db921843d343d4df998b5b3c6a301756a&amp;rut=c7b91dddec2466ee9c28ea35346de63e86a68106fa1c201881c0e87c1d53bfef">Explore <b>Fresno</b> <b>County</b> with this ArcGIS Web Application for geographic data and mapping tools.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F7&amp;rut=0334ccb3fd540309b16865e404059070f5f2248b60a67d3040e78ed2ccf86387">Layer: City Limits (ID: 7) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F7&amp;rut=0334ccb3fd540309b16865e404059070f5f2248b60a67d3040e78ed2ccf86387">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F7&amp;rut=0334ccb3fd540309b16865e404059070f5f2248b60a67d3040e78ed2ccf86387">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/7
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F7&amp;rut=0334ccb3fd540309b16865e404059070f5f2248b60a67d3040e78ed2ccf86387">Home &gt; <b>services</b> &gt; PublicWorks &gt; PublicWorks_Zoning (<b>MapServer</b>) &gt; City Limits JSON</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer&amp;rut=373168ea7e7755cfaf27a492f7d8cd6353786763215da49901094287476f8eef">PublicWorks/PublicWorks_Zoning (MapServer) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer&amp;rut=373168ea7e7755cfaf27a492f7d8cd6353786763215da49901094287476f8eef">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer&amp;rut=373168ea7e7755cfaf27a492f7d8cd6353786763215da49901094287476f8eef">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer&amp;rut=373168ea7e7755cfaf27a492f7d8cd6353786763215da49901094287476f8eef">View In: ArcGIS JavaScript ArcGIS Online map viewer ArcGIS Earth ArcMap ArcGIS Pro View Footprint In: ArcGIS Online map viewer <b>Service</b> Description: WEBAPP PWP <b>ZONING</b> Map Name: PublicWorks_Zoning Legend All Layers and Tables Layers: <b>County</b> of <b>Fresno</b> (0) Unincorporated Cities (1) Highways (2) Roads (3) Major Streets (4) Streets (5) City Spheres of Influence (6) City Limits (7) Addresses (8 ...</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F11&amp;rut=8e4dc7168af6791c6115ef928e5eee1a57b36dade3a2a39596c7762910b15bde">Layer: Zoning (ID: 11) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F11&amp;rut=8e4dc7168af6791c6115ef928e5eee1a57b36dade3a2a39596c7762910b15bde">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F11&amp;rut=8e4dc7168af6791c6115ef928e5eee1a57b36dade3a2a39596c7762910b15bde">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F11&amp;rut=8e4dc7168af6791c6115ef928e5eee1a57b36dade3a2a39596c7762910b15bde">ZONING_CONDITION_CODE ( type: esriFieldTypeString, alias: ZONING_CONDITION_CODE, length: 6 ) Supported Operations: Query Query Attachments Query Analytic Generate Renderer Return Updates</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F9&amp;rut=7bf8061fa8e60d672df204d74c52eb648c2df36f8dcddc875521eff3995a61d0">Layer: Parcels (ID: 9) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F9&amp;rut=7bf8061fa8e60d672df204d74c52eb648c2df36f8dcddc875521eff3995a61d0">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F9&amp;rut=7bf8061fa8e60d672df204d74c52eb648c2df36f8dcddc875521eff3995a61d0">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/9
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2F9&amp;rut=7bf8061fa8e60d672df204d74c52eb648c2df36f8dcddc875521eff3995a61d0">Home &gt; <b>services</b> &gt; PublicWorks &gt; PublicWorks_Zoning (<b>MapServer</b>) &gt; Parcels Help API Reference JSON</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">FC_PARCEL_SELECT (MapServer) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">
+                            gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">View In: ArcGIS JavaScript ArcGIS Online map viewer ArcGIS Earth ArcMap ArcGIS Pro View Footprint In: ArcGIS Online map viewer <b>Service</b> Description: Map Name: Map ...</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c">GIS - Geographic Information Systems - County of Fresno</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c">
+                            www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/GIS-Geographic-Information-Systems
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c">Develops and maintains countywide spatial data and interactive maps, supporting planning, land use, and emergency response, and giving residents easy access to property, <b>zoning</b>, and infrastructure information for informed decisions.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2Flegend&amp;rut=a90221ec0ba3da1e77713abd824c48c996730686c12ab2f2af3fe805975d0588">Legend (PublicWorks/PublicWorks_Zoning) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2Flegend&amp;rut=a90221ec0ba3da1e77713abd824c48c996730686c12ab2f2af3fe805975d0588">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2Flegend&amp;rut=a90221ec0ba3da1e77713abd824c48c996730686c12ab2f2af3fe805975d0588">
+                            gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/legend
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FPublicWorks%2FPublicWorks_Zoning%2FMapServer%2Flegend&amp;rut=a90221ec0ba3da1e77713abd824c48c996730686c12ab2f2af3fe805975d0588">Home &gt; <b>services</b> &gt; PublicWorks &gt; PublicWorks_Zoning (<b>MapServer</b>) &gt; Legend JSON Legend (PublicWorks/PublicWorks_Zoning)</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices3.arcgis.com%2FivgOteCWSY7ZTRyd%2FArcGIS%2Frest%2Fservices%2FFresno_County_Zoning%2FFeatureServer&amp;rut=e89ce15df8e7550e016969a0d0b8ac6636fdac83cee6fb1aa461ae3a37ecd255">Fresno_County_Zoning (FeatureServer) - services3.arcgis.com</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices3.arcgis.com%2FivgOteCWSY7ZTRyd%2FArcGIS%2Frest%2Fservices%2FFresno_County_Zoning%2FFeatureServer&amp;rut=e89ce15df8e7550e016969a0d0b8ac6636fdac83cee6fb1aa461ae3a37ecd255">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/services3.arcgis.com.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices3.arcgis.com%2FivgOteCWSY7ZTRyd%2FArcGIS%2Frest%2Fservices%2FFresno_County_Zoning%2FFeatureServer&amp;rut=e89ce15df8e7550e016969a0d0b8ac6636fdac83cee6fb1aa461ae3a37ecd255">
+                            services3.arcgis.com/ivgOteCWSY7ZTRyd/ArcGIS/rest/services/Fresno_County_Zoning/FeatureServer
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices3.arcgis.com%2FivgOteCWSY7ZTRyd%2FArcGIS%2Frest%2Fservices%2FFresno_County_Zoning%2FFeatureServer&amp;rut=e89ce15df8e7550e016969a0d0b8ac6636fdac83cee6fb1aa461ae3a37ecd255">Fresno_County_Zoning (FeatureServer) View In: Map Viewer <b>Service</b> Description: General <b>Zoning</b> for <b>Fresno</b> <b>County</b> <b>Service</b> ItemId: dbae86e9bb7e4730b1972e5d44b18e8c Has Versioned Data: false Max Record Count: 2000 Supported query Formats: JSON Supports applyEdits with GlobalIds: False Supports Shared Templates: True All Layers and Tables Layers:</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+
+            
+              
+              
+                <div class="nav-link">
+                  <form action="/html/" method="post">
+                    <input type="submit" class='btn btn--alt' value="Next" />
+                    <input type="hidden" name="q" value="gisprod10.co.fresno.ca.us rest services zoning MapServer Fresno County zone district" />
+                    <input type="hidden" name="s" value="10" />
+                    <input type="hidden" name="nextParams" value="" />
+                    <input type="hidden" name="v" value="l" />
+                    <input type="hidden" name="o" value="json" />
+                    <input type="hidden" name="dc" value="11" />
+                    <input type="hidden" name="api" value="d.js" />
+                    <input type="hidden" name="vqd" value="4-46057431894004506855516682137075996940" />
+
+                    
+                    
+                    
+                      <input name="kl" value="wt-wt" type="hidden" />
+                    
+                    
+                    
+                    
+                  </form>
+                </div>
+              
+            
+
+            <div class="feedback-btn">
+              <a rel="nofollow" href="//duckduckgo.com/feedback.html" target="_new">Feedback</a>
+            </div>
+            <div class="clear"></div>
+          </div>
+        </div>
+      </div> <!-- links wrapper //-->
+    
+  </div>
+
+  <div id="bottom_spacing2"></div>
+
+  
+    <img src="//duckduckgo.com/t/sl_h"/>
+  
+</body>
+</html>

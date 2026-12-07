@@ -1,0 +1,1 @@
+{"displayFieldName":"AGENCY_NAME","fieldAliases":{"AGENCY_NAME":"AGENCY_NAME"},"fields":[{"name":"AGENCY_NAME","type":"esriFieldTypeString","alias":"AGENCY_NAME","length":100}],"features":[{"attributes":{"AGENCY_NAME":"Sanger"}}]}

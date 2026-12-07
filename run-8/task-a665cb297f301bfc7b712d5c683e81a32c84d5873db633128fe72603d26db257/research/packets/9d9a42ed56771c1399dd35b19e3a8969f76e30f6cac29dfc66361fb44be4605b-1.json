@@ -1,0 +1,93 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-e562109d00174656f4f7375f",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones:attempt-1",
+    "catalogRowId": "land_use.overlay_zones",
+    "question": "Research the site-dossier field land_use.overlay_zones.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:07:37.890Z"
+  },
+  "catalogRowId": "land_use.overlay_zones",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [
+    {
+      "sourceId": "docsrc-f307015a8663a46e",
+      "citation": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+      "sizeBytes": 1167,
+      "licence": "not recorded at capture time"
+    },
+    {
+      "sourceId": "docsrc-12af6bd84aceeb35",
+      "citation": "document:captured-490dba3e14c9ad97;sha256:490dba3e14c9ad97bff75dc7011d177e0e237a91c35408f3fafd46d4f48ba479",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/10/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "490dba3e14c9ad97bff75dc7011d177e0e237a91c35408f3fafd46d4f48ba479",
+      "sizeBytes": 679,
+      "licence": "not recorded at capture time"
+    },
+    {
+      "sourceId": "docsrc-63b053bfc2a60394",
+      "citation": "document:captured-5ae57733ba790d0e;sha256:5ae57733ba790d0e1f1bb8d3a44d5f5350abc57085bb4e0e86acb55c026636b9",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/13/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "5ae57733ba790d0e1f1bb8d3a44d5f5350abc57085bb4e0e86acb55c026636b9",
+      "sizeBytes": 1821,
+      "licence": "not recorded at capture time"
+    },
+    {
+      "sourceId": "docsrc-c4edc50d5437b8e5",
+      "citation": "document:captured-e9f6467574b88e65;sha256:e9f6467574b88e6509d8365a006d7560a0159bb80e727df99e40961467ced377",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/14/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "e9f6467574b88e6509d8365a006d7560a0159bb80e727df99e40961467ced377",
+      "sizeBytes": 1915,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [
+    {
+      "questionId": "land_use.overlay_zones:q1",
+      "question": "Do any overlay districts apply to the four parcels? For example, airport, specific plan, or Williamson Act contract overlays.",
+      "blocker": "The county zoning GIS layers returned no overlay at the point I tested. I did not check the other parcels or overlay types outside the service.",
+      "requestedDocuments": [
+        "Fresno County zoning verification letter or Planning and Land Use parcel zoning report for the four APNs"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "I queried Fresno County's PublicWorks_Zoning MapServer at one point (6391930,2132311, wkid 102644) taken from an earlier lead. I did not verify that the point lies inside APN 332-100-04. I did not check the other three parcels (332-080-39, 332-100-22, 332-100-23).",
+      "The Airzones layer (10), Oil Dev Zone layer (13) and Low Water Area layer (14) returned no features at that point.",
+      "The Zoning layer (11) returned AE20 (Exclusive Agricultural) with ZONING_CONDITION null and ZONING_CONDITION_CODE null, so no zoning-condition overlay is recorded.",
+      "I did not check other overlay types: airport land-use plans, specific plans, the Williamson Act, flood zones, and the Sanger sphere of influence. These may not be in the zoning service.",
+      "'Not found' means no overlay appeared in these county GIS layers. It is not a confirmation that none applies."
+    ]
+  },
+  "usage": {
+    "toolCalls": 7,
+    "elapsedMs": 15538
+  },
+  "producedAt": "2026-12-07T03:07:37.890Z"
+}

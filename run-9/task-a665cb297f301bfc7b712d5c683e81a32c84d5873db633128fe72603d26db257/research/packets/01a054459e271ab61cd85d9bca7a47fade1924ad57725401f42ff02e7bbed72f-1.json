@@ -1,0 +1,67 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-763ec9d82232ce929be43409",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_height:attempt-1",
+    "catalogRowId": "standards.max_height",
+    "question": "Research the site-dossier field standards.max_height.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:15:10.693Z"
+  },
+  "catalogRowId": "standards.max_height",
+  "value": "thirty-five feet (35) feet",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "thirty-five feet (35) feet",
+      "supportingPassage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "No building or structure erected in this District shall exceed thirty-five feet (35) feet in height.",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Standard is from Fresno County Zoning Ordinance Section 816.5.D (AE district). It applies to the anchor parcel 332-100-04, which is zoned AE per the lead.",
+      "I did not check the zoning of the other three parcels.",
+      "The passage text reads 'thirty-five feet (35) feet' as printed in the source. The normalized value is 35 feet.",
+      "I did not check for any exceptions to the height limit."
+    ]
+  },
+  "usage": {
+    "toolCalls": 2,
+    "elapsedMs": 7459
+  },
+  "producedAt": "2026-12-07T03:15:10.693Z"
+}

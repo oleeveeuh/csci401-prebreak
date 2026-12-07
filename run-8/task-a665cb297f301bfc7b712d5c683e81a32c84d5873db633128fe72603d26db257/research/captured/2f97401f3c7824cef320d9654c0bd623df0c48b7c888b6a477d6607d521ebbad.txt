@@ -1,0 +1,1260 @@
+<!DOCTYPE html>
+<!--[if lt IE 7]>      <html class="no-js lt-ie9 lt-ie8 lt-ie7" lang="en"> <![endif]-->
+<!--[if IE 7]>         <html class="no-js lt-ie9 lt-ie8" lang="en"> <![endif]-->
+<!--[if IE 8]>         <html class="no-js lt-ie9" lang="en"> <![endif]-->
+<!--[if gt IE 8]><!-->
+<html class="no-js" lang="en-US">
+<!--<![endif]-->
+<head>
+	<!-- Published by OpenCities, 1.38.1.0 -->
+
+    
+        
+    
+    
+    <meta charset="utf-8">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
+    
+    <title>Planning and Land Use - County of Fresno</title>
+	<meta name="generator" content="OpenCities - https://granicus.com/product/opencities" />
+
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Using mobile-web-app-capable for now to enable full-screen experience on supported platforms -->
+    <!-- Note: This tag works mainly on Android Chrome. It does NOT enable full-screen mode on iOS Safari. -->
+    <!-- For iOS, the correct tag is: <meta name="apple-mobile-web-app-capable" content="yes"> -->
+    <!-- TODO: Monitor for updated meta tag standards from Apple or other browser vendors -->
+    <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="description" content=" General Information Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies and land use planning. The county&#39;s planning services include the processing of land use applications, land division..." />
+    <meta property="og:type" content="article" />
+    <meta property="og:url" content="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use" />
+    <meta property="og:title" content="Planning and Land Use" />
+    <meta property="og:description" content=" General Information Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies and land use planning. The county&#39;s planning services include the processing of land use applications, land division..." />
+    <meta property="og:image" content="https://www.fresnocountyca.gov/files/ocwebsite/County/HeroImage/media-image-2.jpg?w=1200" />
+    <meta property="twitter:card" content="summary" />
+    <meta property="twitter:title" content="Planning and Land Use" />
+    <meta property="twitter:description" content=" General Information Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies and land use planning. The county&#39;s planning services include the processing of land use applications, land division..." />
+    <meta property="twitter:image" content="https://www.fresnocountyca.gov/files/ocwebsite/County/HeroImage/media-image-2.jpg?w=1080" />
+    <meta name="google-site-verification" content="YXfEtiAk9TIAl4QY_yXfhVKSoy77TRUTkc4m1DpCB9s" />
+    <link rel="canonical" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use" />
+
+    
+    <link rel="apple-touch-icon" sizes="120x120" href="/files/ocfavicon/County/apple-touch-icon.png?V=638566383485546285">
+<link rel="icon" type="image/png" sizes="32x32" href="/files/ocfavicon/County/favicon-32x32.png?V=638566383485546285">
+<link rel="icon" type="image/png" sizes="16x16" href="/files/ocfavicon/County/favicon-16x16.png?V=638566383485546285">
+<link rel="manifest" href="/files/ocfavicon/County/site.webmanifest?V=638566383485546285">
+<link rel="shortcut icon" href="/files/ocfavicon/County/favicon.ico?V=638566383485546285">
+<meta name="msapplication-TileColor" content="#000000">
+<meta name="msapplication-config" content="/files/ocfavicon/County/browserconfig.xml?V=638566383485546285">
+    <script>
+        (function () {
+            if (window.__UNLOAD_LAZY_PATCH__) return;
+            window.__UNLOAD_LAZY_PATCH__ = true;
+
+            var supportsPageHide = ("onpagehide" in window);
+            var mappedType = supportsPageHide ? "pagehide" : "beforeunload";
+            var nativeAdd = window.addEventListener;
+            var nativeRemove = window.removeEventListener;
+            var unloadMap = null;
+            var patched = false;
+
+            function ensurePatched() {
+                if (patched) return;
+                unloadMap = new WeakMap();
+
+                window.addEventListener = function (type, listener, options) {
+                    if (type === "unload") {
+                        var wrapped = function (evt) {
+                            if (supportsPageHide && evt.persisted) return;
+                            listener.call(this, evt);
+                        };
+                        unloadMap.set(listener, wrapped);
+                        return nativeAdd.call(this, mappedType, wrapped, options);
+                    }
+                    return nativeAdd.call(this, type, listener, options);
+                };
+
+                window.removeEventListener = function (type, listener, options) {
+                    if (type === "unload") {
+                        var wrapped = unloadMap.get(listener);
+                        if (wrapped) {
+                            nativeRemove.call(this, mappedType, wrapped, options);
+                            unloadMap.delete(listener);
+                        }
+                        return;
+                    }
+                    return nativeRemove.call(this, type, listener, options);
+                };
+
+                var orig = null;
+                Object.defineProperty(window, "onunload", {
+                    configurable: true, enumerable: true,
+                    get: function () { return orig; },
+                    set: function (h) {
+                        orig = h;
+                        if (typeof h === "function") window.addEventListener("unload", h);
+                    }
+                });
+                patched = true;
+            }
+
+            window.addEventListener = function (type, listener, options) {
+                if (type === "unload") {
+                    ensurePatched();
+                    return window.addEventListener(type, listener, options);
+                }
+                return nativeAdd.call(this, type, listener, options);
+            };
+
+            window.removeEventListener = function (type, listener, options) {
+                if (type === "unload" && !patched) {
+                    return;
+                }
+                return nativeRemove.call(this, type, listener, options);
+            };
+
+            function patchTelerik() {
+                ensurePatched();
+                var ns = window.RadAjaxNamespace;
+                if (!ns || !ns.EventManager || !ns.EventManager.Add || ns.EventManager.__UnloadPatched) return;
+                var origAdd = ns.EventManager.Add;
+                ns.EventManager.Add = function (el, evtName, handler, clientId) {
+                    if (el === window && evtName === "unload") {
+                        return window.addEventListener("unload", handler);
+                    }
+                    return origAdd.call(this, el, evtName, handler, clientId);
+                };
+                ns.EventManager.__UnloadPatched = true;
+            }
+
+            if (window.RadAjaxNamespace)
+                patchTelerik();
+            else (window.requestIdleCallback || function (cb)
+            {
+                setTimeout(cb, 120);
+            })(patchTelerik);
+        })();
+    </script>
+    <!-- Preconnecting to Google Fonts servers -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
+    <!-- Defer Roboto font loading to avoid render-blocking -->
+    <script>
+        window.addEventListener('DOMContentLoaded', () => {
+            const robotoLink = document.createElement('link');
+            robotoLink.rel = 'stylesheet';
+            robotoLink.href = 'https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap';
+            document.head.appendChild(robotoLink);
+        });
+    </script>
+
+    <style>
+        .gm-style, .gm-style * {
+            font-family: 'Roboto', system-ui, -apple-system, "Segoe UI", Arial, sans-serif !important;
+        }
+    </style>
+
+    <script>
+        document.documentElement.className = document.documentElement.className.replace(/\bno-js\b/g, "js");
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Cabin:ital,wght@0,400..700;1,400..700&family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@48,400,0,0&family=Cedarville+Cursive&family=Homemade+Apple&family=Mrs+Saint+Delafield&family=Shadows+Into+Light+Two&display=swap" rel="stylesheet">
+    
+        
+            <script type="text/javascript">
+                window.__oc_flags_ImprovedBreakpointEventHandling = true;
+            </script>
+            
+        
+    
+    
+    
+        <script type="text/javascript">
+            var __metaQueryBreakpoints = {
+                'sc-size-4': '(max-width: 480px)',
+                'sc-size-3': '(min-width: 480px) and (max-width: 768px)',
+                'sc-size-2': '(min-width: 768px) and (max-width: 992px)',
+                'sc-size-1': '(min-width: 992px)'
+            }
+
+            var __ocSizePoints = [
+                { min: 0, name: 'sc-size-4' },
+                { min: 480, name: 'sc-size-3' },
+                { min: 768, name: 'sc-size-2' },
+                { min: 992, name: 'sc-size-1' }
+            ];
+
+        </script>
+    
+
+    <!-- Framework Section -->
+    
+    <script src="//ajax.googleapis.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
+    <script>window.jQuery || document.write('<script src="/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/jquery-3.7.1.min.js?seamlessts=639321583523239441" ><\/script>')</script>
+
+    <!--Google Maps API Loader – Improved Version to avoid Warning
+    This script loads the Google Maps JavaScript API using a dynamic and async method.
+    It replaces the old static <script> tag to avoid performance warnings from Google.
+
+    Dynamically creates the <script> tag with loading = async for better performance
+    Builds the API URL with required libraries(places, geometry, marker, geocoding)
+    Uses a Promise and callback(google.maps.__ib__) to confirm when the script is ready
+
+    It Avoids Google’s warning about direct script loading
+    Improves page load speed by loading the API asynchronously-->
+
+    
+        <script>
+            (function (root) {
+                root.OpenCities = root.OpenCities || {};
+                if (!root.OpenCities.GoogleMapsLoader) {
+                    root.OpenCities.GoogleMapsLoader = {
+                        _cbs: [],
+                        _ready: false,
+                        onReady: function (cb) {
+                            if (this._ready) { try { cb(); } catch (e) { console.error(e); } }
+                            else if (typeof cb === 'function') this._cbs.push(cb);
+                        },
+                        _fire: function () {
+                            if (this._ready) return;
+                            this._ready = true;
+                            var q = this._cbs.splice(0);
+                            for (var i = 0; i < q.length; i++) {
+                                try { q[i](); } catch (e) { console.error(e); }
+                            }
+                        }
+                    };
+                }
+            })(window);
+
+            (g => {
+                var h, a, k, p = "The Google Maps JavaScript API", c = "google", l = "importLibrary", q = "__ib__",
+                    m = document, b = window;
+                b = b[c] || (b[c] = {});
+                var d = b.maps || (b.maps = {}), r = new Set, e = new URLSearchParams,
+                    u = () => h || (h = new Promise(async (resolve, reject) => {
+                        a = m.createElement("script");
+                        e.set("libraries", [...r] + "");
+                        for (k in g) e.set(k.replace(/[A-Z]/g, t => "_" + t[0].toLowerCase()), g[k]);
+                        e.set("callback", c + ".maps." + q);
+                        a.src = "https://maps." + c + "apis.com/maps/api/js?" + e.toString();
+                        a.loading = "async";
+                        a.async = true;
+                        a.defer = true;
+                        d[q] = resolve;
+                        a.onerror = () => reject(Error(p + " could not load."));
+                        a.nonce = m.querySelector("script[nonce]")?.nonce || "";
+                        m.head.append(a);
+                    }));
+                if (d[l]) {
+                    console.warn(p + " only loads once. Ignoring duplicate load.");
+                } else {
+                    d[l] = (f, ...n) => (r.add(f), u().then(() => d[l](f, ...n)));
+                }
+            })({
+                key: "AIzaSyBzBL-CZrEUJ7gvc3WTI9FiF0Cf7_DIoFk",
+                v: "3.65"
+            });
+
+            (async () => {
+                try {
+                    if (!google?.maps?.importLibrary) return;
+
+                    if (!window.OpenCities.__mapsLibsPromise) {
+                        window.OpenCities.__mapsLibsPromise = Promise.all([
+                            google.maps.importLibrary('maps'),
+                            google.maps.importLibrary('places'),
+                            google.maps.importLibrary('geocoding'),
+                            google.maps.importLibrary('marker'),
+                            google.maps.importLibrary('geometry')
+                        ]);
+                    }
+                    await window.OpenCities.__mapsLibsPromise;
+
+                    if (window.OpenCities?.GoogleMapsLoader) {
+                        window.OpenCities.GoogleMapsLoader._fire();
+                    }
+                } catch (err) {
+                    console.error('Google Maps failed to initialise', err);
+                }
+            })();
+        </script>
+    
+    <script src="/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/modernizr.custom.710f3bf.js?seamlessts=639321583523239441" defer></script>
+    
+    <!--// End Framework Section -->
+    <!-- OpenCities Section -->
+    <script>
+        var OpenCities = OpenCities || {};
+        OpenCities.Paths = {
+            SiteTemplate: '/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/',
+            ThemePath: '/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/'
+        };
+    </script>
+    <script src='/ocapi/ac7eeca6-fe98-411c-9f95-47b96beb1048/en-US/websitesettings.js'></script>
+    <script src="/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/oc_head.js?applied=20261206085135"></script>
+    <!-- Script Combine. To enter debug mode for this browser session, enter OcScriptCombineDebug=true as a querystring -->
+<link href="/files/oc-templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/oc_grid.css~oc_style.css~oc_wizard_style.css~oc_main.css~oc_forms.css~oc_wizard.css~oc_wizard_menu.css~oc_main_s1.css~oc_wizard_s1.css~oc_wizard_menu_s1.css~oc_grid_s1.css~OcScriptCombine_Minify0?uniqueid=20261206085135" rel="stylesheet" type="text/css">
+    <!-- Script Combine. To enter debug mode for this browser session, enter OcScriptCombineDebug=true as a querystring -->
+<link href="/files/oc-templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/client_style.css~client.css~client_menu.css~client_s1.css~client_menu_s1.css~client_forms.css~OcScriptCombine_Minify0?uniqueid=20261206085135" rel="stylesheet" type="text/css">
+    <script>
+(function (BackgroundSettings, $, undefined) {
+    BackgroundSettings.initialise = function () {
+        this.Application = {"CSSSelector":".background-container","EnableFade":true,"MediaType":"image"};
+    };
+} (OpenCities.BackgroundSettings = OpenCities.BackgroundSettings || {}, jQuery));
+OpenCities.BackgroundSettings.initialise();
+</script>
+    
+    <!-- Script Combine. To enter debug mode for this browser session, enter OcScriptCombineDebug=true as a querystring -->
+<link href="/files/oc-templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/oc_print.css~client_print.css~OcScriptCombine_Minify0?uniqueid=20261206085135" rel="stylesheet" type="text/css" media="print">
+    <!-- Script Combine. To enter debug mode for this browser session, enter OcScriptCombineDebug=true as a querystring -->
+<script src="/files/oc-templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1527/external_plugins.js~oc_form_helper.js~oc_main.js~plugins.js~oc_main_init.js~OcScriptCombine_Minify0?uniqueid=20261206085135" defer="true"></script>
+    <script src="https://code.highcharts.com/highcharts.js"></script>
+<script async src="https://code.highcharts.com/modules/exporting.js"></script>
+<script async src="https://code.highcharts.com/modules/accessibility.js"></script>
+<script async src="https://code.highcharts.com/modules/series-label.js"></script>
+
+<script defer src="https://analytics.silktide.com/ead430d9b0267d1fee1dcbd026a67474.js"></script>
+<script>
+  (function (s,i,l,k,y) {
+    s[i] = s[i] || y;
+    s[l] = s[l] || [];
+    s[k] = function(e, p) { p = p || {}; p.event = e; s[l].push(p); };
+    s[k]('page_load');
+  })(window, 'stConfig', 'stEvents', 'silktide', {});
+</script>
+    
+
+                                <script>!function(e){var n="https://s.go-mpulse.net/boomerang/";if("False"=="True")e.BOOMR_config=e.BOOMR_config||{},e.BOOMR_config.PageParams=e.BOOMR_config.PageParams||{},e.BOOMR_config.PageParams.pci=!0,n="https://s2.go-mpulse.net/boomerang/";if(window.BOOMR_API_key="DYTCK-JM9C8-ED4EP-C3GGK-Z575H",function(){function e(){if(!r){var e=document.createElement("script");e.id="boomr-scr-as",e.src=window.BOOMR.url,e.async=!0,o.appendChild(e),r=!0}}function t(e){r=!0;var n,t,a,i,d=document,O=window;if(window.BOOMR.snippetMethod=e?"if":"i",t=function(e,n){var t=d.createElement("script");t.id=n||"boomr-if-as",t.src=window.BOOMR.url,BOOMR_lstart=(new Date).getTime(),e=e||d.body,e.appendChild(t)},!window.addEventListener&&window.attachEvent&&navigator.userAgent.match(/MSIE [67]\./))return window.BOOMR.snippetMethod="s",void t(o,"boomr-async");a=document.createElement("IFRAME"),a.src="about:blank",a.title="",a.role="presentation",a.loading="eager",i=(a.frameElement||a).style,i.width=0,i.height=0,i.border=0,i.display="none",o.appendChild(a);try{O=a.contentWindow,d=O.document.open()}catch(_){n=document.domain,a.src="javascript:var d=document.open();d.domain='"+n+"';void 0;",O=a.contentWindow,d=O.document.open()}if(n)d._boomrl=function(){this.domain=n,t()},d.write("<bo"+"dy onload='document._boomrl();'>");else if(O._boomrl=function(){t()},O.addEventListener)O.addEventListener("load",O._boomrl,!1);else if(O.attachEvent)O.attachEvent("onload",O._boomrl);d.close()}function a(e){window.BOOMR_onload=e&&e.timeStamp||(new Date).getTime()}if(!window.BOOMR||!window.BOOMR.version&&!window.BOOMR.snippetExecuted){window.BOOMR=window.BOOMR||{},window.BOOMR.snippetStart=(new Date).getTime(),window.BOOMR.snippetExecuted=!0,window.BOOMR.snippetVersion=14,window.BOOMR.url=n+"DYTCK-JM9C8-ED4EP-C3GGK-Z575H";var i=document.currentScript||document.getElementsByTagName("script")[0],o=i.parentNode,r=!1,d=document.createElement("link");if(d.relList&&"function"==typeof d.relList.supports&&d.relList.supports("preload")&&"as"in d)window.BOOMR.snippetMethod="p",d.href=window.BOOMR.url,d.rel="preload",d.as="script",d.addEventListener("load",e),d.addEventListener("error",function(){t(!0)}),setTimeout(function(){if(!r)t(!0)},3e3),BOOMR_lstart=(new Date).getTime(),o.appendChild(d);else t(!1);if(window.addEventListener)window.addEventListener("load",a,!1);else if(window.attachEvent)window.attachEvent("onload",a)}}(),"".length>0)if(e&&"performance"in e&&e.performance&&"function"==typeof e.performance.setResourceTimingBufferSize)e.performance.setResourceTimingBufferSize();!function(){if(BOOMR=e.BOOMR||{},BOOMR.plugins=BOOMR.plugins||{},!BOOMR.plugins.AK){var n=""=="true"?1:0,t="",a="eybyaafzhrnfojqacqdlyaaannvrmivt-f-c4f37c458-clienttons-s.akamaihd.net",i="false"=="true"?2:1,o={"ak.v":"41","ak.cp":"1700611","ak.ai":parseInt("1075935",10),"ak.ol":"0","ak.cr":15,"ak.ipv":6,"ak.proto":"http/1.1","ak.rid":"6d661f5","ak.r":47805,"ak.a2":n,"ak.m":"dscb","ak.n":"essl","ak.cport":61995,"ak.gh":"23.213.247.104","ak.quicv":"","ak.tlsv":"tls1.3","ak.0rtt":"","ak.0rtt.ed":"","ak.csrc":"-","ak.acc":"bbr","ak.t":"1796612787","ak.ak":"hOBiQwZUYzCg5VSAfCLimQ==jyT4XmcVnLHtLa1PPZt48rP7L81JyK26Q3Z0XjcnVIjDc7oT/UVkh+2yuao4rG39S632rV3DyHEba/Eq6bdFkVoWosA14GaAJwvVl+BIr9cxGQK2WnVxKmqQKVu6e783edPRkW93F8EkVs2y/kxshzmrgaw6IoeIntQqCp/YVklrZMw66g6UE0Z5C4Pd96IBDLlHTof3c3FuKsWwN2BIhwSTP91zFOGiplcqEcEB+QHbmWCNtsfwHFCH/edhaZwzRewc0p8o6AEinUDo9DXhajP04iCHKGuQceZ02JB9hZWdqowOkosBhl+GLeeZlnoaYuArWQKpbzEyG4RJYCnoDSkqjJsVZghJSeDZPGxpj3A9rFHpEbxtyTFg1vpqaB2WYWA0sQNlyzNQvxbWKvkBXGzSoFJ3dHpUMTgPD3XCeQc=","ak.pv":"379","ak.dpoabenc":"","ak.tf":i};if(""!==t)o["ak.ruds"]=t;var r={i:!1,av:function(n){var t="http.initiator";if(n&&(!n[t]||"spa_hard"===n[t]))o["ak.feo"]=void 0!==e.aFeoApplied?1:0,BOOMR.addVar(o)},rv:function(){var e=["ak.cport","ak.cr","ak.csrc","ak.gh","ak.ipv","ak.m","ak.n","ak.ol","ak.proto","ak.quicv","ak.tlsv","ak.0rtt","ak.0rtt.ed","ak.r","ak.acc","ak.t","ak.tf"];BOOMR.removeVar(e)}};BOOMR.plugins.AK={akVars:o,akDNSPreFetchDomain:a,init:function(){if(!r.i){var e=BOOMR.subscribe;e("before_beacon",r.av,null,null),e("onbeacon",r.rv,null,null),r.i=!0}return this},is_complete:function(){return!0}}}}()}(window);</script></head>
+<body class="body layout-modern  site-search-always-visble  content-type-oc-general content-template-pwp-cof-2-column group-template-oc-2-column-with-default-header page-name-planning-and-land-use page-sequence-5 page-depth-5 page-section-4 website-type-primary device-desktop featured-site-section   " id="body-top">
+    <div id="skip-to-content-container">
+        <a href="#main-content" class="visuallyhidden focusable" id="skip-to-content-link">Skip to main content</a>
+    </div>
+    <script>
+        // OCNOW-11988 (Cursor): Proactively focus skip link when returning from browser chrome.
+        // Must run inline (not deferred oc_main.js) so focus is intercepted before NVDA speaks footer.
+        (function () {
+            var awaitingReentry = false;
+            var inertSupported = 'inert' in HTMLElement.prototype;
+
+            function isExplicitlyOutsideDocument(node) {
+                return node != null && !document.documentElement.contains(node);
+            }
+
+            function getSkipContainer() {
+                return document.getElementById('skip-to-content-container');
+            }
+
+            function getSkipLink() {
+                return document.getElementById('skip-to-content-link');
+            }
+
+            function applyGuard() {
+                awaitingReentry = true;
+                if (!inertSupported) {
+                    return;
+                }
+                var skipContainer = getSkipContainer();
+                var children = document.body.children;
+                for (var i = 0; i < children.length; i++) {
+                    if (children[i] !== skipContainer) {
+                        children[i].setAttribute('inert', '');
+                    }
+                }
+            }
+
+            function clearGuard() {
+                awaitingReentry = false;
+                if (!inertSupported) {
+                    return;
+                }
+                var children = document.body.children;
+                for (var i = 0; i < children.length; i++) {
+                    children[i].removeAttribute('inert');
+                }
+            }
+
+            function isSkipLinkElement(target) {
+                if (!target) {
+                    return false;
+                }
+                var skipContainer = getSkipContainer();
+                return target.id === 'skip-to-content-link' ||
+                    (skipContainer && skipContainer.contains(target));
+            }
+
+            function focusSkipLink() {
+                var skipLink = getSkipLink();
+                if (!skipLink) {
+                    return;
+                }
+                if (window.scrollY > 0) {
+                    window.scrollTo(0, 0);
+                }
+                skipLink.focus({ preventScroll: true });
+            }
+
+            function scheduleGuardIfDocumentLostFocus() {
+                window.setTimeout(function () {
+                    if (!document.hasFocus()) {
+                        applyGuard();
+                    }
+                }, 0);
+            }
+
+            document.addEventListener('focusout', function (e) {
+                if (isExplicitlyOutsideDocument(e.relatedTarget)) {
+                    applyGuard();
+                }
+            }, true);
+
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Tab') {
+                    scheduleGuardIfDocumentLostFocus();
+                } else if (e.key === 'F6' || (e.key === 'l' && e.ctrlKey)) {
+                    scheduleGuardIfDocumentLostFocus();
+                }
+            }, true);
+
+            window.addEventListener('focus', function () {
+                if (!awaitingReentry) {
+                    return;
+                }
+                applyGuard();
+                focusSkipLink();
+            }, true);
+
+            document.addEventListener('focusin', function (e) {
+                var reentryFromChrome = awaitingReentry || isExplicitlyOutsideDocument(e.relatedTarget);
+                if (!reentryFromChrome) {
+                    return;
+                }
+                if (isSkipLinkElement(e.target)) {
+                    clearGuard();
+                    return;
+                }
+                applyGuard();
+                focusSkipLink();
+                clearGuard();
+            }, true);
+        })();
+    </script>
+    <form name="mainForm" method="post" action="/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use" id="mainForm">
+<input type="hidden" name="ctl04_seamless_script_manager_TSM" id="ctl04_seamless_script_manager_TSM" value="" />
+<input type="hidden" name="__SEAMLESSVIEWSTATE" id="__SEAMLESSVIEWSTATE" value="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" />
+<input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="" />
+
+
+<script src="/Telerik.Web.UI.WebResource.axd?_TSM_HiddenField_=ctl04_seamless_script_manager_TSM&amp;compress=1&amp;_TSM_CombinedScripts_=%3b%3bSystem.Web.Extensions%2c+Version%3d4.0.0.0%2c+Culture%3dneutral%2c+PublicKeyToken%3d31bf3856ad364e35%3aen-GB%3add3ac3d5-1e29-4112-8fed-529caffa8f24%3aea597d4b%3bOpenCities.CustomControls%3aen-GB%3af97714c8-19f6-43a7-aa7b-897791a075ff%3a8e1d32bf" type="text/javascript"></script>
+<script src="/ScriptResource.axd?d=aR3HkSWfqBgdpbeizQT4l4zutKfjED9cdqBEksXAehj3o76rqWXXNZphyjto5Rx2m2hX_UOTFYRgss0y-V7fuF57ZgJJBncBEshCXqtjRvNnF6reG8G_q8HZIN9-S076CxQnqMbvFmOUB6O7Obb0ZPIWjNpx05v7tNux1-MZ7RlvA69aLIOKjogsa_56JojupztYV09J7eHMTA0olF1-naytudS2JT5up33oyfHh3m7ftt7yA0FuJp1OIhy6V6g7CD2MYVSI1VXUHhYmv3G9vMZBeUXwPDAd3jYOSuD_XmgKc09AkTnoQKch1Jts21XRpKh1_wW3y2BNa7oCxp_8wf-TgKAy0LE_Bm4uPaarNrKQveSD-1nauAADpZsqvujwgk0AGvuoy1_BQo0kZeLjw-GUQ_U8IHnjD2t1P9HRCsK9Wo6AjzA11fZuV0_xs6qV0" type="text/javascript"></script>
+    
+<script type="text/javascript">
+    try{
+        function SeamlessEndRequestHandler(sender, args) {
+            try {
+                var dataItems = args.get_dataItems();
+                if(dataItems.ctl04_seamless_script_manager)
+                    document.getElementById('__SEAMLESSVIEWSTATE').value = dataItems.ctl04_seamless_script_manager;
+            }
+            catch (e) { }
+        }
+
+        Sys.WebForms.PageRequestManager.getInstance().add_endRequest(SeamlessEndRequestHandler);
+    }
+    catch (e) { }
+</script>
+
+    <div class="unsupported-browser-warning js-element"></div>
+    
+    <div hidden>
+        <span id="new-window-0">opens in new tab or window </span>
+    </div>
+    <div class="overlay-container"></div>
+    
+    <div class="background-container">
+        <div class="page-container">
+            <!-- OC Layout Element GROUP TEMPLATE -->
+            <!--groupTemplateStart--><header><div class="print-header-outer-container print-element">
+<img src="/files/templates/00000000-0000-0000-0000-000000000000/e4927c73-3d98-4ec2-aa6f-8f732e2038a7/v/1526/print-header.png" alt="County of Fresno - Logo" />
+</div>
+            <div class="toolbar-outer-container">
+  <div class="toolbar-inner-container clearfix">
+    <div class="toolbar-item toolbar-quicklinks toolbar-display-dropdown">
+	<button type="button" aria-controls="toolbar-quicklinks-drop-down" aria-expanded="false" class="toolbar-button toolbar-button-quicklinks js-element"><span>Quick Links</span><i aria-hidden="true"></i></button>	
+	<div id="toolbar-quicklinks-drop-down" class="toolbar-drop-down toolbar-quicklinks-drop-down clearfix">
+		<ul>
+		  <li><a href="https://fresnocounty.sharepoint.com/sites/countywide" class="oc-icon-b oc-i--none link-type-external" target="_blank"><span>Employee Services</span></a></li><li><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Public-Information-Office" class="oc-icon-b oc-i--none link-type-internal"><span>Newsroom</span></a></li><li><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Careers" class="oc-icon-b oc-i--none link-type-external" target="_blank"><span>Employment</span></a></li><li><a href="https://www.fresnocountyca.gov/Site-Features/Site-Issue-Feedback-Form" class="oc-icon-b oc-i--none link-type-internal"><span>Feedback</span></a></li>
+		</ul>
+	</div>
+</div><div class="toolbar-item toolbar-language notranslate toolbar-display-dropdown"><div class="no-js-element">
+		  <ul>
+		    <li id="toolbar-language-option-en-us-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=en-US" class="lang-item lang-en-us" data-translate-to="en-us" lang="en-US">English<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-es-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=es" class="lang-item lang-es" data-translate-to="es" lang="es">Español<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-hmn-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=hmn" class="lang-item lang-hmn" data-translate-to="hmn" lang="hmn">Hmoob<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-pa-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=pa" class="lang-item lang-pa" data-translate-to="pa" lang="pa">ਪੰਜਾਬੀ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-tl-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=tl" class="lang-item lang-tl" data-translate-to="tl" lang="tl">Tagalog<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-zh-cn-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=zh-CN" class="lang-item lang-zh-cn" data-translate-to="zh-cn" lang="zh-CN">中文<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-km-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=km" class="lang-item lang-km" data-translate-to="km" lang="km">ភាសាខ្មែរ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-lo-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=lo" class="lang-item lang-lo" data-translate-to="lo" lang="lo">ພາສາລາວ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-vi-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=vi" class="lang-item lang-vi" data-translate-to="vi" lang="vi">Tiếng Việt<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li id="toolbar-language-option-ko-noscript"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=ko" class="lang-item lang-ko" data-translate-to="ko" lang="ko">한국어<span class="visuallyhidden"> Select this as your preferred language</span></a></li>
+          </ul>
+		</div>
+	<button type="button" role="combobox" aria-controls="toolbar-language-drop-down" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="none" aria-labelledby="toolbar-language-label" class="toolbar-button toolbar-button-language js-element">  
+        <span class="toolbar-language-globe-icon" aria-hidden="true"></span>
+        <span id="toolbar-language-label" class="current-language">
+            Select a language to translate to
+		</span>
+		<i aria-hidden="true"></i>
+	</button>
+	<div id="toolbar-language-drop-down" role="listbox" aria-label="Available languages" class="toolbar-drop-down toolbar-language-drop-down js-element clearfix">
+		<ul role="group">
+		    <li role="presentation"><a id="toolbar-language-option-en-us" role="option" aria-selected="true" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=en-US" class="lang-item lang-en-us" data-translate-to="en-us" lang="en-US">English<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-es" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=es" class="lang-item lang-es" data-translate-to="es" lang="es">Español<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-hmn" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=hmn" class="lang-item lang-hmn" data-translate-to="hmn" lang="hmn">Hmoob<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-pa" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=pa" class="lang-item lang-pa" data-translate-to="pa" lang="pa">ਪੰਜਾਬੀ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-tl" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=tl" class="lang-item lang-tl" data-translate-to="tl" lang="tl">Tagalog<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-zh-cn" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=zh-CN" class="lang-item lang-zh-cn" data-translate-to="zh-cn" lang="zh-CN">中文<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-km" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=km" class="lang-item lang-km" data-translate-to="km" lang="km">ភាសាខ្មែរ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-lo" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=lo" class="lang-item lang-lo" data-translate-to="lo" lang="lo">ພາສາລາວ<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-vi" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=vi" class="lang-item lang-vi" data-translate-to="vi" lang="vi">Tiếng Việt<span class="visuallyhidden"> Select this as your preferred language</span></a></li><li role="presentation"><a id="toolbar-language-option-ko" role="option" aria-selected="false" href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use?oc_lang=ko" class="lang-item lang-ko" data-translate-to="ko" lang="ko">한국어<span class="visuallyhidden"> Select this as your preferred language</span></a></li>
+        </ul>
+	</div></div>
+  </div>
+</div>
+            <div class="header-outer-container">
+    <div class="header-container header-layout-3  clearfix">
+			<div class="header-site-logo">
+				<a href="https://www.fresnocountyca.gov/Home" lang="en-US" aria-label="County of Fresno - Home - Logo">
+				</a>
+			</div>
+      
+		    <div class="mobile-search-btn js-element">
+		        <button><i aria-hidden="true"></i><span class="mobile-search-btn-text"><span class="visuallyhidden">Open </span>Search</span></button>
+		    </div>
+		    <div class="header-website-settings">
+                <button id="btn-mob-nav" type="button" aria-expanded="false" aria-controls="nav">
+                    <i aria-hidden="true"></i><span class="side-menu-btn-text">Menu</span>
+                </button>
+        	</div>
+          <div class="navigation-outer-container">
+	<div id="nav" role="navigation" class="navigation-container  navigation-container-option-7" data-menu-type="horizontal" aria-label="primary">
+        <div class="grid">
+            <div class="col-xs-12">              
+                <ul class="sf-menu mega-menu" id="sc-main-menu"><li class="nav-section-quarters-1   first-item nav-item-seq-1">
+<a href="https://www.fresnocountyca.gov/Services" class="nav-level-1 nav-has-children"  target="">
+	<i class="item-icon" aria-hidden="true"></i><span class="item-text">Services</span>
+</a>
+<button aria-label="Expand" aria-controls="sc-menu-second-level-nav-item-seq-1" aria-haspopup="true" class="mobnav-subarrow" ><i aria-hidden="true"></i></button>
+<ul id="sc-menu-second-level-nav-item-seq-1" class="second-level-container ch-20">
+
+          
+            <li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Assistance-Programs" class=""  target="_self">Assistance Programs</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Vote-By-Mail-Ballot-Status" class=""  target="_blank">Vote-By-Mail Ballot Status</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Adult-Social-Services" class=""  target="_self">Adult Social Services</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/apply-for-building-permits" class=""  target="_self">Apply for a Permit (Permit Portal)</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Child-Welfare-Services" class=""  target="_self">Child Welfare Services</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Code-Enforcement" class=""  target="_self">Code Enforcement</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/County-Jail-Inmate-Information" class=""  target="_blank">County Jail Inmate Information</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/e-File-Business-Property-Statements" class=""  target="_self">e-File Business Property Statements</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/GIS-Mapping-Applications" class=""  target="_blank">GIS Mapping Applications</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Library-Catalog-Search" class=""  target="_blank">Library Catalog Search</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Library-Research-Database" class=""  target="_blank">Library Research Database</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Fresno-County-Connect-Redirect" class=""  target="_self">Fresno County Connect App</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Pay-Traffic-Fines" class=""  target="_blank">Pay Traffic Fines</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Property-Tax-Information-and-Payments" class=""  target="_self">Property Tax Information and Payments</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Property-Owners-Protection-Alert" class=""  target="_self">Property Owner's Protection Alert</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Public-Records-Request" class=""  target="_self">Public Records Request</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Recorded-Documents-Search" class=""  target="_self">Recorded Documents Search</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Request-County-Building-Inspection" class=""  target="_blank">Request County Building Inspection</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/Veterans-Service-Office" class=""  target="_self">Veterans Service Office</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Services/View-Health-Inspections" class=""  target="_blank">View Health Inspections</a></li></ul></li>
+          
+            <li class="nav-section-quarters-2   nav-item-seq-2">
+<a href="https://www.fresnocountyca.gov/Resources" class="nav-level-1 nav-has-children"  target="">Resources</a>
+<button aria-label="Expand" aria-controls="sc-menu-second-level-nav-item-seq-2" aria-haspopup="true" class="mobnav-subarrow" ><i aria-hidden="true"></i></button>
+<ul id="sc-menu-second-level-nav-item-seq-2" class="second-level-container ch-24">
+
+          
+            <li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/American-Rescue-Plan" class=""  target="_self">American Rescue Plan</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Americans-With-Disabilities-Act" class=""  target="_self">Americans With Disabilities Act</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Board-of-Supervisors-Meeting-Agendas" class=""  target="_blank">Board of Supervisors Meeting Agendas</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/CARES-Act-Funding" class=""  target="_self">CARES Act Funding</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Cooling-Centers" class=""  target="_blank">Cooling Centers</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/County-Bid-Process" class=""  target="_self">County Bid Process</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/County-Ordinance-Code" class=""  target="_self">County Ordinance Code</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fentanyl-Danger-in-Fresno-County" class=""  target="_blank">Fentanyl Danger in Fresno County</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Flood-Protection" class=""  target="_self">Flood Protection</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Emergency" class="nav-has-children"  target="">Fresno County Emergency</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-2-nav-item-seq-10" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-2-nav-item-seq-10" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Emergency/Become-a-Red-Cross-Volunteer"  target="_blank">Become a Red Cross Volunteer</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Emergency/Returning-Home-After-a-Fire-Guidance"  target="">Returning Home After a Fire</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Jobs" class=""  target="_self">Fresno County Jobs</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Office-Holiday-Closures" class=""  target="">Fresno County Office Holiday Closures</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Resource-List" class=""  target="">Fresno County Resource List</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/HOMELESS-RESPONSE" class=""  target="_self">Homeless Response</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Juror-Information" class=""  target="_blank">Juror Information</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Property-Management" class=""  target="">Property Management</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Recycling-and-Solid-Waste-Information" class=""  target="_self">Recycling and Solid Waste Information</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Redistricting" class=""  target="">Redistricting</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/SB272-Enterprise-System-Catalog" class=""  target="">SB272 Enterprise System Catalog</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Traffic-Safety" class=""  target="">Traffic Safety</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Voter-Guide" class=""  target="_blank">Voter Guide</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Partner-Cal-Fire" class=""  target="_blank">Partner: Cal Fire</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Partner-Fresno-County-Office-of-Education" class=""  target="_blank">Partner: Fresno County Office of Education</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Resources/Partner-Superior-Court-of-Fresno" class=""  target="_self">Partner: Superior Court of Fresno</a></li></ul></li>
+          
+            <li class="nav-section-quarters-3 nav-active-path  nav-item-seq-3">
+<a href="https://www.fresnocountyca.gov/Departments" class="nav-level-1 nav-has-children"  target="">Departments</a>
+<button aria-label="Expand" aria-controls="sc-menu-second-level-nav-item-seq-3" aria-haspopup="true" class="mobnav-subarrow" ><i aria-hidden="true"></i></button>
+<ul id="sc-menu-second-level-nav-item-seq-3" class="second-level-container ch-24">
+
+          
+            <li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner" class="nav-has-children"  target="">Agricultural Commissioner</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-1" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-1" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/About-Us"  target="">About Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/CE-Event-Calendar"  target="">CE & Event Calendar</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Pest-Disease-Prevention"  target="">Pest & Disease Prevention</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Pesticide-Safety"  target="">Pesticide Safety</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Commodity-Standardization-Programs"  target="">Commodity Standardization Programs</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Weights-Measures"  target="">Weights & Measures</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Submit-a-Complaint"  target="">Submit a Complaint</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Presentar-una-Queja"  target="">Presentar una Queja</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Annual-Crop-Livestock-Report"  target="">Annual Crop & Livestock Report</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Recursos-Para-Trabajadores-Y-Comunidades-en-Español"  target="">Recursos Para Trabajadores Y Comunidades en Español</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Agricultural-Commissioner/Department-FAQs"  target="">Department FAQs</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor" class="nav-has-children"  target="">Assessor</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-2" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-2" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Value"  target="">Assessed Value Lookup</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Parcel-Maps"  target="">Parcel Maps</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Exemptions"  target="">Property Tax Exemptions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Value-Transfer"  target="">Transferring Tax Base to Another Property</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Appeals"  target="">Assessed Value Appeals</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Forms"  target="">Assessor Forms</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Real-Property"  target="">Real Property Assessments</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Construction-Exclusions"  target="">New Construction Reassessment Exclusions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Ownership-Exclusions"  target="">Change in Ownership Reassessment Exclusions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Business-Property"  target="">Business Personal Property</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Assessment-Roll"  target="">Assessment Roll</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Mapping"  target="">Mapping Division</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Mailing"  target="">Mailing Address Changes</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Williamson-Act"  target="">California Land Conservation Act</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Mills-Act"  target="">Mills Act</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Press"  target="">Assessor Press Releases</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/FAQs"  target="">Frequently Asked Questions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Map-Recordation"  target="">Tract and Parcel Map Recordation</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Assessor/Contact"  target="">How to Reach the Assessor</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector" class="nav-has-children"  target="">Auditor-Controller/Treasurer-Tax Collector</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-3" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-3" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/About-Us"  target="">About Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Property-Tax-Payments"  target="_self">Property Tax Payments</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Revenue-Collections-Unit"  target="_blank">Revenue Collections Unit</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Unclaimed-Property-Lookup"  target="_self">Unclaimed Property Lookup</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Business-Licenses"  target="_self">Business Licenses</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Property-Tax-Information"  target="">Property Tax Information</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Fraud-Hotline"  target="">Fraud Hotline</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Auditor-ControllerTreasurer-Tax-Collectors-Publications"  target="">Publications</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/Contact-Information"  target="">Contact Information</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Auditor-Controller-Treasurer-Tax-Collector/County-Oversight-Board"  target="">County Oversight Board</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health" class="nav-has-children"  target="">Behavioral Health</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-4" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-4" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health/Behavioral-Health-is"  target="">Behavioral Health is</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health/Care-and-Services"  target="">Care and Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health/Providers"  target="">Providers</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health/For-Professionals"  target="">For Professionals</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Behavioral-Health/Need-to-Make-a-Payment"  target="_self">Need to Make a Payment?</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors" class="nav-has-children"  target="">Board of Supervisors</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-5" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-5" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Supervisor-Brian-Pacheco"  target="">Brian Pacheco</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Supervisor-Garry-Bredefeld"  target="">Garry Bredefeld</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Supervisor-Luis-Chavez"  target="">Luis Chavez</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Supervisor-Ernest-Buddy-Mendes"  target="">Ernest Buddy Mendes</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Supervisor-Nathan-Magsig"  target="">Nathan Magsig</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Board-Briefing-Reports"  target="">Board Briefing Reports</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Budget"  target="_self">Budget</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/County-Administrative-Policies"  target="">County Administrative Policies</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/County-Charter"  target="_blank">County Charter</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Find-Your-District"  target="_blank">Find Your District</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Meeting-Information"  target="">Meeting Information</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Office-Location"  target="_blank">Office Location</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Ordinance-Code"  target="">Ordinance Code</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Request-for-Issuance-of-Recognition"  target="">REQUEST FOR ISSUANCE OF RECOGNITION</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Board-of-Supervisors/Request-for-Adjournment-in-Memory"  target="">REQUEST FOR ADJOURNMENT IN MEMORY</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services" class="nav-has-children"  target="">Child Support Services</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-6" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-6" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/CalWORKS-Cases"  target="">CalWORKS Cases</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/Contact-the-DCSS"  target="">Contact the DCSS</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/DCSS-Forms"  target="">DCSS Forms</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/How-to-Change-Court-Orders"  target="">How to Change Your Child Support Order</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/License-Passport-Information"  target="">License & Passport Information</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/Services-We-Provide"  target="">Services We Provide</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/Frequently-Asked-Questions"  target="">Frequently Asked Questions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Child-Support-Services/Support-Process"  target="">Support Process</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors" class="nav-has-children"  target="">Clerk of the Board of Supervisors</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-7" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-7" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/About-the-Clerk-of-the-Board"  target="">About the Clerk of the Board</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Assessment-Appeals"  target="">Assessment Appeals</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Boards-Commissions-and-Committees"  target="">Boards, Commissions and Committees</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Claims-for-Damages"  target="">Claims for Damages</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Form-700s-COI-Codes"  target="">Form 700s & Conflict of Interest Codes</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Land-Use-Appeals"  target="">Land Use Appeals</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Clerk-of-the-Board-of-Supervisors/Parcel-Tract-Maps-for-Recordation"  target="">Maps for Recordation</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office" class="nav-has-children"  target="">County Administrative Office</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-8" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-8" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/American-Rescue-Plan-ARPA"  target="">American Rescue Plan (ARPA)</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Americans-With-Disabilities-Act"  target="">Americans With Disabilities Act (ADA)</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Budget-Files"  target="">Budget Files</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Staff-Directory"  target="">Staff Directory</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/CARES-Act-Funding-and-The-Coronavirus-Relief-Fund"  target="">CARES Act Funding and The Coronavirus Relief Fund</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Code-Enforcement"  target="">Code Enforcement</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Economic-Development"  target="_blank">Economic Development</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Federal-Legislative-Platform"  target="">Federal Legislative Platform</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Public-Information-Office"  target="">Fresno County Public Information Office</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Homeless-Response"  target="">Homeless Response</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/State-Legislative-Platform"  target="">State Legislative Platform</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Video-Messages"  target="">Video Messages</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Vision-Mission-Guiding-Principles"  target="">Vision, Mission, Guiding Principles</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Fresno-County-Emergency-Information"  target="_self">Fresno County Emergency Information</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-ClerkRegistrar-of-Voters" class="nav-has-children"  target="">County Clerk/Registrar of Voters</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-9" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-9" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-ClerkRegistrar-of-Voters/County-Clerk"  target="">County Clerk - Clerk Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-ClerkRegistrar-of-Voters/Elections"  target="">Elections</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-ClerkRegistrar-of-Voters/Voter-Data-Maps-V2"  target="">Voter Data & Maps</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/County-Counsel" class=""  target="">County Counsel</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney" class="nav-has-children"  target="_blank">District Attorney</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-11" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-11" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/About-Us"  target="_self">About Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/Contact-Us"  target="_self">Contact Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/BOI"  target="_self">Bureau of Investigations (BOI)</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/Fentanyl-Awareness"  target="">Fentanyl Awareness</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/Victim-Resources"  target="_self">Victim Resources</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/Career-Opportunities"  target="_self">Career Opportunities</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/FAQs"  target="_self">Frequently Asked Questions (FAQs)</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/News-Releases"  target="_self">News Releases</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/District-Attorney/Community-Events"  target="_self">Community Events</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Fresno-County-Employees-Retirement-Association" class=""  target="_blank">Fresno County Employees' Retirement Association</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/General-Services-Department" class="nav-has-children"  target="">General Services</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-13" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-13" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/General-Services-Department/Facility-Services"  target="">Facility Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/General-Services-Department/Fleet-Services"  target="">Fleet Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/General-Services-Department/Purchasing-Services"  target="">Purchasing Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/General-Services-Department/Security-Parking-Services"  target="">Security & Parking Services</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources" class="nav-has-children"  target="">Human Resources</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-14" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-14" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Employee-Benefits"  target="">Employee Benefits</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Employment-Services"  target="">Employment Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Frequently-Asked-Questions"  target="">Frequently Asked Questions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Intern-Hub"  target="">Intern Hub</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Job-Openings"  target="_self">Careers</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Labor-Relations"  target="">Labor Relations</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Office-Location"  target="">Office Location</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/References"  target="">References</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Risk-Management"  target="">Risk Management</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/General-Liability"  target="">General Liability</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Salary-Resolution"  target="">Salary Resolution</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Human-Resources/Careers"  target="">Join our team!</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department" class="nav-has-children"  target="">Information Technology Services Department</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-15" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-15" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/Fresno-County-Broadband"  target="">Fresno County Broadband</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/GIS-Geographic-Information-Systems"  target="">GIS – Geographic Information Systems</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/SB272-Enterprise-System-Catalog"  target="_blank">SB272 – Enterprise System Catalog</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/Work-for-Us"  target="">Work for Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/Goals-and-Accomplishments"  target="">Goals and Accomplishments</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/Staff"  target="">Executive Team</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Fresno-County-Library" class=""  target="_self">Fresno County Library</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation" class="nav-has-children"  target="">Probation Department</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-17" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-17" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/About-Probation"  target="">About Probation</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Adult-and-Realignment-Services"  target="">Adult and Realignment Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Juvenile-Services"  target="">Juvenile Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Juvenile-Justice-Campus"  target="">Juvenile Justice Campus</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Crime-Victim-Services"  target="">Crime Victim Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Community-and-Councils-Partnerships"  target="">Community and Councils Partnerships</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Probation-Human-Resources"  target="">Probation Human Resources</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Email-Probation"  target="">Email Probation</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Contact-Probation"  target="">Contact Probation</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Probation/Employment-Opportunities"  target="_self">Employment Opportunities</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender" class="nav-has-children"  target="">Law Offices of the Public Defender</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-18" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-18" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Post-Conviction-Assistance"  target="">Post-Conviction Assistance</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Specialty-Courts"  target="">Specialty Courts</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Juvenile-Justice"  target="">Juvenile Justice</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Proposition-57"  target="">Proposition 57</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Helpful-Links"  target="">Helpful Links</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/FAQs"  target="">Frequently Asked Questions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Contacting-the-Public-Defender-Office"  target="">Contacting the Public Defender Office</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Defender/Employment-Opportunities"  target="">Employment Opportunities</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health" class="nav-has-children"  target="">Public Health</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-19" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-19" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Public-Health-Nursing"  target="">Public Health Nursing</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Childrens-Medical-Services"  target="">Children's Medical Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Environmental-Health"  target="">Environmental Health</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Community-Health"  target="">Community Health</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Epidemiology-Surveillance-Data-Management"  target="">Epidemiology, Surveillance & Data Management</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Health-Policy-and-Wellness"  target="">Health Policy and Wellness</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Emergency-Services"  target="">Emergency Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/News-and-Media"  target="">News and Media</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/About-Us"  target="">About Us</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Health-Messages-for-Medical-Providers"  target="">Health Messages for Medical Providers</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Birth-and-Death-Certificates"  target="_blank">Birth and Death Certificates</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Fresno-County-Mobile-Health-MH-Program"  target="">Fresno County Mobile Health (MH) Program</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Kratom"  target="">Kratom</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Notice-of-Privacy-Practices"  target="_self">Notice of Privacy Practices</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Health/Institutional-Review-Board-IRB-Research-Study-and-Submission-Information"  target="">Institutional Review Board Research Study and Submission Information</a></li></ul></li><li class="second-level-item nav-active-path "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning" class="nav-has-children"  target="">Public Works and Planning</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-20" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-20" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/administration"  target="">Administration</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/maps-and-gis-information"  target="_self">Maps and GIS Information</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/citizens-portal"  target="">Apply for a Building Permit</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Construction-Bidding-Opportunities"  target="">Construction Bidding Opportunities</a></li><li  class="third-level-item nav-active-path "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning"  target="">Divisions of Public Works and Planning</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/flood-protection-and-planning"  target="">Flood Protection and Planning</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/general-plan-maps"  target="_self">General Plan</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/household-haz"  target="_self">Household Hazardous Waste</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/landfill-operations"  target="_self">Landfill Operations</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/parks"  target="_self">Parks</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-and-land-use"  target="_self">Planning and Land Use</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-forms"  target="_self">Planning Forms</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/recycling-and-solid-waste-disposal"  target="_self">Recycling and Solid Waste Disposal</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals"  target="">Request For Proposals</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/surveyor-s-office"  target="">Surveyor's Office</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Title-VI-Implementation-Plan"  target="">Title VI Implementation Plan</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/traffic-control"  target="">Traffic Control</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/PWP_SuperShort5"  target="">Customer Satisfaction Survey for Public Works</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Purchasing" class=""  target="_self">Purchasing</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder" class="nav-has-children"  target="">Recorder</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-22" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-22" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Birth-Certificate"  target="">Birth Certificate</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Death-Certificate"  target="">Death Certificate</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Order-Online"  target="">Order Online</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Marriage-Certificate"  target="">Marriage Certificate</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Recorded-Documents"  target="">Recorded Documents</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Property-Owners-Protection-Alert"  target="">Property Owner's Protection Alert</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Military-Discharge"  target="">Military Discharge</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Fee-Schedule"  target="">Fee Schedule</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Forms-Common-Questions"  target="">Forms & Common Questions</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/Recorder-Contacts"  target="">Recorder Contacts</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Recorder/News-Updates"  target="">News & Updates</a></li></ul></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Fresno-County-Sheriff" class=""  target="_self">Fresno County Sheriff</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services" class="nav-has-children"  target="">Social Services</a><button aria-label="Expand" aria-controls="sc-menu-third-level-nav-item-seq-3-nav-item-seq-24" class="mobnav-subarrow-child"><i aria-hidden="true"></i>
+              </button>
+<ul  id="sc-menu-third-level-nav-item-seq-3-nav-item-seq-24" class="third-level-container">
+          
+            <li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/Adult-Services"  target="">Adult Services</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/Assistance-Programs"  target="">Assistance Programs</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/Veterans-Service-Office"  target="">Veterans Service Office</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/DSS-Administration"  target="">DSS Administration</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/DSS-Community-Events-Calendar"  target="">DSS Community Events Calendar</a></li><li  class="third-level-item  "><a href="https://www.fresnocountyca.gov/Departments/Social-Services/DSS-Finance"  target="">DSS Finance</a></li></ul></li></ul></li>
+          
+            <li class="nav-section-quarters-4   nav-item-seq-4">
+<a href="https://www.fresnocountyca.gov/I-Want-To" class="nav-level-1 nav-has-children"  target="">I Want To...</a>
+<button aria-label="Expand" aria-controls="sc-menu-second-level-nav-item-seq-4" aria-haspopup="true" class="mobnav-subarrow" ><i aria-hidden="true"></i></button>
+<ul id="sc-menu-second-level-nav-item-seq-4" class="second-level-container ch-20">
+
+          
+            <li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Apply-for-Assistance" class=""  target="_blank">Apply for Assistance</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Apply-for-a-Position-with-the-County" class=""  target="_blank">Apply for a Position with the County</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Apply-for-Housing-Assistance" class=""  target="_self">Apply for Housing Assistance</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Become-a-Resource-Family" class=""  target="_self">Become a Resource Family</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Contact-In-Home-Support-Services" class=""  target="_self">Contact In-Home Support Services</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/File-for-Divorce" class=""  target="_blank">File for Divorce</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Find-Urgent-Care-or-Telehealth" class=""  target="_self">Find Urgent Care or Telehealth</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Find-Food-in-Fresno-County" class=""  target="_blank">Find Food in Fresno County</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Get-a-Marriage-License" class=""  target="_self">Get a Marriage License</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Get-a-Passport" class=""  target="_self">Get a Passport</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/License-My-Dog" class=""  target="_blank">License My Dog</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Look-Up-My-Parcel" class=""  target="_self">Look Up My Parcel</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Order-a-Birth-Certificate" class=""  target="_self">Order a Birth Certificate</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Pay-DPH-Environment-Health-Invoice-Online" class=""  target="_blank">Pay DPH Environment Health Invoice Online</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Pay-Property-Tax-Bill-Online" class=""  target="_blank">Pay Property Tax Bill Online</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Report-Abuse" class=""  target="_self">Report Abuse</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Report-an-Animal-Bite-Rabies-Control" class=""  target="_blank">Report an Animal Bite (Rabies Control)</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Submit-My-IHSS-Timesheet" class=""  target="_self">Submit My IHSS Timesheet</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Visit-Fresno-County" class=""  target="_blank">Visit Fresno County</a></li><li class="second-level-item  "><a href="https://www.fresnocountyca.gov/I-Want-To/Visit-a-County-Park" class=""  target="_self">Visit a County Park</a></li></ul></li>
+          
+            </ul>
+            </div>
+        </div>
+    </div>
+</div>
+			
+			<div class="header-search-control-container" id="header-search">
+				<div class="search-inner-container">
+					<div class="sc-search-panel">
+	<label for="ctl08_txtSearch" id="ctl08_lblSearch" class="sc-search-label">Search</label><input name="ctl08$txtSearch" type="text" id="ctl08_txtSearch" class="sc-search-text" placeholder="How can we help you?" /><input type="submit" name="ctl08$btnSearch" value="Search" id="ctl08_btnSearch" class="sc-search-button" />
+</div>
+					<div role="status" id="predictiveResults"></div>
+				</div>
+			</div>
+    </div>
+</div>
+
+            </header>
+            <div class="content-outer-container">
+                <div id="main" role="main" class="main-outer-container clearfix">
+                        
+                        <div class="content-main-container">
+                            <div class="grid">
+					            <div class="col-xs-12">
+						            <nav id="breadcrumbs-container" aria-label="You Are Here :">
+							            <span role="list">
+<span role="listitem">
+	<a href="https://www.fresnocountyca.gov/Home"  lang="en-US">Home</a>
+	<span class="nav-separator" aria-hidden="true" role="presentation">/</span>
+</span>
+          <span role="listitem"><a href="https://www.fresnocountyca.gov/Departments" >Departments</a><span class='nav-separator' aria-hidden="true" role="presentation">/</span></span><span role="listitem">
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning" >
+		Public Works and Planning
+	</a>
+	<span class='nav-separator' aria-hidden="true" role="presentation">/</span>
+</span>
+<span role="listitem">
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning" >
+		Divisions of Public Works and Planning
+	</a>
+	<span class='nav-separator' aria-hidden="true" role="presentation">/</span>
+</span>
+<span role="listitem">
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division" >
+		Development Services
+	</a>
+	<span class='nav-separator' aria-hidden="true" role="presentation">/</span>
+</span>
+<span class="current-page" role="listitem" aria-current="page" >Planning and Land Use</span>
+          
+          
+          </span>
+						            </nav>
+					            </div>
+                      <div class='col-xs-12'>
+                                                <div class='featured-section-header-outer clearfix'><div class='featured-section-header-inner clearfix'><div class='featured-section-header-logo'><span class='featured-section-header-logo-span'><span class='featured-section-header-logo-text'>Public Works & Planning</span></span></div><div class="section-menu-btn js-element" >
+		    <button><i aria-hidden="true"></i><span class="section-menu-btn-text" >Menu</span></button>
+		    </div></div></div><div class="section-nav-outer-container clearfix" ><div id="section-nav" role ="navigation" class="navigation-container" aria-label="secondary"><ul class="featured-section-menu" id="fs-menu"><li class="  nav-item-seq-1">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/administration" class="nav-level-1 "   target="">Administration</a>
+</li>
+          
+          <li class="  nav-item-seq-2">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/maps-and-gis-information" class="nav-level-1 "   target="_self">Maps and GIS Information</a>
+</li>
+          
+          <li class="  nav-item-seq-3">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/citizens-portal" class="nav-level-1 "   target="">Apply for a Building Permit</a>
+</li>
+          
+          <li class="  nav-item-seq-4">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Construction-Bidding-Opportunities" class="nav-level-1 "   target="">Construction Bidding Opportunities</a>
+</li>
+          
+          <li class="nav-active-path  nav-item-seq-5">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning" class="nav-level-1 nav-has-children"   target="">Divisions of Public Works and Planning</a>
+<button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/admin-division" class="nav-has-children" >Admin Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/admin-division/mandatory-sewer-connection" >Mandatory Sewer Connection</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/capital-projects-division" class="nav-has-children" >Capital Projects Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/capital-projects-division/Completed-Projects" >Completed Projects</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division" class="nav-has-children" >Community Development Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/community-development-grants" >Community Development Grants</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/Blossom-Trail" >Blossom Trail</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/housing-programs" >Affordable Housing Program</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/Fruit-Trail" >Fruit Trail</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/economic-development" >Economic Development</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/filmfresno" >Fresno County Film Commission</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/housing-element" >6th-Cycle Housing Element</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/Affordable-Housing-Development-Program-–-Notice-of-Funding-Opportunity" >Affordable Housing Development Program – Notice of Funding Opportunity</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division/Tenant-Rights" >Tenant Rights</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/cds" class="nav-has-children" >Computer Data Systems (CDS)</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/cds/gis-shapefiles" >GIS Shapefiles</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/construction-management-division" class="" >Construction Management Division</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division" class="nav-has-children" >Design Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/consultant-notification-form" >Consultant Information Form</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/contractor-supplier-info-form" >Contractor/Supplier Info Form</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Projects" >Design Division Projects</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Projects-Seeking-Funding" >Projects Seeking Funding</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Current-Projects" >Current Projects</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Completed-Projects" >Completed Projects</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Job-Order-Contracting" >Job Order Contracting</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Right-of-Way" >Right of Way</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division/Safe-Streets-for-All-Action-Plan" >Safe Streets for All (SS4A) Action Plan</a></li></ul></li><li class="nav-active-path "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division" class="nav-has-children" >Development Services</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/building-safety" >Building & Safety</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/grading" >Development Engineering (Grading/Drainage/Flood Information)</a></li><li class="nav-active-path nav-active-page"><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use" >Planning and Land Use</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-forms" >Planning Forms</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/zoning-ordinance" >Zoning Ordinance</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Financial-Services" class="" >Financial Services Division</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/road-maintenance-and-operations-division" class="nav-has-children" >Road Maintenance and Operations Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/road-maintenance-and-operations-division/reporting-a-road-hazard" >Reporting a Road Hazard</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/road-maintenance-and-operations-division/sandbags-for-flood-prevention" >Sandbags for Flood Prevention</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division" class="nav-has-children" >Resources and Parks Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division/landfill-operations" >Landfill Operations</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division/parks" >Parks</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division/recycling-and-solid-waste-disposal" >Recycling and Solid Waste Disposal</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division/special-districts-administration" >Special Districts Administration</a></li></ul></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division" class="nav-has-children" >Water and Natural Resources Division</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/announcements" >Announcements</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/calendar-of-events" >Calendar of Events</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/faqs" >FAQS</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/fresno-county-management-areas-a-b" >Fresno County Management Areas A/B</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/groundwater-sustainability-plan-review" >Groundwater Sustainability Plan Review</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/pleasant-valley-sub-basin" >County of Fresno GSA for the Pleasant Valley Sub-basin</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/sgma-meetings" >SGMA Meetings</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/stay-connected" >Stay Connected</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/sustainable-groundwater-management-act" >Sustainable Groundwater Management Act</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/westside-gsa" >County of Fresno GSA for the Westside Sub-basin</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division/CAAP" >Fresno County Climate Adaptation and Action Plan</a></li></ul></li></ul></li>
+          
+          <li class="  nav-item-seq-6">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/flood-protection-and-planning" class="nav-level-1 "   target="">Flood Protection and Planning</a>
+</li>
+          
+          <li class="  nav-item-seq-7">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/general-plan-maps" class="nav-level-1 "   target="_self">General Plan</a>
+</li>
+          
+          <li class="  nav-item-seq-8">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/household-haz" class="nav-level-1 "   target="_self">Household Hazardous Waste</a>
+</li>
+          
+          <li class="  nav-item-seq-9">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/landfill-operations" class="nav-level-1 "   target="_self">Landfill Operations</a>
+</li>
+          
+          <li class="  nav-item-seq-10">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/parks" class="nav-level-1 "   target="_self">Parks</a>
+</li>
+          
+          <li class="  nav-item-seq-11">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-and-land-use" class="nav-level-1 "   target="_self">Planning and Land Use</a>
+</li>
+          
+          <li class="  nav-item-seq-12">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-forms" class="nav-level-1 "   target="_self">Planning Forms</a>
+</li>
+          
+          <li class="  nav-item-seq-13">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/recycling-and-solid-waste-disposal" class="nav-level-1 "   target="_self">Recycling and Solid Waste Disposal</a>
+</li>
+          
+          <li class="  nav-item-seq-14">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals" class="nav-level-1 nav-has-children"   target="">Request For Proposals</a>
+<button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals/RFQ-PWP26-033-On-Call-AE-Design" class="" >RFQ On-Call Architectural and Engineering Services (PWP26-033)</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals/RFQ-PWP26-034-On-Call-AE-Resources" class="" >RFQ On-Call Solid Waste Engineering Services (PWP26-034)</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals/RFQ-PWP26-036-On-Call-AE-Capital-Projects" class="nav-has-children" >RFQ On-Call Services for Capital Projects (PWP26-036)</a><button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals/RFQ-PWP26-036-On-Call-AE-Capital-Projects/request-for-clarification-responses-PWP26-036" >Request For Clarification Responses (PWP26-036)</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals/RFQ-PWP26-036-On-Call-AE-Capital-Projects/requests-for-clarification-PWP26-036" >Requests For Clarification (PWP26-036)</a></li></ul></li></ul></li>
+          
+          <li class="  nav-item-seq-15">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/surveyor-s-office" class="nav-level-1 nav-has-children"   target="">Surveyor's Office</a>
+<button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/surveyor-s-office/Surveyors-Office-GIS" class="" >Surveyor's Office GIS</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/surveyor-s-office/surveyors-map-search" class="" >Surveyors Map Search</a></li></ul></li>
+          
+          <li class="  nav-item-seq-16">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Title-VI-Implementation-Plan" class="nav-level-1 "   target="">Title VI Implementation Plan</a>
+</li>
+          
+          <li class="  nav-item-seq-17">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/traffic-control" class="nav-level-1 nav-has-children"   target="">Traffic Control</a>
+<button class="fs-nav-subarrow"><i aria-hidden="true"></i><span class="visuallyhidden text">Sub-menu</span></button>
+<ul>
+          
+          <li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/traffic-control/fresno-county-road-closures" class="" >Fresno County Road Closures</a></li><li class=" "><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/traffic-control/road-closure-for-highspeed-rail" class="" >Road Closure for Highspeed Rail</a></li></ul></li>
+          
+          <li class="  nav-item-seq-18">
+<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/PWP_SuperShort5" class="nav-level-1 "   target="">Customer Satisfaction Survey for Public Works</a>
+</li>
+          
+          </ul></div></div> </div>
+					            <div class="col-xs-12">
+						            <div class="main-inner-container">
+                                        <div class="grid">							
+								            <div class="col-lg-4">								
+									            <div id="sub-navigation-outter-container" role="navigation" aria-label="Section Navigation">
+									            &nbsp;
+									            <div id="sub-navigation-container">
+                                <p class="sub-nav-header" role="heading" aria-level="2" id="in-this-section" >
+	In This Section
+</p>
+<ul><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/administration"  target="">Administration</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/maps-and-gis-information"  target="_self">Maps and GIS Information</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/citizens-portal"  target="">Apply for a Building Permit</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Construction-Bidding-Opportunities"  target="">Construction Bidding Opportunities</a>
+	
+</li><li class='nav-level-1 nav-active-path  nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning"  target="">Divisions of Public Works and Planning</a>
+	<ul><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/admin-division"  target="">Admin Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/capital-projects-division"  target="">Capital Projects Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/community-development-division"  target="">Community Development Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/cds"  target="">Computer Data Systems (CDS)</a>
+	
+</li><li class='nav-level-2   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/construction-management-division"  target="">Construction Management Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Design-Division"  target="">Design Division</a>
+	
+</li><li class='nav-level-2 nav-active-path  nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division"  target="">Development Services</a>
+	<ul><li class='nav-level-3   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/building-safety"  target="">Building & Safety</a>
+	
+</li><li class='nav-level-3   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/grading"  target="">Development Engineering (Grading/Drainage/Flood Information)</a>
+	
+</li><li class='nav-level-3 nav-active-path nav-active-page '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use"  target="">Planning and Land Use</a>
+	
+</li><li class='nav-level-3   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-forms"  target="">Planning Forms</a>
+	
+</li><li class='nav-level-3   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/zoning-ordinance"  target="">Zoning Ordinance</a>
+	
+</li></ul>
+</li><li class='nav-level-2   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/Financial-Services"  target="">Financial Services Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/road-maintenance-and-operations-division"  target="">Road Maintenance and Operations Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/resources-and-parks-division"  target="">Resources and Parks Division</a>
+	
+</li><li class='nav-level-2   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/water-and-natural-resources-division"  target="">Water and Natural Resources Division</a>
+	
+</li></ul>
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/flood-protection-and-planning"  target="">Flood Protection and Planning</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/general-plan-maps"  target="_self">General Plan</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/household-haz"  target="_self">Household Hazardous Waste</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/landfill-operations"  target="_self">Landfill Operations</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/parks"  target="_self">Parks</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-and-land-use"  target="_self">Planning and Land Use</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/planning-forms"  target="_self">Planning Forms</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/recycling-and-solid-waste-disposal"  target="_self">Recycling and Solid Waste Disposal</a>
+	
+</li><li class='nav-level-1   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Request-For-Proposals"  target="">Request For Proposals</a>
+	
+</li><li class='nav-level-1   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/surveyor-s-office"  target="">Surveyor's Office</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/Title-VI-Implementation-Plan"  target="">Title VI Implementation Plan</a>
+	
+</li><li class='nav-level-1   nav-has-children'>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/traffic-control"  target="">Traffic Control</a>
+	
+</li><li class='nav-level-1   '>
+	<a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/PWP_SuperShort5"  target="">Customer Satisfaction Survey for Public Works</a>
+	
+</li></ul>
+									            </div>
+									            </div>
+								            </div>
+								            <div class="col-xs-12 col-lg-8">
+							                <div id="main-content" class="main-container clearfix">
+							                  
+                                <!-- OC Layout Element Conent Template -->
+							                  <!--normalTemplateStart--><!--START-->
+<h1 class='oc-page-title '>Planning and Land Use</h1>
+
+
+<h2>General Information</h2>
+<p><span style=" background-color:=" font-size:="" color:="">Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies</span> <span style=" background-color:=" font-size:="" color:="">and</span> <span style=" background-color:=" font-size:="" color:="">land use planning. The county's planning services include the processing of land use applications, land division, administration, and implementation of the General, Regional, Community, and Specific Plans, Williamson Act Preserves and Contracts, urban growth and water resource management and CEQA and NEPA compliance.</span></p>
+<p style="margin-left: 40px;"><strong><a href="https://library.municode.com/CA/Fresno_County/codes/code_of_ordinances" target="_blank" rel="noopener noreferrer">County Ordinance Code</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/general-plan-maps">General Plan</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/land-use-applications">Land Use Applications</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/files/sharedassets/county/v/1/public-works-and-planning/building-amp-safety/dev-services-fee-schedule-2024.pdf" target="_blank" title="Development Services Fee Schedule 2024" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>Master Schedule of Fees<span class="file-info">(PDF,&nbsp;135KB)</span></a></strong></p>
+<p style="margin-left: 40px;"><strong><a title="GPA-Fees-2023-2024.pdf" href="/files/sharedassets/county/v/1/public-works-and-planning/development-services/planning-and-land-use/gpa-fees-2023-2024.pdf" target="_blank" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>General Plan Amendment Fees<span class="file-info">(PDF,&nbsp;15KB)</span></a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/files/sharedassets/county/v/1/vision-files/files/14351-mwelo-2015-revision-fact-sheet.pdf" target="_blank" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>Model Water Efficient Landscape Ordinance (MWELO)<span class="file-info">(PDF,&nbsp;246KB)</span></a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/planning-commission">Planning Commission</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/planning-commission/open-applications">Map of Open Applications<br /></a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/planning-commission/application-log">Map of Applications Considered by the Planning Commission or Board of Supervisors<br /></a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/sb-2-planning-grant">SB 2 Planning Grant Information</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/zoning-ordinance">Zoning Ordinance</a></strong></p>
+<h2><strong>Environmental Documents</strong></h2>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/environmental-impact-repo">Environmental Impact Reports</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/initial-studies">Initial Studies</a></strong></p>
+<h2><strong><a id="CEQA" name="CEQA"></a>Fresno County CEQA Procedures</strong></h2>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/land-use-applications/cal">CEQA Procedures</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/files/sharedassets/county/v/1/vision-files/files/19239-ceqaflowchart.pdf" target="_blank" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>CEQA Process Flow Chart<span class="file-info">(PDF,&nbsp;225KB)</span></a></strong></p>
+<h2><strong>Updates to the Williamson Act</strong></h2>
+<p style="margin-left: 40px;"><strong><a href="/files/sharedassets/county/v/1/vision-files/files/19241-williamsonact2004.pdf" target="_blank" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>Williamson Act Information<span class="file-info">(PDF,&nbsp;820KB)</span></a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/files/sharedassets/county/v/1/vision-files/files/19243-williamsonactqa.pdf" target="_blank" rel="noopener noreferrer" class="document ext-pdf"><i aria-hidden="true"></i>Williamson Act Questions and Answers<span class="file-info">(PDF,&nbsp;88KB)</span></a></strong></p>
+<p><strong><span style="font-size: 23px; background-color: transparent; font-family: inherit; color: rgb(0,0,0);">Miscellaneous Information</span></strong></p>
+<p style="margin-left: 40px;"><strong><a href="https://wildlife.ca.gov/Conservation/Environmental-Review/CEQA/Fees" target="_blank" rel="noopener noreferrer">CA Department of Fish &amp; Wildlife Fees (Updated Annually)</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/cds" target="_blank" rel="noopener noreferrer">Maps and GIS</a></strong></p>
+<p style="margin-left: 40px;"><strong><a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/photovoltaic-facilities-p-1583">Photovoltaic Solar Projects</a><br />
+<br />
+<a href="/departments/public-works-and-planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use/public-notices" style="font-size: inherit;">Public Notices</a></strong></p>
+<h2><strong>Contact Information</strong></h2>
+<p><strong><strong>Questions about the Land Use Application process or its submittal can be directed to Ober Ramirez, Senior Planner. He can be reached at oramirez@fresnocountyca.gov or (559) 600-4231.</strong></strong></p>
+<p><strong>Current Planning and Environmental Analysis (559) 600-4230</strong></p>
+<p><strong>Policy Planning (559) 600-4022</strong></p>
+<p><strong>Development Engineering (559) 600-4022</strong></p>
+<p><strong>Zoning Information (559) 600-4540 <a href="mailto:zoningenforcement2@fresnocountyca.gov">E-mail Zoning</a></strong></p>
+<p><strong>Our offices are located in Annex "A" and "B" of the Fresno County Plaza on the southwest corner of Tulare and "M" Streets.&nbsp;</strong></p>
+<p><strong>Office hours (available by phone): &nbsp;Monday - Thursday 8:00 a.m. - 5:00 p.m., Friday 8:00 a.m. - 12:30 p.m.</strong><span>&nbsp;</span></p>
+
+
+      
+
+
+
+
+
+
+
+<script>
+	function refreshCSS() {
+      var style = document.getElementById("pwp-style");
+      if (style) {
+        style.textContent += "/*" + Math.random() + "*/";
+      }
+      var tlbar = document.querySelector(".toolbar-outer-container");
+      var hdbar = document.querySelector(".header-outer-container");
+      var tlbut = document.querySelector(".toolbar-button-language");
+      var ifade = document.querySelector(".image-fade");
+      tlbar.style.backgroundImage = "none"
+      hdbar.style.backgroundImage = "none"
+      tlbut.style.borderRadius = "0px 0px 5px 5px"
+      //ifade.style.backgroundImage = "linear-gradient(to top, rgb(60, 115, 181) 0%, transparent 20%)"
+    }
+	var head = document.head;
+	var style = document.createElement("style");
+	style.id = "pwp-style";
+	style.textContent = `
+	header {
+		height: auto;
+		background-image: linear-gradient(180deg, rgba(0,0,0,.7) 0%, rgba(0,0,0,0) 100%);
+		padding-bottom: 25px;
+	}
+	
+	table.tableData, table.tableData thead tr th, table.tableData tbody tr td{
+		border-style: solid;
+		border-width: 1px;
+		border-color: rgb(0, 0, 0);	
+		margin-left: auto;
+		margin-right: auto;
+	}
+	
+	.tableData{
+		width: 100%;		
+	}
+	
+	.wide-center{
+		vertical-align: middle;
+		text-align: center;
+		width: 100%;	
+	}
+	
+	.background-container{
+		background-attachment: fixed;
+		background-size: auto 100%;
+		background-position: 50% 0%;
+	}
+	
+	div.content-outer-container{
+		padding-top: 0px;	
+	}
+	div.toolbar-outer-contianer{
+		background-image: none;
+	}
+	div.header-outer-contianer{
+		background-image: none;	
+	}
+	.background-container .image-fade{
+		background-image: linear-gradient(to top, #3c73b5 0%, transparent 20%) !important;
+		display: inherit;
+		height: 100%;
+		background-attachment: fixed;
+		top: auto;
+		bottom: 0px;
+	}
+	
+	.downloadmessage{
+		text-align: center;
+	    border-color: black;
+	    border-width: 2px;
+	    margin-left: 10%;
+	    margin-right: 10%;
+	    margin-top: 5%;
+	    margin-bottom: 5%;
+	    border-style: solid;
+	    padding-bottom: 25px;
+	    background-color: rgb(235 235 235);
+	}
+
+	.downloadmessage a{
+		margin: 0 auto;
+	    padding: 0px 5px 0px 5px;
+	}
+
+	.main-inner-container{
+		border-radius: 0px 0px 5px 5px	
+	}
+	`
+	
+	var gman = document.createElement('script');
+	var gtag = document.createElement('script');
+	
+	gman.src = "https://www.googletagmanager.com/gtag/js?id=G-ZHR1R7Y2VN"
+	gman.async = true;
+	
+	gtag.textContent = `
+	window.dataLayer = window.dataLayer || [];
+	function gtag(){dataLayer.push(arguments);}
+  	gtag('js', new Date());
+	gtag('config', 'G-ZHR1R7Y2VN');
+  	`
+	head.insertBefore(gtag, head.firstChild);
+	head.insertBefore(gman, head.firstChild);
+	document.head.appendChild(style)
+	window.onload = refreshCSS;
+</script>
+<!--END--><!--normalTemplateEnd-->
+                                
+                                
+                                
+							                </div>
+							                </div>
+							             </div>
+						            </div>
+						            </div>
+                        
+					                  </div>
+                        </div>
+                        <div class="back-to-top-container text-center">
+                            <a href="#body-top" id="back-to-top"><i aria-hidden="true"></i><span class="js-visuallyhidden">Back to top</span></a>
+                        </div>
+                </div>
+            </div><!--groupTemplateEnd-->
+            <footer>
+                
+                    <div class="footer-outer-container footer-first-row">
+                        <div class="footer-container clearfix">
+                            <div class="grid grid-pad">
+                                <div class="col-xs-12 col-s-6 col-m-6 col-lg-2 footer-seal" >
+	
+	<p><img alt="Fresno County Logo Seal" src="/files/content/county/v/4/site-features/site-footer/footer-widgets/county-seal/fresno-county-seal.png?w=141&amp;h=141" /></p>
+
+
+	<ul class="footer-links with-icons ">   </ul>
+	
+</div><div class="col-xs-12 col-s-6 col-m-6 col-lg-4 contact-us-footer-widget" >
+	
+			<h2 class="visuallyhidden">Site Footer</h2>
+			<h3 class="footer-title">Contact Us</h3>
+			
+	<p>County of Fresno</p>
+<p><a href="tel:559-600-5956" target="blank">559-600-5956</a> | <a href="tel:800-742-1011" target="blank">800-742-1011</a><br />
+<a href="https://www.fresnocountyca.gov/Site-Features/Contact-Us">Department Contact Info</a><br />
+<a href="https://www.fresnocountyca.gov/Resources/Americans-With-Disabilities-Act">ADA Information</a></p>
+
+
+	<ul class="footer-links with-icons ">   </ul>
+	
+</div><div class="col-xs-12 col-s-6 col-m-6 col-lg-3" >
+	
+			<h2 class="visuallyhidden">Site Footer</h2>
+			<h3 class="footer-title">Share &amp; Connect</h3>
+			
+	
+	<ul class="footer-links with-icons social-media-links">  <li class="footer-link-facebook">
+	<a href="https://www.facebook.com/FresnoCountyCA" target="_blank"  >
+<i aria-hidden="true"></i>Like us on Facebook
+</a>
+</li>
+          <li class="footer-link-instagram">
+	<a href="https://www.instagram.com/fresnocounty_ca/" target="_blank"  >
+<i aria-hidden="true"></i>Instagram
+</a>
+</li>
+          <li class="footer-link-linkedin">
+	<a href="https://protect-us.mimecast.com/s/w_gEC0R9KPFBX8yLIwXguS?domain=linkedin.com" target="_blank"  >
+<i aria-hidden="true"></i>LinkedIn
+</a>
+</li>
+          <li class="footer-link-nextdoor">
+	<a href="https://nextdoor.com/agency-detail/ca/fresno/county-of-fresno/" target="_blank"  >
+<i aria-hidden="true"></i>NextDoor
+</a>
+</li>
+          <li class="footer-link-twitter">
+	<a href="https://x.com/FresnoCountyCA" target="_blank"  >
+<i aria-hidden="true"></i>Follow us on X
+</a>
+</li>
+          <li class="footer-link-youtube">
+	<a href="https://www.youtube.com/@FresnoCountyCA" target="_blank"  >
+<i aria-hidden="true"></i>County YouTube
+</a>
+</li>
+           </ul>
+	
+</div><div class="col-xs-12 col-s-6 col-m-6 col-lg-3" >
+	
+			<h2 class="visuallyhidden">Site Footer</h2>
+			<h3 class="footer-title">Quick Links</h3>
+			
+	
+	<ul class="footer-links without-icons ">  <li>
+<a href="https://www.fresnocountyca.gov/Resources/Fresno-County-Resource-List" target="_self"  >County Resource List</a>
+</li>
+          <li>
+<a href="https://fresnocounty.sharepoint.com/sites/countywide" target="_blank"  >Employee Services</a>
+</li>
+          <li>
+<a href="https://fresnocountyretirement.org/" target="_self"  >FCERA</a>
+</li>
+          <li>
+<a href="https://www.fresnocountyca.gov/Departments/County-Administrative-Office/Public-Information-Office" target="_self"  >Newsroom / Media</a>
+</li>
+           </ul>
+	
+</div>
+                            </div>
+                        </div>
+                    </div>
+                
+                <div class="footer-outer-container footer-second-row">
+                    <div class="footer-container clearfix">
+                        <div class="grid grid-pad footer-secondary-links">
+                            <div class="col-xs-12 col-m-7">
+                                
+                                    <div><a href="https://www.fresnocountyca.gov/Site-Features/Disclaimer" target="_self"  >Disclaimer</a>&nbsp;| <a href="https://www.fresnocountyca.gov/Site-Features/Privacy-and-Security-Policy" target="_self"  >Privacy and Security Policy</a>&nbsp;| <a href="https://www.fresnocountyca.gov/Sitemap" target="_self"  >Sitemap</a></div>
+                                
+                            </div>
+                            <div class="col-xs-12 col-m-5 powered-by">
+                                <div class="right">
+                                    &copy; 2026 County of Fresno&nbsp;|&nbsp;<span class="powered-by">Powered by <a href="https://granicus.com/solution/govaccess/opencities/" target="_blank">Granicus</a></span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </footer>
+        </div>
+    </div>
+
+    <script src="/files/oc-resources/b9015858-988c-48a4-9473-7c193df083e4/JsTextSnippets.js?ocsvclang=en-US" type="text/javascript"></script><script></script>
+    
+    <!--
+<script src="https://code.highcharts.com/highcharts.js"></script>
+<script async src="https://code.highcharts.com/modules/exporting.js"></script>
+<script async src="https://code.highcharts.com/modules/export-data.js"></script>
+<script async src="https://code.highcharts.com/modules/accessibility.js"></script>
+<script async src="https://code.highcharts.com/modules/series-label.js"></script>
+-->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/animejs/3.2.2/anime.min.js"></script>
+
+<script type="module">
+	import a11yLegend from "https://esm.sh/chartjs-plugin-a11y-legend@0.0.2";
+
+	// Expose globally for non-module scripts
+	window.a11yLegend = a11yLegend;
+
+	// Register with Chart.js
+	if (window.Chart) {
+		Chart.register(a11yLegend);
+	}
+</script>
+    <script async src="https://www.googletagmanager.com/gtag/js?id=G-676Q6BX1Y3"></script>
+<script>
+
+  window.dataLayer = window.dataLayer || [];
+  function gtag(){dataLayer.push(arguments);}
+  gtag('js', new Date());
+
+  gtag('config', 'G-676Q6BX1Y3');
+  gtag('config', 'UA-81568205-1');
+
+</script>
+    
+    
+
+<script type="text/javascript">
+//<![CDATA[
+window.__TsmHiddenField = $get('ctl04_seamless_script_manager_TSM');//]]>
+</script>
+</form>
+</body>
+</html>

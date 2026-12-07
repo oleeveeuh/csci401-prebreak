@@ -1,0 +1,1043 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 19,
+    "unsupported": 1,
+    "unverifiable": 18,
+    "verified": 0
+  },
+  "extractionPath": "research/extractions/extraction-c99d711c93a87fbc279fc058f9b4ea63a5ac234642edff9e18df661fa06355e9.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.",
+    "Derivation re-deriver pb033-density-rederiver pb033-v1: a value computed in code is verified when its rule, re-run from inputs confirmed in stored evidence, gives the same value. No reviewer judged it, and its inputs are only as sound as their own claims.",
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "rederiver": {
+    "name": "pb033-density-rederiver",
+    "version": "pb033-v1"
+  },
+  "reviewer": null,
+  "stateSha256": "476e317f7af49d61a3782a3bdf0ca8deaeeb54c56eb236898613c99a3bf318ce",
+  "subjects": [
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-6bba89ae443f5811370386a9#source",
+              "method": "source-consistency",
+              "note": "source docsrc-db7919317921bf6d is the manifest-confirmed document document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-6bba89ae443f5811370386a9#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6;line:27.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-6bba89ae443f5811370386a9#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-6bba89ae443f5811370386a9#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-6bba89ae443f5811370386a9#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-1abfef04e8d64abac3b3e837224770831bb27eb8501d14685dcd13fe28ab4f59",
+          "factId": "f1@packet-6bba89ae443f5811370386a9",
+          "locator": "document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6;line:27",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-db7919317921bf6d",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-6bba89ae443f5811370386a9#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-6bba89ae443f5811370386a9; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-6bba89ae443f5811370386a9"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "jurisdiction.controlling_entity",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-0e8c8c7191cab51dcabad3a4#source",
+              "method": "source-consistency",
+              "note": "source docsrc-d0b46cc54ff22b0e is the manifest-confirmed document document:captured-2f97401f3c7824ce;sha256:2f97401f3c7824cef320d9654c0bd623df0c48b7c888b6a477d6607d521ebbad.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-0e8c8c7191cab51dcabad3a4#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-2f97401f3c7824ce;sha256:2f97401f3c7824cef320d9654c0bd623df0c48b7c888b6a477d6607d521ebbad;line:30.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-0e8c8c7191cab51dcabad3a4#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-0e8c8c7191cab51dcabad3a4#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-0e8c8c7191cab51dcabad3a4#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-cf9f97870c0af80d53f12fbdd81e367b1b9336837e032ae711ee3eb9c3e18b3d",
+          "factId": "f1@packet-0e8c8c7191cab51dcabad3a4",
+          "locator": "document:captured-2f97401f3c7824ce;sha256:2f97401f3c7824cef320d9654c0bd623df0c48b7c888b6a477d6607d521ebbad;line:30",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-d0b46cc54ff22b0e",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-0e8c8c7191cab51dcabad3a4#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-0e8c8c7191cab51dcabad3a4; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-0e8c8c7191cab51dcabad3a4"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "jurisdiction.planning_agency",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-11be1b5bf44e4b4e1759b2ad#status-form",
+          "method": "catalog-rule",
+          "note": "a requires-document record must say which document would answer and what blocked the search.",
+          "passed": true
+        },
+        {
+          "checkId": "packet-11be1b5bf44e4b4e1759b2ad#substantive",
+          "method": "passage-support",
+          "note": "a requires-document claim cannot be verified; it defers the answer to a document that is not here.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-11be1b5bf44e4b4e1759b2ad"
+      ],
+      "resolutionStatus": "requires-document",
+      "subjectId": "jurisdiction.sphere_or_annexation",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-d4939eae48d52e1c415e6135#source",
+              "method": "source-consistency",
+              "note": "source docsrc-f307015a8663a46e is the manifest-confirmed document document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-d4939eae48d52e1c415e6135#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-d4939eae48d52e1c415e6135#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-d4939eae48d52e1c415e6135#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-d4939eae48d52e1c415e6135#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-2955171305733763e1b4ccb0d30e5277ae56260100796d3d11139264f06d2d53",
+          "factId": "f1@packet-d4939eae48d52e1c415e6135",
+          "locator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-f307015a8663a46e",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-d4939eae48d52e1c415e6135#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-d4939eae48d52e1c415e6135; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-d4939eae48d52e1c415e6135"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "land_use.base_zoning_name",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-e562109d00174656f4f7375f#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "packet-e562109d00174656f4f7375f#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-e562109d00174656f4f7375f"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "land_use.overlay_zones",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-72f3dbd97b09af9dff44ce1b#source",
+              "method": "source-consistency",
+              "note": "source docsrc-548aa970db3c950c is the manifest-confirmed document document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-72f3dbd97b09af9dff44ce1b#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-72f3dbd97b09af9dff44ce1b#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-72f3dbd97b09af9dff44ce1b#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-72f3dbd97b09af9dff44ce1b#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-6068c409616efc26e123711c44875898f5f8cf887506c4a0911bfb46ca1b06cd",
+          "factId": "f1@packet-72f3dbd97b09af9dff44ce1b",
+          "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-548aa970db3c950c",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-72f3dbd97b09af9dff44ce1b#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-72f3dbd97b09af9dff44ce1b; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-72f3dbd97b09af9dff44ce1b"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "ownership.vesting_owner",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#source",
+              "method": "source-consistency",
+              "note": "source docsrc-513736843e09c9ef is the manifest-confirmed document document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-b87f2739c2ae4cd94feb1e087bc58502bff5c3e2b6752f7b1ff3ec7721e6aac4",
+          "factId": "f1@packet-bfaf12e8993d514c21408420",
+          "locator": "document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-513736843e09c9ef",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-bfaf12e8993d514c21408420#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-bfaf12e8993d514c21408420; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-bfaf12e8993d514c21408420"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.apn",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-33854ba698b49f6515b82b67#status-form",
+          "method": "catalog-rule",
+          "note": "a requires-document record must say which document would answer and what blocked the search.",
+          "passed": true
+        },
+        {
+          "checkId": "packet-33854ba698b49f6515b82b67#substantive",
+          "method": "passage-support",
+          "note": "a requires-document claim cannot be verified; it defers the answer to a document that is not here.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-33854ba698b49f6515b82b67"
+      ],
+      "resolutionStatus": "requires-document",
+      "subjectId": "parcel.boundary",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-2819f961fd05b56a2afcdde7#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": false
+        },
+        {
+          "checkId": "packet-2819f961fd05b56a2afcdde7#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-2819f961fd05b56a2afcdde7"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "parcel.county",
+      "verdict": "unsupported"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-35ddcf77ad3e905c006e574f#source",
+              "method": "source-consistency",
+              "note": "source docsrc-dd8ddc7c69b73524 is the manifest-confirmed document document:captured-f42a2368f1056153;sha256:f42a2368f1056153a8c3c3c1539e3d27b106645951cad402b0dd5f80d5a966ec.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-35ddcf77ad3e905c006e574f#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-f42a2368f1056153;sha256:f42a2368f1056153a8c3c3c1539e3d27b106645951cad402b0dd5f80d5a966ec;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-35ddcf77ad3e905c006e574f#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-35ddcf77ad3e905c006e574f#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-35ddcf77ad3e905c006e574f#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-ebd60b697a616f55ecdd56b3ad4ea204c0d4c718030ad0b72a4c940f3051b824",
+          "factId": "f1@packet-35ddcf77ad3e905c006e574f",
+          "locator": "document:captured-f42a2368f1056153;sha256:f42a2368f1056153a8c3c3c1539e3d27b106645951cad402b0dd5f80d5a966ec;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-dd8ddc7c69b73524",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-35ddcf77ad3e905c006e574f#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-35ddcf77ad3e905c006e574f; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-35ddcf77ad3e905c006e574f"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.gross_acres",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-04adbc5c0d5362d5f79390f4#source",
+              "method": "source-consistency",
+              "note": "source docsrc-548aa970db3c950c is the manifest-confirmed document document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-04adbc5c0d5362d5f79390f4#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-04adbc5c0d5362d5f79390f4#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-04adbc5c0d5362d5f79390f4#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-04adbc5c0d5362d5f79390f4#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-44d3acbd9e6fd41c97bd58469868eb1541ba36ae4f11f4f186a231cb1aae980f",
+          "factId": "f1@packet-04adbc5c0d5362d5f79390f4",
+          "locator": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-548aa970db3c950c",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-04adbc5c0d5362d5f79390f4#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-04adbc5c0d5362d5f79390f4; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-04adbc5c0d5362d5f79390f4"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.state",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-5006e7faae04940751e3ecad#source",
+              "method": "source-consistency",
+              "note": "source docsrc-4ff618beb0e5b8b2 is the manifest-confirmed document document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-5006e7faae04940751e3ecad#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-5006e7faae04940751e3ecad#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-5006e7faae04940751e3ecad#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-5006e7faae04940751e3ecad#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-8d1f7cda1887adc0b89f9ef7db51682068ef9835574531e98bbbc83d3f7037a4",
+          "factId": "f1@packet-5006e7faae04940751e3ecad",
+          "locator": "document:captured-4b3e537831b53932;sha256:4b3e537831b53932c71bf33ce24526af90f597ae4ed38b42cbe3c2206a87cd16;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-4ff618beb0e5b8b2",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-5006e7faae04940751e3ecad#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-5006e7faae04940751e3ecad; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-5006e7faae04940751e3ecad"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "physical.flood_zone",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-fbdc413ea3a5c76752c254ae#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:18 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-0222cc314f38bb9a86ec8fa1d63f8cfe414f0f38bb2be8a08d3a80b50e6c0164",
+          "factId": "f1@packet-fbdc413ea3a5c76752c254ae",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:18",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f2@packet-fbdc413ea3a5c76752c254ae#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:21 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-79c38e2bda1ad6c698f1c87511b7016623703562e2f9ba0650e9bacafd8f051e",
+          "factId": "f2@packet-fbdc413ea3a5c76752c254ae",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:21",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f3@packet-fbdc413ea3a5c76752c254ae#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:24 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-31b6829a2e51698649d5429cd98ac76cc946a9caaf14aaefac248ad3a67ed0b4",
+          "factId": "f3@packet-fbdc413ea3a5c76752c254ae",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:24",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        },
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f4@packet-fbdc413ea3a5c76752c254ae#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:31 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-49f3fd6708f721a765e5b468fbeb49768eae5d76669a32e2ef7a65de57c1ce4f",
+          "factId": "f4@packet-fbdc413ea3a5c76752c254ae",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:1 line:31",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-fbdc413ea3a5c76752c254ae#value-anchor",
+          "method": "catalog-rule",
+          "note": "each of the packet list's 4 items restates a proposed fact (f1@packet-fbdc413ea3a5c76752c254ae, f2@packet-fbdc413ea3a5c76752c254ae, f3@packet-fbdc413ea3a5c76752c254ae, f4@packet-fbdc413ea3a5c76752c254ae); its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-fbdc413ea3a5c76752c254ae"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.allowed_uses",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-0dbce34a3ed894ad350c7907#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11 line:11 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-468ebdfe13533328aae73a9d6b657fcf09f66c6cee81a59a53852e51993db714",
+          "factId": "f1@packet-0dbce34a3ed894ad350c7907",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11 line:11",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-0dbce34a3ed894ad350c7907#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-0dbce34a3ed894ad350c7907; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-0dbce34a3ed894ad350c7907"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.front_setback",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-d43b2fd26a7ac1dce1a63ea3#status-form",
+          "method": "catalog-rule",
+          "note": "a not-found record must name what was searched and say out loud that absence in the supplied record is not absence in the world.",
+          "passed": true
+        },
+        {
+          "checkId": "packet-d43b2fd26a7ac1dce1a63ea3#substantive",
+          "method": "passage-support",
+          "note": "a not-found claim cannot be verified from supplied records; an incomplete search is never a verified absence.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-d43b2fd26a7ac1dce1a63ea3"
+      ],
+      "resolutionStatus": "not-found",
+      "subjectId": "standards.max_density",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-be11d7562edec13f70e3b80f#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10 line:28 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-5344ace32578721452bb2c6a33f522d4153d21b39cae47b402995aead8d6cfcb",
+          "factId": "f1@packet-be11d7562edec13f70e3b80f",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10 line:28",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-be11d7562edec13f70e3b80f#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-be11d7562edec13f70e3b80f; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-be11d7562edec13f70e3b80f"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.max_height",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [],
+      "checks": [
+        {
+          "checkId": "packet-21d777e68c564207d0306a12#status-form",
+          "method": "catalog-rule",
+          "note": "a not-applicable record must rest on sources or on explained facts.",
+          "passed": true
+        },
+        {
+          "checkId": "packet-21d777e68c564207d0306a12#substantive",
+          "method": "passage-support",
+          "note": "a not-applicable claim cannot be verified from supplied records without a support review of its reasons.",
+          "passed": false
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-21d777e68c564207d0306a12"
+      ],
+      "resolutionStatus": "not-applicable",
+      "subjectId": "standards.max_lot_coverage",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-5258d10b0207a525b381a8ea#source",
+              "method": "source-consistency",
+              "note": "the cited locator document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11;line:14 does not resolve to any confirmed document of this task",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-c891f27566112376740ca7b9f819058b2d40ca40170f5171d1183138aa3c8600",
+          "factId": "f1@packet-5258d10b0207a525b381a8ea",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11;line:14",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-5258d10b0207a525b381a8ea#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-5258d10b0207a525b381a8ea; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-5258d10b0207a525b381a8ea"
+      ],
+      "resolutionStatus": "derived",
+      "subjectId": "standards.rear_setback",
+      "verdict": "unverifiable"
+    },
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-b5b7d0f1a0af390285425404#source",
+              "method": "source-consistency",
+              "note": "source docsrc-fed4fa3b9e4e5286 is the manifest-confirmed document document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-b5b7d0f1a0af390285425404#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-b5b7d0f1a0af390285425404#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-b5b7d0f1a0af390285425404#typed",
+              "method": "catalog-rule",
+              "note": "typed number value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-b5b7d0f1a0af390285425404#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-3b8ce2339e53ef68b85c283b3bf202c3bac7655daed43d42afb34d6ff8eb6397",
+          "factId": "f1@packet-b5b7d0f1a0af390285425404",
+          "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-fed4fa3b9e4e5286",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-b5b7d0f1a0af390285425404#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-b5b7d0f1a0af390285425404; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-b5b7d0f1a0af390285425404"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "standards.side_setback",
+      "verdict": "unverifiable"
+    }
+  ],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "typedValueMappings": [
+    {
+      "evidenceId": "evidence-0222cc314f38bb9a86ec8fa1d63f8cfe414f0f38bb2be8a08d3a80b50e6c0164",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The maintaining, breeding, and raising of livestock of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-1abfef04e8d64abac3b3e837224770831bb27eb8501d14685dcd13fe28ab4f59",
+      "value": {
+        "kind": "text",
+        "value": "Fresno County"
+      }
+    },
+    {
+      "evidenceId": "evidence-2955171305733763e1b4ccb0d30e5277ae56260100796d3d11139264f06d2d53",
+      "value": {
+        "kind": "text",
+        "value": "Exclusive Agricultural"
+      }
+    },
+    {
+      "evidenceId": "evidence-31b6829a2e51698649d5429cd98ac76cc946a9caaf14aaefac248ad3a67ed0b4",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The raising of tree, vine, field, forage, and other plant life crops of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-3b8ce2339e53ef68b85c283b3bf202c3bac7655daed43d42afb34d6ff8eb6397",
+      "value": {
+        "kind": "number",
+        "value": 20
+      }
+    },
+    {
+      "evidenceId": "evidence-44d3acbd9e6fd41c97bd58469868eb1541ba36ae4f11f4f186a231cb1aae980f",
+      "value": {
+        "kind": "text",
+        "value": "CA"
+      }
+    },
+    {
+      "evidenceId": "evidence-468ebdfe13533328aae73a9d6b657fcf09f66c6cee81a59a53852e51993db714",
+      "value": {
+        "kind": "number",
+        "value": 35
+      }
+    },
+    {
+      "evidenceId": "evidence-49f3fd6708f721a765e5b468fbeb49768eae5d76669a32e2ef7a65de57c1ce4f",
+      "value": {
+        "kind": "list",
+        "value": [
+          "Home Occupations, Class I"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-5344ace32578721452bb2c6a33f522d4153d21b39cae47b402995aead8d6cfcb",
+      "value": {
+        "kind": "number",
+        "value": 35
+      }
+    },
+    {
+      "evidenceId": "evidence-6068c409616efc26e123711c44875898f5f8cf887506c4a0911bfb46ca1b06cd",
+      "value": {
+        "kind": "text",
+        "value": "CHOOLJIAN FARMS"
+      }
+    },
+    {
+      "evidenceId": "evidence-79c38e2bda1ad6c698f1c87511b7016623703562e2f9ba0650e9bacafd8f051e",
+      "value": {
+        "kind": "list",
+        "value": [
+          "The maintaining, breeding, and raising of poultry of all kinds"
+        ]
+      }
+    },
+    {
+      "evidenceId": "evidence-8d1f7cda1887adc0b89f9ef7db51682068ef9835574531e98bbbc83d3f7037a4",
+      "value": {
+        "kind": "text",
+        "value": "X"
+      }
+    },
+    {
+      "evidenceId": "evidence-b87f2739c2ae4cd94feb1e087bc58502bff5c3e2b6752f7b1ff3ec7721e6aac4",
+      "value": {
+        "kind": "text",
+        "value": "33210004"
+      }
+    },
+    {
+      "evidenceId": "evidence-cf9f97870c0af80d53f12fbdd81e367b1b9336837e032ae711ee3eb9c3e18b3d",
+      "value": {
+        "kind": "text",
+        "value": "Planning and Land Use"
+      }
+    },
+    {
+      "evidenceId": "evidence-ebd60b697a616f55ecdd56b3ad4ea204c0d4c718030ad0b72a4c940f3051b824",
+      "value": {
+        "kind": "number",
+        "value": 80
+      }
+    }
+  ],
+  "unresolvedSourceIds": [],
+  "verificationId": "claim-verify-779f890bdaf0b3c1",
+  "verifiedOn": "2026-12-06"
+}

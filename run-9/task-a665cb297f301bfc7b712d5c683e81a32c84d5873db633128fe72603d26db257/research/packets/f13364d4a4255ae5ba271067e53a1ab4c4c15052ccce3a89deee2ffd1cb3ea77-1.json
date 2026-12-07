@@ -1,0 +1,66 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-c6e6aa327c9b288ee3e03217",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.apn:attempt-1",
+    "catalogRowId": "parcel.apn",
+    "question": "Research the site-dossier field parcel.apn.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07T03:11:56.849Z"
+  },
+  "catalogRowId": "parcel.apn",
+  "value": "33210004",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "33210004",
+      "supportingPassage": "\"APN\":\"33210004\"",
+      "supportingLocator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1",
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "citation": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664",
+      "sizeBytes": 185,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-c00dc0f09438c473",
+      "passage": "\"APN\":\"33210004\"",
+      "locator": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only anchor parcel 332-100-04 was checked. The other three parcels (332-080-39, 332-100-22, 332-100-23) were not queried.",
+      "The Fresno County GIS layer FC_PARCEL_SELECT stores the APN without dashes. A query for the dashed form '332-100-04' returned no features. The undashed form '33210004' matched one feature. It is the same number as 332-100-04.",
+      "The source is the county's ArcGIS REST parcel layer, not the Assessor's own parcel page."
+    ]
+  },
+  "usage": {
+    "toolCalls": 4,
+    "elapsedMs": 10390
+  },
+  "producedAt": "2026-12-07T03:11:56.849Z"
+}

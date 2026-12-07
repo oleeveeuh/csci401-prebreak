@@ -1,0 +1,10 @@
+{
+  "ledgerVersion": 1,
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "counters": {
+    "requests": 124,
+    "reviewRequests": 11,
+    "launches": 28,
+    "launchesThatSent": 28
+  }
+}

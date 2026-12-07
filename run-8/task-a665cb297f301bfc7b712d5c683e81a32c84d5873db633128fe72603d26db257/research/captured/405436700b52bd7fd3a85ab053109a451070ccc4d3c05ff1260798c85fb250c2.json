@@ -1,0 +1,1 @@
+{"displayFieldName":"ZONING_CODE","fieldAliases":{"ZONING_CODE":"ZONING_CODE"},"fields":[{"name":"ZONING_CODE","type":"esriFieldTypeString","alias":"ZONING_CODE","length":5}],"features":[{"attributes":{"ZONING_CODE":"AE20"}}]}

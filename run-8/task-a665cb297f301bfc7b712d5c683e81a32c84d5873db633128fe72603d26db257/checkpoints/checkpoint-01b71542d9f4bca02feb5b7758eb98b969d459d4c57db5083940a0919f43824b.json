@@ -1,0 +1,54 @@
+{
+  "artifactRefs": [
+    {
+      "path": "research/packets/8fe06e5922d0f252ec800a8e3dfd1e45cd9397ac0be022e8177b6ab24ab0e438-2.json",
+      "sha256": "f278013b392105444a857163d3bb7befd137618a14f134e83ed784b788555c5d"
+    },
+    {
+      "path": "plan/lead-plan.json",
+      "sha256": "65e5ef71c24f4d2c5cdaf96b64f7a1b949e1e1847f6072ae40a49dc577a4664d"
+    }
+  ],
+  "budget": {
+    "limits": {
+      "maxDelegationDepth": 1,
+      "maxElapsedMs": 5400000,
+      "maxEstimatedCostUsd": 5,
+      "maxResearchRounds": 64,
+      "maxTokens": 4000000,
+      "maxToolCalls": 2000
+    },
+    "remaining": {
+      "maxElapsedMs": 5143924,
+      "maxEstimatedCostUsd": 2.998212,
+      "maxResearchRounds": 62,
+      "maxTokens": 3096626,
+      "maxToolCalls": 1916
+    },
+    "totals": {
+      "elapsedMs": 256076,
+      "estimatedCostUsd": 2.001788,
+      "inputTokens": 878994,
+      "outputTokens": 24380,
+      "researchRounds": 2,
+      "toolCalls": 84
+    }
+  },
+  "checkpointId": "checkpoint-e458a5ff2b639996353a992ad4ea739b0ab3f8f94ff23c4f1b3fa03e9e2af199",
+  "completedStages": [
+    "child-launch-accepted",
+    "child-result-received",
+    "child-result-validated",
+    "plan-published"
+  ],
+  "createdAt": "2026-12-07T03:09:52.119Z",
+  "failedStages": [],
+  "formatVersion": "checkpoint-1",
+  "note": "land_use.general_plan_designation: accepted a not-found packet",
+  "pendingStages": [],
+  "runId": "lead-2026-12-06",
+  "sequence": 47,
+  "stage": "child-result-validated",
+  "status": "resumable",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}

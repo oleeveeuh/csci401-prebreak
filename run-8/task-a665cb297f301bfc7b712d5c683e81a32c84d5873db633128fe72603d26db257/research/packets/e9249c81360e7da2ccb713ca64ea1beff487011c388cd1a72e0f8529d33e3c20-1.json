@@ -1,0 +1,66 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-6bba89ae443f5811370386a9",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:jurisdiction.controlling_entity:attempt-1",
+    "catalogRowId": "jurisdiction.controlling_entity",
+    "question": "Research the site-dossier field jurisdiction.controlling_entity.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:06:26.693Z"
+  },
+  "catalogRowId": "jurisdiction.controlling_entity",
+  "value": "Fresno County",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "Fresno County",
+      "supportingPassage": "Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies and land use planning. The county&#39;s planning services include the processing of land use applications, land division",
+      "supportingLocator": "document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6;line:27",
+      "sourceId": "docsrc-db7919317921bf6d",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-db7919317921bf6d",
+      "citation": "document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6",
+      "sizeBytes": 160787,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-db7919317921bf6d",
+      "passage": "Fresno County is committed to preserving agricultural and natural resources through its urban-center growth policies and land use planning. The county&#39;s planning services include the processing of land use applications, land division",
+      "locator": "document:captured-22df272a31bb22f4;sha256:22df272a31bb22f4a92725a87dd56e14bdcb940e3709756574cbe848be8521f6;line:27"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "The cited passage is the page's meta description. It shows that Fresno County processes land use applications for its unincorporated area. It does not name the four APNs.",
+      "I did not check whether any of the four parcels lies inside a city limit. The task notes say all four are unincorporated and that Fresno County is the permitting jurisdiction. The City of Sanger is the sphere-of-influence city, which matters only for annexation.",
+      "The parcel service reply I fetched (FC_PARCEL_SELECT) has no jurisdiction field. It was not used as evidence for this field."
+    ]
+  },
+  "usage": {
+    "toolCalls": 3,
+    "elapsedMs": 9864
+  },
+  "producedAt": "2026-12-07T03:06:26.693Z"
+}

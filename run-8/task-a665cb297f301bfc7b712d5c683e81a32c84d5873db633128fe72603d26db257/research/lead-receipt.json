@@ -1,0 +1,60 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "model": "claude-sonnet-5-5",
+  "authorization": {
+    "ceilingUsd": 5,
+    "maxRequests": 240,
+    "authorizedBy": "Jinyoung Yang",
+    "date": "2026-12-06"
+  },
+  "budgetLimits": {
+    "maxResearchRounds": 64,
+    "maxDelegationDepth": 1,
+    "maxTokens": 4000000,
+    "maxToolCalls": 2000,
+    "maxElapsedMs": 5400000,
+    "maxEstimatedCostUsd": 5
+  },
+  "launchLimits": {
+    "maxRequests": 7,
+    "maxToolCalls": 12,
+    "maxOutputTokens": 4096,
+    "maxTotalTokens": 210000,
+    "maxTotalCostUsd": 0.5,
+    "maxElapsedMs": 120000
+  },
+  "reviewHoldback": {
+    "requests": 22,
+    "costUsd": 1.6220160000000001
+  },
+  "spent": {
+    "launches": 28,
+    "launchesThatSent": 28,
+    "requests": 124,
+    "reviewRequests": 11,
+    "toolCalls": 91,
+    "inputTokens": 947471,
+    "outputTokens": 28389,
+    "estimatedCostUsd": 2.178832,
+    "elapsedMs": 303314,
+    "rounds": 2
+  },
+  "outcome": "finished",
+  "stopReason": "every step is done or dropped",
+  "steps": 29,
+  "rounds": 2,
+  "coverage": {
+    "pending": 0,
+    "assigned": 0,
+    "attempted": 0,
+    "completed": 21,
+    "remaining": 1
+  },
+  "finalVerificationReviewed": true,
+  "compilationLimitations": [
+    "standards.rear_setback: the packet's derived status is not compiled into the result"
+  ],
+  "researchResultPath": "output/research-result-05328ed98af87e5b6b1f172793ca120b96bf1eb77a3bc60a43a68fbc4b55d179.json",
+  "verificationPath": "verification/claim-4bea6fb229a9b5b6232f38aa6460de16209a98f542fe47db6e7066237ca807f3.json",
+  "finishedAt": "2026-12-07T03:10:40.658Z"
+}

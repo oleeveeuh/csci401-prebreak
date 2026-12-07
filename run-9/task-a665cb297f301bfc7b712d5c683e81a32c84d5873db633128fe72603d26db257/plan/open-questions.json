@@ -1,0 +1,55 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "questions": [
+    {
+      "questionId": "jurisdiction.controlling_entity:q1",
+      "question": "Which entity controls land use for the site: unincorporated Fresno County, or the City of Sanger?",
+      "blocker": "No fetched source states the controlling entity. The parcel layer has no jurisdiction field.",
+      "requestedDocuments": [
+        "Fresno County zoning or jurisdiction map-service layer result for the parcels",
+        "Fresno County Planning confirmation of jurisdiction",
+        "City of Sanger sphere-of-influence map"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "land_use.overlay_zones:q1",
+      "question": "Do any overlay districts, such as airport, floodplain, or Williamson Act, apply to the four parcels?",
+      "blocker": "The county zoning service shows no airzone, oil development zone or zoning-condition overlay at the anchor point. I did not check the other three parcels or other overlay types.",
+      "requestedDocuments": [
+        "Fresno County zoning verification letter or planning staff confirmation for the four APNs"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "standards.allowed_uses:q1",
+      "question": "Which uses does Section 816.1.G list, and which conditional uses does Section 816.2 list? Is Section 816 still current under the March 2026 zoning ordinance?",
+      "blocker": "The captured text of the first page ended at 816.1.G, and the other pages were not read.",
+      "requestedDocuments": [
+        "Fresno County Zoning Ordinance Section 816, page 2 onward",
+        "Fresno County 2026 March Zoning Ordinance, AE district table"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "parcel.county:q1",
+      "question": "Which county contains APN 332-100-04? The task input says Fresno County, but no fetched source states it.",
+      "blocker": "The parcel service has no county field, and I did not fetch the assessor or recorder page that would name the county.",
+      "requestedDocuments": [
+        "Fresno County Assessor parcel record for APN 332-100-04",
+        "Fresno County zoning or parcel map page that names the county"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "standards.min_lot_area:q1",
+      "question": "What is the acreage designation (the number after AE) in the zoning of APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23?",
+      "blocker": "I did not query the county zoning layer. Without it, the minimum lot area cannot be read from Section 816.",
+      "requestedDocuments": [
+        "Fresno County zoning map or zoning layer result for the four APNs",
+        "Zoning verification letter from Fresno County Public Works and Planning"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ]
+}

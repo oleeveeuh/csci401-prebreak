@@ -1,0 +1,100 @@
+{
+  "counts": {
+    "contradicted": 0,
+    "subjects": 1,
+    "unsupported": 0,
+    "unverifiable": 1,
+    "verified": 0
+  },
+  "extractionPath": "research/extractions/extraction-db2185bb2d6342141e73e43bdbb20bbe16324564d3d56806fd7e7ac0a4e404c5.json",
+  "formatVersion": "claim-verification-1",
+  "limitations": [
+    "No support reviewer was configured: no claim could be verified, only checked for retrieval, quotation, and form.",
+    "Derivation re-deriver pb033-density-rederiver pb033-v1: a value computed in code is verified when its rule, re-run from inputs confirmed in stored evidence, gives the same value. No reviewer judged it, and its inputs are only as sound as their own claims.",
+    "Source retrieval and authority validation outside the saved manifest belong to PB-039; claims citing such sources are unverifiable here."
+  ],
+  "ocrPath": null,
+  "recordVersion": 1,
+  "rederiver": {
+    "name": "pb033-density-rederiver",
+    "version": "pb033-v1"
+  },
+  "reviewer": null,
+  "stateSha256": "09883e42f7857db4645fa3e262b2e18fbf1a8b3db486decbc7c5f7c306423315",
+  "subjects": [
+    {
+      "candidates": [
+        {
+          "basis": "document-passage",
+          "checks": [
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#source",
+              "method": "source-consistency",
+              "note": "source docsrc-513736843e09c9ef is the manifest-confirmed document document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#verbatim",
+              "method": "passage-support",
+              "note": "the passage is a verbatim quote of document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6;line:1.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#value",
+              "method": "passage-support",
+              "note": "the proposed value is contained in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#typed",
+              "method": "catalog-rule",
+              "note": "typed text value appears in the cited passage.",
+              "passed": true
+            },
+            {
+              "checkId": "f1@packet-bfaf12e8993d514c21408420#review",
+              "method": "passage-support",
+              "note": "support review is not configured; containment alone never verifies a claim",
+              "passed": false
+            }
+          ],
+          "evidenceId": "evidence-b87f2739c2ae4cd94feb1e087bc58502bff5c3e2b6752f7b1ff3ec7721e6aac4",
+          "factId": "f1@packet-bfaf12e8993d514c21408420",
+          "locator": "document:captured-0cdca55c293012cd;sha256:0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6;line:1",
+          "lowConfidenceOcr": false,
+          "sourceId": "docsrc-513736843e09c9ef",
+          "verdict": "unverifiable"
+        }
+      ],
+      "checks": [
+        {
+          "checkId": "packet-bfaf12e8993d514c21408420#value-anchor",
+          "method": "catalog-rule",
+          "note": "the packet value restates proposed fact f1@packet-bfaf12e8993d514c21408420; its verdict follows their verification.",
+          "passed": true
+        }
+      ],
+      "conflicts": [],
+      "notes": [],
+      "packetIds": [
+        "packet-bfaf12e8993d514c21408420"
+      ],
+      "resolutionStatus": "evidenced",
+      "subjectId": "parcel.apn",
+      "verdict": "unverifiable"
+    }
+  ],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "typedValueMappings": [
+    {
+      "evidenceId": "evidence-b87f2739c2ae4cd94feb1e087bc58502bff5c3e2b6752f7b1ff3ec7721e6aac4",
+      "value": {
+        "kind": "text",
+        "value": "33210004"
+      }
+    }
+  ],
+  "unresolvedSourceIds": [],
+  "verificationId": "claim-verify-263fa25027ba9c73",
+  "verifiedOn": "2026-12-06"
+}

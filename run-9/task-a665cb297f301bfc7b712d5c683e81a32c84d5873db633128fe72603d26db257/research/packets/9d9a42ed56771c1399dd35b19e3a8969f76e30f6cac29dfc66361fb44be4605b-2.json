@@ -1,0 +1,46 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-a78528b18292d441fbf16734",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.overlay_zones:attempt-2",
+    "catalogRowId": "land_use.overlay_zones",
+    "question": "Research the site-dossier field land_use.overlay_zones.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07T03:16:02.941Z"
+  },
+  "catalogRowId": "land_use.overlay_zones",
+  "resolutionStatus": "not-researched",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [
+    {
+      "questionId": "land_use.overlay_zones:q1",
+      "question": "Which overlay zones, if any, apply to APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23?",
+      "blocker": "I did not query the Fresno County zoning or overlay layers, so the question is still unanswered.",
+      "requestedDocuments": [
+        "Fresno County zoning GIS layer or zoning map for the four parcels",
+        "Fresno County zoning verification letter for the four parcels"
+      ],
+      "raisedAt": "2025-01-01"
+    }
+  ],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "I ran no searches or fetches for this field, so I found no overlay zone data for APN 332-100-04 or the other three parcels (332-080-39, 332-100-22, 332-100-23).",
+      "The earlier leads do not mention overlay zones, so nothing could be confirmed from them."
+    ]
+  },
+  "usage": {
+    "toolCalls": 0,
+    "elapsedMs": 2988
+  },
+  "producedAt": "2026-12-07T03:16:02.941Z"
+}

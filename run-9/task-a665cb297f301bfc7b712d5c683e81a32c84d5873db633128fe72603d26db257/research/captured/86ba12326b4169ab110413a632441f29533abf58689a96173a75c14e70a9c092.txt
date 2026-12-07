@@ -1,0 +1,626 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+
+<!--[if IE 6]><html class="ie6" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if IE 7]><html class="lt-ie8 lt-ie9" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if IE 8]><html class="lt-ie9" xmlns="http://www.w3.org/1999/xhtml"><![endif]-->
+<!--[if gt IE 8]><!--><html xmlns="http://www.w3.org/1999/xhtml"><!--<![endif]-->
+<head>
+  <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=1" />
+  <meta name="referrer" content="origin" />
+  <meta name="HandheldFriendly" content="true" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer at DuckDuckGo</title>
+  <link title="DuckDuckGo (HTML)" type="application/opensearchdescription+xml" rel="search" href="//duckduckgo.com/opensearch_html_v2.xml" />
+  <link href="//duckduckgo.com/favicon.ico" rel="shortcut icon" />
+  <link rel="icon" href="//duckduckgo.com/favicon.ico" type="image/x-icon" />
+  <link id="icon60" rel="apple-touch-icon" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_60x60.png?v=2"/>
+  <link id="icon76" rel="apple-touch-icon" sizes="76x76" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_76x76.png?v=2"/>
+  <link id="icon120" rel="apple-touch-icon" sizes="120x120" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_120x120.png?v=2"/>
+  <link id="icon152" rel="apple-touch-icon" sizes="152x152" href="//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_152x152.png?v=2"/>
+  <link rel="image_src" href="//duckduckgo.com/assets/icons/meta/DDG-icon_256x256.png">
+  <link rel="stylesheet" media="handheld, all" href="//duckduckgo.com/dist/h.40db1dfa329743dc7d0b.css" type="text/css"/>
+</head>
+
+<body class="body--html">
+  <a name="top" id="top"></a>
+
+  <form action="/html/" method="post">
+    <input type="text" name="state_hidden" id="state_hidden" />
+  </form>
+
+  <div>
+    <div class="site-wrapper-border"></div>
+
+    <div id="header" class="header cw header--html">
+      <a title="DuckDuckGo" href="/html/" class="header__logo-wrap"></a>
+
+      <form name="x" class="header__form" action="/html/" method="post">
+        <div class="search search--header">
+          <input name="q" autocomplete="off" class="search__input" id="search_form_input_homepage" type="text" value="Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer" />
+          <input name="b" id="search_button_homepage" class="search__button search__button--html" value="" title="Search" alt="Search" type="submit" />
+        </div>
+
+        
+        
+        
+        
+
+        <div class="frm__select">
+          <select name="kl">
+            
+              <option value="" >All Regions</option>
+            
+              <option value="ar-es" >Argentina</option>
+            
+              <option value="au-en" >Australia</option>
+            
+              <option value="at-de" >Austria</option>
+            
+              <option value="be-fr" >Belgium (fr)</option>
+            
+              <option value="be-nl" >Belgium (nl)</option>
+            
+              <option value="br-pt" >Brazil</option>
+            
+              <option value="bg-bg" >Bulgaria</option>
+            
+              <option value="ca-en" >Canada (en)</option>
+            
+              <option value="ca-fr" >Canada (fr)</option>
+            
+              <option value="ct-ca" >Catalonia</option>
+            
+              <option value="cl-es" >Chile</option>
+            
+              <option value="cn-zh" >China</option>
+            
+              <option value="co-es" >Colombia</option>
+            
+              <option value="hr-hr" >Croatia</option>
+            
+              <option value="cz-cs" >Czech Republic</option>
+            
+              <option value="dk-da" >Denmark</option>
+            
+              <option value="ee-et" >Estonia</option>
+            
+              <option value="fi-fi" >Finland</option>
+            
+              <option value="fr-fr" >France</option>
+            
+              <option value="de-de" >Germany</option>
+            
+              <option value="gr-el" >Greece</option>
+            
+              <option value="hk-tzh" >Hong Kong</option>
+            
+              <option value="hu-hu" >Hungary</option>
+            
+              <option value="is-is" >Iceland</option>
+            
+              <option value="in-en" >India (en)</option>
+            
+              <option value="id-en" >Indonesia (en)</option>
+            
+              <option value="ie-en" >Ireland</option>
+            
+              <option value="il-en" >Israel (en)</option>
+            
+              <option value="it-it" >Italy</option>
+            
+              <option value="jp-jp" >Japan</option>
+            
+              <option value="kr-kr" >Korea</option>
+            
+              <option value="lv-lv" >Latvia</option>
+            
+              <option value="lt-lt" >Lithuania</option>
+            
+              <option value="my-en" >Malaysia (en)</option>
+            
+              <option value="mx-es" >Mexico</option>
+            
+              <option value="nl-nl" >Netherlands</option>
+            
+              <option value="nz-en" >New Zealand</option>
+            
+              <option value="no-no" >Norway</option>
+            
+              <option value="pk-en" >Pakistan (en)</option>
+            
+              <option value="pe-es" >Peru</option>
+            
+              <option value="ph-en" >Philippines (en)</option>
+            
+              <option value="pl-pl" >Poland</option>
+            
+              <option value="pt-pt" >Portugal</option>
+            
+              <option value="ro-ro" >Romania</option>
+            
+              <option value="ru-ru" >Russia</option>
+            
+              <option value="xa-ar" >Saudi Arabia</option>
+            
+              <option value="sg-en" >Singapore</option>
+            
+              <option value="sk-sk" >Slovakia</option>
+            
+              <option value="sl-sl" >Slovenia</option>
+            
+              <option value="za-en" >South Africa</option>
+            
+              <option value="es-ca" >Spain (ca)</option>
+            
+              <option value="es-es" >Spain (es)</option>
+            
+              <option value="se-sv" >Sweden</option>
+            
+              <option value="ch-de" >Switzerland (de)</option>
+            
+              <option value="ch-fr" >Switzerland (fr)</option>
+            
+              <option value="tw-tzh" >Taiwan</option>
+            
+              <option value="th-en" >Thailand (en)</option>
+            
+              <option value="tr-tr" >Turkey</option>
+            
+              <option value="us-en" >US (English)</option>
+            
+              <option value="us-es" >US (Spanish)</option>
+            
+              <option value="ua-uk" >Ukraine</option>
+            
+              <option value="uk-en" >United Kingdom</option>
+            
+              <option value="vn-en" >Vietnam (en)</option>
+            
+          </select>
+        </div>
+
+        <div class="frm__select frm__select--last">
+          <select class="" name="df">
+            
+              <option value="" selected>Any Time</option>
+            
+              <option value="d" >Past Day</option>
+            
+              <option value="w" >Past Week</option>
+            
+              <option value="m" >Past Month</option>
+            
+              <option value="y" >Past Year</option>
+            
+          </select>
+        </div>
+      </form>
+    </div>
+
+    
+
+    
+      <!-- Web results are present -->
+      <div>
+        <div class="serp__results">
+          <div id="links" class="results">
+            
+
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b">Mapping Division - County of Fresno</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b">
+                            www.fresnocountyca.gov/Departments/Assessor/Mapping
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b">The Assessor is responsible for the creation and maintenance of all mapping and drafting activities for the Assessor&#x27;s Office and creation of new assessor <b>parcels</b> from final subdivisions, <b>parcel</b> maps, lot line adjustments, record of survey, deeds and other documents.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">FC_PARCEL_SELECT (MapServer) - gisprod10.co.fresno.ca.us</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">
+                            gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3">FC_PARCEL_SELECT (<b>MapServer</b>) View In: <b>ArcGIS</b> JavaScript <b>ArcGIS</b> Online map viewer <b>ArcGIS</b> Earth ArcMap <b>ArcGIS</b> Pro View Footprint In: <b>ArcGIS</b> Online map viewer <b>Service</b> Description: Map Name: Map Legend All Layers and Tables Dynamic Legend Dynamic All Layers Layers: FC_PARCEL_SELECT (0) Description: <b>Service</b> Item Id: b7e16862d81549f8917efac4a55dd6ad ...</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e">Parcel Maps - County of Fresno</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e">
+                            www.fresnocountyca.gov/Departments/Assessor/Parcel-Maps
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e">Download images of Assessor&#x27;s <b>parcel</b> maps. Images will download to your device. These maps are for assessment purposes only. How to find the Book and Page First three digits of the <b>APN</b> are the Book, next two are the Page As an example, <b>APN</b> 007-030-08T can be found in Book 007, Page 03. Read the Understanding <b>Parcel</b> Numbers (PDF, 2MB) document for more detail. Index Maps Countywide Index with ...</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2F&amp;rut=c40516e89415fd28effe1fd59f8a0ce9929fce791d929a692ddfe4bfffc802bb">County of Fresno Data Sharing</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2F&amp;rut=c40516e89415fd28effe1fd59f8a0ce9929fce791d929a692ddfe4bfffc802bb">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/datasharing-cofgisonline.hub.arcgis.com.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2F&amp;rut=c40516e89415fd28effe1fd59f8a0ce9929fce791d929a692ddfe4bfffc802bb">
+                            datasharing-cofgisonline.hub.arcgis.com
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2F&amp;rut=c40516e89415fd28effe1fd59f8a0ce9929fce791d929a692ddfe4bfffc802bb">Discover free public data, tools, and resources from the <b>County</b> of <b>Fresno</b>.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a">Fresno County, CA parcel GIS REST API: address &amp; APN fields</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/urbankitstudio.com.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a">
+                            urbankitstudio.com/parcel-atlas/california/fresno-county
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a"><b>Fresno</b> <b>County</b>, California <b>parcel</b> layer on <b>ArcGIS</b> <b>REST</b>: 1 endpoint, address and <b>APN</b> fields, sample query. Or search <b>Fresno</b> <b>County</b> <b>parcels</b> in your browser.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FPublic%2DWorks%2Dand%2DPlanning%2Fdivisions%2Dof%2Dpublic%2Dworks%2Dand%2Dplanning%2Fcds&amp;rut=2e82f552c9542d8aa93964d240f5ab8a7e12445939b23c7689542b518c97cead">Computer Data Systems (CDS) - County of Fresno</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FPublic%2DWorks%2Dand%2DPlanning%2Fdivisions%2Dof%2Dpublic%2Dworks%2Dand%2Dplanning%2Fcds&amp;rut=2e82f552c9542d8aa93964d240f5ab8a7e12445939b23c7689542b518c97cead">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FPublic%2DWorks%2Dand%2DPlanning%2Fdivisions%2Dof%2Dpublic%2Dworks%2Dand%2Dplanning%2Fcds&amp;rut=2e82f552c9542d8aa93964d240f5ab8a7e12445939b23c7689542b518c97cead">
+                            www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/cds
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FPublic%2DWorks%2Dand%2DPlanning%2Fdivisions%2Dof%2Dpublic%2Dworks%2Dand%2Dplanning%2Fcds&amp;rut=2e82f552c9542d8aa93964d240f5ab8a7e12445939b23c7689542b518c97cead">Computer Data Systems Maps and GIS Information The <b>County</b> of <b>Fresno</b> makes Geographic Information System or GIS data available to the public in the form of maps, reports, and charts. The type of data available includes <b>parcel</b> numbers, street addresses, zoning of <b>parcels</b>, and flood zones. Additional types of information are also available on request. Through this <b>service</b>, you will be able to ...</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Frdp.scag.ca.gov%2Fparcel%2Dlocator%2F&amp;rut=f8edf3f462a757c28dc36ba86ac7a63df36518c42f8f4af31ea41418b3f3ae12">Parcel Locator - California</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Frdp.scag.ca.gov%2Fparcel%2Dlocator%2F&amp;rut=f8edf3f462a757c28dc36ba86ac7a63df36518c42f8f4af31ea41418b3f3ae12">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/rdp.scag.ca.gov.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Frdp.scag.ca.gov%2Fparcel%2Dlocator%2F&amp;rut=f8edf3f462a757c28dc36ba86ac7a63df36518c42f8f4af31ea41418b3f3ae12">
+                            rdp.scag.ca.gov/parcel-locator/
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Frdp.scag.ca.gov%2Fparcel%2Dlocator%2F&amp;rut=f8edf3f462a757c28dc36ba86ac7a63df36518c42f8f4af31ea41418b3f3ae12"><b>Parcel</b> Locator is a web-mapping tool developed by SCAG to help local jurisdictions, residents, and other stakeholders find and explore information about individual <b>parcels</b>.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2Fpages%2Four%2Ddata&amp;rut=f3c61aac17fe564d95d0e6fa197403626195cc109e3aec790f0e509e84e3fa45">County of Fresno Open Data Downloads</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2Fpages%2Four%2Ddata&amp;rut=f3c61aac17fe564d95d0e6fa197403626195cc109e3aec790f0e509e84e3fa45">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/datasharing-cofgisonline.hub.arcgis.com.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2Fpages%2Four%2Ddata&amp;rut=f3c61aac17fe564d95d0e6fa197403626195cc109e3aec790f0e509e84e3fa45">
+                            datasharing-cofgisonline.hub.arcgis.com/pages/our-data
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fdatasharing%2Dcofgisonline.hub.arcgis.com%2Fpages%2Four%2Ddata&amp;rut=f3c61aac17fe564d95d0e6fa197403626195cc109e3aec790f0e509e84e3fa45">Here you will find datasets available publicly from our various <b>county</b> departments.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fhome%2Fitem.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=766f84b28a03a3b6d20d72bbf56121f9cd92c765fc9849d4a044841392e49f38">Fresno County Surveyor&#x27;s Office - GIS - Overview</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fhome%2Fitem.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=766f84b28a03a3b6d20d72bbf56121f9cd92c765fc9849d4a044841392e49f38">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisportal.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fhome%2Fitem.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=766f84b28a03a3b6d20d72bbf56121f9cd92c765fc9849d4a044841392e49f38">
+                            gisportal.co.fresno.ca.us/portal/home/item.html?id=c065c87a83a7486bbf1bf7088c4c6742
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fhome%2Fitem.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=766f84b28a03a3b6d20d72bbf56121f9cd92c765fc9849d4a044841392e49f38">The <b>Fresno</b> <b>County</b> Surveyor&#x27;s office provides this information for you use. If you have any suggestions that will provide a better experience please let us know. This map gives you access to corner records, records of survey, plat maps, tract maps, tie files, gentry monuments and others. We are always looking for better ways to provide you with the information that is most important for you.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+              
+                <div class="result results_links results_links_deep web-result ">
+                  <div class="links_main links_deep result__body"> <!-- This is the visible part -->
+                    
+                      <h2 class="result__title">
+                        <a rel="nofollow" class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=89c8ea675a63ce4ddde34c2ee7ccfa7c8fd743d661b0b35d52cd687929050637">Fresno County Surveyor&#x27;s Office</a>
+                      </h2>
+
+                    
+
+                    
+                      <div class="result__extras">
+                        <div class="result__extras__url">
+                          <span class="result__icon">
+                            <a rel="nofollow" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=89c8ea675a63ce4ddde34c2ee7ccfa7c8fd743d661b0b35d52cd687929050637">
+                              <img class="result__icon__img" width="16" height="16" alt="" src="//external-content.duckduckgo.com/ip3/gisportal.co.fresno.ca.us.ico" name="i15" />
+                            </a>
+                          </span>
+                          <a class="result__url" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=89c8ea675a63ce4ddde34c2ee7ccfa7c8fd743d661b0b35d52cd687929050637">
+                            gisportal.co.fresno.ca.us/portal/apps/webappviewer/index.html?id=c065c87a83a7486bbf1bf7088c4c6742
+                          </a>
+                          
+                        </div>
+                      </div>
+                    
+
+                    
+                      
+                        <a class="result__snippet" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisportal.co.fresno.ca.us%2Fportal%2Fapps%2Fwebappviewer%2Findex.html%3Fid%3Dc065c87a83a7486bbf1bf7088c4c6742&amp;rut=89c8ea675a63ce4ddde34c2ee7ccfa7c8fd743d661b0b35d52cd687929050637">Explore <b>Fresno</b> <b>County</b> with the <b>ArcGIS</b> Web Application for geographic data and mapping tools.</a>
+                      
+                    
+
+                    <div class="clear"></div>
+                  </div>
+                </div>
+              
+            
+
+            
+              
+              
+                <div class="nav-link">
+                  <form action="/html/" method="post">
+                    <input type="submit" class='btn btn--alt' value="Next" />
+                    <input type="hidden" name="q" value="Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer" />
+                    <input type="hidden" name="s" value="10" />
+                    <input type="hidden" name="nextParams" value="" />
+                    <input type="hidden" name="v" value="l" />
+                    <input type="hidden" name="o" value="json" />
+                    <input type="hidden" name="dc" value="11" />
+                    <input type="hidden" name="api" value="d.js" />
+                    <input type="hidden" name="vqd" value="4-192889353398909817197235731758916673868" />
+
+                    
+                    
+                    
+                      <input name="kl" value="wt-wt" type="hidden" />
+                    
+                    
+                    
+                    
+                  </form>
+                </div>
+              
+            
+
+            <div class="feedback-btn">
+              <a rel="nofollow" href="//duckduckgo.com/feedback.html" target="_new">Feedback</a>
+            </div>
+            <div class="clear"></div>
+          </div>
+        </div>
+      </div> <!-- links wrapper //-->
+    
+  </div>
+
+  <div id="bottom_spacing2"></div>
+
+  
+    <img src="//duckduckgo.com/t/sl_h"/>
+  
+</body>
+</html>

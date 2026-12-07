@@ -1,0 +1,65 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-33f1b59ae3035b05712a5250",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:land_use.base_zoning_name:attempt-1",
+    "catalogRowId": "land_use.base_zoning_name",
+    "question": "Research the site-dossier field land_use.base_zoning_name.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:13:21.570Z"
+  },
+  "catalogRowId": "land_use.base_zoning_name",
+  "value": "Exclusive Agricultural",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "Exclusive Agricultural",
+      "supportingPassage": "\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+      "supportingLocator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1",
+      "sourceId": "docsrc-f307015a8663a46e",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-f307015a8663a46e",
+      "citation": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba",
+      "sizeBytes": 1167,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-f307015a8663a46e",
+      "passage": "\"ZONING_DESCRIPTION\":\"Exclusive Agricultural\"",
+      "locator": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Zoning was queried at one point near the anchor parcel 332-100-04 (zone code AE20). The other three parcels (332-080-39, 332-100-22, 332-100-23) were not checked individually.",
+      "The value is the county's ZONING_DESCRIPTION attribute. I did not check it against the ordinance text."
+    ]
+  },
+  "usage": {
+    "toolCalls": 1,
+    "elapsedMs": 4770
+  },
+  "producedAt": "2026-12-07T03:13:21.570Z"
+}

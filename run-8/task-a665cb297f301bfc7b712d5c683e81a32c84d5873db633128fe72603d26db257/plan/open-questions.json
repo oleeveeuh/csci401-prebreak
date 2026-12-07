@@ -1,0 +1,63 @@
+{
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee",
+  "questions": [
+    {
+      "questionId": "parcel.boundary:q1",
+      "question": "What is the boundary description (legal description) or geometry reference for each of the four parcels?",
+      "blocker": "The attribute query returned no legal-description field, and no source text states a boundary description.",
+      "requestedDocuments": [
+        "Recorded grant deed or title report with the legal description for each APN",
+        "Fresno County assessor parcel map pages for book 332"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "jurisdiction.sphere_or_annexation:q1",
+      "question": "Is APN 332-100-04, or any of the other three parcels, inside the City of Sanger sphere of influence? Has any of them been annexed?",
+      "blocker": "No SOI boundary layer or LAFCo document was retrieved.",
+      "requestedDocuments": [
+        "Fresno LAFCo sphere-of-influence map or GIS layer for the City of Sanger",
+        "City of Sanger General Plan SOI exhibit"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "land_use.overlay_zones:q1",
+      "question": "Do any overlay districts apply to the four parcels? For example, airport, specific plan, or Williamson Act contract overlays.",
+      "blocker": "The county zoning GIS layers returned no overlay at the point I tested. I did not check the other parcels or overlay types outside the service.",
+      "requestedDocuments": [
+        "Fresno County zoning verification letter or Planning and Land Use parcel zoning report for the four APNs"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "standards.max_density:q1",
+      "question": "What is the maximum residential density for the AE-zoned site? The zone's acreage designation and any general plan density limit are not confirmed.",
+      "blocker": "Section 816 gives no dwelling-units-per-acre figure, and the parcels' acreage designation was not checked.",
+      "requestedDocuments": [
+        "Fresno County zoning map showing the AE acreage designation for APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23",
+        "Fresno County General Plan agricultural land use density policies"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "parcel.county:q1",
+      "question": "Which county contains APN 332-100-04? The task input says Fresno County, but no fetched source states it.",
+      "blocker": "The parcel service has no county attribute.",
+      "requestedDocuments": [
+        "Fresno County Assessor parcel record or a county-boundary layer query for the parcel point"
+      ],
+      "raisedAt": "2026-12-07"
+    },
+    {
+      "questionId": "land_use.general_plan_designation:q1",
+      "question": "What is the Fresno County General Plan land use designation for APNs 332-080-39, 332-100-04, 332-100-22 and 332-100-23?",
+      "blocker": "The county GIS layer 'General Plan - Land Use Designations' (Planning MapServer layer 21) returns no feature for the parcel. No other authoritative source was found within the research budget.",
+      "requestedDocuments": [
+        "Fresno County General Plan Land Use Diagram or map covering this site",
+        "Written zoning/general plan consistency confirmation from the Fresno County Department of Public Works and Planning"
+      ],
+      "raisedAt": "2026-12-07"
+    }
+  ]
+}

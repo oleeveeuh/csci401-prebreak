@@ -1,0 +1,3261 @@
+{
+  "captured": [
+    {
+      "attempted": true,
+      "baseline": {
+        "displayName": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN+LIKE+%27332%25100%25%27&outFields=*&returnGeometry=false&resultRecordCount=1&f=json",
+        "documentId": "captured-0545cb25016630db",
+        "format": "json",
+        "normalizedPath": "research/captured/0545cb25016630db874552f8ce2d15d01332ca4935f1d461f441f0c804bb0950.json",
+        "originalPath": "research/captured/0545cb25016630db874552f8ce2d15d01332ca4935f1d461f441f0c804bb0950.json",
+        "reason": null,
+        "sha256": "0545cb25016630db874552f8ce2d15d01332ca4935f1d461f441f0c804bb0950",
+        "sizeBytes": 6675,
+        "status": "available"
+      },
+      "method": {
+        "adapterVersion": 1,
+        "name": "utf8-lines",
+        "version": "1"
+      },
+      "observedSha256": "0545cb25016630db874552f8ce2d15d01332ca4935f1d461f441f0c804bb0950",
+      "pages": [],
+      "reason": null,
+      "segments": [
+        {
+          "id": "segment-abc3ea27895ff865ebeb7e05f3433d2aaa813d63c86879eeb90207335b783d50",
+          "line": 1,
+          "text": "{\"displayFieldName\":\"NAME1\",\"fieldAliases\":{\"OBJECTID\":\"OBJECTID\",\"APN\":\"APN\",\"NAME1\":\"NAME1\",\"NAME2\":\"NAME2\",\"ADDRESS1\":\"ADDRESS1\",\"ADDRESS2\":\"ADDRESS2\",\"ADDRESS3\":\"ADDRESS3\",\"ADDRESS4\":\"ADDRESS4\",\"SOURCE_LAYER\":\"SOURCE_LAYER\",\"ASSESS_IMP_VAL\":\"ASSESS_IMP_VAL\",\"ASSESS_LAND_VAL\":\"ASSESS_LAND_VAL\",\"HOMEOWNER_EXEMP\":\"HOMEOWNER_EXEMP\",\"LOT_AREA\":\"LOT_AREA\",\"PERS_PROP_VAL\":\"PERS_PROP_VAL\",\"TAX_AREA_CODE\":\"TAX_AREA_CODE\",\"TOTAL_ASSESSED_VALUE\":\"TOTAL_ASSESSED_VALUE\",\"WORD_DESCRIPTION\":\"WORD_DESCRIPTION\",\"RECORDING_DATE\":\"RECORDING_DATE\",\"INSTRUMENT_NUMBER\":\"INSTRUMENT_NUMBER\",\"CONTRACT_NUMBER\":\"CONTRACT_NUMBER\",\"CONTRACT_YEAR\":\"CONTRACT_YEAR\",\"NON_RENEWAL_YEAR\":\"NON_RENEWAL_YEAR\",\"USE_HIGH_BEST\":\"USE_HIGH_BEST\",\"USE_PRIMARY\":\"USE_PRIMARY\",\"USE_SECONDARY\":\"USE_SECONDARY\",\"ADDRESS_FRACTION\":\"ADDRESS_FRACTION\",\"ADDRESS_NUMBER\":\"ADDRESS_NUMBER\",\"ADDRESS_UNIT\":\"ADDRESS_UNIT\",\"STREET_DIRECTION\":\"STREET_DIRECTION\",\"STREET_NAME\":\"STREET_NAME\",\"STREET_POST_DIRECTION\":\"STREET_POST_DIRECTION\",\"STREET_TYPE\":\"STREET_TYPE\",\"ADDRESS_STATUS\":\"ADDRESS_STATUS\",\"STREET_NO_NAME\":\"STREET_NO_NAME\",\"SITEADDRESS1\":\"SITEADDRESS1\",\"SITEADDRESS2\":\"SITEADDRESS2\",\"CREATEDBY\":\"CREATEDBY\",\"CREATEDDATE\":\"CREATEDDATE\",\"MODIFIEDBY\":\"MODIFIEDBY\",\"MODIFIEDDATE\":\"MODIFIEDDATE\",\"SHAPE.STArea()\":\"SHAPE.STArea()\",\"SHAPE.STLength()\":\"SHAPE.STLength()\",\"GlobalID\":\"GlobalID\",\"LATITUDE\":\"LATITUDE\",\"LONGITUDE\":\"LONGITUDE\",\"CONTRACT_TYPE\":\"CONTRACT_TYPE\",\"CONTRACT_ACRES\":\"CONTRACT_ACRES\"},\"fields\":[{\"name\":\"OBJECTID\",\"type\":\"esriFieldTypeOID\",\"alias\":\"OBJECTID\"},{\"name\":\"APN\",\"type\":\"esriFieldTypeString\",\"alias\":\"APN\",\"length\":10},{\"name\":\"NAME1\",\"type\":\"esriFieldTypeString\",\"alias\":\"NAME1\",\"length\":40},{\"name\":\"NAME2\",\"type\":\"esriFieldTypeString\",\"alias\":\"NAME2\",\"length\":40},{\"name\":\"ADDRESS1\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS1\",\"length\":25},{\"name\":\"ADDRESS2\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS2\",\"length\":25},{\"name\":\"ADDRESS3\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS3\",\"length\":25},{\"name\":\"ADDRESS4\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS4\",\"length\":25},{\"name\":\"SOURCE_LAYER\",\"type\":\"esriFieldTypeString\",\"alias\":\"SOURCE_LAYER\",\"length\":50},{\"name\":\"ASSESS_IMP_VAL\",\"type\":\"esriFieldTypeInteger\",\"alias\":\"ASSESS_IMP_VAL\"},{\"name\":\"ASSESS_LAND_VAL\",\"type\":\"esriFieldTypeInteger\",\"alias\":\"ASSESS_LAND_VAL\"},{\"name\":\"HOMEOWNER_EXEMP\",\"type\":\"esriFieldTypeInteger\",\"alias\":\"HOMEOWNER_EXEMP\"},{\"name\":\"LOT_AREA\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"LOT_AREA\"},{\"name\":\"PERS_PROP_VAL\",\"type\":\"esriFieldTypeInteger\",\"alias\":\"PERS_PROP_VAL\"},{\"name\":\"TAX_AREA_CODE\",\"type\":\"esriFieldTypeString\",\"alias\":\"TAX_AREA_CODE\",\"length\":6},{\"name\":\"TOTAL_ASSESSED_VALUE\",\"type\":\"esriFieldTypeInteger\",\"alias\":\"TOTAL_ASSESSED_VALUE\"},{\"name\":\"WORD_DESCRIPTION\",\"type\":\"esriFieldTypeString\",\"alias\":\"WORD_DESCRIPTION\",\"length\":50},{\"name\":\"RECORDING_DATE\",\"type\":\"esriFieldTypeDate\",\"alias\":\"RECORDING_DATE\",\"length\":8},{\"name\":\"INSTRUMENT_NUMBER\",\"type\":\"esriFieldTypeString\",\"alias\":\"INSTRUMENT_NUMBER\",\"length\":6},{\"name\":\"CONTRACT_NUMBER\",\"type\":\"esriFieldTypeString\",\"alias\":\"CONTRACT_NUMBER\",\"length\":20},{\"name\":\"CONTRACT_YEAR\",\"type\":\"esriFieldTypeString\",\"alias\":\"CONTRACT_YEAR\",\"length\":17},{\"name\":\"NON_RENEWAL_YEAR\",\"type\":\"esriFieldTypeString\",\"alias\":\"NON_RENEWAL_YEAR\",\"length\":22},{\"name\":\"USE_HIGH_BEST\",\"type\":\"esriFieldTypeString\",\"alias\":\"USE_HIGH_BEST\",\"length\":1},{\"name\":\"USE_PRIMARY\",\"type\":\"esriFieldTypeString\",\"alias\":\"USE_PRIMARY\",\"length\":3},{\"name\":\"USE_SECONDARY\",\"type\":\"esriFieldTypeString\",\"alias\":\"USE_SECONDARY\",\"length\":3},{\"name\":\"ADDRESS_FRACTION\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS_FRACTION\",\"length\":5},{\"name\":\"ADDRESS_NUMBER\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"ADDRESS_NUMBER\"},{\"name\":\"ADDRESS_UNIT\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS_UNIT\",\"length\":8},{\"name\":\"STREET_DIRECTION\",\"type\":\"esriFieldTypeString\",\"alias\":\"STREET_DIRECTION\",\"length\":3},{\"name\":\"STREET_NAME\",\"type\":\"esriFieldTypeString\",\"alias\":\"STREET_NAME\",\"length\":50},{\"name\":\"STREET_POST_DIRECTION\",\"type\":\"esriFieldTypeString\",\"alias\":\"STREET_POST_DIRECTION\",\"length\":3},{\"name\":\"STREET_TYPE\",\"type\":\"esriFieldTypeString\",\"alias\":\"STREET_TYPE\",\"length\":4},{\"name\":\"ADDRESS_STATUS\",\"type\":\"esriFieldTypeString\",\"alias\":\"ADDRESS_STATUS\",\"length\":25},{\"name\":\"STREET_NO_NAME\",\"type\":\"esriFieldTypeString\",\"alias\":\"STREET_NO_NAME\",\"length\":152},{\"name\":\"SITEADDRESS1\",\"type\":\"esriFieldTypeString\",\"alias\":\"SITEADDRESS1\",\"length\":831},{\"name\":\"SITEADDRESS2\",\"type\":\"esriFieldTypeString\",\"alias\":\"SITEADDRESS2\",\"length\":590},{\"name\":\"CREATEDBY\",\"type\":\"esriFieldTypeString\",\"alias\":\"CREATEDBY\",\"length\":255},{\"name\":\"CREATEDDATE\",\"type\":\"esriFieldTypeDate\",\"alias\":\"CREATEDDATE\",\"length\":8},{\"name\":\"MODIFIEDBY\",\"type\":\"esriFieldTypeString\",\"alias\":\"MODIFIEDBY\",\"length\":255},{\"name\":\"MODIFIEDDATE\",\"type\":\"esriFieldTypeDate\",\"alias\":\"MODIFIEDDATE\",\"length\":8},{\"name\":\"SHAPE.STArea()\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"SHAPE.STArea()\"},{\"name\":\"SHAPE.STLength()\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"SHAPE.STLength()\"},{\"name\":\"GlobalID\",\"type\":\"esriFieldTypeGlobalID\",\"alias\":\"GlobalID\",\"length\":38},{\"name\":\"LATITUDE\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"LATITUDE\"},{\"name\":\"LONGITUDE\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"LONGITUDE\"},{\"name\":\"CONTRACT_TYPE\",\"type\":\"esriFieldTypeString\",\"alias\":\"CONTRACT_TYPE\",\"length\":40},{\"name\":\"CONTRACT_ACRES\",\"type\":\"esriFieldTypeDouble\",\"alias\":\"CONTRACT_ACRES\"}],\"features\":[{\"attributes\":{\"OBJECTID\":106379,\"APN\":\"33210002\",\"NAME1\":\"CHOOLJIAN GERALD & TAMMY TRUSTEES\",\"NAME2\":\"\",\"ADDRESS1\":\"302 N MAINE\",\"ADDRESS2\":\"FRESNO CA 93737\",\"ADDRESS3\":null,\"ADDRESS4\":null,\"SOURCE_LAYER\":\"PARCELS\",\"ASSESS_IMP_VAL\":122349,\"ASSESS_LAND_VAL\":251207,\"HOMEOWNER_EXEMP\":0,\"LOT_AREA\":20.0,\"PERS_PROP_VAL\":0,\"TAX_AREA_CODE\":\"071000\",\"TOTAL_ASSESSED_VALUE\":373556,\"WORD_DESCRIPTION\":\"20 AC IN NW1/4 OF SW1/4 SEC 28 T14R22\",\"RECORDING_DATE\":1363651200000,\"INSTRUMENT_NUMBER\":\"40487\",\"CONTRACT_NUMBER\":null,\"CONTRACT_YEAR\":null,\"NON_RENEWAL_YEAR\":null,\"USE_HIGH_BEST\":\"A\",\"USE_PRIMARY\":\"VIR\",\"USE_SECONDARY\":\"000\",\"ADDRESS_FRACTION\":null,\"ADDRESS_NUMBER\":null,\"ADDRESS_UNIT\":null,\"STREET_DIRECTION\":null,\"STREET_NAME\":null,\"STREET_POST_DIRECTION\":null,\"STREET_TYPE\":null,\"ADDRESS_STATUS\":null,\"STREET_NO_NAME\":null,\"SITEADDRESS1\":\"\",\"SITEADDRESS2\":\"\",\"CREATEDBY\":\"SQLLOAD\",\"CREATEDDATE\":1796331644000,\"MODIFIEDBY\":\"SQLLOAD\",\"MODIFIEDDATE\":1796331644000,\"SHAPE.STArea()\":892195.29504066496,\"SHAPE.STLength()\":3982.8558483317006,\"GlobalID\":\"{222EDC04-580C-4C48-A2D9-989A3E3C08C4}\",\"LATITUDE\":36.68308061,\"LONGITUDE\":-119.59008908,\"CONTRACT_TYPE\":null,\"CONTRACT_ACRES\":null}}],\"exceededTransferLimit\":true}"
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "attempted": true,
+      "baseline": {
+        "displayName": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN+IN+%28%2733210004%27%2C%2733208039%27%2C%2733210022%27%2C%2733210023%27%29&outFields=APN&returnGeometry=false&f=json",
+        "documentId": "captured-0cdca55c293012cd",
+        "format": "json",
+        "normalizedPath": "research/captured/0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6.json",
+        "originalPath": "research/captured/0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6.json",
+        "reason": null,
+        "sha256": "0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6",
+        "sizeBytes": 287,
+        "status": "available"
+      },
+      "method": {
+        "adapterVersion": 1,
+        "name": "utf8-lines",
+        "version": "1"
+      },
+      "observedSha256": "0cdca55c293012cd3d94cdca8bfa07a3be6111d769091c3bf8fcb9a7c64141c6",
+      "pages": [],
+      "reason": null,
+      "segments": [
+        {
+          "id": "segment-e0da683ddea1aa7c918ed5456503d96fb8445e5ad9ebd2ac2722be69dd21c404",
+          "line": 1,
+          "text": "{\"displayFieldName\":\"NAME1\",\"fieldAliases\":{\"APN\":\"APN\"},\"fields\":[{\"name\":\"APN\",\"type\":\"esriFieldTypeString\",\"alias\":\"APN\",\"length\":10}],\"features\":[{\"attributes\":{\"APN\":\"33208039\"}},{\"attributes\":{\"APN\":\"33210004\"}},{\"attributes\":{\"APN\":\"33210022\"}},{\"attributes\":{\"APN\":\"33210023\"}}]}"
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "attempted": true,
+      "baseline": {
+        "displayName": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer?f=json",
+        "documentId": "captured-0e1b4ad837224554",
+        "format": "json",
+        "normalizedPath": "research/captured/0e1b4ad837224554229fd5bcf56b7a3088f2b599206973cc129e7487d5b7fd60.json",
+        "originalPath": "research/captured/0e1b4ad837224554229fd5bcf56b7a3088f2b599206973cc129e7487d5b7fd60.json",
+        "reason": null,
+        "sha256": "0e1b4ad837224554229fd5bcf56b7a3088f2b599206973cc129e7487d5b7fd60",
+        "sizeBytes": 2501,
+        "status": "available"
+      },
+      "method": {
+        "adapterVersion": 1,
+        "name": "utf8-lines",
+        "version": "1"
+      },
+      "observedSha256": "0e1b4ad837224554229fd5bcf56b7a3088f2b599206973cc129e7487d5b7fd60",
+      "pages": [],
+      "reason": null,
+      "segments": [
+        {
+          "id": "segment-760edbc542d7cc88700c601b98fae45ff39b8dc4273ba0f8f468bd953ae23178",
+          "line": 1,
+          "text": "{\"currentVersion\":10.91,\"cimVersion\":\"2.9.0\",\"serviceDescription\":\"\",\"mapName\":\"Map\",\"description\":\"\",\"copyrightText\":\"\",\"supportsDynamicLayers\":true,\"layers\":[{\"id\":0,\"name\":\"FC_PARCEL_SELECT\",\"parentLayerId\":-1,\"defaultVisibility\":true,\"subLayerIds\":null,\"minScale\":8000,\"maxScale\":0,\"type\":\"Feature Layer\",\"geometryType\":\"esriGeometryPolygon\",\"supportsDynamicLegends\":true}],\"tables\":[],\"spatialReference\":{\"wkid\":102644,\"latestWkid\":2228,\"xyTolerance\":0.00328083333333333,\"zTolerance\":0.001,\"mTolerance\":0.001,\"falseX\":-116466200,\"falseY\":-92735300,\"xyUnits\":3048.0060960121905,\"falseZ\":0,\"zUnits\":1,\"falseM\":0,\"mUnits\":1},\"singleFusedMapCache\":false,\"initialExtent\":{\"xmin\":6108733.049413283,\"ymin\":2263722.794637389,\"xmax\":6113598.665365432,\"ymax\":2268658.389837581,\"spatialReference\":{\"wkid\":102644,\"latestWkid\":2228,\"xyTolerance\":0.00328083333333333,\"zTolerance\":0.001,\"mTolerance\":0.001,\"falseX\":-116466200,\"falseY\":-92735300,\"xyUnits\":3048.0060960121905,\"falseZ\":0,\"zUnits\":1,\"falseM\":0,\"mUnits\":1}},\"fullExtent\":{\"xmin\":5999303.410038814,\"ymin\":1852408.033195138,\"xmax\":6748776.769028723,\"ymax\":2460497.0148493797,\"spatialReference\":{\"wkid\":102644,\"latestWkid\":2228,\"xyTolerance\":0.00328083333333333,\"zTolerance\":0.001,\"mTolerance\":0.001,\"falseX\":-116466200,\"falseY\":-92735300,\"xyUnits\":3048.0060960121905,\"falseZ\":0,\"zUnits\":1,\"falseM\":0,\"mUnits\":1}},\"datesInUnknownTimezone\":false,\"minScale\":8000,\"maxScale\":0,\"units\":\"esriFeet\",\"supportedImageFormatTypes\":\"PNG32,PNG24,PNG,JPG,DIB,TIFF,EMF,PS,PDF,GIF,SVG,SVGZ,BMP\",\"documentInfo\":{\"Title\":\"Map\",\"Author\":\"\",\"Comments\":\"\",\"Subject\":\"\",\"Category\":\"\",\"AntialiasingMode\":\"Fast\",\"TextAntialiasingMode\":\"Force\",\"Version\":\"2.1.0\",\"Keywords\":\"FC,PWP,Select,ArcGIS,Service Definition,.sd\"},\"supportsQueryDomains\":true,\"capabilities\":\"Query,Map,Data\",\"supportedQueryFormats\":\"JSON, geoJSON, PBF\",\"exportTilesAllowed\":false,\"referenceScale\":0.0,\"datumTransformations\":[{\"geoTransforms\":[{\"wkid\":108190,\"latestWkid\":108190,\"transformForward\":true,\"name\":\"WGS_1984_(ITRF00)_To_NAD_1983\"}]},{\"geoTransforms\":[{\"wkid\":108190,\"latestWkid\":108190,\"transformForward\":false,\"name\":\"WGS_1984_(ITRF00)_To_NAD_1983\"}]}],\"supportsDatumTransformation\":true,\"archivingInfo\":{\"supportsHistoricMoment\":false},\"supportsClipping\":true,\"supportsSpatialFilter\":true,\"supportsTimeRelation\":true,\"supportsQueryDataElements\":true,\"maxRecordCount\":2000,\"maxImageHeight\":4096,\"maxImageWidth\":4096,\"supportedExtensions\":\"\",\"serviceItemId\":\"b7e16862d81549f8917efac4a55dd6ad\"}"
+        }
+      ],
+      "status": "success"
+    },
+    {
+      "attempted": true,
+      "baseline": {
+        "displayName": "https://html.duckduckgo.com/html/?q=Fresno%20County%20parcel%20332-100-04%20APN%20ArcGIS%20rest%20services%20parcels%20MapServer",
+        "documentId": "captured-d2fc07980c1641cd",
+        "format": "text",
+        "normalizedPath": "research/captured/d2fc07980c1641cd3e09aa44813c7910f63c2686003a27a256790de8bc12bcee.txt",
+        "originalPath": "research/captured/d2fc07980c1641cd3e09aa44813c7910f63c2686003a27a256790de8bc12bcee.txt",
+        "reason": null,
+        "sha256": "d2fc07980c1641cd3e09aa44813c7910f63c2686003a27a256790de8bc12bcee",
+        "sizeBytes": 34428,
+        "status": "available"
+      },
+      "method": {
+        "adapterVersion": 1,
+        "name": "utf8-lines",
+        "version": "1"
+      },
+      "observedSha256": "d2fc07980c1641cd3e09aa44813c7910f63c2686003a27a256790de8bc12bcee",
+      "pages": [],
+      "reason": null,
+      "segments": [
+        {
+          "id": "segment-66a2b54d2d56770d17530944673c4af44be6814363c5f893a52068b43b980878",
+          "line": 1,
+          "text": "<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Transitional//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd\">"
+        },
+        {
+          "id": "segment-242ef46eb543ff1f67f8987616b71225ce16876d4c6c24b51af1aa110409306d",
+          "line": 2,
+          "text": ""
+        },
+        {
+          "id": "segment-1a63bf84c292bb1170b899056bba5401a59952e263e0799d40f3e39e606ee1b9",
+          "line": 3,
+          "text": "<!--[if IE 6]><html class=\"ie6\" xmlns=\"http://www.w3.org/1999/xhtml\"><![endif]-->"
+        },
+        {
+          "id": "segment-e91d903ee663d00b58913f57bcdba82477d11552476ed59f6fa0a4dda2cc5a4b",
+          "line": 4,
+          "text": "<!--[if IE 7]><html class=\"lt-ie8 lt-ie9\" xmlns=\"http://www.w3.org/1999/xhtml\"><![endif]-->"
+        },
+        {
+          "id": "segment-504b87179191b685d704658ca2831e087d47e7ce40911c122a21b201ec959b63",
+          "line": 5,
+          "text": "<!--[if IE 8]><html class=\"lt-ie9\" xmlns=\"http://www.w3.org/1999/xhtml\"><![endif]-->"
+        },
+        {
+          "id": "segment-54ddcc25fc8a6c4b3cf184f7b2243ac68530f91c41fce218c779cec391b7f907",
+          "line": 6,
+          "text": "<!--[if gt IE 8]><!--><html xmlns=\"http://www.w3.org/1999/xhtml\"><!--<![endif]-->"
+        },
+        {
+          "id": "segment-299b659f9bbedd1d832d8399b73b0cfd58ad9f4af35da5b2de5db66199d69698",
+          "line": 7,
+          "text": "<head>"
+        },
+        {
+          "id": "segment-1966f36604b026ddbf1057e26f863d8cf768523d76c207bb859206eacd0878e9",
+          "line": 8,
+          "text": "  <meta http-equiv=\"content-type\" content=\"text/html; charset=UTF-8\" />"
+        },
+        {
+          "id": "segment-970e057453e3093056eb36c96f45227b49de562303433c05e2fbcb8aa6b9dce2",
+          "line": 9,
+          "text": "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=1\" />"
+        },
+        {
+          "id": "segment-5cc6120945605eea0d0816b5ab1387ea95e04f72f82327ed7347a803edb0e59b",
+          "line": 10,
+          "text": "  <meta name=\"referrer\" content=\"origin\" />"
+        },
+        {
+          "id": "segment-6dbd3cd1c615809f65a207dea2326407c74f95c5be113ef2bf19f7381cbd820a",
+          "line": 11,
+          "text": "  <meta name=\"HandheldFriendly\" content=\"true\" />"
+        },
+        {
+          "id": "segment-5bda006495771037bed02e95dae2ed6606aa34e448f4d81835cdf15f19f99809",
+          "line": 12,
+          "text": "  <meta name=\"robots\" content=\"noindex, nofollow\" />"
+        },
+        {
+          "id": "segment-dab48521fed2de3a3a87e5af8406dfa5e985be071b8250c3bcb85dd85c5667a0",
+          "line": 13,
+          "text": "  <title>Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer at DuckDuckGo</title>"
+        },
+        {
+          "id": "segment-1739fbbca8dbf475fb59fc3ca9c89622420adb0688f7ecab50148408d61325bb",
+          "line": 14,
+          "text": "  <link title=\"DuckDuckGo (HTML)\" type=\"application/opensearchdescription+xml\" rel=\"search\" href=\"//duckduckgo.com/opensearch_html_v2.xml\" />"
+        },
+        {
+          "id": "segment-6e42fba2ae4cce110f24bb6c90cd48ce35e50f72ee2844f721d3e8eb5502497c",
+          "line": 15,
+          "text": "  <link href=\"//duckduckgo.com/favicon.ico\" rel=\"shortcut icon\" />"
+        },
+        {
+          "id": "segment-d6e3c7867da4bc5c21e617b77d5f60969c7a6c8ad1e2d1f79896926f55ed1123",
+          "line": 16,
+          "text": "  <link rel=\"icon\" href=\"//duckduckgo.com/favicon.ico\" type=\"image/x-icon\" />"
+        },
+        {
+          "id": "segment-aa6c551b0bc7aabb2bf1a727dddcece3d04c11d0b98970a2e7c2444b9ff46039",
+          "line": 17,
+          "text": "  <link id=\"icon60\" rel=\"apple-touch-icon\" href=\"//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_60x60.png?v=2\"/>"
+        },
+        {
+          "id": "segment-7f9d70c9fefa5ecb95be1fc4b3c226e80d4dd51cf87bd5e9445e488b406d9993",
+          "line": 18,
+          "text": "  <link id=\"icon76\" rel=\"apple-touch-icon\" sizes=\"76x76\" href=\"//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_76x76.png?v=2\"/>"
+        },
+        {
+          "id": "segment-c41e884637fdb9740cb93b612066146a29a58b7c3816b424d990ddb9ecc937a8",
+          "line": 19,
+          "text": "  <link id=\"icon120\" rel=\"apple-touch-icon\" sizes=\"120x120\" href=\"//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_120x120.png?v=2\"/>"
+        },
+        {
+          "id": "segment-df22941218b0801f9c1e83aee55bc65d6a6ab06644d89d78bdc3138a6ecebef3",
+          "line": 20,
+          "text": "  <link id=\"icon152\" rel=\"apple-touch-icon\" sizes=\"152x152\" href=\"//duckduckgo.com/assets/icons/meta/DDG-iOS-icon_152x152.png?v=2\"/>"
+        },
+        {
+          "id": "segment-5eb2e9034135b1937b5d2afac454bf8f8a8843ff97f6cb3d06c6d29b96cbb57f",
+          "line": 21,
+          "text": "  <link rel=\"image_src\" href=\"//duckduckgo.com/assets/icons/meta/DDG-icon_256x256.png\">"
+        },
+        {
+          "id": "segment-be642cc61886e3d0a2c9bce1cadca2ea85854be7d61f42efdaba57a6b669c0b1",
+          "line": 22,
+          "text": "  <link rel=\"stylesheet\" media=\"handheld, all\" href=\"//duckduckgo.com/dist/h.40db1dfa329743dc7d0b.css\" type=\"text/css\"/>"
+        },
+        {
+          "id": "segment-db977a50e17a0f4219ee19f6baf22bd7a2269611be863f3d32be351e1d40edc4",
+          "line": 23,
+          "text": "</head>"
+        },
+        {
+          "id": "segment-82ad4d82273c5e25ce3fc76f9ee8907cc1bf0339933437f578c9c49f4783918d",
+          "line": 24,
+          "text": ""
+        },
+        {
+          "id": "segment-98a823fa27a2152c65fa46f7a8d0daa769fa3dd0cf5179eb537a3e4f4d882cf6",
+          "line": 25,
+          "text": "<body class=\"body--html\">"
+        },
+        {
+          "id": "segment-72a72c576d9103d87294ca01acd542704f5045491fedd5d0d22417ae8b1ca07c",
+          "line": 26,
+          "text": "  <a name=\"top\" id=\"top\"></a>"
+        },
+        {
+          "id": "segment-8209cd6f12e662d37efab6b739cedb64d7d44214264b7cb5a7a6b0be89bac8da",
+          "line": 27,
+          "text": ""
+        },
+        {
+          "id": "segment-cf3d6d4f3695de39b2f82878d99db71f434453ad09aee6f915f7719de9dcc188",
+          "line": 28,
+          "text": "  <form action=\"/html/\" method=\"post\">"
+        },
+        {
+          "id": "segment-459d7ec718881ace679c518c52d3892db61122c1085a54fcd9afc605b2e1e6a8",
+          "line": 29,
+          "text": "    <input type=\"text\" name=\"state_hidden\" id=\"state_hidden\" />"
+        },
+        {
+          "id": "segment-75c61474e392f00108e3e0ec944e4c83099014e9e4afff0496f54d7bfe2d1ab3",
+          "line": 30,
+          "text": "  </form>"
+        },
+        {
+          "id": "segment-7e6ecbe0f379ee4d6388b6bdcb609dc1a539580035de12a4463f0617b2776d32",
+          "line": 31,
+          "text": ""
+        },
+        {
+          "id": "segment-dd1a5b600002dcd921bcaf3347daa2d73bd3d62acab02714b1ec8fc978ad24d1",
+          "line": 32,
+          "text": "  <div>"
+        },
+        {
+          "id": "segment-a68b35f74c2e7b29706ed9dcd3dd905f1fb06fe4389b04b9aa9c74834f14fe47",
+          "line": 33,
+          "text": "    <div class=\"site-wrapper-border\"></div>"
+        },
+        {
+          "id": "segment-7477aac0e3e52bbe29ed6c314a0d58b46a3151b8c0924bcd97e1f599b7ded085",
+          "line": 34,
+          "text": ""
+        },
+        {
+          "id": "segment-1f3dc38ff5dcfbe25d39760549fc75c3ebbf040a66cfb39f7fca8bf1e45c593e",
+          "line": 35,
+          "text": "    <div id=\"header\" class=\"header cw header--html\">"
+        },
+        {
+          "id": "segment-c66280ad3f6280782ec9d48403bb30e7a57383ca1c3b3c1ab38b6404fc81deee",
+          "line": 36,
+          "text": "      <a title=\"DuckDuckGo\" href=\"/html/\" class=\"header__logo-wrap\"></a>"
+        },
+        {
+          "id": "segment-fec832b504a6cb26af5df70c66bf0c7ca367dd1f3ff2e118f9f85b119956545d",
+          "line": 37,
+          "text": ""
+        },
+        {
+          "id": "segment-56dc867d8f2ab4af8ce28162da3626412fcb8bf4c6c48870f164db848092d9c8",
+          "line": 38,
+          "text": "      <form name=\"x\" class=\"header__form\" action=\"/html/\" method=\"post\">"
+        },
+        {
+          "id": "segment-5f500a83d7757915fee94ea48547e9a149f32afa8e71deaebface30338a737e3",
+          "line": 39,
+          "text": "        <div class=\"search search--header\">"
+        },
+        {
+          "id": "segment-ef503ea7d48e6f33b196cd3ae86d2dd972035cc24d7a9aef752380de09bcd595",
+          "line": 40,
+          "text": "          <input name=\"q\" autocomplete=\"off\" class=\"search__input\" id=\"search_form_input_homepage\" type=\"text\" value=\"Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer\" />"
+        },
+        {
+          "id": "segment-296f4e266d3fee9ba2db9695fbc133f2cafa98a0f08d5114c110be6631bae148",
+          "line": 41,
+          "text": "          <input name=\"b\" id=\"search_button_homepage\" class=\"search__button search__button--html\" value=\"\" title=\"Search\" alt=\"Search\" type=\"submit\" />"
+        },
+        {
+          "id": "segment-d2b12ac02a8dd9ba4db9d05a7c9b1a80a4890158adabf9583a4c24d60745207f",
+          "line": 42,
+          "text": "        </div>"
+        },
+        {
+          "id": "segment-ac9c7edf176de10889de8ed04521b87366f99c9557fd3c36ebfb4c39e4433084",
+          "line": 43,
+          "text": ""
+        },
+        {
+          "id": "segment-6ef350ff2392e684109b3ff5607b191d611bf6c6e8f3f93f3624afcfe7b93013",
+          "line": 44,
+          "text": "        "
+        },
+        {
+          "id": "segment-418ecd997f7d14231219bbe5f832db856b00cae3ef0c9971932d5ac179c624a7",
+          "line": 45,
+          "text": "        "
+        },
+        {
+          "id": "segment-6eb5bedb65acb74dc3a4bfa742f7f32b2e75abcbe2add30f21b4945246f16276",
+          "line": 46,
+          "text": "        "
+        },
+        {
+          "id": "segment-bc2fbf53c58498de21bd17c5adea9b2b1e6b77f3fb0070dc286d774eda41d022",
+          "line": 47,
+          "text": "        "
+        },
+        {
+          "id": "segment-701535c5dd21b4f87904cd6f12021aa195633f9683cc9d7e5a34a70f2974ef51",
+          "line": 48,
+          "text": ""
+        },
+        {
+          "id": "segment-7eea37973d9c319aad12dcd6fd94f932ecef89eacaa30f0ced8f13a323f9467d",
+          "line": 49,
+          "text": "        <div class=\"frm__select\">"
+        },
+        {
+          "id": "segment-9792cdefcca06d05041f59e3fbc250d2f395f731808fe0ef567791688f951f8d",
+          "line": 50,
+          "text": "          <select name=\"kl\">"
+        },
+        {
+          "id": "segment-2e20e694efbcb7012ae23c2e5fa7aa5bbd3c96186d8474354a7bf6e9ade5f6e6",
+          "line": 51,
+          "text": "            "
+        },
+        {
+          "id": "segment-ccfbc8ff3a81c605e34382c7ac93330ca436824743b414cd5d4c12994e43a278",
+          "line": 52,
+          "text": "              <option value=\"\" >All Regions</option>"
+        },
+        {
+          "id": "segment-068f2e716254b5d39ef112002ca82d39ebd916910b26b5c4fc1699defbfc634f",
+          "line": 53,
+          "text": "            "
+        },
+        {
+          "id": "segment-134105d02d47cae2ee19eee07a6d79d4ad8e7a1436030f65c9c6a84f553d4de0",
+          "line": 54,
+          "text": "              <option value=\"ar-es\" >Argentina</option>"
+        },
+        {
+          "id": "segment-722b543e5e6bb267c5c9b652d04097039361a31545ec8d5c88b42031e17a242e",
+          "line": 55,
+          "text": "            "
+        },
+        {
+          "id": "segment-07a467120febd2548a8741de48719e96da7fd2aba73d3cb8d78e6dc09d5b7b77",
+          "line": 56,
+          "text": "              <option value=\"au-en\" >Australia</option>"
+        },
+        {
+          "id": "segment-e7bee7aa19017fd6b7bf2d6ff81cd4dd3664038cc90b55e20a765b6b00e83d6a",
+          "line": 57,
+          "text": "            "
+        },
+        {
+          "id": "segment-8319eda81d5b542c7471affbf8f6fd810b938e30a22863412d6985d547a3247b",
+          "line": 58,
+          "text": "              <option value=\"at-de\" >Austria</option>"
+        },
+        {
+          "id": "segment-76f27a7a7a7db86d9fab573535a9ffd31829eeb6f5e166f197e583c7ea38ec42",
+          "line": 59,
+          "text": "            "
+        },
+        {
+          "id": "segment-92e83c0103ee4ff59ea0e9d7df64550866e6ddb6fb3d3bbd1b3145653ebbca44",
+          "line": 60,
+          "text": "              <option value=\"be-fr\" >Belgium (fr)</option>"
+        },
+        {
+          "id": "segment-0b971f5301e92fec0172acfef8bcb2c5c2d42192dda574f5675d1defe02e425e",
+          "line": 61,
+          "text": "            "
+        },
+        {
+          "id": "segment-f0a0a17f7ba11c0da74d1653ea14488ae8cc2e72a9ce0f4004a80f1559a11ef2",
+          "line": 62,
+          "text": "              <option value=\"be-nl\" >Belgium (nl)</option>"
+        },
+        {
+          "id": "segment-d278184fa86efb1bc438d2a44bcf0889223b5c10ec0f8fc0dcc5c950d0c41d40",
+          "line": 63,
+          "text": "            "
+        },
+        {
+          "id": "segment-363e78d14bce2315d88e6e0a5672c7efc1cbd448cbdb7696013d1e8c886e9b6d",
+          "line": 64,
+          "text": "              <option value=\"br-pt\" >Brazil</option>"
+        },
+        {
+          "id": "segment-a356438ee8be2046e44a5951e50c33afab208f305d4585d5aa34ccde7a6d31e5",
+          "line": 65,
+          "text": "            "
+        },
+        {
+          "id": "segment-a10fc895e78c80ee8261240149547b6df16e9daf431775478624cc159d826ab2",
+          "line": 66,
+          "text": "              <option value=\"bg-bg\" >Bulgaria</option>"
+        },
+        {
+          "id": "segment-bbdd3f51cc0edcb021d5dfcbab45896fa501600e51e2c5fcbf45e383b808ea63",
+          "line": 67,
+          "text": "            "
+        },
+        {
+          "id": "segment-2fd8fca370a18e4f3e31f38d70871a4fcd7eaecc22eae2c4088bf8d807dd7ff3",
+          "line": 68,
+          "text": "              <option value=\"ca-en\" >Canada (en)</option>"
+        },
+        {
+          "id": "segment-f74d7ece1f06647c99a767d473b9b8c1d80f24801bfb93801954c328f84b37ed",
+          "line": 69,
+          "text": "            "
+        },
+        {
+          "id": "segment-a2654cd3034fc7018a51d6dab769a7467316ddade36a2afaa1041043e6567773",
+          "line": 70,
+          "text": "              <option value=\"ca-fr\" >Canada (fr)</option>"
+        },
+        {
+          "id": "segment-eae49cd29a469fe81b022b1b0640d770f5901629af6ef0ba1bdc201b49929719",
+          "line": 71,
+          "text": "            "
+        },
+        {
+          "id": "segment-3cea123d2fbf78963f6d2dc562df75863806b9b1add094dafd8b5b541b57f2ed",
+          "line": 72,
+          "text": "              <option value=\"ct-ca\" >Catalonia</option>"
+        },
+        {
+          "id": "segment-de0db3346dbf5167b6fd3f9af2a6110245880ca2d7bab8196910239acc16b5ec",
+          "line": 73,
+          "text": "            "
+        },
+        {
+          "id": "segment-721a79973d0ac912857a49216aa6dcb1b9226e4e095943354f1ac1526d62c1ed",
+          "line": 74,
+          "text": "              <option value=\"cl-es\" >Chile</option>"
+        },
+        {
+          "id": "segment-2aa2e8424d9363e034d749708fe4c41407b521fea558cde42154c6c81743dc08",
+          "line": 75,
+          "text": "            "
+        },
+        {
+          "id": "segment-7ecaa630e938e713f986ff2165d7915b55899fcfa0cd5893bccd65303ba68abc",
+          "line": 76,
+          "text": "              <option value=\"cn-zh\" >China</option>"
+        },
+        {
+          "id": "segment-dfbace4a0e3258a2a7f7cfa0ae0e35c16517b2a8e7760c09d2bb5d3b6b4d4fad",
+          "line": 77,
+          "text": "            "
+        },
+        {
+          "id": "segment-65cce601f97eac3a08f932564264f3dab5153b2cb9a518765eaf2dabb6b3ebd9",
+          "line": 78,
+          "text": "              <option value=\"co-es\" >Colombia</option>"
+        },
+        {
+          "id": "segment-dd731a5aede8851c42aca31ad414e20d52f7e6f39627adaea2006e444d9c4628",
+          "line": 79,
+          "text": "            "
+        },
+        {
+          "id": "segment-e8f0c0767d25cbf12de0028de1732938b73766858e6e4b3c44c26639793a8db9",
+          "line": 80,
+          "text": "              <option value=\"hr-hr\" >Croatia</option>"
+        },
+        {
+          "id": "segment-2c6589750d742d07d08a406688199930e1af1bb844ef5458fda694bdf4220826",
+          "line": 81,
+          "text": "            "
+        },
+        {
+          "id": "segment-c6e75e27f5cdd84a8de8ef65136711bd07ddd328a8094563901559d829959a68",
+          "line": 82,
+          "text": "              <option value=\"cz-cs\" >Czech Republic</option>"
+        },
+        {
+          "id": "segment-dcda58dda157a1bba8236738ad98838e1f7e136f99e76914c01392ba0c6aa626",
+          "line": 83,
+          "text": "            "
+        },
+        {
+          "id": "segment-bbbfc63e917cdf5ca8baa63a5c7ab6a24e67b8ef9d06416a4dbf39c3e8fa1639",
+          "line": 84,
+          "text": "              <option value=\"dk-da\" >Denmark</option>"
+        },
+        {
+          "id": "segment-04adc3822332c40cc3a625a348c1b7f24b2fe1a3fd6ce614f4e17009cdad2177",
+          "line": 85,
+          "text": "            "
+        },
+        {
+          "id": "segment-ab012a315260cd12abb17e33f41858d2b4b7805c9208eb684b8ab3f0252b4058",
+          "line": 86,
+          "text": "              <option value=\"ee-et\" >Estonia</option>"
+        },
+        {
+          "id": "segment-e14a50d480b77e18e3010b3f3cc41b24ea5d211f30a760559532a6a1b81bcdc8",
+          "line": 87,
+          "text": "            "
+        },
+        {
+          "id": "segment-2657f0ac7b62f03273eaeaf0b2269f7e55bf928b82368d35f6a071a64675b4f6",
+          "line": 88,
+          "text": "              <option value=\"fi-fi\" >Finland</option>"
+        },
+        {
+          "id": "segment-ff2f9caa896d7c556b16413176870996c36c2e30aa6c8365d43d4cc568ffa74c",
+          "line": 89,
+          "text": "            "
+        },
+        {
+          "id": "segment-52a286370ca77f139739824865a0ce699d016a3d9300304bd03e1657ea2bbdf7",
+          "line": 90,
+          "text": "              <option value=\"fr-fr\" >France</option>"
+        },
+        {
+          "id": "segment-ac175eebf9cc3705df3e97cc218679513698e672d9a5d9cba185de609d9ee699",
+          "line": 91,
+          "text": "            "
+        },
+        {
+          "id": "segment-07b03bcb8e5cf00569d5ea9e5b13b1877db82ed6f6e2c5f4f17a14fc157670c5",
+          "line": 92,
+          "text": "              <option value=\"de-de\" >Germany</option>"
+        },
+        {
+          "id": "segment-848b752903a469e1003a483dfebd58a8ce9c02d0761ca237f331ab953d30462d",
+          "line": 93,
+          "text": "            "
+        },
+        {
+          "id": "segment-ce0f4276435889d026f38505d9389c53a0669d690686b4496fc525c73025a59e",
+          "line": 94,
+          "text": "              <option value=\"gr-el\" >Greece</option>"
+        },
+        {
+          "id": "segment-3090fc403672004139ac5bdd510620368528f0e25b6088213f29c6ba79d052d0",
+          "line": 95,
+          "text": "            "
+        },
+        {
+          "id": "segment-74e29bdc81f755cc02a80bbaecfc37c5588e3382a4bbbb264c654dbefe068636",
+          "line": 96,
+          "text": "              <option value=\"hk-tzh\" >Hong Kong</option>"
+        },
+        {
+          "id": "segment-ac1f51e1a40d95f532767a5e2f81f8357902dd45f1dc9da13f3d654a90571bf1",
+          "line": 97,
+          "text": "            "
+        },
+        {
+          "id": "segment-a3d5bf06702abef320c9a7877f17c235dfe9e33a340120bd991d1fe775233406",
+          "line": 98,
+          "text": "              <option value=\"hu-hu\" >Hungary</option>"
+        },
+        {
+          "id": "segment-394baef9fa280707c558d6e2dab1d8bc3a6d806e9d1745fb79facc45acda43df",
+          "line": 99,
+          "text": "            "
+        },
+        {
+          "id": "segment-d5680a6932d892daea10be455d6e78ecf74c413cdbe3704732d0f264dec775fb",
+          "line": 100,
+          "text": "              <option value=\"is-is\" >Iceland</option>"
+        },
+        {
+          "id": "segment-2b40056d5f16447a3cfe09fcd4a06ce621d0398aeff6ffd83dea455f26507f34",
+          "line": 101,
+          "text": "            "
+        },
+        {
+          "id": "segment-2498cff0272485fcfaebeb72711f5e31c0af9a12cca7c234f93fa872b6f38052",
+          "line": 102,
+          "text": "              <option value=\"in-en\" >India (en)</option>"
+        },
+        {
+          "id": "segment-9cc7e8d9c382c0166cda2926ce0119f0112a8ba1918fa16a68cacb6bf948bc6b",
+          "line": 103,
+          "text": "            "
+        },
+        {
+          "id": "segment-ff183f6a73b0afb576a2513c34f8c8e5b8cea558fac0924461d06014396f2525",
+          "line": 104,
+          "text": "              <option value=\"id-en\" >Indonesia (en)</option>"
+        },
+        {
+          "id": "segment-e0796728b97d5718e5fef363edf083ed48c48211131018d2474856ba1eadcc7d",
+          "line": 105,
+          "text": "            "
+        },
+        {
+          "id": "segment-80326bfbc3fb39740ebb9eb445690c7f7e7b8dff37bf56d568a3d871f494315f",
+          "line": 106,
+          "text": "              <option value=\"ie-en\" >Ireland</option>"
+        },
+        {
+          "id": "segment-3aea860a0db4581650f638b567909fb8e3418456a7cde8fa615e17f6e9af92d8",
+          "line": 107,
+          "text": "            "
+        },
+        {
+          "id": "segment-d7cc68333dfbe5b0aea155a34fcf0af19886b7253b1a9014db89d961a9a6c193",
+          "line": 108,
+          "text": "              <option value=\"il-en\" >Israel (en)</option>"
+        },
+        {
+          "id": "segment-41737a6b2e421fbc561ad131af4b8c4cf3fbbced2778ce7d1da41770cbaa019f",
+          "line": 109,
+          "text": "            "
+        },
+        {
+          "id": "segment-d961db51672cbe0a54b5c5c0f2942b155f3dbe85741451fe98fc94d0cc7cfdfb",
+          "line": 110,
+          "text": "              <option value=\"it-it\" >Italy</option>"
+        },
+        {
+          "id": "segment-241385340e44714bcb6b41c8bc6b59ad73d9021643c79f2ab97f82a9449c05f6",
+          "line": 111,
+          "text": "            "
+        },
+        {
+          "id": "segment-ddeee7c9e19bcdc56dda4b8bef5bdc0b8be6619668d120a792edf58e6b59b870",
+          "line": 112,
+          "text": "              <option value=\"jp-jp\" >Japan</option>"
+        },
+        {
+          "id": "segment-822dcd64d39dd7ceab1b6ccd3177c5328f3f94f33db7a25356baedf386020032",
+          "line": 113,
+          "text": "            "
+        },
+        {
+          "id": "segment-9aab1743cc1ff2015af8cacd32954f52a9664e8cef751b58cc265a034e85bc4b",
+          "line": 114,
+          "text": "              <option value=\"kr-kr\" >Korea</option>"
+        },
+        {
+          "id": "segment-fb6edc9b970e605064f94b98a4c1c29297652e28b9d0207c3bf0d6b2f7ed547d",
+          "line": 115,
+          "text": "            "
+        },
+        {
+          "id": "segment-33c7b059d49ad41b60234a56bfa0bddb999ec335ff13b446c5ba9139ccc3c3ec",
+          "line": 116,
+          "text": "              <option value=\"lv-lv\" >Latvia</option>"
+        },
+        {
+          "id": "segment-a0b52159d76cbb0853b101e7c1f3b41837d989d68ec765224182c3fd5ed4487a",
+          "line": 117,
+          "text": "            "
+        },
+        {
+          "id": "segment-9621d9a6d3fca12b362314fcbe70c144e90f894b4d08637d683a4cead81fed80",
+          "line": 118,
+          "text": "              <option value=\"lt-lt\" >Lithuania</option>"
+        },
+        {
+          "id": "segment-5da52baa5000f532fec699c45fa3c0aa44af753811ff1fe379eada0e84559f0e",
+          "line": 119,
+          "text": "            "
+        },
+        {
+          "id": "segment-6233386ec021f6c02916dbd8b0a85c17ad1e9f689cd44dee4ffd6ccc3fee551d",
+          "line": 120,
+          "text": "              <option value=\"my-en\" >Malaysia (en)</option>"
+        },
+        {
+          "id": "segment-afa2f8c53426273b41e714dd049eb2d3fc5bb09f2639153e8d1d948db2cb77da",
+          "line": 121,
+          "text": "            "
+        },
+        {
+          "id": "segment-633688e0fcb36ebfafb1c8ee8b343f8dca96890866981268f6d08c102a5482ab",
+          "line": 122,
+          "text": "              <option value=\"mx-es\" >Mexico</option>"
+        },
+        {
+          "id": "segment-fe640959e9c2017d2ca5b0cbce5ab5dc96f3b2731b66948449ae7eda1af823ed",
+          "line": 123,
+          "text": "            "
+        },
+        {
+          "id": "segment-5e4d7f9bd8496ac90b65a00f9ec8c7b6ef8a0094850cfe26860323f06e339841",
+          "line": 124,
+          "text": "              <option value=\"nl-nl\" >Netherlands</option>"
+        },
+        {
+          "id": "segment-0aeab04151e3a99089539be451b6f3cdd90f44262f110604efa41a4a8155d95a",
+          "line": 125,
+          "text": "            "
+        },
+        {
+          "id": "segment-11627494b0bf662a53f11ee2e97d82cfa088ee4e5bbd3216adbe7b882f49a840",
+          "line": 126,
+          "text": "              <option value=\"nz-en\" >New Zealand</option>"
+        },
+        {
+          "id": "segment-d05b80b724fa06f0c867c54b6823317ed97d1ff594a271cfc06d2cbd559920e0",
+          "line": 127,
+          "text": "            "
+        },
+        {
+          "id": "segment-6effc80ca71634a4575edd5adbf8120c7fe992b012a9f09816534f30084111b6",
+          "line": 128,
+          "text": "              <option value=\"no-no\" >Norway</option>"
+        },
+        {
+          "id": "segment-798c983029f969440339fca0c9c2ad4a65487b43074e7f102f62b23379c122f6",
+          "line": 129,
+          "text": "            "
+        },
+        {
+          "id": "segment-90fb125105946fcfb401bc24e6dfc61c95d72e67c717dab62174434419f93390",
+          "line": 130,
+          "text": "              <option value=\"pk-en\" >Pakistan (en)</option>"
+        },
+        {
+          "id": "segment-817016476ad9f41cee35d3f0b6b57bc67847f392f1b54bbc6971e9d4279cebda",
+          "line": 131,
+          "text": "            "
+        },
+        {
+          "id": "segment-5a893f0d04cbd29d217a12a9ecac1e154e63b47b15873e807124a01376b15f5f",
+          "line": 132,
+          "text": "              <option value=\"pe-es\" >Peru</option>"
+        },
+        {
+          "id": "segment-d29fddf4c67c45be8fddadfa077851e58919d4b8b82b1d2aa5542b246dafe94b",
+          "line": 133,
+          "text": "            "
+        },
+        {
+          "id": "segment-13a4764623ccc31b7b66fd97daeb9813273a42b55eeb26ccca9bf8b55af65901",
+          "line": 134,
+          "text": "              <option value=\"ph-en\" >Philippines (en)</option>"
+        },
+        {
+          "id": "segment-bc988c27d97cdca3beb7f376f36dce3f98963c7f0a54b4616cb3cb5cccc6315b",
+          "line": 135,
+          "text": "            "
+        },
+        {
+          "id": "segment-2df7cb7913324d7b8d74f23ff269b4b271162bd372126bc8ccff125c2c1ca619",
+          "line": 136,
+          "text": "              <option value=\"pl-pl\" >Poland</option>"
+        },
+        {
+          "id": "segment-1f8b9dac4f9463f458abf64603671d3572c8c3dfa46f6634dbd42f28ef5f2c29",
+          "line": 137,
+          "text": "            "
+        },
+        {
+          "id": "segment-5d569839efe41346f0c676449146c5838b6292cb186ccdbae80d07393a734f3e",
+          "line": 138,
+          "text": "              <option value=\"pt-pt\" >Portugal</option>"
+        },
+        {
+          "id": "segment-7b9b40de43732542531808c32a331b6d656b9531b6a543078a3f4fd11a7b4f56",
+          "line": 139,
+          "text": "            "
+        },
+        {
+          "id": "segment-ce87bc863e52d28eb9c485fd0f7305a2dab80e935a66655730eae78669e0e8dc",
+          "line": 140,
+          "text": "              <option value=\"ro-ro\" >Romania</option>"
+        },
+        {
+          "id": "segment-4987d126735906e2c4d70ad45cf74a6c5ae9dad6983a745c38298cd33b6e747d",
+          "line": 141,
+          "text": "            "
+        },
+        {
+          "id": "segment-023581099f97dc18dd314e1060dd848e95650c88ed1dc8b09afa6711e60d33ca",
+          "line": 142,
+          "text": "              <option value=\"ru-ru\" >Russia</option>"
+        },
+        {
+          "id": "segment-2010d2d3762301a89ae946b9d4aa1eb08d21bd96fbbf757e68b6bd60f973dcb3",
+          "line": 143,
+          "text": "            "
+        },
+        {
+          "id": "segment-fc1f9f42d0d50f52e718bab5968b66e3c9f18d7676fb892c92cbdf67bf665a11",
+          "line": 144,
+          "text": "              <option value=\"xa-ar\" >Saudi Arabia</option>"
+        },
+        {
+          "id": "segment-20fb57542461abd6be339ff85347c9939c8fabc16f82f79ecb8c9c43e0131785",
+          "line": 145,
+          "text": "            "
+        },
+        {
+          "id": "segment-4174e07aeb17a68864fc5174521a24334aab8df8e7d7b3c70c8e6ccd3241c9fc",
+          "line": 146,
+          "text": "              <option value=\"sg-en\" >Singapore</option>"
+        },
+        {
+          "id": "segment-718d6447fbb69241c1266055b6de8ede3a959dbbdb0f940f91d73b616423ab6d",
+          "line": 147,
+          "text": "            "
+        },
+        {
+          "id": "segment-2dfccf0dafe1b3b313b5b320f9bf035ce4eda2e23d5f53ab608c14932e0282ca",
+          "line": 148,
+          "text": "              <option value=\"sk-sk\" >Slovakia</option>"
+        },
+        {
+          "id": "segment-3798dccef2c38a505a8ba2dac0b1f0f13377c1327328c3f2964d906a849a7076",
+          "line": 149,
+          "text": "            "
+        },
+        {
+          "id": "segment-e2151c384676ad390ba009a1542371f4bd81d10be1f4631820dcfaf7fcbf4b3b",
+          "line": 150,
+          "text": "              <option value=\"sl-sl\" >Slovenia</option>"
+        },
+        {
+          "id": "segment-5f0f9f6cfab43985bf719625d9c88e5b982b84867581f3f43c1ee1d25cf0e220",
+          "line": 151,
+          "text": "            "
+        },
+        {
+          "id": "segment-7feae5cdd90b34015f668610487be45e345de3fecff4d3930147ab8ab27b4180",
+          "line": 152,
+          "text": "              <option value=\"za-en\" >South Africa</option>"
+        },
+        {
+          "id": "segment-442f9ab731099fb276e611c70038ab4be7347ed3651a7c1ad9fc5fc9bede90f5",
+          "line": 153,
+          "text": "            "
+        },
+        {
+          "id": "segment-eedcbe6f174d65cb8e0753bf8845d69b9a30755cf417072196292d13f0686d5d",
+          "line": 154,
+          "text": "              <option value=\"es-ca\" >Spain (ca)</option>"
+        },
+        {
+          "id": "segment-99682687192bde0d154e7e4c83e52642b797febf9e408cf7e339278f0da82075",
+          "line": 155,
+          "text": "            "
+        },
+        {
+          "id": "segment-b883f073a6bb310e40387b2b33933dd0e0b10c9474cc0f03d777ab22d1414b70",
+          "line": 156,
+          "text": "              <option value=\"es-es\" >Spain (es)</option>"
+        },
+        {
+          "id": "segment-859b3c45462452ae3067e182ccee55af1ae5930f95502a6119a5c3c589c1d728",
+          "line": 157,
+          "text": "            "
+        },
+        {
+          "id": "segment-779d437fe6be18d60a001ed82f6f6e4a8d165503e6edd90d0965b46642d03e12",
+          "line": 158,
+          "text": "              <option value=\"se-sv\" >Sweden</option>"
+        },
+        {
+          "id": "segment-87fc5653b8e35a6315715957fd8849f24f9dcdbdbfd06a72efca6785d14e74fa",
+          "line": 159,
+          "text": "            "
+        },
+        {
+          "id": "segment-5525c50c80d4672103b9bfaf29617456ae0cf2c31bf4beb4520ac9ffb9aadaa0",
+          "line": 160,
+          "text": "              <option value=\"ch-de\" >Switzerland (de)</option>"
+        },
+        {
+          "id": "segment-d4a77cd571d374c6d67f55a3a9a4c86c5dc69fdbd09da85f28d20c81c11cc92c",
+          "line": 161,
+          "text": "            "
+        },
+        {
+          "id": "segment-90bcd1735cb63928d44ea64e959225478657558fd85a3733aa0f566dde5fe4e7",
+          "line": 162,
+          "text": "              <option value=\"ch-fr\" >Switzerland (fr)</option>"
+        },
+        {
+          "id": "segment-759557e4c10fa47d2510ae61a7e8867dae4abb22f4becc09e301791511ab23d7",
+          "line": 163,
+          "text": "            "
+        },
+        {
+          "id": "segment-b4ec33efa460a97aede724a85b6b9e592af6a99f6f3c921f93e58f21c8ee1f03",
+          "line": 164,
+          "text": "              <option value=\"tw-tzh\" >Taiwan</option>"
+        },
+        {
+          "id": "segment-433ef8c73157ce81108ef0ade01d096a624f886d6b0a64c825e9dd3098eedb1c",
+          "line": 165,
+          "text": "            "
+        },
+        {
+          "id": "segment-73c1bdda7c01c08d584d026174addcf9917b510144d519a5381435df38444a6d",
+          "line": 166,
+          "text": "              <option value=\"th-en\" >Thailand (en)</option>"
+        },
+        {
+          "id": "segment-867cd92f8cdcc662fa27887a90c04809eae604742050c102db1bd60999dfb50b",
+          "line": 167,
+          "text": "            "
+        },
+        {
+          "id": "segment-ac30d9c14041ca044ecd52d1ce20375b2e647e1c669ad38912ff0efc4f7f796c",
+          "line": 168,
+          "text": "              <option value=\"tr-tr\" >Turkey</option>"
+        },
+        {
+          "id": "segment-67c286cd70b6d1b6627395a25648741dca7f093c08a11a0cc22cf2e8ebbb1a4d",
+          "line": 169,
+          "text": "            "
+        },
+        {
+          "id": "segment-37885f9e5f1d403a04861dcb8434cce9675b3e8094a24630459f5e1ff19de56d",
+          "line": 170,
+          "text": "              <option value=\"us-en\" >US (English)</option>"
+        },
+        {
+          "id": "segment-d751807ef71e7d21795019b3ca21c39b260f9003703d2de631b5e2eedf06856a",
+          "line": 171,
+          "text": "            "
+        },
+        {
+          "id": "segment-d1697cdbce28ae78f8e9f1086c3c781b67caeb28f2d80c535db68fd2064489b1",
+          "line": 172,
+          "text": "              <option value=\"us-es\" >US (Spanish)</option>"
+        },
+        {
+          "id": "segment-d188b6f89c74e6cbc79a7d3de658db8c073b696df80c58b55795a00a5f2c7a24",
+          "line": 173,
+          "text": "            "
+        },
+        {
+          "id": "segment-459ec41245112a262161c4aeebed62f48f7a71c137be786ba30826ee16747d2d",
+          "line": 174,
+          "text": "              <option value=\"ua-uk\" >Ukraine</option>"
+        },
+        {
+          "id": "segment-2354f6f1f0984ba45989f263743d23f4223d01d7e2fc13d16a19b269d6ebc1fa",
+          "line": 175,
+          "text": "            "
+        },
+        {
+          "id": "segment-fcc2cd7142ded88282bb90b6962b4a1361dacf580076654d2c24d6b04510198a",
+          "line": 176,
+          "text": "              <option value=\"uk-en\" >United Kingdom</option>"
+        },
+        {
+          "id": "segment-e1e4db26666a34c57589d6a446ab6db1f5a77f62bf0f733612065cacaeae5a2c",
+          "line": 177,
+          "text": "            "
+        },
+        {
+          "id": "segment-04e766c96238ca2f7ada347ab961880adb35ac54fc095d6f43acf99e630db952",
+          "line": 178,
+          "text": "              <option value=\"vn-en\" >Vietnam (en)</option>"
+        },
+        {
+          "id": "segment-ac4dc00eaa46c6936a55c34c5630a8bc0600a99a33ed3055e7a8fa668ffea09a",
+          "line": 179,
+          "text": "            "
+        },
+        {
+          "id": "segment-94605597f5af3100e50e1725834050d24aa6cd9401ad00b884739d0254a2c87d",
+          "line": 180,
+          "text": "          </select>"
+        },
+        {
+          "id": "segment-77193e4756f949117242624bdf85ad2dbe67e113aac952b862c864b9863161e8",
+          "line": 181,
+          "text": "        </div>"
+        },
+        {
+          "id": "segment-8225e75c4a3282aec27f555aea5c2347db9b2e500da93567c4f2aff3599038c9",
+          "line": 182,
+          "text": ""
+        },
+        {
+          "id": "segment-40a8c6369bf9299d3b16b68bd79a9856aaf1c02d657dfbdd04a209e017450242",
+          "line": 183,
+          "text": "        <div class=\"frm__select frm__select--last\">"
+        },
+        {
+          "id": "segment-7e8b1fce75e365e19afec66aedf8510856756191fe5514044292d9be79ca28d1",
+          "line": 184,
+          "text": "          <select class=\"\" name=\"df\">"
+        },
+        {
+          "id": "segment-3ac0837ede95fcec8f234ac4f44c3d4a32222a50b7294717bf9b403dfce35978",
+          "line": 185,
+          "text": "            "
+        },
+        {
+          "id": "segment-baad32ddbd86f0515e0d63e25bda5d79b18b52a3188201ca8fff6e7dd0ac48e0",
+          "line": 186,
+          "text": "              <option value=\"\" selected>Any Time</option>"
+        },
+        {
+          "id": "segment-25f56fe30676c03ed130202f837a45058e87052b27b88129d2b51524ba00e84e",
+          "line": 187,
+          "text": "            "
+        },
+        {
+          "id": "segment-e713cb05a16fc0ab771908abe34c36e031353424d5f02cb0afc77428a2439466",
+          "line": 188,
+          "text": "              <option value=\"d\" >Past Day</option>"
+        },
+        {
+          "id": "segment-2e7f7d53f4b00c3ee45d3401c67480d185bbf0127b0579745ceee6d7e81e5f90",
+          "line": 189,
+          "text": "            "
+        },
+        {
+          "id": "segment-97f0d92a71c5ffb573d7bff2878e48e88e2122c6e945522c31823483cada46d1",
+          "line": 190,
+          "text": "              <option value=\"w\" >Past Week</option>"
+        },
+        {
+          "id": "segment-7444f1a599220878549e0576a89320c53cb99ed51e4dcad4c35a5b746aaf9cf6",
+          "line": 191,
+          "text": "            "
+        },
+        {
+          "id": "segment-9dc063d76056a61996e57f2f37f9e0fb4aaeebdf7b26e9539d59864ecc1e2df5",
+          "line": 192,
+          "text": "              <option value=\"m\" >Past Month</option>"
+        },
+        {
+          "id": "segment-3a2337fb763c12099d74a4fb31fd0d0d3657f927f755cc0f6f7f724dbf9c8462",
+          "line": 193,
+          "text": "            "
+        },
+        {
+          "id": "segment-5b7b3abbba72296b4d955da582f24cf3a9b4d6ae71a1f31bc6208fa18b617acb",
+          "line": 194,
+          "text": "              <option value=\"y\" >Past Year</option>"
+        },
+        {
+          "id": "segment-b690a08a1ef6164df59497bf1bce0e32fee10341078ee01aecb7379f45526528",
+          "line": 195,
+          "text": "            "
+        },
+        {
+          "id": "segment-30987f3af3a5967ced0e361b4a6baf1e23ac529b671315f8d762b8dbe470e3f3",
+          "line": 196,
+          "text": "          </select>"
+        },
+        {
+          "id": "segment-81e81054ff280fa4a67d04248415e1843f81636f2b354fe62f176a657770b249",
+          "line": 197,
+          "text": "        </div>"
+        },
+        {
+          "id": "segment-57f66a34314e6439cdb21775f74c53b6f6d91296c1ec13f558576d86d5a06343",
+          "line": 198,
+          "text": "      </form>"
+        },
+        {
+          "id": "segment-22a2936b7318dc4d5f9106a3cc40298541dcd83b3054b7f7d222f6fecd02c145",
+          "line": 199,
+          "text": "    </div>"
+        },
+        {
+          "id": "segment-64fd154af02f724163d81409c8e5e45942bc6d52da203ef76da92fe85dbbe5ef",
+          "line": 200,
+          "text": ""
+        },
+        {
+          "id": "segment-ae603c399658cd5396fdf9feda8da348c7de382978c3c6e36c7836a79877b0d9",
+          "line": 201,
+          "text": "    "
+        },
+        {
+          "id": "segment-a0b3984a7130d5b8a9d413f778b13703cc061c3b76e632ebd85ded16b4f4c0e1",
+          "line": 202,
+          "text": ""
+        },
+        {
+          "id": "segment-4d1f9f9240201a07427b254f76544bede460329778f07670f034131bcd14f1bf",
+          "line": 203,
+          "text": "    "
+        },
+        {
+          "id": "segment-83586ef2abbee71c0e7ac27c495b9b2b12592c368b3f0aa0a200441e39ef79da",
+          "line": 204,
+          "text": "      <!-- Web results are present -->"
+        },
+        {
+          "id": "segment-cca7b2ea626e6702e133584e1e0974a473f7367e8ac5d93325f1154af7ac1841",
+          "line": 205,
+          "text": "      <div>"
+        },
+        {
+          "id": "segment-8cab47d5f1ad1e4b17608658375445a57bf10e79ee88f6b08fd47b94f37b3410",
+          "line": 206,
+          "text": "        <div class=\"serp__results\">"
+        },
+        {
+          "id": "segment-ba5613c15171cbaea24df6e47a2677b368454a9b4168b749bfdc22170a05040e",
+          "line": 207,
+          "text": "          <div id=\"links\" class=\"results\">"
+        },
+        {
+          "id": "segment-75818bb48ea133e355546d8145f24f95b7de620061059628d7d526a8e7a4b950",
+          "line": 208,
+          "text": "            "
+        },
+        {
+          "id": "segment-a7cd5fce6c5f4c8251959eaa1ec4a108496daa3bab1dbf227f50a489c40db8be",
+          "line": 209,
+          "text": ""
+        },
+        {
+          "id": "segment-6b39d1cf2c501e625085863edb81b95d2389930b4f969acce053331b5b55511a",
+          "line": 210,
+          "text": "            "
+        },
+        {
+          "id": "segment-b62cf95dc344344f7eae0ec5fb08797945814d39d1cd6a42a4904c7395e9266c",
+          "line": 211,
+          "text": "              "
+        },
+        {
+          "id": "segment-694a4015102dd3c384bfe9780dc5d2cf873e66fde23e40692e324238a0f49db8",
+          "line": 212,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-c08d469b5f6fe0e95d98fd928e13f4117b12917c08bdc9c8604151c7c59bd262",
+          "line": 213,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-2a2e9b9b33d8784a3dbd9543905e028ee35c75f79ba7657944e537c378748588",
+          "line": 214,
+          "text": "                    "
+        },
+        {
+          "id": "segment-1e2d002e8e74696b599e1553752331eeb8a67d809ec7113da34ce3763e596993",
+          "line": 215,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-70dc954ef13d6364cf0da3d8c19306818281014166ac3ae6efbfcd24a9f8425c",
+          "line": 216,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3\">FC_PARCEL_SELECT (MapServer) - gisprod10.co.fresno.ca.us</a>"
+        },
+        {
+          "id": "segment-d4e81427994617ccd181869bd11eb9b53f9f992aa7ed821572bfbbf5accd2a68",
+          "line": 217,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-2eef1c74b4daaf71697ec04518e7699391ddb7916af5d2fd11a11bc4980c3426",
+          "line": 218,
+          "text": ""
+        },
+        {
+          "id": "segment-f48208ab6f0915cd5a56559468c52dbeacc6790eca2e19500239667290e6545c",
+          "line": 219,
+          "text": "                    "
+        },
+        {
+          "id": "segment-a29f2209c75a7c0f8a718e5dcd99aa04340e2665d20c679968c4cb20e888df8a",
+          "line": 220,
+          "text": ""
+        },
+        {
+          "id": "segment-9a4eb53df711842ffe63cc81489c86fe57cc5e1b628828544a41efc13640a86e",
+          "line": 221,
+          "text": "                    "
+        },
+        {
+          "id": "segment-6916623bd1cbe0123cafa5cd3733e4af2419b2a05e39d504226a58e52c1b981a",
+          "line": 222,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-96b17f467c2594bc5469e13b2fe2926d62587a9809837ce96fd25ec28757193c",
+          "line": 223,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-1f4891dff2689de13d02dbbf059bcc5f1111b75414c164ad1f92688436d0cf18",
+          "line": 224,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-d14179cb5c5d6c5460f578d9922453a403944d83591369ead8cb4c4f47957308",
+          "line": 225,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3\">"
+        },
+        {
+          "id": "segment-ccb6ade1ce17dd4c4f838786c0434f110b9c47da34e802be52bd4c0851e334e2",
+          "line": 226,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/gisprod10.co.fresno.ca.us.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-866279e39277a74077c95aaceaca840683b127b26e6c1351f97ee944fe9540b8",
+          "line": 227,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-926857bcca0c6b96710fba4ba24a1a557840c406d1ca995a93d92302433c8544",
+          "line": 228,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-6abf846afa958afedff3a016236c7406bdb641f644eee8f8c59ee36c0bb495ff",
+          "line": 229,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3\">"
+        },
+        {
+          "id": "segment-593e99b9380a0ae3315050fc613a15d7a332ef2c59330ab83a1f6f59fbf68fc7",
+          "line": 230,
+          "text": "                            gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer"
+        },
+        {
+          "id": "segment-2b0a6bbfcd3a766ebce315265957d01f3a873053c67dc465552c7e8602e29431",
+          "line": 231,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-cca31283f35065523aae98aaca63d9f0a1424c827ab33c236eb020efaae42708",
+          "line": 232,
+          "text": "                          "
+        },
+        {
+          "id": "segment-f9be7388e5ea8a936a11946544d94d9b10f35140c4c89d300363dbbe24c8d3fe",
+          "line": 233,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-9aaadc28cb05a8740b404de3638d695fe34ad8d660ae85da9b4f2906f4f6ba9f",
+          "line": 234,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-50c04ffe5a198d4946abdff0332370e11ae96114dcf40efe0dae5ef785dff20f",
+          "line": 235,
+          "text": "                    "
+        },
+        {
+          "id": "segment-29810d73cb06c9aa7158b6a2d6734b63037739193d42451a04696dae67d22bec",
+          "line": 236,
+          "text": ""
+        },
+        {
+          "id": "segment-146a5319e92e379dc4409601022aa02a78c8fe3c7a3aef99bd7153ea70e62b3e",
+          "line": 237,
+          "text": "                    "
+        },
+        {
+          "id": "segment-3200f8bdafe5e0c4f95ffa1c0b48247eb06619eb21842a284ba5ae7ee6f9befa",
+          "line": 238,
+          "text": "                      "
+        },
+        {
+          "id": "segment-7f5062455ff8aaa68b176759b9e43f062963f8d5dbc351a8e715ef1ad5846a38",
+          "line": 239,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgisprod10.co.fresno.ca.us%2Fserver%2Frest%2Fservices%2FFC_PARCEL_SELECT%2FMapServer&amp;rut=941d7a0801c039d2976334f46197fa7a8114abce3e37d2916522d825325f64f3\">FC_PARCEL_SELECT (<b>MapServer</b>) View In: <b>ArcGIS</b> JavaScript <b>ArcGIS</b> Online map viewer <b>ArcGIS</b> Earth ArcMap <b>ArcGIS</b> Pro View Footprint In: <b>ArcGIS</b> Online map viewer <b>Service</b> Description: Map Name: Map</a>"
+        },
+        {
+          "id": "segment-643f2581c171652dcaa0bb550e8cb2af0250266bd3ef615813ead32432971ffe",
+          "line": 240,
+          "text": "                      "
+        },
+        {
+          "id": "segment-ca99ed1cb74cfae216a222c2ce78854352ae596792cd051e6bba904dba2a5cc2",
+          "line": 241,
+          "text": "                    "
+        },
+        {
+          "id": "segment-d97dc7e4bd11958de3fe46e84cf60555baadd4bbd26d75f2b09c351230ac787c",
+          "line": 242,
+          "text": ""
+        },
+        {
+          "id": "segment-d8ebb44346929c79cd4537bd6f3f4b3d4f82a37b32764dcd06cb6411e7bdc21e",
+          "line": 243,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-334dbaf295e608c6f39a7da17c891cdf32d8f58eaf018598becbe1049b7901e0",
+          "line": 244,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-04bea8bff989129a981b5c643f9113db695b5a296506174922dec79a0b307091",
+          "line": 245,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-69a81f8ebf2fd517368d405e3bea30535cf92f64362608120dc26789acffe58a",
+          "line": 246,
+          "text": "              "
+        },
+        {
+          "id": "segment-83cb8e989a9d969a19958ead97c614c4f1194562cb53b38f568c57059193af5d",
+          "line": 247,
+          "text": "            "
+        },
+        {
+          "id": "segment-ca7a88548cff9211f879d583581e429b26169e8541b704f64dfd8d8eb2fe4c9a",
+          "line": 248,
+          "text": "              "
+        },
+        {
+          "id": "segment-bec515ba56f029acfb8926375bf6d92801a438a6c3cc7778cc2d6fce280d81be",
+          "line": 249,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-8b96b48d485fef231d8d1781cf353ab8ae3b05706471244d025bc0244304675f",
+          "line": 250,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-8f5b1204f6ce9a7ffb78feb07a8d0371589c82d3547326b24036efc0a5c5b859",
+          "line": 251,
+          "text": "                    "
+        },
+        {
+          "id": "segment-b0637ae25c003a8eae32471ddb15f1d07d076f051f4c48e836792c17a95f99a8",
+          "line": 252,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-e8d979252f1a90c5fb0f63ed69208a1e9cddd0cfb023add5f025a2e6b27b56cf",
+          "line": 253,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e\">Parcel Maps - County of Fresno</a>"
+        },
+        {
+          "id": "segment-cda718750e2dff733e32956782cbce5aee2432a96c1a418e628f8e6c05f0083c",
+          "line": 254,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-f69cfcb5592a834583d3c30b098fc7af1ed176e80a1ed856af1a63b47f9912bb",
+          "line": 255,
+          "text": ""
+        },
+        {
+          "id": "segment-51be22439b0118963267a4e8122810869b6cb56854d8d4e7733ee09f29ca28e8",
+          "line": 256,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c2cf811fdb3707e2aef5b561ff04f637ca716c8a2c62174091ed93736a59922d",
+          "line": 257,
+          "text": ""
+        },
+        {
+          "id": "segment-bd04533476ece31b705512d0325367aa5455a96c7c8983e46ae6d025bfbcbdb2",
+          "line": 258,
+          "text": "                    "
+        },
+        {
+          "id": "segment-ca01b0cfad69a6c4c428bb0ed24e1d0cc495f2e3db784ea502ceeb93c9bde6d9",
+          "line": 259,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-b34e3b5fe155624155746242c3523b25f26744648b1e0d5cbbdbd3b7f9193995",
+          "line": 260,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-af8493512911929e03a4cb6beed730c863903525fe73b1a1767a4c1b07296d83",
+          "line": 261,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-5252e522f1f4f6418b3f99f5415f0515c41dd3111f5c589cfc0f3f655a3fa812",
+          "line": 262,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e\">"
+        },
+        {
+          "id": "segment-1477883fc4f443d84163dce5f3b204c8bb6266629cdad1e75cf918a491b5047d",
+          "line": 263,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-44c7b072addf6e8744ed5169d839f18a7d70179f3e34e06d22dce10f1d68135e",
+          "line": 264,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-d4302171a52cb7e7ed45451bafbc3ba1fc9257bdbc449e1ef4c100d76e8befee",
+          "line": 265,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-e7d2891a0cccff353a8ee11834c001eb7180f54276b99c753d85c04f5f13a83a",
+          "line": 266,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e\">"
+        },
+        {
+          "id": "segment-1f9f3cd9c6b3ba548964c9996e4689efcc3f855a6717fed4cc4ded3d0b79f8ee",
+          "line": 267,
+          "text": "                            www.fresnocountyca.gov/Departments/Assessor/Parcel-Maps"
+        },
+        {
+          "id": "segment-492ff0cca901b680c2caf963b0f5ea42b7c1ef4ec3fec8c66ef6789b8fd6b702",
+          "line": 268,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-cf69d9ba4d6009bb5130f88d9c1b884d769e7be23401da165d700ab67bfbd823",
+          "line": 269,
+          "text": "                          "
+        },
+        {
+          "id": "segment-55115841ca3aafe690c952a28504a6df55a869f8fa787e06d4905bd13d497bef",
+          "line": 270,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-15605532866afff512d79d338502cb6bb3c386fcb91a3ae037c3dadadb980187",
+          "line": 271,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-b7303cab48e932d81265d6c8e0a90617dd51109af2eb80b155231ec0064620b8",
+          "line": 272,
+          "text": "                    "
+        },
+        {
+          "id": "segment-6b306a1e1a3cf1050395d6d437dd06e04927baefa3da6ef36058dd811ba263a7",
+          "line": 273,
+          "text": ""
+        },
+        {
+          "id": "segment-c7f721807f5e434c577d40e6251cc2a2f5d7ad7461e4bb0b3a19a8f7fe3a21ac",
+          "line": 274,
+          "text": "                    "
+        },
+        {
+          "id": "segment-7bb7c744cde9d99c0f071b8ca32f78ab77db1afe0f2293459cf26ae8e3c44da2",
+          "line": 275,
+          "text": "                      "
+        },
+        {
+          "id": "segment-b312333b8f859ae55ece658105a8b873b3e0bf54203025b888e73cacde34fd83",
+          "line": 276,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FParcel%2DMaps&amp;rut=69f00807d70aadbbf97505ad5ed8b5d02a3790d0bcb553ce20814c798af7571e\">Download images of Assessor&#x27;s <b>parcel</b> maps. Images will download to your device. These maps are for assessment purposes only. How to find the Book and Page First three digits of the <b>APN</b> are the Book, next two are the Page As an example, <b>APN</b> 007-030-08T can be found in Book 007, Page 03. Read the Understanding <b>Parcel</b> Numbers (PDF, 2MB) document for more detail. Index Maps Countywide Index with ...</a>"
+        },
+        {
+          "id": "segment-df3cc81aa835d59675cb6eb14dcaa0db9b58120c2256e2601047333ac7ae1c44",
+          "line": 277,
+          "text": "                      "
+        },
+        {
+          "id": "segment-9245602f9a70eb8ab608154c788bd9132927d9fe05cb37b73f33d23ab8345cf2",
+          "line": 278,
+          "text": "                    "
+        },
+        {
+          "id": "segment-0fe702f26d2b93a49778f7f922506026fc6174f4df56bbc0672e8c38257fdbf5",
+          "line": 279,
+          "text": ""
+        },
+        {
+          "id": "segment-05dcc7280cd2edb475c12a16405794faa5e311f6bbe3683430a131d7c34a59f0",
+          "line": 280,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-3daac986ec657fd86041d2989e9c816c386adaf1c3b93a3cf8660a5c51c53e38",
+          "line": 281,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-b4d5ace31e71634eddef2c3f58717e4f640d5e3f1dc8f66a2007b076dc2112ca",
+          "line": 282,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-7e45c7e346f5d8ecf440bf8375fe3191bda42023fbfb34ff704d6720328da155",
+          "line": 283,
+          "text": "              "
+        },
+        {
+          "id": "segment-598c6ec33359efdc136d2a2d5180ab9776c0db51713b78ee4d25b160f4471095",
+          "line": 284,
+          "text": "            "
+        },
+        {
+          "id": "segment-b4f7a3030e7276ade320fae4b51e3d2f2d112fc98fdeecfb0c6d7dcfca934a47",
+          "line": 285,
+          "text": "              "
+        },
+        {
+          "id": "segment-a3ad1e09ffe8bb65070c295f5743cfc196f61fd0e0f92eee03e4582d18bb8626",
+          "line": 286,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-0990b1d91ad227732deebe5963c264436c1e799dbaee2c21387ee9aef7b6391c",
+          "line": 287,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-a420d7163bf3fc1d4f77f3352422d5731b51969f92ec6396b326f939687ef331",
+          "line": 288,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c2168802fe2ebd3e7e82618f4b20fc54aa14c16538e98d96953a5c0da61b2487",
+          "line": 289,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-5437528cb19c233e3294daea3ebd58791b37dd2f6f8442f908f8728380eafcf0",
+          "line": 290,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices1.arcgis.com%2FfwUrSNrE506Uxp7v%2Farcgis%2Frest%2Fservices%2FParcels_APN%2FFeatureServer&amp;rut=4cd96cc97a5385d1efacf1b37ef0a2634adfe7ea975609769a5e0d7d9a75b64a\">Parcels_APN (FeatureServer) - services1.arcgis.com</a>"
+        },
+        {
+          "id": "segment-b984d84dabd8e9df2c2917adc7eca15563e80bd4c614c2b3fdca3f8c840b7100",
+          "line": 291,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-7d41fce55bb2dd5149de6acad37de7c53a984e78f499a6749698f82c4be0cd79",
+          "line": 292,
+          "text": ""
+        },
+        {
+          "id": "segment-0424b606503eaae617d50ba79e8b42434f366d85203ef3d8a6c779a87526c0f0",
+          "line": 293,
+          "text": "                    "
+        },
+        {
+          "id": "segment-307c0cbb51c4540e19e5497e88d2cdaf50d359c11d18fee2959ca8fb740785d1",
+          "line": 294,
+          "text": ""
+        },
+        {
+          "id": "segment-1e107a2b0b56f17ab6959af6d197e7ce60c3abddfaf16c466d2be087de32a7c7",
+          "line": 295,
+          "text": "                    "
+        },
+        {
+          "id": "segment-edf52b0c1f08e77b10849d50b18a9bde6a4490f98c959f9d3b509a330c1f8945",
+          "line": 296,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-e9e039c4182777169553ac9b40c299d76895790725f01e67886f147a6f22892e",
+          "line": 297,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-53f0f65a3ddd494cdb0d9a15dd2f259639c43825f52df3ceb7eb360a96bf7208",
+          "line": 298,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-1bd93a21b8561bd07c3ed865ecc43b8a567feb0a388de57818f098f19f22511f",
+          "line": 299,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices1.arcgis.com%2FfwUrSNrE506Uxp7v%2Farcgis%2Frest%2Fservices%2FParcels_APN%2FFeatureServer&amp;rut=4cd96cc97a5385d1efacf1b37ef0a2634adfe7ea975609769a5e0d7d9a75b64a\">"
+        },
+        {
+          "id": "segment-d6fedb33ebb9bffad025386f4c0e7f97a46c7dfd1ae322507a2ef33b28015340",
+          "line": 300,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/services1.arcgis.com.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-c5c8b886634ffa9fd7d0a819bb2f26081ff1af6d9e8d96b4e1e2c4699e809f10",
+          "line": 301,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-4ac197320b99ec13990facb2ade1b32f1dd250b2e8d595f14cf3c0a3b72eba5a",
+          "line": 302,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-83820e92651fb542f73191e26808fac6152bf11248571359c11366d0081f7f79",
+          "line": 303,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices1.arcgis.com%2FfwUrSNrE506Uxp7v%2Farcgis%2Frest%2Fservices%2FParcels_APN%2FFeatureServer&amp;rut=4cd96cc97a5385d1efacf1b37ef0a2634adfe7ea975609769a5e0d7d9a75b64a\">"
+        },
+        {
+          "id": "segment-6777a3bf9e765f15f9b796a8b033dbed58eb482bc7f4ea3cd4167bfebce78e2a",
+          "line": 304,
+          "text": "                            services1.arcgis.com/fwUrSNrE506Uxp7v/arcgis/rest/services/Parcels_APN/FeatureServer"
+        },
+        {
+          "id": "segment-95ce4b908cd4ec4701bd5a33f9dbca4295f6774840329d76af5f1148792053b8",
+          "line": 305,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-4ed774bc7491b9b5965f57a5cf23adfd0d26d8fad62327790c4e9303dda58011",
+          "line": 306,
+          "text": "                          "
+        },
+        {
+          "id": "segment-b5751964ba7e11825fa55ca9db4b56809e38af6eaa65afab65e7e64d68bf605c",
+          "line": 307,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-05c038e6607c2f329bd0068038ad3be3fd9a399287a7bcb6e9fde32f0102040d",
+          "line": 308,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-5124b7e694e18583085fdf554eb510d84e2c64c8239bc6bf15558597b813c1e3",
+          "line": 309,
+          "text": "                    "
+        },
+        {
+          "id": "segment-85d72c102e08409e48883b6c0c81fb5cf0850bbfda6a5b07ff38163ae6c72d43",
+          "line": 310,
+          "text": ""
+        },
+        {
+          "id": "segment-d2b562d2dcb47573283dfcdda8537cac06e1aa461ff1b5100c2ae8de89df4bb1",
+          "line": 311,
+          "text": "                    "
+        },
+        {
+          "id": "segment-6216bd31e8bb024a06ab54285c6127293c9af40b563fd9d1d7becd627d3d7df2",
+          "line": 312,
+          "text": "                      "
+        },
+        {
+          "id": "segment-3f4a1393f30652aef474bf3719ecf8547d455f935a1ee20ad0f1479bfc23983f",
+          "line": 313,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fservices1.arcgis.com%2FfwUrSNrE506Uxp7v%2Farcgis%2Frest%2Fservices%2FParcels_APN%2FFeatureServer&amp;rut=4cd96cc97a5385d1efacf1b37ef0a2634adfe7ea975609769a5e0d7d9a75b64a\">Parcels_APN (FeatureServer) View In: Map Viewer <b>Service</b> Description:Service ItemId: 2a166bc2627f413fb9035ffa66b086b1 Has Versioned Data: false Max Record Count: 2000 Supported query Formats: JSON Supports applyEdits with GlobalIds: False Supports Shared Templates: True All Layers and Tables Layers: Parcels_APN (0)</a>"
+        },
+        {
+          "id": "segment-cf908c7006e2f8994f9718c5abfea30aa7f08593149c930139a2551c444ac380",
+          "line": 314,
+          "text": "                      "
+        },
+        {
+          "id": "segment-4d1c4467c6c16e4129b3aecd2e28770893336b0b05743556bf098dd149c571c8",
+          "line": 315,
+          "text": "                    "
+        },
+        {
+          "id": "segment-92aa5ff941bbd9f318bc0754f963649a0aa2fcb15e0dc5c6bac64428a505761c",
+          "line": 316,
+          "text": ""
+        },
+        {
+          "id": "segment-c8e3e75d044fa0f1f0c06a87d61e846cba1f0ea12f7f8721eec5deaef37b07b7",
+          "line": 317,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-990e97700d33041bddf11ffcec734278992f7dc143a16020194dd55e9b6e86ef",
+          "line": 318,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-3d85573e8727a5d732ca9c7126f31cce0e56e3261a8b87683b63421f596940ba",
+          "line": 319,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-9c2084974177c4d635361b8965d49d52cd1f071c8c507eacd963d4494314cb1e",
+          "line": 320,
+          "text": "              "
+        },
+        {
+          "id": "segment-355df71739225def9f297cba26d41f0e4f15ecfb96200852c335d0028f34ae11",
+          "line": 321,
+          "text": "            "
+        },
+        {
+          "id": "segment-e94fb2fdcc2213b3fdd78a50f89482c45aebaff86a8b8eb161d6f9b34e7e4b46",
+          "line": 322,
+          "text": "              "
+        },
+        {
+          "id": "segment-f5db28c0f29daf1a888632476e6a27a42326be11151a38cb8a0a6e239a6ce2ff",
+          "line": 323,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-6659efe2224c798f49e04571003181dc4c3c6647b9ae8feb1325355bcbbea54a",
+          "line": 324,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-91a967126579d7fe8187c16c34aee66ca2c1a6ee87df4081f6166ffc3e0f73a0",
+          "line": 325,
+          "text": "                    "
+        },
+        {
+          "id": "segment-0fbcbf764e5e0dbaa6c786095a8ad71f55630a2796bbf1c6f9d6fa76a334a126",
+          "line": 326,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-30ff676dc0128aa83bdb5f3be28f3c6906de7d26ab1e37a92ef07af3c0ce0463",
+          "line": 327,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c\">GIS - Geographic Information Systems - County of Fresno</a>"
+        },
+        {
+          "id": "segment-3e00f3320e8d4b983a0a2792183a335e30122ad8098d29e5a2e1223a9017efbb",
+          "line": 328,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-4112e4404d7dc96effb3f432325e8018456d5782f3b9e9b2dabdf3c08ed16c57",
+          "line": 329,
+          "text": ""
+        },
+        {
+          "id": "segment-b3e6d5362ff8a913deb028b0476cecff55f01334699473154f276006bfefea97",
+          "line": 330,
+          "text": "                    "
+        },
+        {
+          "id": "segment-aedbd9870e7eec4d793e6696c941c5d82ccd004fe57926d8d10dc5d716baeb3d",
+          "line": 331,
+          "text": ""
+        },
+        {
+          "id": "segment-e9e1716839b53d7c8322acdf8cb16a8007b065db661b7c29b113191dc56545bb",
+          "line": 332,
+          "text": "                    "
+        },
+        {
+          "id": "segment-294266dd2df6f66ded2cd87e1d8a6d3784ff065e95852361ea1fcec8d1152715",
+          "line": 333,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-70d40e482e7ac1a7c437261e2fd22443faa1f0475dd7b72d6afc4ba4a8848607",
+          "line": 334,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-ddf605607fd692a4a53a9fe6ffa43d4212c712eb8502fa8d9615fb37aa947a3c",
+          "line": 335,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-a932ab4d1b3ac760f547af9183e06f6b2ea1d24e391a70da827fc5b310b9b578",
+          "line": 336,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c\">"
+        },
+        {
+          "id": "segment-2e796240d084d2409045d18b88b375231e4c6ccf460c42945bae813ff9184af5",
+          "line": 337,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-ba39af482fc349d717b85281d3fc4471436aa5fb73aeb9c14c0bc91b236b5a33",
+          "line": 338,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-77106cbd3cdaf53fa19c0ffbd8b079e82b8f56680b5a13a2f53061f152df62c9",
+          "line": 339,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-65e7a2f254fc2b1a6944a7925d79de55173e7d4d09565b850c37d71ca2f29b0c",
+          "line": 340,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c\">"
+        },
+        {
+          "id": "segment-f0c311a1b144b36786815593480e2ba9d48acd845874da7d6b44b6b771c72dc7",
+          "line": 341,
+          "text": "                            www.fresnocountyca.gov/Departments/Information-Technology-Services-Department/GIS-Geographic-Information-Systems"
+        },
+        {
+          "id": "segment-ec5aaa77b27390f8627326cef28af917ca137178a21621a0c97160a4b0cfb704",
+          "line": 342,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-a9435be41a5a43538d5d10538e70b6edeabc973260ba9b91d7d5194b566ead60",
+          "line": 343,
+          "text": "                          "
+        },
+        {
+          "id": "segment-f9cf335db99ef8b02cc3f1e6db092b5847d4a077f862d772e4d20ee5f1464640",
+          "line": 344,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-57309bba7e468d3995f6cada04381e1284ec6a592f1c8c341c497e7dba85d333",
+          "line": 345,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-632424fbb5ababf265ba23c9e0f1fdee64a9c4de149f3effdec02296c0929c18",
+          "line": 346,
+          "text": "                    "
+        },
+        {
+          "id": "segment-4b3ebead794b2a39dba1793695c62a9d227e39425b356937d9df133e8be267f8",
+          "line": 347,
+          "text": ""
+        },
+        {
+          "id": "segment-f46d309c97ad1ce97e28aa3cb13463595b4437b0985b465a96a0bb60779f43ae",
+          "line": 348,
+          "text": "                    "
+        },
+        {
+          "id": "segment-fe85440e948cc8272c2bbe1cea3825c8f0dddf5e7e8da1a2fcd81fa42c58207c",
+          "line": 349,
+          "text": "                      "
+        },
+        {
+          "id": "segment-2ef140ccdf19bc89741c358f5c5e8398094f4892e07135c73f1f95ca42ad2f1b",
+          "line": 350,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FInformation%2DTechnology%2DServices%2DDepartment%2FGIS%2DGeographic%2DInformation%2DSystems&amp;rut=af0d86fc9f856210afbb60c4d6bbd3aef34322d4301bf888ef9ed7e09f7e3b3c\">Develops and maintains countywide spatial data and interactive maps, supporting planning, land use, and emergency response, and giving residents easy access to property, zoning, and infrastructure information for informed decisions.</a>"
+        },
+        {
+          "id": "segment-508d050185e808c1e7656f98e3945ee19f6470a4045477935862a01e606fd8f2",
+          "line": 351,
+          "text": "                      "
+        },
+        {
+          "id": "segment-cb4bbae4bcb9793fa5782a1df60069d35173c85259878e797781d382873f3901",
+          "line": 352,
+          "text": "                    "
+        },
+        {
+          "id": "segment-262d334bf569087f4fe7ce72ffe32c8260b32d3ab15cfe3d8012452a4d7b1a03",
+          "line": 353,
+          "text": ""
+        },
+        {
+          "id": "segment-67f46e906be85b792344798775743870d063cea09c0ee054843cd7aa7e521eaa",
+          "line": 354,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-79105d03a0667615cda07dbbbf5ecf1702e27283ba647cfae82fbba19b03f54c",
+          "line": 355,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-5a0e484935009739300612eeb9792af7d0c0bfc1b2fc9bf9638849d57b97584e",
+          "line": 356,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-07c2369568d2ec44a56a4ee37f869eb5f0fce1e4ad0b616de6950b75cb4be76c",
+          "line": 357,
+          "text": "              "
+        },
+        {
+          "id": "segment-b50b8ff74c0fb69f0263ff92187b03f9b317aa6efbf6b17ec0b2624b4028828a",
+          "line": 358,
+          "text": "            "
+        },
+        {
+          "id": "segment-cbcaae84ff648e2ca58a4ee886db25cce6107cab1865f7c8a45ebbbd94eb2824",
+          "line": 359,
+          "text": "              "
+        },
+        {
+          "id": "segment-61303be31a7a303c4c66ec792d00c8db921e30306d82e39db34c4846025ab972",
+          "line": 360,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-19193c78b2f4347683b1b244b9c7db6b5a26b33e7fb1951ed60b9484bb2189a1",
+          "line": 361,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-32518bee79d36f1edd2ecc4ff6cd52fb27a1cdb7f6e1ef2ea9d14358da768b8f",
+          "line": 362,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c87eaab41af3e7e183db51294efe7e7f40e63375e90509f2831b927d9e1899f6",
+          "line": 363,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-f24abc0a74960438bee52a10cc8793636564edd9118c757cc44bf33b3cb7e82b",
+          "line": 364,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b\">Mapping Division - County of Fresno</a>"
+        },
+        {
+          "id": "segment-06a4f611a454f0330773eff58d177483353c90b18e25bb0b7ccfbd5d39accf1e",
+          "line": 365,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-9271145db940b67e9752361beeace13f536d21707d37e28cfa5a9092a032acec",
+          "line": 366,
+          "text": ""
+        },
+        {
+          "id": "segment-e3df71d97114aee6c9ff6999d96aae5d7b48a4ed4e37dea11d301ac61198701b",
+          "line": 367,
+          "text": "                    "
+        },
+        {
+          "id": "segment-5690d02489fe5fd2331b34644cbbd9d81621c88b3c69f4307c9675cd968287ab",
+          "line": 368,
+          "text": ""
+        },
+        {
+          "id": "segment-2fb7dcacb434359fbad9334cab5cdaf111e4a6256e0dafd4bb28064ace9d8d37",
+          "line": 369,
+          "text": "                    "
+        },
+        {
+          "id": "segment-6c5205bc6a63f60823a44bb060b8e7c22df9ab2b27afd75b7d4e1c39678112b9",
+          "line": 370,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-26f46869f7d3d041f402ae77dc450c4426d4ddbe69ff51b625cdd58a3e84a9d1",
+          "line": 371,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-c143278da332399cd106c587020da793fef1ed7409a9708a0a7ae51ec2159680",
+          "line": 372,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-7d2cef8d79f3e19edb97950f94a6e2e13108b40c1275bb127931f3b81dea060a",
+          "line": 373,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b\">"
+        },
+        {
+          "id": "segment-fb990c22e440164e8a56b802d98ebf1b49366860fc4fb6079185d64689855778",
+          "line": 374,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/www.fresnocountyca.gov.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-819f94aec387ac20b4841f1a1634dd9763a941e5657b3bd8299c277816785132",
+          "line": 375,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-23ad3da75a05890ba22cecd38a4f4d0e9b851eddc5465ef6dd3eb9d3e2e936fe",
+          "line": 376,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-34de8f647f376cf4425d256b33b3cb334bdb3c77a459895bbc830e1ffa7d114e",
+          "line": 377,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b\">"
+        },
+        {
+          "id": "segment-fb09d338844ac5967fe71af10c70b60753cd3134951c6b71da11e76bd17be56d",
+          "line": 378,
+          "text": "                            www.fresnocountyca.gov/Departments/Assessor/Mapping"
+        },
+        {
+          "id": "segment-dd32ab30f50d104955cf825a25824da5577f93af1c5dd0ca50102519e1cd7fdc",
+          "line": 379,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-e302642b15af514a46e7ef696cb0bc6e655977a80c7683615db0e408809294a1",
+          "line": 380,
+          "text": "                          "
+        },
+        {
+          "id": "segment-5fb2e66e4c7d13782cd68dc3d1bf36978069ba5b0e4098c840485052d38390d8",
+          "line": 381,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-4441a2cc062491731accbc677aff2240e5486a2d6964ed1fb727dc2b0a032c3d",
+          "line": 382,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-65c4a8f7bcbbd8bc8efc7a03bbf0e7c20f027c5f6846870f22d271268166d769",
+          "line": 383,
+          "text": "                    "
+        },
+        {
+          "id": "segment-57457aa683daeb7a3a82fba3bdbe03edaa7efeb4ab62084aee20fe361bb595ae",
+          "line": 384,
+          "text": ""
+        },
+        {
+          "id": "segment-52e50a632b0610f11cb9fc2749a8e38e278fa1cdc2e286d70768052b0b36e307",
+          "line": 385,
+          "text": "                    "
+        },
+        {
+          "id": "segment-5f4a1c5e1074f5b1b223218578dc03bb39400a18a51e37fccbae0047bff0694e",
+          "line": 386,
+          "text": "                      "
+        },
+        {
+          "id": "segment-27ed16a16b87094defb019881a2edc232b7931ba8cc68b07dbdc662211cc63f2",
+          "line": 387,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fwww.fresnocountyca.gov%2FDepartments%2FAssessor%2FMapping&amp;rut=eecf9d45f8b2a627b9b3b1c54ddb6fe9104f63e6b9ba8f036d7504a9ba96c23b\">The Assessor is responsible for the creation and maintenance of all mapping and drafting activities for the Assessor&#x27;s Office and creation of new assessor <b>parcels</b> from final subdivisions, <b>parcel</b> maps, lot line adjustments, record of survey, deeds and other documents.</a>"
+        },
+        {
+          "id": "segment-2aea4f72d2baef9d2290d3250634f48b0e3b4b99c7a6a7ef2837c16bc509eec8",
+          "line": 388,
+          "text": "                      "
+        },
+        {
+          "id": "segment-5abaa410d8c186d201c5358baf584847aeb700c21bcf966adeea385baba16ed5",
+          "line": 389,
+          "text": "                    "
+        },
+        {
+          "id": "segment-9c6720d4016becf5d1c021ff443dbc853f492b689fefc217f1b74ee888cd54f1",
+          "line": 390,
+          "text": ""
+        },
+        {
+          "id": "segment-efa1658e830af986c6403cb63dad36b168cbb13a97f097342e28d52d10fcabd7",
+          "line": 391,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-7789bbace3d44d40c812e6d9e89fafd56b8b0e142565bf6c99f9c3179d75515a",
+          "line": 392,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-36cf02a1acb758dd9f0358f9ebfd435d439bb11f06f90d9f440e640c6a3f707a",
+          "line": 393,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-c534d36d0610b7c88c209301dd33df8f0bc516db89be542bb0cb8298ed429dd7",
+          "line": 394,
+          "text": "              "
+        },
+        {
+          "id": "segment-ed0333ede9d6774478f0561f459fc7f60220950e4aa27977a19bc7c3266f64c9",
+          "line": 395,
+          "text": "            "
+        },
+        {
+          "id": "segment-97fedbba7a418c790f688f616d3ee869f308cddb228a0fcfdfd5a9c54772aa67",
+          "line": 396,
+          "text": "              "
+        },
+        {
+          "id": "segment-0fca0a70e3405073a38ff316224db90cd00f17185ef0d1dca62c8019511e9f8a",
+          "line": 397,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-e197941a617bddc39d4ca964b20dfb4c574c55f818b6fa7f5d30119e2d2d305f",
+          "line": 398,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-dfccaa04b5229ff761de6b7869fc4893c9cc29ce85700bdf285fe97c21f19a60",
+          "line": 399,
+          "text": "                    "
+        },
+        {
+          "id": "segment-500b663114046d025c3c3b4fdf8fa82adbeb96d609db26bd5086bca10f772d49",
+          "line": 400,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-d3e0737af2feb73a987b3f568ef0a5b6887ba7f6dcdbfea7d761fd1e461da3b7",
+          "line": 401,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcofgisonline.maps.arcgis.com%2F&amp;rut=df2e0a3693d4397d7d6c07647fc57e905dc1a8f66d3e232610f3f8b87c5b78bf\">County of Fresno- ArcGIS Online Organization</a>"
+        },
+        {
+          "id": "segment-9b3f8603d1bd40cc6985bd8c2f0ab376ea191bd001cc2873e5885c8d46089380",
+          "line": 402,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-f0426f28940c7db3c50c365bd1d3f56b6d2e7d3c85bc7c3a8f277f2c11f03607",
+          "line": 403,
+          "text": ""
+        },
+        {
+          "id": "segment-d21a136f014031a5c3253348703231459359789b6d824e088d159f1e87d1274f",
+          "line": 404,
+          "text": "                    "
+        },
+        {
+          "id": "segment-b86cbf8427df2cdec92e0964c28cc7a07a953402c05848a98e439ac063e0535d",
+          "line": 405,
+          "text": ""
+        },
+        {
+          "id": "segment-7b92c02ad6d960d2298dfaba7f8185a64cf17e0e1da6a09ded95b78e03b75eab",
+          "line": 406,
+          "text": "                    "
+        },
+        {
+          "id": "segment-5e71ad437bc44d5da611139938cde5c992f590cd38721773a77a681c72059961",
+          "line": 407,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-70513e78c4905c7c4f70a6ce02b2ad1215ac678138d8bdcb823ce522fbcc4ee7",
+          "line": 408,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-f2bb8cc258826d3ec5ab3c98b66d7e97879eef287f6e4b71ec713bb5fde0f552",
+          "line": 409,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-a031e848db822a2feb7e28215f77d14cf2a8acd989c3601b38de54dbf36674d2",
+          "line": 410,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcofgisonline.maps.arcgis.com%2F&amp;rut=df2e0a3693d4397d7d6c07647fc57e905dc1a8f66d3e232610f3f8b87c5b78bf\">"
+        },
+        {
+          "id": "segment-613373599f6972dd3242ed99769ed27a9158fd8bab26348e44bf8bcf20771aae",
+          "line": 411,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/cofgisonline.maps.arcgis.com.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-e6b6e9a2c2ec810d38d428d9fc0a46984e54f5070fe25a52b35ab073f509992b",
+          "line": 412,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-4299683dcba25ec722a33327a14cd60abf7f663cc52f8d867d452b7dc6385c74",
+          "line": 413,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-ec200931e0131764152c7a2929af6037e1dc2c5bfe6d49b5f1ba9288eca124ca",
+          "line": 414,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcofgisonline.maps.arcgis.com%2F&amp;rut=df2e0a3693d4397d7d6c07647fc57e905dc1a8f66d3e232610f3f8b87c5b78bf\">"
+        },
+        {
+          "id": "segment-bb2322ef005fc082aadfff42ba8e16bd029d0af8202e48c3839663881e351f46",
+          "line": 415,
+          "text": "                            cofgisonline.maps.arcgis.com"
+        },
+        {
+          "id": "segment-4750ca165c64f9899fd9ab2c4840b555bd4aab41ce47d0abc17f5dcb69518f4a",
+          "line": 416,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-ffdb35810607da1aa7063bf78e17f9ce4cd214464a778e0b2ed79345efa0c7d4",
+          "line": 417,
+          "text": "                          "
+        },
+        {
+          "id": "segment-bf78abaa1d99a5f93b8fe97b9c79b6f6ae65f4c440a6a3213e797d219f079b80",
+          "line": 418,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-d1b74575efd3e2af0c361b3ad077466de84e8f93c529c145c7bffd270d1a5637",
+          "line": 419,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-22d17a5cf84d100f143419525de2589a2a82d16bd171e5ce5c683164c006b8b5",
+          "line": 420,
+          "text": "                    "
+        },
+        {
+          "id": "segment-219af23725433ff0f2207621ab79f865082316bd8fc082d7b9eb14fa3a9fc249",
+          "line": 421,
+          "text": ""
+        },
+        {
+          "id": "segment-de9a523942ce43ed817a9c5dd64e9d71819ec4e7b60e21a4446b6343990c87bd",
+          "line": 422,
+          "text": "                    "
+        },
+        {
+          "id": "segment-01064c65738f4fb329f55fc37bb2385c099106c78d09c1b8888c7e9e2d7bc694",
+          "line": 423,
+          "text": "                      "
+        },
+        {
+          "id": "segment-8828abfed72e19f86c1f9c153a561a208309408e01019d5a96eb6f222fe45bd9",
+          "line": 424,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcofgisonline.maps.arcgis.com%2F&amp;rut=df2e0a3693d4397d7d6c07647fc57e905dc1a8f66d3e232610f3f8b87c5b78bf\">Access <b>Fresno</b> <b>County&#x27;s</b> <b>ArcGIS</b> Online, a platform for mapping and geographic information system (GIS) <b>services</b>.</a>"
+        },
+        {
+          "id": "segment-0a2ce444021ee7a6cd5077c0e29f52223e5fde372b324d2ac7d18afb98246e37",
+          "line": 425,
+          "text": "                      "
+        },
+        {
+          "id": "segment-3b5c5d37835ac507d9b17dfb6391b795b19a58cc238e7b098a110d8331ec0723",
+          "line": 426,
+          "text": "                    "
+        },
+        {
+          "id": "segment-6b46384fa09d8333c7540a2ec2323fe2d2c9c576b71197b9ff02986fcd9edb70",
+          "line": 427,
+          "text": ""
+        },
+        {
+          "id": "segment-b4ef2d9c3cdfdf2c1f0eb8118136b38fbe8fe278d684c4e590921d728ed8e1d8",
+          "line": 428,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-3a14f5ac5a7223de2492801f5f7c75a7ff37f9bd6c4c0927e1d14fcb4a5bad18",
+          "line": 429,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-9d9155f1418807672a7d2c56366313626653edf933914155ccf6521d78e4240b",
+          "line": 430,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-c6f64ae3a510d2b5ffe837baad5c4e20314225522989a28622f4c27862acf1d7",
+          "line": 431,
+          "text": "              "
+        },
+        {
+          "id": "segment-64c19f04481b6b688fc01e161eab74ca9db382b62d328dce946203b18dd2fd06",
+          "line": 432,
+          "text": "            "
+        },
+        {
+          "id": "segment-65b70e733dab7853eea0bdccb63bb87d46c8e119ad6beda3816aeee8611fcbd9",
+          "line": 433,
+          "text": "              "
+        },
+        {
+          "id": "segment-8a7941254cfeffc5d9aad111620708e3416776c1fc595456ba9b8880ccaa24a5",
+          "line": 434,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-20d3fd64911fdfdad1fffaaa1110107025024b56a046024e71277fb72084b7dc",
+          "line": 435,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-858583bfd51347ecf898892ffced08d80afdf118e500549a7d35a9831a4f537d",
+          "line": 436,
+          "text": "                    "
+        },
+        {
+          "id": "segment-85df0b408ec2badd9339ae1b9798ce7fe6e33dcd821edfcb3dce70578f4aa9c7",
+          "line": 437,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-c390910d53a44c79de7fe938029a154f36111c18017b9793f3ddcf499e2fddd4",
+          "line": 438,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices&amp;rut=19e0bc1c9afddeb87392732b10d9bf455b97428d0d23d17404f92d66351985d9\">Folder: - Fresno</a>"
+        },
+        {
+          "id": "segment-d560853942904091da255576b440c45b822513c80d8fbca94837ac4e4aa95adf",
+          "line": 439,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-56cfe749d7833bacecba60e6faf0869f95b2320220d68a732d388f58ddc3b547",
+          "line": 440,
+          "text": ""
+        },
+        {
+          "id": "segment-8e311cf22dbbb41e7278322b40c66532f6593c2c2c83877aa2a8359dc503c7b6",
+          "line": 441,
+          "text": "                    "
+        },
+        {
+          "id": "segment-a4bf2716285edcadcaf127bcdaf85eaa2c9d78c2d209cc81dafee628f2de6439",
+          "line": 442,
+          "text": ""
+        },
+        {
+          "id": "segment-3c077b829e8504c7413ad8a200845dca29b79949fba96df1abfd40341d602fe7",
+          "line": 443,
+          "text": "                    "
+        },
+        {
+          "id": "segment-32345ce513b5141aa77a60b5f173e01581557e1a226af4253a4d72e22944af44",
+          "line": 444,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-03ac77b8b17553613c41f8f87a8667d4f3a7c641f804a8bd3f8e5644c463e902",
+          "line": 445,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-2f8cc31bfec046a674069ed80ebef0235720204bc3add62a72fb4d47ba676607",
+          "line": 446,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-39825f1e97d56ba5ad6d08b5f851998146a87b249c978e0fa6033a5a719c7e57",
+          "line": 447,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices&amp;rut=19e0bc1c9afddeb87392732b10d9bf455b97428d0d23d17404f92d66351985d9\">"
+        },
+        {
+          "id": "segment-8807b11a58fc34b89a85355b578a2242a743b1105083891c2214e193c8c8dceb",
+          "line": 448,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/gis4u.fresno.gov.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-c2925fa2c7fb8cc33b608b2c952629d8fc9a66bff82188d47f46833e0578cfe0",
+          "line": 449,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-7948dc77b7a7aa428c52dc675021fff2fe21a9777817301ae26c9d81dab22969",
+          "line": 450,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-f3fcb44b2a93baec24e86926cb8f1410c1e88d4eae0baa800f7f0f2e9d60a568",
+          "line": 451,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices&amp;rut=19e0bc1c9afddeb87392732b10d9bf455b97428d0d23d17404f92d66351985d9\">"
+        },
+        {
+          "id": "segment-a04b9aab1eded3e61b4e0098ab0117399b724fd0552ee59cf050ab5bcd9f6e6e",
+          "line": 452,
+          "text": "                            gis4u.fresno.gov/arcgis/rest/services"
+        },
+        {
+          "id": "segment-4b9e7242976b2d8e4bedcb19f7d217343dbf6c136eae808a8387e9570996b503",
+          "line": 453,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-f0104fa2213254cefe6642d10dcc1124303c116e0952063cd4d828381d5d47af",
+          "line": 454,
+          "text": "                          "
+        },
+        {
+          "id": "segment-9e01d5ba70f416f20220e683c343ac44f33cd7fa45b045fa916ce95ef9e2acb4",
+          "line": 455,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-59b332e763dfb0cf85c58225b54af405e9240a100ab67f5a3cc957b5c67d170f",
+          "line": 456,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-3a8cb1e814ab521bf4f3d1522bced2bc98be603e660850c322a0879466112be3",
+          "line": 457,
+          "text": "                    "
+        },
+        {
+          "id": "segment-dabe905807b858304cfff00114104c78e93974014d931227b4acea4ceacd2e57",
+          "line": 458,
+          "text": ""
+        },
+        {
+          "id": "segment-afa9d229917dd31d23c1733b09a85afa06c5244145dcd7127e893e443f4909e6",
+          "line": 459,
+          "text": "                    "
+        },
+        {
+          "id": "segment-21c6dc5921c60f7672e2aaabefaa33d98027a7fe63cf65e257c492dd225b9021",
+          "line": 460,
+          "text": "                      "
+        },
+        {
+          "id": "segment-9128a2c5b26337e60b2e1c1dc0b98e7b6e9fdb06a1926bf8b484f51f8b89dca4",
+          "line": 461,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices&amp;rut=19e0bc1c9afddeb87392732b10d9bf455b97428d0d23d17404f92d66351985d9\">Folder: / Current Version: 10.81 View Footprints In: <b>ArcGIS</b> Online Map Viewer Folders: Aerial Airports Basemaps DARM DPW FAX FireDept FresnoGuest Locators PARCS Parking PublicInfoServices SalesForce Utilities <b>Services</b>: None Supported Interfaces: <b>REST</b> SOAP Sitemap Geo Sitemap</a>"
+        },
+        {
+          "id": "segment-b68031deeba6db8d71bf3607c29ec66f892913be77a37d6f382957a133b19d86",
+          "line": 462,
+          "text": "                      "
+        },
+        {
+          "id": "segment-fa40441a6cf65debf6803689f5b1e282f8c40419a4951f6b09a44bdc91f96eab",
+          "line": 463,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c96cc7c35cde2f55d3046baf903695680f340e334b87ccc3dfe68ca375f6a960",
+          "line": 464,
+          "text": ""
+        },
+        {
+          "id": "segment-3d6994d5f0aeb59ae5338557309ec3dd25c8a8c76885aec23a5686206b06d81f",
+          "line": 465,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-f393564f9dd69e003107c4c14d9e6afa78b09f2dc1160ad22271c40d9aa7fba4",
+          "line": 466,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-f11f9bb58b6160ab2a5889774fceabe579d3850595b7e2585e915541c3855ba2",
+          "line": 467,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-53938773ef1a51fbfc242f331c09ba32b703d871061af1efaff34d9578eb7abb",
+          "line": 468,
+          "text": "              "
+        },
+        {
+          "id": "segment-71c4b74d733e24eef818aae4c4ff560db866140d38661c30b6b9cb6267540174",
+          "line": 469,
+          "text": "            "
+        },
+        {
+          "id": "segment-4687470e67f025323936adc5ed571f1587fb80a4e76ca5702a1a1d3a12cb3bc0",
+          "line": 470,
+          "text": "              "
+        },
+        {
+          "id": "segment-ff4aca6fd4b3ac11b9f9f86983d7d020bee10c7799e667ac707868b7195c82d9",
+          "line": 471,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-0a0388d1898d92a8eb6d3018c823296265e573799cbb0967113a4226a67c36d1",
+          "line": 472,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-8d8a75da595b50438afbf2766629518e5e59aea070e9010159b68050dfcb4d78",
+          "line": 473,
+          "text": "                    "
+        },
+        {
+          "id": "segment-dbe6ac8a285a72ef3eb0c4ad2a273a3685cf882e72032e427df5270e184ef4d3",
+          "line": 474,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-c8963bcc03a5fceddc7fbe7e5635f97660b8ed1aaeac8c0eedb73be4efa9224d",
+          "line": 475,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcity%2Dof%2Dfresno%2Dgis%2Dhub%2Dcityoffresno.hub.arcgis.com%2Fdatasets%2Fparcels%2Dgis%2Dhub%2Fexplore&amp;rut=bf9577e1f2a0d904aee2f61a9e1f548b6fbd8fdc6c432c3cbc8ddd77d7155eb8\">Parcels GIS Hub | City of Fresno GIS Hub</a>"
+        },
+        {
+          "id": "segment-1b103f4c67cb0992316c7714ddd1e6d87e22461cb317b93db49abee66fb12eec",
+          "line": 476,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-51adcac790b2e3886a770132a6f72837af1739b9eb7b98b0e45a5cb6e2f559a4",
+          "line": 477,
+          "text": ""
+        },
+        {
+          "id": "segment-5becc219c84089a2145e5a22be3b46e39efca653064e46905c7da3bad219fd33",
+          "line": 478,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c03807a38472dfe14a3af59e3c61582504f177cdeb27550f10e224bb0f021127",
+          "line": 479,
+          "text": ""
+        },
+        {
+          "id": "segment-000469c8603962346407663f6705d8a5e31036b18de1aecc74fcff7987378e5a",
+          "line": 480,
+          "text": "                    "
+        },
+        {
+          "id": "segment-f3f99673b1ce60e3a9a3cc4b4da30f24822981c07e6c41f1f72a943de67d5f4e",
+          "line": 481,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-ae1ef73c634fc8944680a3a2d17b5983a0e3cac5f75e81ed1accbaa0aae9f85f",
+          "line": 482,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-3d6bebe961742a31a9f70f6e68ed03006d4148c2189f49e8e30e73f402c2782c",
+          "line": 483,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-f26ba895e6bb241c7e05b31774f8c4852275da2d222b3d80a91d30a7c8d5845d",
+          "line": 484,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcity%2Dof%2Dfresno%2Dgis%2Dhub%2Dcityoffresno.hub.arcgis.com%2Fdatasets%2Fparcels%2Dgis%2Dhub%2Fexplore&amp;rut=bf9577e1f2a0d904aee2f61a9e1f548b6fbd8fdc6c432c3cbc8ddd77d7155eb8\">"
+        },
+        {
+          "id": "segment-8bd1355981d4c8b4d84e50b10512f500b0aefddcb09396b2ee2ce1fafdcdb7c1",
+          "line": 485,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/city-of-fresno-gis-hub-cityoffresno.hub.arcgis.com.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-3d0f27b3163c1538c34ba4614881a4ee7b836ef41847f45e90581dee8756fc90",
+          "line": 486,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-1cc1a45e2f40d8ac7f4ec3e2108a685ea9486630cf6a4172ea5585fe03c7333b",
+          "line": 487,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-eadabe6cd0972b7ecef2be3c36a47dedc7d93cb165e5218b5fb20008fec37cca",
+          "line": 488,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcity%2Dof%2Dfresno%2Dgis%2Dhub%2Dcityoffresno.hub.arcgis.com%2Fdatasets%2Fparcels%2Dgis%2Dhub%2Fexplore&amp;rut=bf9577e1f2a0d904aee2f61a9e1f548b6fbd8fdc6c432c3cbc8ddd77d7155eb8\">"
+        },
+        {
+          "id": "segment-e481c437548826ed0e6c470f9a47da963d56729f8f5a1f2bec5db7859bb2f979",
+          "line": 489,
+          "text": "                            city-of-fresno-gis-hub-cityoffresno.hub.arcgis.com/datasets/parcels-gis-hub/explore"
+        },
+        {
+          "id": "segment-31b9a170ac115c98a5d2a0088682c1551d10c0b0d12d1a391ebf80846607f6af",
+          "line": 490,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-721752ae4932b0f2d9de0913c94526fca076cad7387a13209af4e082cdc05114",
+          "line": 491,
+          "text": "                          "
+        },
+        {
+          "id": "segment-e3479ef85cfce69803f3571c73b5a46e8317f92effd0227f0b8268f36566f739",
+          "line": 492,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-2f045507b61dc3a56ef4e8797499940529e7d88f3c0c434b66c7ce91fa9b62c5",
+          "line": 493,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-87b3023300b767c3dbd2a7d706c986ed5683692089b85d74557574ea572a05e5",
+          "line": 494,
+          "text": "                    "
+        },
+        {
+          "id": "segment-1f1e2755417799694e920aebb5ed9715e0fa25f8cc3e14f90076fc6fa0a3ebd0",
+          "line": 495,
+          "text": ""
+        },
+        {
+          "id": "segment-01ad1d8b7a851d9335304c1d478bbbcfecc8ec30b2039d5dccf9a1d533ed63d7",
+          "line": 496,
+          "text": "                    "
+        },
+        {
+          "id": "segment-ceaaf61d9fb8533e0668563fef717b9b4ff66d30375375a634b26dfc37c2cdb9",
+          "line": 497,
+          "text": "                      "
+        },
+        {
+          "id": "segment-9f4cd92a3a984155ae86f8cd69451f59bf44423b89b1135d35f71f4c1c6e80d0",
+          "line": 498,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Fcity%2Dof%2Dfresno%2Dgis%2Dhub%2Dcityoffresno.hub.arcgis.com%2Fdatasets%2Fparcels%2Dgis%2Dhub%2Fexplore&amp;rut=bf9577e1f2a0d904aee2f61a9e1f548b6fbd8fdc6c432c3cbc8ddd77d7155eb8\">GIS Hub Data City of <b>Fresno</b> | <b>Fresno</b> <b>County</b> Dept. PWP | California State Parks | Esri | TomTom | Garmin | SafeGraph | FAO | METI/NASA | USGS | Bureau of Land ...</a>"
+        },
+        {
+          "id": "segment-9c07649a4eb41577fbf0b698e8a7c7ac0bbe283e16821e2c163a8912afb80eb6",
+          "line": 499,
+          "text": "                      "
+        },
+        {
+          "id": "segment-7ae8c5ec12798918573c36a401710b640f1b5d94ca041dead2e0a4d751c81c44",
+          "line": 500,
+          "text": "                    "
+        },
+        {
+          "id": "segment-7d014b54cbb2a131435536c9d9073f03327cd5c962150ef65b7936d7807a9720",
+          "line": 501,
+          "text": ""
+        },
+        {
+          "id": "segment-0190d2dc20dfcc4b15ca81f57dc6be881ca62db4a050803e2b613974ef2b4d0d",
+          "line": 502,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-7befc5a9fafbee6d2eed929f3e844ecdf16e905f9bcafcbfe2407f0604c3c2a5",
+          "line": 503,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-9267089fd947f8ae0ef8133a910a1b3912529efc4d6ab46eeecbc040a892600a",
+          "line": 504,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-9da5c155e57a030a2238a1ea901acda724f066516240cf19e7d09e2aed785917",
+          "line": 505,
+          "text": "              "
+        },
+        {
+          "id": "segment-6f86a44e59e9a43674fd917e71790219dd80ab53925e9b10fddcee23f28a556c",
+          "line": 506,
+          "text": "            "
+        },
+        {
+          "id": "segment-e791c7fa119cadedbdda996c7a2104a3aaba13b583638f10bc695e113a535919",
+          "line": 507,
+          "text": "              "
+        },
+        {
+          "id": "segment-fdffc257ccd4b1f217bfe4647b744d8b160a29e22a3dab8d4bfac957d9da1c6d",
+          "line": 508,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-eebe442bb0826df6dba76167ae9b6f7cc413448ca0bca1884b0da8b199987642",
+          "line": 509,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-3fe75070b6e8b7189f5e75f8fc10dbec400577721fd094c41c5fdced63923785",
+          "line": 510,
+          "text": "                    "
+        },
+        {
+          "id": "segment-7499a6ccf1d1d3d4265c3edd3099945cb0b9c59a7854713beadee8f45a21ccaf",
+          "line": 511,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-8a2511ae1e47b933ff79104f4c9dd6876e294ae967d310dba60e90512925fe04",
+          "line": 512,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=http%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices%2FPublicInfoServices%2FAddrParcelStreet%2FMapServer%2F1&amp;rut=4bb514b86bfb5e16eb3541427891289bed3585edf78580081a3ebeefa3ac8325\">Layer: Parcels - Zoom To View (ID: 1) - gis4u.fresno.gov</a>"
+        },
+        {
+          "id": "segment-09cc30bb94fb48fa2602b1a4fb9c8553981ab695bd43ff29bacc631e7b96bf6b",
+          "line": 513,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-4ae4b15293cc6b842cdde70dfc55ff03fb21f9922bba3c2c4acaab862b43a38e",
+          "line": 514,
+          "text": ""
+        },
+        {
+          "id": "segment-7f6a014cd5d7a7e851d0aad3c94ae2b3a3c64af95a2a2b38a453d7af359012d3",
+          "line": 515,
+          "text": "                    "
+        },
+        {
+          "id": "segment-908b70e984b7b3f53a6188dee545e4ebd758e14cb437062a3546d2ae2d019395",
+          "line": 516,
+          "text": ""
+        },
+        {
+          "id": "segment-30c075f618722922503740326b1bdb4ac0b3ea435c0aed10754397550035992d",
+          "line": 517,
+          "text": "                    "
+        },
+        {
+          "id": "segment-7305dc2f22e0c6fca6f6e25475abcd25edce7de90d5640689b21d0bbd4c710a9",
+          "line": 518,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-ee286ab2372872bf7288cae87672d27517fa33c2a13e161170dd072f4ad9572d",
+          "line": 519,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-0750da5ca2f03492fd005c168e09e42a3357f23f51ddeb33f127bdd8a78ac55b",
+          "line": 520,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-4f5675a934d83356405400ed1f72c0229367dc3123e947625e62785db8e7653e",
+          "line": 521,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=http%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices%2FPublicInfoServices%2FAddrParcelStreet%2FMapServer%2F1&amp;rut=4bb514b86bfb5e16eb3541427891289bed3585edf78580081a3ebeefa3ac8325\">"
+        },
+        {
+          "id": "segment-fe7a3c856388481188a8d52805432ef7503be99544c3158de4c340f93c7230b0",
+          "line": 522,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/gis4u.fresno.gov.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-e7e4bdbd810ab5f8f682251acda28bcb6620c15c22bdced60f9760124cc1dfc9",
+          "line": 523,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-a47ac29ffbcfa97c45ba61e3ff9a8d125bc5ff7560458673e3580d6978269458",
+          "line": 524,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-5443dc8dbceee6d5bc45286bc00706f211a818a6d58a24b4c2dda668ec954ace",
+          "line": 525,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=http%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices%2FPublicInfoServices%2FAddrParcelStreet%2FMapServer%2F1&amp;rut=4bb514b86bfb5e16eb3541427891289bed3585edf78580081a3ebeefa3ac8325\">"
+        },
+        {
+          "id": "segment-6069dcbaf1a6da032f04010bf69e10c8bcaacb0ba5c9a1e65fda889bd5031de3",
+          "line": 526,
+          "text": "                            gis4u.fresno.gov/arcgis/rest/services/PublicInfoServices/AddrParcelStreet/MapServer/1"
+        },
+        {
+          "id": "segment-8762b38e3bb36afd864731455dcb8d5978a39514ca125270b5ca16d445e75236",
+          "line": 527,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-f46444337ce1761f78c4d386b33ef03ca6e7b09c788724b931ab468fa30b468f",
+          "line": 528,
+          "text": "                          "
+        },
+        {
+          "id": "segment-62f2397148e503a926725ef24921af7901fafbfcfcb6d2b4ea7692edfe5ba72b",
+          "line": 529,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-45fc77e1e2b5a8b2eec48b4b956d93adee52fef4f0e39f8c3097986bfba0dfac",
+          "line": 530,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-2d27286cc280d6b5813c31f06de9d665df1ff426d18b7eb25eac4cfacf7f0171",
+          "line": 531,
+          "text": "                    "
+        },
+        {
+          "id": "segment-65043b6143c52098bc2dfbd50122e2f4aa70c5a83549ca24b91316add968913b",
+          "line": 532,
+          "text": ""
+        },
+        {
+          "id": "segment-fc0e291ea5ce1b97063f453152dadba6fd6cace08fea4def9877c0824a67e77c",
+          "line": 533,
+          "text": "                    "
+        },
+        {
+          "id": "segment-4bb73bea864877c72ea65cbabd1d2248b8a9bedee8d8d20a5a657d87e9446097",
+          "line": 534,
+          "text": "                      "
+        },
+        {
+          "id": "segment-c1267825638a538d96ef8121ff32ae46460cbbb53d0979c6a088747b9d6637cc",
+          "line": 535,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=http%3A%2F%2Fgis4u.fresno.gov%2Farcgis%2Frest%2Fservices%2FPublicInfoServices%2FAddrParcelStreet%2FMapServer%2F1&amp;rut=4bb514b86bfb5e16eb3541427891289bed3585edf78580081a3ebeefa3ac8325\">Home &gt; <b>services</b> &gt; PublicInfoServices &gt; AddrParcelStreet (<b>MapServer</b>) &gt; <b>Parcels</b> - Zoom To View JSON</a>"
+        },
+        {
+          "id": "segment-d9e2d17ef154293dcbc90bab16fd078fc4e700b778be45c97f855ad7fb11be6d",
+          "line": 536,
+          "text": "                      "
+        },
+        {
+          "id": "segment-c30b29a90b7ef6372d642c371a9ac64c33eadb9970c1a23731cb3506ce501021",
+          "line": 537,
+          "text": "                    "
+        },
+        {
+          "id": "segment-f30b37bcce6388eb5a8209ac791fbb3b7bb7c1e2091979bbad084653025957d5",
+          "line": 538,
+          "text": ""
+        },
+        {
+          "id": "segment-b5322478109cd61cd8e995ea007a974763ff562825a1addccfae9c78df480ccd",
+          "line": 539,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-1183142f6abd80d0098bbee5e36b1c4fde9ccb2dfe1731b396d8529ec17460c5",
+          "line": 540,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-8aa0fb9b5eea28c32edb0083d9e08705b522fbb6d41c72d792882139c6ebd723",
+          "line": 541,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-ee774c9c61b3cf10a431123b3592b7877fd6013f0265d2ea0bb53f16481c309d",
+          "line": 542,
+          "text": "              "
+        },
+        {
+          "id": "segment-ef2b5ebbdbe94c10751ae33bb3b47c599d447325d8a5995fad3a14513890e055",
+          "line": 543,
+          "text": "            "
+        },
+        {
+          "id": "segment-9316415b866e0300506970e4be48e3e3b65f2c199eed9ed9ac0fe688520088ca",
+          "line": 544,
+          "text": "              "
+        },
+        {
+          "id": "segment-84dea10d57c7c3f69cd98e753d7b0abd76085b6b7c1e3125438ee98015244d9d",
+          "line": 545,
+          "text": "                <div class=\"result results_links results_links_deep web-result \">"
+        },
+        {
+          "id": "segment-d6c37e36c15e5b96ee20441f8c18dc001fb931b60c5622e4f33b223fa7d60129",
+          "line": 546,
+          "text": "                  <div class=\"links_main links_deep result__body\"> <!-- This is the visible part -->"
+        },
+        {
+          "id": "segment-65d9adac339ad9bf4d7f100cff7d93ab273d305ae988233ec5efe028b97a1e1b",
+          "line": 547,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c866187f911a7bcb1a2dc85fbce33e52725ae4328e7e99b5678ae00741ea4ea4",
+          "line": 548,
+          "text": "                      <h2 class=\"result__title\">"
+        },
+        {
+          "id": "segment-2153e294c5e6607a64ec4a84d294ac22fdfd0756ea025b6af543c6c71b3cdda5",
+          "line": 549,
+          "text": "                        <a rel=\"nofollow\" class=\"result__a\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a\">Fresno County, CA parcel GIS REST API: address &amp; APN fields</a>"
+        },
+        {
+          "id": "segment-6562837c292588d314bc7c21aa902fdee5497a47a8a5f40303ba0b4175f0212c",
+          "line": 550,
+          "text": "                      </h2>"
+        },
+        {
+          "id": "segment-1603e714035cb1899b32e76f693fc5c12610bcbec85cfd82eabd08375b79508f",
+          "line": 551,
+          "text": ""
+        },
+        {
+          "id": "segment-38c17c5301125e2cec6d6488f263e6b6c1d7e575b86fb8e74c0b1f7bf5695a46",
+          "line": 552,
+          "text": "                    "
+        },
+        {
+          "id": "segment-b733f8f7e4ae61e92da0a478d3ba03f64645ec8335fb81b62df2b00a08122da3",
+          "line": 553,
+          "text": ""
+        },
+        {
+          "id": "segment-61e3a38cc3c770ad65dcd1731dc1d800fe9ac32a26fef152c8719d0f7b79fa01",
+          "line": 554,
+          "text": "                    "
+        },
+        {
+          "id": "segment-c212c3ec8bf620b5f2c2e831af370257bf8e1f7d2edfd84c5aacfb3b26ab341c",
+          "line": 555,
+          "text": "                      <div class=\"result__extras\">"
+        },
+        {
+          "id": "segment-9880b97e229b019c30b9fabd9181f9ffe450d9e58728d84f551af42fe8f9608f",
+          "line": 556,
+          "text": "                        <div class=\"result__extras__url\">"
+        },
+        {
+          "id": "segment-fdd1c2a99c5059827c6f67e64f27f7e70d5b4093c6427adf558f06a4514b2238",
+          "line": 557,
+          "text": "                          <span class=\"result__icon\">"
+        },
+        {
+          "id": "segment-94dbf4cdba7ffc3621a918a4807f751f1b168f04253059e2fdf5876b6569862a",
+          "line": 558,
+          "text": "                            <a rel=\"nofollow\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a\">"
+        },
+        {
+          "id": "segment-c58c8cc94088517a1bff57f588d8d5314df750a4679f74bb33eaf75409945c8f",
+          "line": 559,
+          "text": "                              <img class=\"result__icon__img\" width=\"16\" height=\"16\" alt=\"\" src=\"//external-content.duckduckgo.com/ip3/urbankitstudio.com.ico\" name=\"i15\" />"
+        },
+        {
+          "id": "segment-27218ade0496c88cc630f2371e00358997faae0681361e16cefd926a539acc96",
+          "line": 560,
+          "text": "                            </a>"
+        },
+        {
+          "id": "segment-92f2f4f61db0f9cfca831b6bea950c3391501c30c73ec41be98d96e65b8d8ce8",
+          "line": 561,
+          "text": "                          </span>"
+        },
+        {
+          "id": "segment-f13ada80ac01ca1c8d551c96ba87f3f6c33d19e0835f19a40600c9abb4096af7",
+          "line": 562,
+          "text": "                          <a class=\"result__url\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a\">"
+        },
+        {
+          "id": "segment-7aa2a5cd6920fed69fd60db0ea8fbdcaad88691ddd847a216027bc4a3fe2d0b6",
+          "line": 563,
+          "text": "                            urbankitstudio.com/parcel-atlas/california/fresno-county"
+        },
+        {
+          "id": "segment-294c34ea8c151fe08d60d15ab89cb34b46ffbe125680ec344041e3c52af66636",
+          "line": 564,
+          "text": "                          </a>"
+        },
+        {
+          "id": "segment-fda4a7c0bb9780f3bb3c937037b44b491f34a5b46b717d3987e3e330903876ec",
+          "line": 565,
+          "text": "                          "
+        },
+        {
+          "id": "segment-f687d1280b2c55838aa42d551f8967b06de29817ac86d21342483d174f2abafa",
+          "line": 566,
+          "text": "                        </div>"
+        },
+        {
+          "id": "segment-d05359962010a7aebbe6a5e1b5c63cdcc08ca5b2291f236202d6dc6fd5e8be25",
+          "line": 567,
+          "text": "                      </div>"
+        },
+        {
+          "id": "segment-292625a531503413a0036e9c30613663d72703719b7f03d24dec8c14ab2a7863",
+          "line": 568,
+          "text": "                    "
+        },
+        {
+          "id": "segment-7828a849252e470b4509b03b0a027c532135549b7037774c69749eba487298e1",
+          "line": 569,
+          "text": ""
+        },
+        {
+          "id": "segment-a029616f21e6fb394c7c453d079548ca2f077b3bd288fcf2babae224b39a9bd6",
+          "line": 570,
+          "text": "                    "
+        },
+        {
+          "id": "segment-b15169c5d1fa02763b0abf117ecbb6736d6c1f4d19e422dc26a9c31464351fb9",
+          "line": 571,
+          "text": "                      "
+        },
+        {
+          "id": "segment-30ef7880da0224ff8a506851aef8ded1a56bbbd9f031f4da8668d10d266629f0",
+          "line": 572,
+          "text": "                        <a class=\"result__snippet\" href=\"//duckduckgo.com/l/?uddg=https%3A%2F%2Furbankitstudio.com%2Fparcel%2Datlas%2Fcalifornia%2Ffresno%2Dcounty&amp;rut=c8d0dc8691f05f80060589981d419fb995e483c957304f797c225162d2a3245a\"><b>Fresno</b> <b>County</b>, California <b>parcel</b> layer on <b>ArcGIS</b> <b>REST</b>: 1 endpoint, address and <b>APN</b> fields, sample query. Or search <b>Fresno</b> <b>County</b> <b>parcels</b> in your browser.</a>"
+        },
+        {
+          "id": "segment-37c448a2014446bc7aa729a41722ab3340ec2d92305b2a572adf5b2557cb6d39",
+          "line": 573,
+          "text": "                      "
+        },
+        {
+          "id": "segment-acca3b90227f03dc57f287f622856a3f58ed1332fe7eaf52722fdb160f65563a",
+          "line": 574,
+          "text": "                    "
+        },
+        {
+          "id": "segment-5bf0344d7dbfb10290db06c15a501622d4529c98b9ec0d383e6a07a600e748be",
+          "line": 575,
+          "text": ""
+        },
+        {
+          "id": "segment-7c0e8658189d6d1f8fb29eecdca1072d6113b860af69c89165fe384f951eb439",
+          "line": 576,
+          "text": "                    <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-ecf586a196a6b5657f9b045cd3c3ace876ab30dac67701443526e212240c88d9",
+          "line": 577,
+          "text": "                  </div>"
+        },
+        {
+          "id": "segment-628a760f172394d7d77c97d2ebaafbde793dc0d0b0e9f5e380fa203b8bb3c04e",
+          "line": 578,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-5cf41089f1a61ab04e252f41a29a2c5cc5189856a729fb5321acab50d0cdd6b1",
+          "line": 579,
+          "text": "              "
+        },
+        {
+          "id": "segment-894d3b6c6eb0fc7e933b3f406b4b32bb5f6f69c6b03e74d54bd55c8d22806a7f",
+          "line": 580,
+          "text": "            "
+        },
+        {
+          "id": "segment-118c22655953b22cb7b0c6bc7f5b69d687047890712bff47364e365a4a56cb39",
+          "line": 581,
+          "text": ""
+        },
+        {
+          "id": "segment-8509d2cf132c096b8cc1cd2036914721380515d72f4f423f4d5b2174332382b0",
+          "line": 582,
+          "text": "            "
+        },
+        {
+          "id": "segment-b8c8b44d791bf44a4e32974c20c9a0ff2ff7d2bdb26f58f7f4a11f654a686b39",
+          "line": 583,
+          "text": "              "
+        },
+        {
+          "id": "segment-aa90ca10829ccbe0b1167bafdcbf6e23d7a8b3c92149f2f1e31917e2bff95d1c",
+          "line": 584,
+          "text": "              "
+        },
+        {
+          "id": "segment-3d84ae77e69e1cb41841af881d0cce3176bf083cc2c178ff6f2f4b206430ccfc",
+          "line": 585,
+          "text": "                <div class=\"nav-link\">"
+        },
+        {
+          "id": "segment-bdf714ebd2f54303ae24acafd5ae244735c0e50496a782297212bc58deb2ead7",
+          "line": 586,
+          "text": "                  <form action=\"/html/\" method=\"post\">"
+        },
+        {
+          "id": "segment-bebe8f368ec721a6f94200208134d676be9bd033877816dbb1c655ade7768e0a",
+          "line": 587,
+          "text": "                    <input type=\"submit\" class='btn btn--alt' value=\"Next\" />"
+        },
+        {
+          "id": "segment-f67b1db1913d2a0f594f9ec20eccd99cf8c748efae1246d10910d7a05fedaaa2",
+          "line": 588,
+          "text": "                    <input type=\"hidden\" name=\"q\" value=\"Fresno County parcel 332-100-04 APN ArcGIS rest services parcels MapServer\" />"
+        },
+        {
+          "id": "segment-09f3e75b95b4218f963b284be3a4269fa3e8f7a6a757105d44b842a5f57a3a6e",
+          "line": 589,
+          "text": "                    <input type=\"hidden\" name=\"s\" value=\"10\" />"
+        },
+        {
+          "id": "segment-5117151d77e39d29fce3fc12d5ea1e258560e22d8e47d5488f680dd7dffa47d4",
+          "line": 590,
+          "text": "                    <input type=\"hidden\" name=\"nextParams\" value=\"\" />"
+        },
+        {
+          "id": "segment-dbf4e6afa605ff1eaaaed30f5330ff9252c52c7dc86d3187f9e060b9c4d60579",
+          "line": 591,
+          "text": "                    <input type=\"hidden\" name=\"v\" value=\"l\" />"
+        },
+        {
+          "id": "segment-32eecc9dd89f698c0594a6819a7c3be1d23566ec85da7f9018291e1e806a92c5",
+          "line": 592,
+          "text": "                    <input type=\"hidden\" name=\"o\" value=\"json\" />"
+        },
+        {
+          "id": "segment-870ad558fe5e098be6874b8dfb1536c6444517b33f85fde74a6142fe93743c17",
+          "line": 593,
+          "text": "                    <input type=\"hidden\" name=\"dc\" value=\"11\" />"
+        },
+        {
+          "id": "segment-e835673d0138e4c374658bb1ea0e839eacdeff8ad1348c8feb994b7e32048f55",
+          "line": 594,
+          "text": "                    <input type=\"hidden\" name=\"api\" value=\"d.js\" />"
+        },
+        {
+          "id": "segment-03b306b5a2427138e0a01f60d97fb0ef7a74e9022db0a6b69c6d1f31ba6179e1",
+          "line": 595,
+          "text": "                    <input type=\"hidden\" name=\"vqd\" value=\"4-192889353398909817197235731758916673868\" />"
+        },
+        {
+          "id": "segment-099c6fd03266e3a365e7722c1140b1d401eae3e6e7b6249ac76851829b38fc05",
+          "line": 596,
+          "text": ""
+        },
+        {
+          "id": "segment-20ab00e1f13ccaf2c2a20ca822eef1a9f4931abed68c8d2e79c820aa28e1bec6",
+          "line": 597,
+          "text": "                    "
+        },
+        {
+          "id": "segment-be498fec6af396ec64cb23020d3816a68e9adf94c60676fd81662c698b5cf7aa",
+          "line": 598,
+          "text": "                    "
+        },
+        {
+          "id": "segment-93a560b9f3f3018b36ed8c7a01b74fab193a798f8fd4264bbe991d0239295fe6",
+          "line": 599,
+          "text": "                    "
+        },
+        {
+          "id": "segment-fffdd604e3392804bb416fe84f4fdb8796a37e3b1d7b6921cd9125d6a64207fb",
+          "line": 600,
+          "text": "                      <input name=\"kl\" value=\"wt-wt\" type=\"hidden\" />"
+        },
+        {
+          "id": "segment-f75fa1992d030fbdcf67f952fee2ee29d798419de0736095282f12edfeaaa54d",
+          "line": 601,
+          "text": "                    "
+        },
+        {
+          "id": "segment-180195291d626a037e85b8b8be0de88d6b6e98d60047e6869fcc11dd0185cde2",
+          "line": 602,
+          "text": "                    "
+        },
+        {
+          "id": "segment-59885d7b7e152ad03d791813219ead8cc4db5f0934928cc492b06eb7a11612b7",
+          "line": 603,
+          "text": "                    "
+        },
+        {
+          "id": "segment-d6508c5c39520cf61f2fd089692d69a4c124759959f5fd10f3c5bfefb2ea35e7",
+          "line": 604,
+          "text": "                    "
+        },
+        {
+          "id": "segment-534a268a231e49b20c418967a3ad3792a327209d48a39eac0f0cb050aae161c1",
+          "line": 605,
+          "text": "                  </form>"
+        },
+        {
+          "id": "segment-0c0829ca5549328eee448918bf85e9076de225b1bea20fa2ead62a6dc66eb3d1",
+          "line": 606,
+          "text": "                </div>"
+        },
+        {
+          "id": "segment-38389904847f11637e47e4632b533e4486d117d08d58b199ec78980cf9df9697",
+          "line": 607,
+          "text": "              "
+        },
+        {
+          "id": "segment-484616081fd7ac8e8673e08e41ccb18ce85b3dc4dcc622fa76d6180b4ea1a410",
+          "line": 608,
+          "text": "            "
+        },
+        {
+          "id": "segment-e704dde329113271a2797a683cf761830e863d39be1a2bf877b973a0c5efab96",
+          "line": 609,
+          "text": ""
+        },
+        {
+          "id": "segment-2b4bbfb3d5c4e154c9bdd091feaf5da7c0d0d0d7ba5b2f7a8dfcb02f8afe4e20",
+          "line": 610,
+          "text": "            <div class=\"feedback-btn\">"
+        },
+        {
+          "id": "segment-e8b5348b1f14b8f71f5c4f1b27a0bbc720c3ae3882687ef139bb02c7e9616e0d",
+          "line": 611,
+          "text": "              <a rel=\"nofollow\" href=\"//duckduckgo.com/feedback.html\" target=\"_new\">Feedback</a>"
+        },
+        {
+          "id": "segment-e914761d48e0d85d949acf5d212f10635e188bc1561f80f11a56404e047347a8",
+          "line": 612,
+          "text": "            </div>"
+        },
+        {
+          "id": "segment-629ee91d61fa016a5c6abc7423579b0d1b5df3bdb4987f7e62068ef0ed7713b1",
+          "line": 613,
+          "text": "            <div class=\"clear\"></div>"
+        },
+        {
+          "id": "segment-fa5a10e293acec5904bd18569c04cad871e208af2fac1d3500c12ee03e03bb4c",
+          "line": 614,
+          "text": "          </div>"
+        },
+        {
+          "id": "segment-3f5fd55277e3d3e8c791b00ea5b7ee0e730208d023547b11bff8979ec3d5f703",
+          "line": 615,
+          "text": "        </div>"
+        },
+        {
+          "id": "segment-7f3da8c206c22d9adae166fa21a1c63e23574b31534f00fe4b8b35e11ef9f494",
+          "line": 616,
+          "text": "      </div> <!-- links wrapper //-->"
+        },
+        {
+          "id": "segment-474e3f7595e5135becf94d80c8d12bd01ea4f216d93ec4e057bb6d7a26a9e29a",
+          "line": 617,
+          "text": "    "
+        },
+        {
+          "id": "segment-e8a702c920a18c4daedd05b7b7c512958898ac2fd4d8302acf01bf5c8ceb339e",
+          "line": 618,
+          "text": "  </div>"
+        },
+        {
+          "id": "segment-fe0a29e8fc4f575529bc0fda0f0590e404b8e6ea84b98cbed5cdcf37b1313648",
+          "line": 619,
+          "text": ""
+        },
+        {
+          "id": "segment-6d3449a72eb157598ef3434183be53e4aa5679ddb70bc2e099ec8c9ee3395945",
+          "line": 620,
+          "text": "  <div id=\"bottom_spacing2\"></div>"
+        },
+        {
+          "id": "segment-047e4bb01c6d0ae4b6a5b92951f59f2b1d5e3ff3a5042808f35bc3028227aba8",
+          "line": 621,
+          "text": ""
+        },
+        {
+          "id": "segment-4e04f6dc9f52d7883555b2a8dc66f32d277a91a5e5a26d93c3cae42b7738aafe",
+          "line": 622,
+          "text": "  "
+        },
+        {
+          "id": "segment-0c16f0920478588831fbbddfd627c063b93d255614ec2bb0ffd69e8b1058bf4a",
+          "line": 623,
+          "text": "    <img src=\"//duckduckgo.com/t/sl_h\"/>"
+        },
+        {
+          "id": "segment-dffa59e8ef1897aa6cbb59a0d600017812b26bc36087793741be64c0d007e5d2",
+          "line": 624,
+          "text": "  "
+        },
+        {
+          "id": "segment-dde6b5fa61dc537f80a726c61367e0db84b7a5b1a83e12e23699dd203b14d23b",
+          "line": 625,
+          "text": "</body>"
+        },
+        {
+          "id": "segment-270cb9e010f1d2814a109c1cc4442e9cf854ac95a3b1b099abcd685d102df364",
+          "line": 626,
+          "text": "</html>"
+        }
+      ],
+      "status": "success"
+    }
+  ],
+  "capturedManifestSha256": "f8f3d23585485686dbf5500d0f2705bd7ba69cd415ba0493f32f52eb43bd5f86",
+  "formatVersion": "document-extraction-1",
+  "limits": {
+    "maxBytes": 67108864,
+    "maxCharacters": 1000000,
+    "maxPages": 100,
+    "maxSegments": 10000,
+    "timeoutMs": 10000
+  },
+  "manifestSha256": "518de36f2ca4f8e83a82026507a91ecbb7f2adfec50a19318590ec14bf76fa1a",
+  "results": [],
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}

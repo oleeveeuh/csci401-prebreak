@@ -1,0 +1,69 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-7486fb0f61340c763aeb526f",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.max_density:attempt-1",
+    "catalogRowId": "standards.max_density",
+    "question": "Research the site-dossier field standards.max_density.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:14:15.728Z"
+  },
+  "catalogRowId": "standards.max_density",
+  "value": "20",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "20",
+      "supportingPassage": "each twenty (20) acres in excess of twenty (20) acres in the AE-20 District",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "each twenty (20) acres in excess of twenty (20) acres in the AE-20 District",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:10"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "The density is about one residence per 20 acres in the AE-20 district. Section 816.5-C allows one residence on a parcel under 20 acres. Above 20 acres, it allows one additional residence for each 20 acres in excess of 20. The normalizedValue is {\"numeric\":20,\"unit\":\"acres per residence\"}.",
+      "I confirmed the AE20 zoning only for anchor parcel 332-100-04, from an earlier lead. I did not check zoning for 332-080-39, 332-100-22 or 332-100-23.",
+      "I did not check whether the parcels would be treated as one site or whether the assemblage is a combined parcel.",
+      "The ordinance text is on page 10 of 15 of the fetched PDF. The passage is quoted from line 14 of that page, which my read reply numbered as line 14.",
+      "Section 816.1.D limits residences to those on farms and occupied by the owner, farm tenant, employees or their guests. This is a use restriction, not a density figure.",
+      "Other provisions can modify the density, including second dwelling units under 816.2 and Section 867."
+    ]
+  },
+  "usage": {
+    "toolCalls": 3,
+    "elapsedMs": 11692
+  },
+  "producedAt": "2026-12-07T03:14:15.728Z"
+}

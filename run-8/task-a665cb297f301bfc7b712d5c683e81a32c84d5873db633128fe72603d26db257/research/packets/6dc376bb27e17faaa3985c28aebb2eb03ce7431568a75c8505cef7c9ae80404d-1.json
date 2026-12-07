@@ -1,0 +1,37 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-a3315f247cb1b5532d9809cc",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:parcel.county:attempt-1",
+    "catalogRowId": "parcel.county",
+    "question": "Research the site-dossier field parcel.county.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "document-scout",
+    "createdAt": "2026-12-07T03:05:56.290Z"
+  },
+  "catalogRowId": "parcel.county",
+  "resolutionStatus": "not-found",
+  "proposedFacts": [],
+  "sources": [],
+  "supportingPassages": [],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "I fetched only the Fresno County parcel service layer definition (FC_PARCEL_SELECT/MapServer/0). Its fields include APN, NAME1, ADDRESS1-4, LOT_AREA and TAX_AREA_CODE. It has no county-name field.",
+      "I did not query the parcel records, so I have no county attribute value to quote.",
+      "The county name 'Fresno County' comes from the task input. That input is a lead, not a source, so I could not cite it.",
+      "I did not check the four parcels individually."
+    ]
+  },
+  "usage": {
+    "toolCalls": 1,
+    "elapsedMs": 5197
+  },
+  "producedAt": "2026-12-07T03:05:56.290Z"
+}

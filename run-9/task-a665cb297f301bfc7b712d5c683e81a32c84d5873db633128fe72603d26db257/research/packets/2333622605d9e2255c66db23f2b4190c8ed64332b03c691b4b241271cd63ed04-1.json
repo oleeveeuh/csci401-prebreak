@@ -1,0 +1,67 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-c005fff2b530b098c371a096",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:standards.rear_setback:attempt-1",
+    "catalogRowId": "standards.rear_setback",
+    "question": "Research the site-dossier field standards.rear_setback.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:15:03.198Z"
+  },
+  "catalogRowId": "standards.rear_setback",
+  "value": "twenty (20) feet",
+  "resolutionStatus": "derived",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "twenty (20) feet",
+      "supportingPassage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except",
+      "supportingLocator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "citation": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "publisher": "not recorded at capture time",
+      "url": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1",
+      "sizeBytes": 73426,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-fed4fa3b9e4e5286",
+      "passage": "Each lot shall have a side yard on each side of not less than twenty (20) feet except",
+      "locator": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:11"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Section 816.5-E.4 (Rear Yard) says the side yard provisions of 816.5-E.3.a, b and c apply. The 20 ft figure comes from E.3.a, so it is derived by cross-reference. The page 11 line 14 passage is quoted from that cross-referenced provision.",
+      "The value is normalized as 20 feet. Accessory building exceptions apply (E.3.c), and swimming pools need 5 ft.",
+      "The zoning is AE (Exclusive Agricultural), confirmed only via the earlier lead. The acreage-designation suffix was not checked. The value applies to the AE district only.",
+      "This covers the AE district rule and was not checked parcel by parcel for all four APNs."
+    ]
+  },
+  "usage": {
+    "toolCalls": 2,
+    "elapsedMs": 7746
+  },
+  "producedAt": "2026-12-07T03:15:03.198Z"
+}

@@ -1,0 +1,988 @@
+{
+  "decisions": [
+    {
+      "evidenceIds": [
+        "evidence-d3eae9be1317d0811c7e8e4723f269be5c70e0b849bb101f6f2f659845f5a292"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-c00dc0f09438c473"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "33210004"
+        }
+      },
+      "packetIds": [
+        "packet-c6e6aa327c9b288ee3e03217"
+      ],
+      "rationale": "Compiled from the accepted packet packet-c6e6aa327c9b288ee3e03217; evidence as ingested by the Lead; code typed the packet's value as text \"33210004\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-d3eae9be1317d0811c7e8e4723f269be5c70e0b849bb101f6f2f659845f5a292",
+          "value": {
+            "kind": "text",
+            "value": "33210004"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-60c13c1d2e71d7e69f189fa67b52f907a16b35a27fcafa5af1519f055ec952ce"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 80
+        }
+      },
+      "packetIds": [
+        "packet-be8951fd16cf138a914469aa"
+      ],
+      "rationale": "Compiled from the accepted packet packet-be8951fd16cf138a914469aa; evidence as ingested by the Lead; code typed the packet's value as number 80.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-60c13c1d2e71d7e69f189fa67b52f907a16b35a27fcafa5af1519f055ec952ce",
+          "value": {
+            "kind": "number",
+            "value": 80
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "searchNotes": "I fetched the Fresno County parcel service (FC_PARCEL_SELECT/MapServer/0) for APN 33210004. It has no county attribute. The reply gives only the owner, site address (3647 S BETHEL AVE, SANGER 93657) and tax area code. 'Fresno County' appears only in the task input, which is a lead and not a source. I did not fetch any page that states the county. I did not check APNs 332-080-39, 332-100-22 and 332-100-23.",
+        "sourceIds": [],
+        "status": "not-found"
+      },
+      "packetIds": [
+        "packet-7b97fe2f738c80d77f273ab4"
+      ],
+      "rationale": "Compiled from the accepted packet packet-7b97fe2f738c80d77f273ab4, which recorded not-found; the status and its notes are the specialist's own, carried without a value.",
+      "valueMappings": []
+    },
+    {
+      "evidenceIds": [
+        "evidence-402b954b132e104ca9c615b9a655e8ad8152035be68460ac3cd806bf86f7ff3f"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      },
+      "packetIds": [
+        "packet-c861ad33d4510405548054f8"
+      ],
+      "rationale": "Compiled from the accepted packet packet-c861ad33d4510405548054f8; evidence as ingested by the Lead; code typed the packet's value as text \"CA\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-402b954b132e104ca9c615b9a655e8ad8152035be68460ac3cd806bf86f7ff3f",
+          "value": {
+            "kind": "text",
+            "value": "CA"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-cbbd22916be0070caf9c5d6ce5b199170ccf77365901d4523cccf405006a4bbb"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.boundary",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-c8e79af0a5d5ab0b"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]"
+        }
+      },
+      "packetIds": [
+        "packet-99816d2a21e1b8a58dca83a3"
+      ],
+      "rationale": "Compiled from the accepted packet packet-99816d2a21e1b8a58dca83a3; evidence as ingested by the Lead; code typed the packet's value as text \"[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-cbbd22916be0070caf9c5d6ce5b199170ccf77365901d4523cccf405006a4bbb",
+          "value": {
+            "kind": "text",
+            "value": "[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-884639ebf3d3494ec4878d0766f30e36f5bd5ace9926273a5b489e39e4e1166b"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "ownership.vesting_owner",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CHOOLJIAN FARMS"
+        }
+      },
+      "packetIds": [
+        "packet-ee4033652fc44a2c25dfcbff"
+      ],
+      "rationale": "Compiled from the accepted packet packet-ee4033652fc44a2c25dfcbff; evidence as ingested by the Lead; code typed the packet's value as text \"CHOOLJIAN FARMS\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-884639ebf3d3494ec4878d0766f30e36f5bd5ace9926273a5b489e39e4e1166b",
+          "value": {
+            "kind": "text",
+            "value": "CHOOLJIAN FARMS"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.controlling_entity",
+        "inputFactIds": [],
+        "searchNotes": "I fetched only the Fresno County AE zoning section (Section 816, page 1). It describes the AE district but does not name a controlling land-use entity for these parcels. I did not find or fetch any source that states which entity controls land use for APN 332-100-04 or the other three parcels. The task note says Fresno County is the permitting jurisdiction. That note is a lead, not evidence, and I did not confirm it from a source I fetched.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "not-found"
+      },
+      "packetIds": [
+        "packet-1225f82f997f4848a21da7e7"
+      ],
+      "rationale": "Compiled from the accepted packet packet-1225f82f997f4848a21da7e7, which recorded not-found; the status and its notes are the specialist's own, carried without a value.",
+      "valueMappings": []
+    },
+    {
+      "evidenceIds": [
+        "evidence-445e585af163738f7f84d09515341f89cc73704a52d052d8ab6452762a3079dc"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.planning_agency",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-091652b9e996da56"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Public Works and Planning"
+        }
+      },
+      "packetIds": [
+        "packet-b8b08fd8d320236318ff8b5a"
+      ],
+      "rationale": "Compiled from the accepted packet packet-b8b08fd8d320236318ff8b5a; evidence as ingested by the Lead; code typed the packet's value as text \"Public Works and Planning\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-445e585af163738f7f84d09515341f89cc73704a52d052d8ab6452762a3079dc",
+          "value": {
+            "kind": "text",
+            "value": "Public Works and Planning"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-c64cca858eeb244e26e2e23c8de99421d68049d9c72f8d505651aadb25646160"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.sphere_or_annexation",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-9c66462a7ab56ff2"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Sanger"
+        }
+      },
+      "packetIds": [
+        "packet-fd274411b8053dbb443a7f1c"
+      ],
+      "rationale": "Compiled from the accepted packet packet-fd274411b8053dbb443a7f1c; evidence as ingested by the Lead; code typed the packet's value as text \"Sanger\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-c64cca858eeb244e26e2e23c8de99421d68049d9c72f8d505651aadb25646160",
+          "value": {
+            "kind": "text",
+            "value": "Sanger"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-68e148d867854106d138e34199a7586eb82e6a3ef18116ed538fa27d7332414b"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_code",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-f307015a8663a46e"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "AE20"
+        }
+      },
+      "packetIds": [
+        "packet-747b7e4f30ef554f512ad448"
+      ],
+      "rationale": "Compiled from the accepted packet packet-747b7e4f30ef554f512ad448; evidence as ingested by the Lead; code typed the packet's value as text \"AE20\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-68e148d867854106d138e34199a7586eb82e6a3ef18116ed538fa27d7332414b",
+          "value": {
+            "kind": "text",
+            "value": "AE20"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-c7128d37bcd8bd1b470272a4d7d18940333c88e9c5e99ee1cb8bc1dcf0c79d2a"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_name",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-f307015a8663a46e"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Exclusive Agricultural"
+        }
+      },
+      "packetIds": [
+        "packet-33f1b59ae3035b05712a5250"
+      ],
+      "rationale": "Compiled from the accepted packet packet-33f1b59ae3035b05712a5250; evidence as ingested by the Lead; code typed the packet's value as text \"Exclusive Agricultural\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-c7128d37bcd8bd1b470272a4d7d18940333c88e9c5e99ee1cb8bc1dcf0c79d2a",
+          "value": {
+            "kind": "text",
+            "value": "Exclusive Agricultural"
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-30e8ec0b68365c2c0906fc44abcec8548e77527e47c61ee2ba75c8011963cc61",
+        "evidence-841c4d779fe55756082e28bbd925b1a5583c8bb8c74654c0ff711696c847bf13",
+        "evidence-8a0a1cff77d9537d301568390c62abed7fca478a7f33c2e6fe9eca6ca40688e7",
+        "evidence-9f4346ed0fbe4563d7a01f33caaccc564160fab5f0bc7cc5ce37f4b25cbd346c",
+        "evidence-af2a98277ecd1d1d7d148f56b4384ea679c72f7019d23187770ba82327fd3c56",
+        "evidence-ce9cdb7b553c0c8e656ba8cf6f4a84aba90a3f48213850030ca14a00ae86a1c7"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.allowed_uses",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "list",
+          "value": [
+            "The maintaining, breeding, and raising of livestock of all kinds",
+            "The maintaining, breeding, and raising of poultry of all kinds",
+            "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+            "One family dwellings and accessory buildings and farm buildings of all kinds",
+            "Home Occupations, Class I",
+            "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+          ]
+        }
+      },
+      "packetIds": [
+        "packet-38cc0ff67d85fe65206bcafe"
+      ],
+      "rationale": "Compiled from the accepted packet packet-38cc0ff67d85fe65206bcafe; evidence as ingested by the Lead; code typed the packet's value as list [\"The maintaining, breeding, and raising of livestock of all kinds\",\"The maintaining, breeding, and raising of poultry of all kinds\",\"The raising of tree, vine, field, forage, and other plant life crops of all kinds\",\"One family dwellings and accessory buildings and farm buildings of all kinds\",\"Home Occupations, Class I\",\"The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises\"].",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-30e8ec0b68365c2c0906fc44abcec8548e77527e47c61ee2ba75c8011963cc61",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        },
+        {
+          "evidenceId": "evidence-841c4d779fe55756082e28bbd925b1a5583c8bb8c74654c0ff711696c847bf13",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        },
+        {
+          "evidenceId": "evidence-8a0a1cff77d9537d301568390c62abed7fca478a7f33c2e6fe9eca6ca40688e7",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        },
+        {
+          "evidenceId": "evidence-9f4346ed0fbe4563d7a01f33caaccc564160fab5f0bc7cc5ce37f4b25cbd346c",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        },
+        {
+          "evidenceId": "evidence-af2a98277ecd1d1d7d148f56b4384ea679c72f7019d23187770ba82327fd3c56",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        },
+        {
+          "evidenceId": "evidence-ce9cdb7b553c0c8e656ba8cf6f4a84aba90a3f48213850030ca14a00ae86a1c7",
+          "value": {
+            "kind": "list",
+            "value": [
+              "The maintaining, breeding, and raising of livestock of all kinds",
+              "The maintaining, breeding, and raising of poultry of all kinds",
+              "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+              "One family dwellings and accessory buildings and farm buildings of all kinds",
+              "Home Occupations, Class I",
+              "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-284a6a2dfe2f8dc72115e6210dbefb258e501c663c2e458e7b52999e2c25f4a0"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_density",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      "packetIds": [
+        "packet-7486fb0f61340c763aeb526f"
+      ],
+      "rationale": "Compiled from the accepted packet packet-7486fb0f61340c763aeb526f; evidence as ingested by the Lead; code typed the packet's value as number 0.05.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-284a6a2dfe2f8dc72115e6210dbefb258e501c663c2e458e7b52999e2c25f4a0",
+          "value": {
+            "kind": "number",
+            "value": 0.05
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [
+          "Fresno County zoning map or zoning layer result for the four APNs",
+          "Zoning verification letter from Fresno County Public Works and Planning"
+        ],
+        "fieldId": "standards.min_lot_area",
+        "inputFactIds": [],
+        "reason": "I did not query the county zoning layer. Without it, the minimum lot area cannot be read from Section 816.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "requires-document"
+      },
+      "packetIds": [
+        "packet-57eef7942b1fb57c6ee5d51e"
+      ],
+      "rationale": "Compiled from the accepted packet packet-57eef7942b1fb57c6ee5d51e, which recorded requires-document; the status and its notes are the specialist's own, carried without a value.",
+      "valueMappings": []
+    },
+    {
+      "evidenceIds": [
+        "evidence-45095eb67b316e5ffac5fdf229af9c649850a152e644767773817fee86f7b99e"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.front_setback",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 35
+        }
+      },
+      "packetIds": [
+        "packet-8901b3b15f2559e0f71472e0"
+      ],
+      "rationale": "Compiled from the accepted packet packet-8901b3b15f2559e0f71472e0; evidence as ingested by the Lead; code typed the packet's value as number 35.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-45095eb67b316e5ffac5fdf229af9c649850a152e644767773817fee86f7b99e",
+          "value": {
+            "kind": "number",
+            "value": 35
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-4e9a52e2064351623f139e1eee6cbb326c4671ba854bee9d7fba5cbc340a415f"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.side_setback",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 20
+        }
+      },
+      "packetIds": [
+        "packet-85ea393b214fa68de3813b19"
+      ],
+      "rationale": "Compiled from the accepted packet packet-85ea393b214fa68de3813b19; evidence as ingested by the Lead; code typed the packet's value as number 20.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-4e9a52e2064351623f139e1eee6cbb326c4671ba854bee9d7fba5cbc340a415f",
+          "value": {
+            "kind": "number",
+            "value": 20
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [
+        "evidence-47ad658a1649ea32d02be6c0210e2ff95f1c8309e6cabd61414feb1e958d789f"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_height",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 35
+        }
+      },
+      "packetIds": [
+        "packet-763ec9d82232ce929be43409"
+      ],
+      "rationale": "Compiled from the accepted packet packet-763ec9d82232ce929be43409; evidence as ingested by the Lead; code typed the packet's value as number 35.",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-47ad658a1649ea32d02be6c0210e2ff95f1c8309e6cabd61414feb1e958d789f",
+          "value": {
+            "kind": "number",
+            "value": 35
+          }
+        }
+      ]
+    },
+    {
+      "evidenceIds": [],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_lot_coverage",
+        "inputFactIds": [],
+        "reason": "Fresno County Zoning Ordinance Section 816.5-G (Lot Coverage), page 12 of the PDF, says only \"No requirements.\" The AE district therefore sets no numeric maximum lot coverage. The passage is at line 6 of the page 12 text. Its locator is document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:12. I did not confirm the zoning district of any of the four parcels (332-080-39, 332-100-04, 332-100-22, 332-100-23). I assumed AE from the earlier leads, which cite the AE section for the other standards. Other limits may still apply, such as setbacks, and a use permit or a different zone on any parcel could add limits.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "not-applicable"
+      },
+      "packetIds": [
+        "packet-499b577ab86b5c453bf8894b"
+      ],
+      "rationale": "Compiled from the accepted packet packet-499b577ab86b5c453bf8894b, which recorded not-applicable; the status and its notes are the specialist's own, carried without a value.",
+      "valueMappings": []
+    },
+    {
+      "evidenceIds": [
+        "evidence-c28eae78008da9cbd26e8ec54992dba1f30b91e55ae7bd855def0f47546ffbb6"
+      ],
+      "finding": {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "physical.flood_zone",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-0327d9bb7b43a1f9"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "X"
+        }
+      },
+      "packetIds": [
+        "packet-728258089a3ecf09fc27f1f9"
+      ],
+      "rationale": "Compiled from the accepted packet packet-728258089a3ecf09fc27f1f9; evidence as ingested by the Lead; code typed the packet's value as text \"X\".",
+      "valueMappings": [
+        {
+          "evidenceId": "evidence-c28eae78008da9cbd26e8ec54992dba1f30b91e55ae7bd855def0f47546ffbb6",
+          "value": {
+            "kind": "text",
+            "value": "X"
+          }
+        }
+      ]
+    }
+  ],
+  "formatVersion": "evidence-preparation-1",
+  "patch": {
+    "authoritySearches": [],
+    "controls": [],
+    "facts": [
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.apn",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-c00dc0f09438c473"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "33210004"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.gross_acres",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 80
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.county",
+        "inputFactIds": [],
+        "searchNotes": "I fetched the Fresno County parcel service (FC_PARCEL_SELECT/MapServer/0) for APN 33210004. It has no county attribute. The reply gives only the owner, site address (3647 S BETHEL AVE, SANGER 93657) and tax area code. 'Fresno County' appears only in the task input, which is a lead and not a source. I did not fetch any page that states the county. I did not check APNs 332-080-39, 332-100-22 and 332-100-23.",
+        "sourceIds": [],
+        "status": "not-found"
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.state",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CA"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "parcel.boundary",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-c8e79af0a5d5ab0b"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "[[6391929.2937487215,2132969.4487772137],[6393125.8563162237,2132969.1223343015],[6393239.4794485569,2132969.752910465],[6393222.5096662343,2131644.2289867103],[6390620.5621142238,2131660.0645849705],[6390640.7169295549,2132977.6790757179],[6391929.2937487215,2132969.4487772137]]"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "ownership.vesting_owner",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-548aa970db3c950c"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "CHOOLJIAN FARMS"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.controlling_entity",
+        "inputFactIds": [],
+        "searchNotes": "I fetched only the Fresno County AE zoning section (Section 816, page 1). It describes the AE district but does not name a controlling land-use entity for these parcels. I did not find or fetch any source that states which entity controls land use for APN 332-100-04 or the other three parcels. The task note says Fresno County is the permitting jurisdiction. That note is a lead, not evidence, and I did not confirm it from a source I fetched.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "not-found"
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.planning_agency",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-091652b9e996da56"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Public Works and Planning"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "jurisdiction.sphere_or_annexation",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-9c66462a7ab56ff2"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Sanger"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_code",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-f307015a8663a46e"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "AE20"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "land_use.base_zoning_name",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-f307015a8663a46e"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "Exclusive Agricultural"
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.allowed_uses",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "list",
+          "value": [
+            "The maintaining, breeding, and raising of livestock of all kinds",
+            "The maintaining, breeding, and raising of poultry of all kinds",
+            "The raising of tree, vine, field, forage, and other plant life crops of all kinds",
+            "One family dwellings and accessory buildings and farm buildings of all kinds",
+            "Home Occupations, Class I",
+            "The harvesting, curing, processing, packaging, packing, shipping, and selling of agricultural products produced upon the premises"
+          ]
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_density",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 0.05
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [
+          "Fresno County zoning map or zoning layer result for the four APNs",
+          "Zoning verification letter from Fresno County Public Works and Planning"
+        ],
+        "fieldId": "standards.min_lot_area",
+        "inputFactIds": [],
+        "reason": "I did not query the county zoning layer. Without it, the minimum lot area cannot be read from Section 816.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "requires-document"
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.front_setback",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 35
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.side_setback",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 20
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_height",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "number",
+          "value": 35
+        }
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "standards.max_lot_coverage",
+        "inputFactIds": [],
+        "reason": "Fresno County Zoning Ordinance Section 816.5-G (Lot Coverage), page 12 of the PDF, says only \"No requirements.\" The AE district therefore sets no numeric maximum lot coverage. The passage is at line 6 of the page 12 text. Its locator is document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1;page:12. I did not confirm the zoning district of any of the four parcels (332-080-39, 332-100-04, 332-100-22, 332-100-23). I assumed AE from the earlier leads, which cite the AE section for the other standards. Other limits may still apply, such as setbacks, and a use permit or a different zone on any parcel could add limits.",
+        "sourceIds": [
+          "docsrc-fed4fa3b9e4e5286"
+        ],
+        "status": "not-applicable"
+      },
+      {
+        "candidates": [],
+        "documentTypes": [],
+        "fieldId": "physical.flood_zone",
+        "inputFactIds": [],
+        "sourceIds": [
+          "docsrc-0327d9bb7b43a1f9"
+        ],
+        "status": "evidenced",
+        "value": {
+          "kind": "text",
+          "value": "X"
+        }
+      }
+    ],
+    "id": "patch-6ddab93a-68a3-4571-b11e-c55026e447ee",
+    "sources": [
+      {
+        "id": "docsrc-0327d9bb7b43a1f9",
+        "locator": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=2228&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-480c6571fb61523d;sha256:480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629"
+      },
+      {
+        "id": "docsrc-091652b9e996da56",
+        "locator": "https://www.fresnocountyca.gov/Departments/Public-Works-and-Planning/divisions-of-public-works-and-planning/development-services-division/planning-and-land-use",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-ccaa434dfb7c3245;sha256:ccaa434dfb7c3245ee61fe26366db62d47990fa7fb45b04bc249da0a67c6970a"
+      },
+      {
+        "id": "docsrc-548aa970db3c950c",
+        "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=*&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-304ec3fd12488878;sha256:304ec3fd124888783b8620bc73040bf51899fa9d68e12cc9918dda335d108446"
+      },
+      {
+        "id": "docsrc-9c66462a7ab56ff2",
+        "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/6/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=AGENCY_NAME&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-d5027c26b8d7770e;sha256:d5027c26b8d7770e02fa80a8e79b612649a972317f5d1a0dffacddd26873a242"
+      },
+      {
+        "id": "docsrc-c00dc0f09438c473",
+        "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-68e1213c995d9b16;sha256:68e1213c995d9b166d1105c2987bc34ba5749224ef01ac83c26ed6ad2efc1664"
+      },
+      {
+        "id": "docsrc-c8e79af0a5d5ab0b",
+        "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&outFields=APN&returnGeometry=true&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-b289b70623215252;sha256:b289b70623215252924a96254da6afd5098c54d63814bfa5a912a9b7c1951e25"
+      },
+      {
+        "id": "docsrc-f307015a8663a46e",
+        "locator": "https://gisprod10.co.fresno.ca.us/server/rest/services/PublicWorks/PublicWorks_Zoning/MapServer/11/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=102644&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=false&f=json",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-a056ad1451621a4c;sha256:a056ad1451621a4cd4687f96586910502109fe937d09228bd84ce270b00ff8ba"
+      },
+      {
+        "id": "docsrc-fed4fa3b9e4e5286",
+        "locator": "https://www.fresnocountyca.gov/files/sharedassets/county/v/1/public-works-and-planning/zoning-ordinance/816-ae-exclusive-agricultural-district.pdf",
+        "primary": true,
+        "publisher": "not recorded at capture time",
+        "sourceType": "primary-document",
+        "title": "document:captured-26a0dedd54df73a7;sha256:26a0dedd54df73a7bfc62cfb3fc3280dad49f7f6ca5857e6aadbaba2f61741d1"
+      }
+    ]
+  },
+  "stateSha256": "108f3f1e2ac3d671e91e4ee5b0aa73bb5aa0f62f2b1253450dea24cf699e9ce0",
+  "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee"
+}

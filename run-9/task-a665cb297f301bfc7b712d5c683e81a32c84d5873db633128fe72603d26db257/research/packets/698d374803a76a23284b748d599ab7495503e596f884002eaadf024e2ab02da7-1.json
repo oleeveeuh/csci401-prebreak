@@ -1,0 +1,78 @@
+{
+  "packetVersion": 1,
+  "packetId": "packet-728258089a3ecf09fc27f1f9",
+  "task": {
+    "taskId": "6ddab93a-68a3-4571-b11e-c55026e447ee:physical.flood_zone:attempt-1",
+    "catalogRowId": "physical.flood_zone",
+    "question": "Research the site-dossier field physical.flood_zone.",
+    "jurisdictions": [
+      "Fresno County",
+      "CA"
+    ],
+    "assignedRole": "zoning-scout",
+    "createdAt": "2026-12-07T03:15:28.176Z"
+  },
+  "catalogRowId": "physical.flood_zone",
+  "value": "X",
+  "resolutionStatus": "evidenced",
+  "proposedFacts": [
+    {
+      "factId": "f1",
+      "value": "X",
+      "supportingPassage": "\"features\":[{\"attributes\":{\"FLD_ZONE\":\"X\"}}]",
+      "supportingLocator": "document:captured-480c6571fb61523d;sha256:480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629;line:1",
+      "sourceId": "docsrc-0327d9bb7b43a1f9",
+      "claimType": "document-extract",
+      "derivation": "source-extracted-value"
+    }
+  ],
+  "sources": [
+    {
+      "sourceId": "docsrc-0327d9bb7b43a1f9",
+      "citation": "document:captured-480c6571fb61523d;sha256:480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629",
+      "publisher": "not recorded at capture time",
+      "url": "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query?geometry=6391930,2132311&geometryType=esriGeometryPoint&inSR=2228&spatialRel=esriSpatialRelIntersects&outFields=FLD_ZONE&returnGeometry=false&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629",
+      "sizeBytes": 207,
+      "licence": "not recorded at capture time"
+    },
+    {
+      "sourceId": "docsrc-4b2b4953dc1f04fd",
+      "citation": "document:captured-d1bd9a9cf35984d1;sha256:d1bd9a9cf35984d10817c26441c13f163b3298fd965b843ce8ff948d4e759a64",
+      "publisher": "not recorded at capture time",
+      "url": "https://gisprod10.co.fresno.ca.us/server/rest/services/FC_PARCEL_SELECT/MapServer/0/query?where=APN%3D%2733210004%27&returnExtentOnly=true&f=json",
+      "authority": "primary-document",
+      "retrievedOn": "2026-12-07",
+      "contentSha256": "d1bd9a9cf35984d10817c26441c13f163b3298fd965b843ce8ff948d4e759a64",
+      "sizeBytes": 169,
+      "licence": "not recorded at capture time"
+    }
+  ],
+  "supportingPassages": [
+    {
+      "factId": "f1",
+      "sourceId": "docsrc-0327d9bb7b43a1f9",
+      "passage": "\"features\":[{\"attributes\":{\"FLD_ZONE\":\"X\"}}]",
+      "locator": "document:captured-480c6571fb61523d;sha256:480c6571fb61523d900351352d330d522aeb97e35fd57119c678be6e3fbde629;line:1"
+    }
+  ],
+  "conflicts": [],
+  "authoritiesSearched": [],
+  "openQuestions": [],
+  "limitations": {
+    "toolLimitations": [],
+    "inputLimitations": [
+      "Only the anchor parcel 332-100-04 was checked. I queried FEMA NFHL layer 28 at one point, the center of the parcel's bounding box (6391930, 2132311, EPSG:2228). The parcel is irregular, so that point may not fall inside it.",
+      "The other three parcels (332-080-39, 332-100-22, 332-100-23) were not checked and could fall in a different flood zone.",
+      "I did not check the zone subtype or whether the panel is a mapped or unmapped area.",
+      "The point-query reply returned only FLD_ZONE."
+    ]
+  },
+  "usage": {
+    "toolCalls": 2,
+    "elapsedMs": 9460
+  },
+  "producedAt": "2026-12-07T03:15:28.176Z"
+}
