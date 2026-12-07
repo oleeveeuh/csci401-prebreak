@@ -93,6 +93,12 @@ const MAX_AUTHORIZED_CEILING_USD = LEAD_RUN_CEILING.ceilingUsd;
 
 /** Extraction handles at most 100 documents per task, intake and captured. */
 const MAX_EXTRACTED_DOCUMENTS = 100;
+/**
+ * The Lead run's cap on one web_fetch reply. The tool's 2 MB default refused
+ * county ordinance chapters just over it; a PDF's text is still read within
+ * extraction's own page and character limits.
+ */
+export const LEAD_FETCH_MAX_BYTES = 16 * 1024 * 1024;
 
 /** Refuse an authorization the adapter could not honour. */
 export function checkLeadAuthorization(authorization: LeadAuthorization): void {
@@ -315,6 +321,7 @@ export async function prepareLeadRun(options: LeadRunOptions): Promise<PreparedL
       ),
       refusals: (refusal) => refusals.record(refusal),
       allowance: replyAllowance,
+      webFetch: { maxBytes: LEAD_FETCH_MAX_BYTES },
       ...(options.testing?.allowLoopback === true ? { allowLoopback: true } : {}),
       ...(options.testing?.searchEndpointPrefix !== undefined
         ? { webSearch: { endpointPrefix: options.testing.searchEndpointPrefix } }

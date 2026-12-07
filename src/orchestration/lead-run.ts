@@ -954,7 +954,7 @@ export async function runLeadResearch(
         // A wiring error is not a spent budget (PB-069): no step is counted
         // and the run stops naming the reason.
         throw new LeadRunError(
-          `the run is mis-configured; nothing was sent for this launch and the run stopped: ${configuration
+          `the run is mis-configured and stopped: ${configuration
             .map((issue) => issue.message)
             .join('; ')}`,
           'configuration',

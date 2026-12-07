@@ -148,6 +148,8 @@ interface ScriptOptions {
   pageThrough?: boolean;
   /** Called after each reply is built. */
   onTurn?: (turn: { field: string; index: number }) => void;
+  /** Reply as the task text asks: no Lead-owned fields, sources as bare ids. */
+  shortReply?: boolean;
 }
 
 interface Turn {
@@ -260,6 +262,28 @@ function scriptedModel(options: ScriptOptions) {
       usage: { toolCalls: results.length, elapsedMs: 0 },
       producedAt: ON,
     };
+    if (options.shortReply === true) {
+      const {
+        packetVersion: _v,
+        packetId: _id,
+        task: _task,
+        usage: _usage,
+        producedAt: _at,
+        ...research
+      } = packet;
+      const text = JSON.stringify({ ...research, sources: [cite.source.sourceId] });
+      return reply(
+        [
+          {
+            type: 'text',
+            text: `\`\`\`json
+${text}
+\`\`\``,
+          },
+        ],
+        'end_turn',
+      );
+    }
     return reply([{ type: 'text', text: JSON.stringify(packet) }], 'end_turn');
   };
   return { transport, turns };
@@ -503,6 +527,24 @@ describe('PB-069: the Lead command wiring, end to end', () => {
     expect(reviewer.calls).toEqual([`${ZONING}|${ZONING_LINE}`]);
     // Only the loopback page was fetched through the global transport.
     expect(globalFetchCalls.every((url) => url.startsWith(server.url))).toBe(true);
+  });
+
+  it('verifies a fenced reply that cites its page by source id and leaves out the Lead-owned fields', async () => {
+    const taskId = 'lead-short-reply';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING]);
+    const server = await startPages();
+    const model = scriptedModel({ server, taskId, shortReply: true });
+    const prepared = await prepareLeadRun(
+      baseOptions(ws, bundle, model.transport, { supportReviewer: countingReviewer() }),
+    );
+    const end = await driveLeadRun(prepared);
+    await closeLeadRun(prepared);
+    if (end.outcome === 'failed') throw new Error(end.error);
+    expect(end.result.coverage.completed).toBe(1);
+    const verification = readArtifactJson(resolve(ws), end.result.verificationPath!) as {
+      subjects: { subjectId: string; verdict: string }[];
+    };
+    expect(verification.subjects.find((s) => s.subjectId === ZONING)?.verdict).toBe('verified');
   });
 
   it('answers a page larger than the conversation cap in windows, and the launch is not refused', async () => {
@@ -1069,9 +1111,9 @@ describe('PB-069: the dry run', () => {
       [APN, 'document-scout'],
     ]);
     expect(plan.maxLaunches).toBe(4);
-    // 4 launches × 5 turns × $0.176128, plus 2 reviews × $0.155648.
+    // 4 launches × 7 turns × $0.176128, plus 2 reviews × $0.155648.
     expect(plan.fromLimits.launchUsd).toBeCloseTo(launchReserveUsd('claude-sonnet-5-5'), 5);
-    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 0.88064 + 2 * 0.155648, 5);
+    expect(plan.fromLimits.fromLimitsUsd).toBeCloseTo(4 * 1.232896 + 2 * 0.155648, 5);
     expect(plan.underAuthorization?.boundUsd).toBeCloseTo(3, 6);
     expect(plan.lines.join('\n')).toContain('the run can reserve at most $3.0000');
     expect(plan.lines.join('\n')).toContain(`${LEAD_LAUNCH.maxRequests} requests`);
@@ -1107,21 +1149,21 @@ describe('PB-069: the dry run', () => {
       requests: 22,
       costUsd: expect.closeTo(1.622016, 6) as number,
     });
-    // Counted by reservations, only 3 full launches would fit.
-    expect(under.launchesByCost).toBe(3);
-    // Counted by measured cost at the estimate: (3.377984 - 0.88064) / 0.05 + 1
-    // = 50 by the ceiling, (160 - 22) / 3 = 46 by the request cap.
+    // Counted by reservations, only 2 full launches would fit.
+    expect(under.launchesByCost).toBe(2);
+    // Counted by measured cost at the estimate: (3.377984 - 1.232896) / 0.05 + 1
+    // = 43 by the ceiling, (160 - 22) / 3 = 46 by the request cap; the 44 planned launches include a retry of every field.
     expect(under.atEstimate).toEqual({
       costPerLaunchUsd: 0.05,
       turnsPerLaunch: 3,
-      launchesByCost: 50,
+      launchesByCost: 43,
       launchesByRequests: 46,
-      launchesThatFit: 44,
-      everyLaunchFits: true,
+      launchesThatFit: 43,
+      everyLaunchFits: false,
     });
     const text = decided.lines.join('\n');
-    expect(text).toContain('could reserve at most $42.1724');
-    expect(text).toContain('every planned launch fits (44).');
+    expect(text).toContain('could reserve at most $57.6717');
+    expect(text).toContain('43 of the 44 planned launches fit.');
 
     // At the old 100-request cap the request cap binds: 26 of 44 fit.
     const old = planLeadDryRun(ws, {

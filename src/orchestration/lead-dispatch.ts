@@ -59,6 +59,23 @@ export const AGENT_TOOLS: Readonly<Record<SpecialistRole, readonly string[]>> = 
   analyst: ['read'],
 };
 
+/**
+ * Where parcel-level public data usually is when a page does not show it.
+ * The first paid runs ended fields as requires-document after fetching only
+ * a map viewer's empty loading page.
+ */
+const PARCEL_DATA_GUIDANCE =
+  'Parcel data is often behind a map viewer: fetching the viewer returns only ' +
+  'its loading page. Look for the ArcGIS REST service behind it instead (a URL ' +
+  'containing /arcgis/rest/services/ and MapServer or FeatureServer), read the ' +
+  "service's layer list with f=json, and query the layer with f=json by the " +
+  'parcel number or by a point inside the parcel. County systems often write ' +
+  'an APN without dashes. For flood zones, FEMA publishes the National Flood ' +
+  'Hazard Layer as an ArcGIS REST service. Ordinances are often published per ' +
+  'chapter or article; fetch the chapter that holds the district standards. ' +
+  'Use parallel tool calls when they are independent, so a few turns cover ' +
+  'the search.';
+
 /** The system prompt per specialist role: the agent's own instructions,
  * not a demonstration placeholder. */
 export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
@@ -72,7 +89,8 @@ export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
     'question is unanswered, say so with the honest resolution status. A ' +
     'site that refuses a fetch (a 403 or a blocked download) is never ' +
     "worked around — no pretending to be a browser, no ignoring a site's " +
-    'access rules; report the honest status instead.',
+    'access rules; report the honest status instead. ' +
+    PARCEL_DATA_GUIDANCE,
   'document-scout':
     'You are the document research scout. You answer parcel, ownership, ' +
     'assessment, transfer, title, and history questions from the task ' +
@@ -82,7 +100,8 @@ export const AGENT_PROMPTS: Readonly<Record<SpecialistRole, string>> = {
     'when the question is unanswered, say so with the honest resolution ' +
     'status. A site that refuses a fetch (a 403 or a blocked download) is ' +
     'never worked around — no pretending to be a browser, no ignoring a ' +
-    "site's access rules; report the honest status instead.",
+    "site's access rules; report the honest status instead. " +
+    PARCEL_DATA_GUIDANCE,
   analyst:
     'You are the research analyst. You synthesize one field from the task ' +
     'workspace with `read` and from evidence already gathered there. State ' +
@@ -186,7 +205,7 @@ function packetReplyShape(field: string): string {
         derivation: 'source-extracted-value',
       },
     ],
-    sources: ['<captured.cite.source, copied unchanged>'],
+    sources: ['<sourceId of each captured page you cite>'],
     supportingPassages: [
       { factId: 'f1', sourceId: '<sourceId>', passage: '<same words>', locator: '<same locator>' },
     ],
@@ -209,8 +228,9 @@ function packetReplyShape(field: string): string {
  * PDF's page is cited by the reply's `pdf.locator` (PB-071).
  */
 export const CITATION_INSTRUCTIONS =
-  'To cite a page you fetched: copy captured.cite.source from the web_fetch reply into the ' +
-  "packet's sources unchanged. For each fact: sourceId is that source's sourceId; " +
+  'To cite a page you fetched: list captured.cite.source.sourceId from the web_fetch reply in ' +
+  "the packet's sources (the Lead adds the full record). For each fact: sourceId is that " +
+  "source's sourceId; " +
   'supportingLocator is captured.cite.locatorPrefix followed by "line:<n>", where <n> is the ' +
   'line number shown before the TAB in the tool text; supportingPassage is words copied exactly ' +
   'from that one line, without the number and TAB; value appears inside supportingPassage; ' +
@@ -246,6 +266,11 @@ export function isConfigurationRefusal(cause: unknown): boolean {
   // The guard's own pre-launch refusals carry no result; a child that ran
   // and launched agents of its own carries one and is not a wiring error.
   return cause instanceof DelegationRejectedError && cause.result === undefined;
+}
+
+/** A launch the provider refused for its credentials (HTTP 401 or 403). */
+export function isCredentialFailure(cause: unknown): boolean {
+  return cause instanceof HarnessRuntimeError && cause.kind === 'credential-missing';
 }
 
 /** Bytes a turn adds beyond the tool replies themselves: the assistant's
@@ -379,6 +404,16 @@ export function makeAgentDispatch(options: AgentDispatchOptions = {}): LeadDispa
     } catch (cause) {
       const sent = budget !== undefined && budget.requests > before;
       budget?.noteLaunch(sent);
+      // A refused key fails every later launch the same way, so the run
+      // stops on the first one instead of spending a launch per field.
+      if (isCredentialFailure(cause)) {
+        throw new LeadConfigurationError(
+          `the ${step.role} launch for ${step.fieldId} was refused because the API key was not accepted; check ANTHROPIC_API_KEY`,
+          step.role,
+          step.fieldId,
+          cause,
+        );
+      }
       if (!sent && isConfigurationRefusal(cause)) {
         const detail = cause instanceof Error ? cause.message : String(cause);
         throw new LeadConfigurationError(

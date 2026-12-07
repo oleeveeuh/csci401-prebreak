@@ -33,6 +33,7 @@ import { writeCheckpoint } from './checkpoints.js';
 import { DelegationRejectedError, launchSpecialist } from './delegation-guard.js';
 import { LeadConfigurationError, packetTaskId } from './lead-dispatch.js';
 import { parseJsonReply } from '../harness/claude-adapter.js';
+import { captureCitation, readCapturedManifest } from './source-capture.js';
 import { refusalWaitsOnDocument } from '../schemas/refused-fetch.js';
 import type { FetchRefusalRecorder } from './fetch-refusals.js';
 import {
@@ -208,11 +209,44 @@ export interface LeadPacketIdentity {
   producedAt: string;
 }
 
-function withLeadIdentity(candidate: unknown, fieldId: string, identity: LeadPacketIdentity) {
+/** A captured page's full source record by its sourceId, when the run captured it. */
+type CapturedSourceLookup = (sourceId: string) => Record<string, unknown> | undefined;
+
+function capturedSourceLookup(workspacePath: string, taskId: string): CapturedSourceLookup {
+  let byId: Map<string, Record<string, unknown>> | undefined;
+  return (sourceId) => {
+    if (byId === undefined) {
+      byId = new Map();
+      try {
+        for (const entry of readCapturedManifest(workspacePath, taskId).entries) {
+          const source = captureCitation(entry, taskId)['source'] as Record<string, unknown>;
+          byId.set(String(source['sourceId']), source);
+        }
+      } catch {
+        // An unreadable manifest leaves bare ids for validation to refuse.
+      }
+    }
+    return byId.get(sourceId);
+  };
+}
+
+function withLeadIdentity(
+  candidate: unknown,
+  fieldId: string,
+  identity: LeadPacketIdentity,
+  capturedSource: CapturedSourceLookup,
+) {
   if (candidate === null || typeof candidate !== 'object' || Array.isArray(candidate)) {
     return candidate;
   }
   const filled: Record<string, unknown> = { ...(candidate as Record<string, unknown>) };
+  // A bare sourceId of a page this run captured stands for that page's
+  // record; any other string is left for validation to refuse.
+  if (Array.isArray(filled['sources'])) {
+    filled['sources'] = (filled['sources'] as unknown[]).map((entry) =>
+      typeof entry === 'string' ? (capturedSource(entry) ?? entry) : entry,
+    );
+  }
   filled['packetVersion'] ??= 1;
   filled['packetId'] ??= identity.packetId;
   filled['task'] ??= identity.task;
@@ -227,6 +261,7 @@ function acceptPacket(
   reply: { finalText: string; structured: unknown },
   fieldId: string,
   identity: LeadPacketIdentity,
+  capturedSource: CapturedSourceLookup,
 ): { ok: true; packet: ResearchPacket } | { ok: false; reason: string } {
   let candidate = reply.structured;
   if (candidate === undefined) {
@@ -239,7 +274,7 @@ function acceptPacket(
   }
   let packet: ResearchPacket;
   try {
-    packet = parseResearchPacket(withLeadIdentity(candidate, fieldId, identity));
+    packet = parseResearchPacket(withLeadIdentity(candidate, fieldId, identity, capturedSource));
   } catch (cause) {
     return {
       ok: false,
@@ -984,22 +1019,27 @@ async function runLocked(
   }
 
   const producedAt = now().toISOString();
-  const accepted = acceptPacket(reply, fieldId, {
-    packetId: `packet-${createHash('sha256')
-      .update(`${state.taskId}\n${fieldId}\n${attempt}\n${producedAt}`)
-      .digest('hex')
-      .slice(0, 24)}`,
-    task: {
-      taskId: packetTaskId(state.taskId, `${fieldId}:attempt-${attempt}`),
-      catalogRowId: fieldId,
-      question: `Research the site-dossier field ${fieldId}.`,
-      jurisdictions: [...plan.jurisdictions],
-      assignedRole: step.role,
-      createdAt: producedAt,
+  const accepted = acceptPacket(
+    reply,
+    fieldId,
+    {
+      packetId: `packet-${createHash('sha256')
+        .update(`${state.taskId}\n${fieldId}\n${attempt}\n${producedAt}`)
+        .digest('hex')
+        .slice(0, 24)}`,
+      task: {
+        taskId: packetTaskId(state.taskId, `${fieldId}:attempt-${attempt}`),
+        catalogRowId: fieldId,
+        question: `Research the site-dossier field ${fieldId}.`,
+        jurisdictions: [...plan.jurisdictions],
+        assignedRole: step.role,
+        createdAt: producedAt,
+      },
+      usage: { toolCalls: reply.usage.toolCalls, elapsedMs: Math.round(reply.usage.elapsedMs) },
+      producedAt,
     },
-    usage: { toolCalls: reply.usage.toolCalls, elapsedMs: Math.round(reply.usage.elapsedMs) },
-    producedAt,
-  });
+    capturedSourceLookup(workspacePath, state.taskId),
+  );
   if (!accepted.ok) {
     coverage = transitionField(coverage, fieldId, 'pending');
     step.status = attempt < stepMaxAttempts(step, plan) ? 'planned' : 'dropped';

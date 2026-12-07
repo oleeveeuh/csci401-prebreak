@@ -73,13 +73,14 @@ export const LEAD_RUNTIME = {
 /**
  * Per-launch loop bounds. Every launch carries all six (the tool loop
  * refuses a launch missing any). Why these values:
- * - maxRequests 5: search, fetch, two more windows of the saved page, and
- *   the reply with the packet.
- * - maxToolCalls 8: a turn may ask for several tools at once.
+ * - maxRequests 7: search, find a map's REST service, query the parcel,
+ *   query the layer at it, a window of a saved page, and the reply with the
+ *   packet. Five ran out before the zoning query in the first paid runs.
+ * - maxToolCalls 12: a turn may ask for several tools at once.
  * - maxOutputTokens 4,096: a packet with two cited facts is about 1,000
  *   tokens; effort is low, so thinking is short. A reply cut off at the cap
  *   is paid for and refused, so the cap keeps four times that.
- * - maxTotalTokens 100,000: 5 turns × (about 16,000 input tokens at the
+ * - maxTotalTokens 140,000: 7 turns × (about 16,000 input tokens at the
  *   32,768-byte cap + 4,096 output), rounded.
  * - maxTotalCostUsd $0.50: a measured-cost stop well above a typical
  *   launch; lowered to what remains of the run ceiling (see launchLimits).
@@ -87,10 +88,10 @@ export const LEAD_RUNTIME = {
  *   remaining wall clock.
  */
 export const LEAD_LAUNCH = {
-  maxRequests: 5,
-  maxToolCalls: 8,
+  maxRequests: 7,
+  maxToolCalls: 12,
   maxOutputTokens: LEAD_RUNTIME.maxOutputTokens,
-  maxTotalTokens: 100_000,
+  maxTotalTokens: 140_000,
   maxTotalCostUsd: 0.5,
   maxElapsedMs: LEAD_RUNTIME.maxElapsedMs,
 } as const satisfies Required<SubagentLimits>;

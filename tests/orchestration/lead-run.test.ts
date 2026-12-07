@@ -550,6 +550,39 @@ describe('PB-066: the Lead loop driver', () => {
     expect(resumed.reopenedFieldIds).toBeUndefined();
   });
 
+  it('stops on the first launch whose API key is refused', async () => {
+    const taskId = 'key-refused';
+    const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);
+    currentWorkspace = ws;
+    let launches = 0;
+    const refusing: HarnessRuntime = {
+      ...scriptedRuntime(taskId).runtime,
+      tools: [],
+      denials: [],
+      async launchSubagent() {
+        launches += 1;
+        throw new HarnessRuntimeError(
+          'Claude rejected the API key (HTTP 401)',
+          'credential-missing',
+        );
+      },
+    } as HarnessRuntime;
+    await expect(
+      runLeadResearch(ws, {
+        taskId,
+        inputBundleRoot: bundle,
+        budgetLimits: LIMITS,
+        maxRequests: UNLIMITED_REQUESTS,
+        dispatch: realAgentDispatch,
+        supportReviewer: reviewer,
+        verifiedOn: ON,
+        runtime: refusing,
+      }),
+    ).rejects.toMatchObject({ code: 'configuration' });
+    expect(launches).toBe(1);
+    expect(readLeadPlan(ws)!.steps.every((step) => step.attempts === 0)).toBe(true);
+  });
+
   it('code review fix: a finished run does not blame the budget for a field it failed', async () => {
     const taskId = 'review-finished-not-budget';
     const { ws, bundle } = buildWorkspace(taskId, [ZONING_NAME, APN]);

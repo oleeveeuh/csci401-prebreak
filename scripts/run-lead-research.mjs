@@ -379,6 +379,11 @@ async function live() {
   if (end.outcome === 'failed') console.error(`the run failed: ${end.error}`);
   else if (end.result.researchResultPath !== undefined)
     console.log(`research result: ${end.result.researchResultPath}`);
+  else
+    console.log(
+      'no field was saved: every step ended without a compiled finding; ' +
+        "see the receipt's compilationLimitations and the plan's step notes",
+    );
   // PB-061: set the exit code and let the process end on its own.
   process.exitCode = end.outcome === 'finished' ? 0 : 1;
 }
