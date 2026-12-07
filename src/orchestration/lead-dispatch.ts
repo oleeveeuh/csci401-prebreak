@@ -188,7 +188,10 @@ const VALUE_RULES: Readonly<Record<string, string>> = {
     'value is a JSON array of strings written as one string (for example ' +
     JSON.stringify(JSON.stringify(['Crop production', 'Single-family dwelling'])) +
     '); every item is copied from a cited passage.',
-  text: 'value is the text exactly as the cited passage writes it, with nothing added.',
+  text:
+    'value is the text exactly as the cited passage writes it, with nothing added. From a ' +
+    'map-service reply, value is the attribute value alone (for example X from ' +
+    '"FLD_ZONE":"X"), never the key or quotes.',
   boolean: 'value is "true" or "false".',
   date: 'value is the date as YYYY-MM-DD.',
 };
@@ -203,17 +206,19 @@ function fieldValueLines(field: string): string[] {
   const entry = getField(field);
   if (entry === undefined) return [];
   // The standards normalizer types these fields only from a number with its
-  // unit ("35 feet"); the third full run lost three right answers sent as
-  // bare digits. The fact keeps the passage's own number, which
-  // verification finds inside "thirty-five (35) feet".
+  // unit, and verification needs the packet's value inside a fact's value
+  // and the fact's value inside its passage. Copying the number and unit as
+  // the ordinance writes them ("(35) feet" from "thirty-five (35) feet")
+  // satisfies all three; bare "35" (run 3) did not type, and "35 feet" with
+  // a fact of "35" (run 4) typed but did not verify.
   if (FEET_FIELDS.has(field)) {
     return [
       `Label: ${entry.label}. Value kind: ${entry.valueKind}.`,
-      'value is the number followed by the word feet (for example "35 feet"), with nothing ' +
-        "else. The proposed fact's value is that number as the passage writes it (for example " +
-        '"35"), its supportingPassage contains it, and its normalizedValue is ' +
-        '{"numeric":35,"unit":"feet"}. Put caveats and scope notes in ' +
-        'limitations.inputLimitations, never in value.',
+      'value is the number and its unit copied exactly from the passage, with nothing else ' +
+        '(for example "(35) feet" from "thirty-five (35) feet", or "35 ft." from "35 ft."). ' +
+        "The packet's value is the same string as one proposed fact's value, and that fact's " +
+        'supportingPassage contains it; give normalizedValue {"numeric":35,"unit":"feet"}. ' +
+        'Put caveats and scope notes in limitations.inputLimitations, never in value.',
     ];
   }
   return [

@@ -1562,17 +1562,18 @@ describe('the specialist task text', () => {
     const front = realAgentTask({ taskId: 't', request }, plan, {
       fieldId: 'standards.front_setback',
     });
-    expect(front).toContain(
-      'value is the number followed by the word feet (for example "35 feet")',
-    );
+    expect(front).toContain('"(35) feet" from "thirty-five (35) feet"');
+    expect(front).toContain("same string as one proposed fact's value");
     expect(front).not.toContain('digits only');
-    // Why the rule: a bare number does not type, the number with its unit does,
-    // and the fact's bare number is left to verification (it does not type).
+    // Why the rule: a bare number does not type; the number and unit as the
+    // ordinance writes them do, and stay inside the quoted passage.
     expect(readFieldReading('standards.front_setback', '35')).toEqual({ refused: 'missing-unit' });
-    expect(readFieldReading('standards.front_setback', '35 feet')).toEqual({
+    expect(readFieldReading('standards.front_setback', '(35) feet')).toEqual({
       kind: 'number',
       value: 35,
     });
+    const county = realAgentTask({ taskId: 't', request }, plan, { fieldId: 'parcel.county' });
+    expect(county).toContain('the attribute value alone (for example X from');
   });
 
   it('tells a specialist with no documents to research public sources', () => {
