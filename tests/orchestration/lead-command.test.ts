@@ -1143,7 +1143,7 @@ describe('PB-069: the dry run', () => {
     globalThis.fetch = () => {
       throw new Error('the dry run must not send anything');
     };
-    // The decided ceiling: $5 and 160 requests.
+    // The decided ceiling: $5 and 240 requests.
     const decided = planLeadDryRun(ws, {
       authorization: authorization({
         ceilingUsd: LEAD_RUN_CEILING.ceilingUsd,
@@ -1160,12 +1160,12 @@ describe('PB-069: the dry run', () => {
     // Counted by reservations, only 2 full launches would fit.
     expect(under.launchesByCost).toBe(2);
     // Counted by measured cost at the estimate: (3.377984 - 1.20832) / 0.05 + 1
-    // = 44 by the ceiling, (160 - 22) / 3 = 46 by the request cap.
+    // = 44 by the ceiling, (240 - 22) / 3 = 72 by the request cap.
     expect(under.atEstimate).toEqual({
       costPerLaunchUsd: 0.05,
       turnsPerLaunch: 3,
       launchesByCost: 44,
-      launchesByRequests: 46,
+      launchesByRequests: 72,
       launchesThatFit: 44,
       everyLaunchFits: true,
     });
@@ -1191,9 +1191,9 @@ describe('PB-069: the dry run', () => {
       planLeadDryRun(ws, {
         authorization: authorization({ maxRequests: LEAD_RUN_CEILING.maxRequests + 1 }),
       }),
-    ).toThrow(/above the runtime's maximum of 160/);
+    ).toThrow(/above the runtime's maximum of 240/);
     expect(() =>
-      planLeadDryRun(ws, { authorization: authorization({ maxRequests: 160 }) }),
+      planLeadDryRun(ws, { authorization: authorization({ maxRequests: 240 }) }),
     ).not.toThrow();
   });
 

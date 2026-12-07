@@ -24,10 +24,10 @@ export const ClaudeConfig = z.strictObject({
   maxElapsedMs: z.number().int().positive().max(120_000).default(30_000),
   maxRequestCostUsd: z.number().positive().max(1).default(1),
   maxTotalCostUsd: z.number().positive().max(5).default(5),
-  /** PB-072: 160, the request maximum the team set for a full Sanger research
-   * run (22 fields, up to two launches each at about three turns, plus 22
-   * reviews: 154 if every field needs its second launch). */
-  maxRequests: z.number().int().positive().max(160).default(1),
+  /** The request maximum for a full Sanger research run (LEAD_RUN_CEILING):
+   * PB-072 set 160 from an estimate of three turns a launch; measured runs
+   * used more and stopped on requests at half the dollar ceiling, so 240. */
+  maxRequests: z.number().int().positive().max(240).default(1),
 });
 export type ClaudeConfig = z.infer<typeof ClaudeConfig>;
 

@@ -247,7 +247,7 @@ of one workspace:
 | Field          | What it bounds                                                                                                                                                                                                                                     |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ceilingUsd`   | Everything the run spends: every turn of every launch and every support review, measured, on one budget. Also the runtime's and the reviewer's own reservation caps. At most $5 (the adapter's maximum; above it the run is refused, not lowered). |
-| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 160 (PB-072). It also sets the research-round cap (at most 64).                                                                              |
+| `maxRequests`  | Model requests for the whole run: every turn of every launch and every review (not launches). At most 240 (PB-072, raised from 160). It also sets the research-round cap (at most 64).                                                             |
 | `authorizedBy` | Recorded in the attempt marker and the receipt.                                                                                                                                                                                                    |
 | `date`         | Must be the run date (Pacific calendar, or `--decided-on`).                                                                                                                                                                                        |
 | `model`        | Optional; `claude-sonnet-5-5` when omitted. The cost arithmetic is priced on it.                                                                                                                                                                   |
@@ -317,6 +317,11 @@ many launches fit at the estimated $0.05 and 3 requests per launch
 ceiling and by the request cap, and whether every planned launch does. For
 the 22-field request under $5 and 160 requests: 50 by the ceiling, 46 by the
 request cap, so all 44 fit; at the old 100-request cap only 26 would.
+
+**Raised to 240 requests (December 6, 2026).** Paid full runs research more
+than three turns a launch: the fifth Sanger run made 145 requests and
+stopped on the request cap at $2.50 of its $5 ceiling, with fields still
+unresearched. At 240 the $5 ceiling, not the request count, ends a run.
 
 ### Tools, capture, and citing
 

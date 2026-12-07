@@ -38,7 +38,7 @@
  * `{ ceilingUsd, maxRequests, authorizedBy, date, model? }`. The date must be
  * today; it pays for ONE drive. ceilingUsd is the one run budget (launches
  * and reviews; at most $5); maxRequests counts model requests for the whole
- * run — every turn of every launch and every support review (at most 160);
+ * run — every turn of every launch and every support review (at most 240);
  * model defaults to claude-sonnet-5-5. The wiring itself lives in
  * src/orchestration/lead-command.ts; this script keeps argument parsing,
  * the key, the authorization file, the attempt marker, the receipt, and
