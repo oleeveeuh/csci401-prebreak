@@ -17,8 +17,8 @@ row 11 of `docs/deliverable-7.md`; update it as items close.
 | 3   | Config template included       | Done                          | Olivia             | `.env.example` + Setup Guide §3 (every variable explained)                             |
 | 4   | Instructions proven to work    | Verified 2026-12-06           | Olivia             | Fresh-clone run at `v1.0.0-d7` — log entry 1; one human non-builder pass still planned |
 | 5   | Live site works (smoke test)   | N/A — analog passed           | Olivia             | No hosted site; release smoke test passed in log entry 1                               |
-| 6   | "In case of trouble" guide     | Pending                       | _row 3 owner TBD_  | `Operations_Runbook.pdf` (index row 3)                                                 |
-| 7   | Quick API/data guide           | Pending                       | _row 4 owner TBD_  | `API_and_Data_Reference.pdf` (index row 4)                                             |
+| 6   | "In case of trouble" guide     | Done                          | Kamal              | `Operations_Runbook.pdf` (index row 3, PR #142)                                        |
+| 7   | Quick API/data guide           | Done                          | Kamal              | `API_and_Data_Reference.pdf` (index row 4, PR #142)                                    |
 | 8   | How to run tests + gaps        | Done                          | Rishi              | QA Summary §3–§5 (PR #131)                                                             |
 | 9   | To-do list with priorities     | Done                          | Rishi              | Backlog §3–§5 (PR #131)                                                                |
 | 10  | Changes documented + final tag | Done                          | Rishi + Olivia     | Changelog 1.0.1 covers #131–#146; final tag `v1.0.1-d7` (log entry 2)                  |
@@ -90,17 +90,16 @@ smoke test, and it passed in the same fresh-clone run (log entry 1:
 `verify:harness`, the test suite, `workspace:example`, and the Sanger
 evaluation dry run all green at the tag).
 
-### 6. "In case of trouble" guide — Pending
+### 6. "In case of trouble" guide — Done (Kamal)
 
-`Operations_Runbook.pdf`, index row 3, owner TBD. Material to assemble
-it from is listed on the index page (diagnostics, retry/resume,
-execution budget, evaluation runs, observability setup, and Backlog §4
-for known incidents and workarounds).
+`Operations_Runbook.pdf`, index row 3, merged in PR #142 (December 7):
+monitoring and logs, common incidents and fixes, key rotation, and
+post-handoff ownership.
 
-### 7. Quick API/data guide — Pending
+### 7. Quick API/data guide — Done (Kamal)
 
-`API_and_Data_Reference.pdf`, index row 4, owner TBD. There is no HTTP
-API; the entry points are the CLI commands (`lead:run`, `evaluation:run`,
+`API_and_Data_Reference.pdf`, index row 4, merged in PR #142 (December 7).
+There is no HTTP API; the entry points are the CLI commands (`lead:run`, `evaluation:run`,
 `audit:run` and the demo scripts) and the data contracts are the Zod
 schemas in `src/schemas/` (pointers on the index page).
 
