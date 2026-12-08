@@ -22,7 +22,7 @@ row 11 of `docs/deliverable-7.md`; update it as items close.
 | 8   | How to run tests + gaps        | Done                          | Rishi              | QA Summary §3–§5 (PR #131)                                                             |
 | 9   | To-do list with priorities     | Done                          | Rishi              | Backlog §3–§5 (PR #131)                                                                |
 | 10  | Changes documented + final tag | Done                          | Rishi + Olivia     | Changelog 1.0.1 covers #131–#146; final tag `v1.0.1-d7` (log entry 2)                  |
-| 11  | Demo video saved and linked    | Pending                       | _row 10 owner TBD_ | `Team2_Project_D7_Demo.mp4` (index row 10)                                             |
+| 11  | Demo video                     | Pending                       | _row 10 owner TBD_ | Demo: (link)                                                                           |
 | 12  | Expiry dates noted             | Done (inventoried 2026-12-06) | Olivia             | Expiry inventory below                                                                 |
 | 13  | Stakeholder sign-off           | Pending                       | Olivia             | Blocked on submission email; draft below; sign-off block below                         |
 
@@ -131,13 +131,9 @@ changelog entry), after which the release link in row 8 and this log
 are updated. Owners: changelog — Rishi; tag + release — Olivia.
 Planned as verification-log entry 2.
 
-### 11. Demo video saved and linked — Pending
+### 11. Demo video — Pending
 
-`Team2_Project_D7_Demo.mp4` (index row 10): 4–8 minutes, voiceover,
-1080p, structure context → what we built → end-to-end demo → what's
-next and where docs live; no real secrets on screen, test data only.
-The QuickStart already links the intended path, so the link goes live
-when the file lands.
+Demo: (link)
 
 ### 12. Expiry dates noted — Done (inventoried 2026-12-06)
 
@@ -222,7 +218,7 @@ Name: ______________________ Signature: ______________________ Date: ___________
 >
 > Attached is the Deliverable 7 handoff package for Prebreak, the
 > entitlement-research pipeline: all documentation (`docs/d7/` in the
-> repo, PDFs included), the demo video, and the completed handoff
+> repo, PDFs included), the demo video ((link)), and the completed handoff
 > checklist with verification log.
 >
 > - Repo: https://github.com/oleeveeuh/csci401-prebreak (release
