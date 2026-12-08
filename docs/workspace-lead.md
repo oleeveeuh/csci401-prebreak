@@ -200,8 +200,9 @@ dropped).
 
 As merged in PB-066 the command could not send a request: launches carried
 two of the six loop bounds, no tool was registered, and the runtime was
-built with the adapter's one-request default. PB-069 wired it; it has been
-run offline only (stub transport, loopback pages). No paid run has used it.
+built with the adapter's one-request default. PB-069 wired it. On December 6 (PB-068) it made
+fourteen paid runs on the Sanger site request; the results and costs are in
+`docs/d7/Backlog_Known_Issues_Roadmap.md` §3a.
 
 ```
 npm run build
@@ -316,7 +317,8 @@ its reservation; a request with no reported usage keeps its reservation.
 Before, the runtime's own total only ever grew by reservations, so $5 paid
 for about 18 three-turn launches whatever they actually cost.
 
-**Decision (PB-072): $5 and 160 requests** for a research run of all 22
+**Decision (PB-072): $5 and 160 requests** (raised to 240 requests in
+PB-068, after the paid runs' launches needed more turns) for a research run of all 22
 Sanger site fields (`LEAD_RUN_CEILING` in `lead-launch-limits.ts`, which also
 sets the adapter's maxima):
 

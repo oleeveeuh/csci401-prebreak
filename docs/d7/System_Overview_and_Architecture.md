@@ -229,7 +229,7 @@ Two ways to drive this pipeline:
    reservations count against one run budget (within one runtime — the
    shared-budget caveat is in the security notes, A.7); live runs require a
    dated authorization file that pays for exactly one run. Unknown usage is
-   never counted as zero. Decided ceiling: $5 and 160 requests per run; the
+   never counted as zero. Decided ceiling: $5 and 240 requests per run (160 before PB-068); the
    December 6 PB-068 exercise made 14 paid runs — every one inside its $5
    ceiling, the best at $2.18, with the two final-code runs each publishing
    9 verified values (8 agreeing with the reference, none wrong) at $2.00
