@@ -29,6 +29,7 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 | 9   | README_QuickStart.md                        | Purpose; live URL (none — local CLI); stack in one line; 5-step local run; 5-step release; links to every other document             | Olivia | Done        | [Markdown](d7/README_QuickStart.md)                                                                                               |
 | 10  | Team2_Project_D7_Demo.mp4                   | Final demo video (4–8 min, voiceover, 1080p): context → what we built → end-to-end demo → what's next and where docs live            | _TBD_  | To do       | —                                                                                                                                 |
 | 11  | Handoff_Checklist_and_Verification_Log.pdf  | The D7 handoff checklist completed and dated: repo access, 2FA, secrets handoff, smoke test, expiry dates, stakeholder sign-off      | Olivia | In progress | [PDF](d7/pdf/Handoff_Checklist_and_Verification_Log.pdf) · [source](d7/Handoff_Checklist_and_Verification_Log.md)                 |
+| 12  | Handoff_Package.md                          | What is handed over: code, access, accounts, secrets and configuration, data, expiry dates, open items                               | Ian    | Done        | [Markdown](d7/Handoff_Package.md)                                                                                                 |
 
 ## Paid Lead run results (PB-068, December 6)
 

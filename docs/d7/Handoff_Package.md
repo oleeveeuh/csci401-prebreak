@@ -9,6 +9,12 @@ over with no access to the team. It says who owns each thing today, what the
 stakeholder receives, how each thing moves to him, and what stops working
 when. It links to the other D7 documents and does not repeat them.
 
+**Updated December 7, 2026, for the submission.** Since this was written,
+the final release `v1.0.1-d7` was tagged at `704ea51` (PR #146), and all
+D7 documents (index rows 1–9 and 11) were merged into `main`. The release
+rows in sections 1, 2 and 10 and open items 4 and 5 below reflect that; the
+other [C] checks are as of December 6.
+
 Every state below is marked as one of three kinds:
 
 - **[C]** checked on December 6, 2026, against the repository or the vendor's
@@ -21,7 +27,7 @@ Every state below is marked as one of three kinds:
 | Item                    | Where                                                           | State on December 6, 2026                                                                                                                                      |
 | ----------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source code             | Repository, branch `main`                                       | [C] `a2e2342`, 40 commits past the release tag                                                                                                                 |
-| Release                 | Tag `v1.0.0-d7` on commit `b8d92a4`                             | [C] Exists. It predates the December 6 Lead-run fixes; the final tag is open (section 9)                                                                       |
+| Release                 | Tag `v1.0.1-d7` on commit `704ea51`                             | [C] The final release (December 7), including the December 6 Lead-run fixes and the D7 documents. `v1.0.0-d7` (`b8d92a4`) is the earlier tag                   |
 | D7 documents on `main`  | `docs/d7/`, index at `docs/deliverable-7.md`                    | [C] Testing and QA Summary, Security/Privacy and Accessibility/UX Notes, Backlog/Known Issues/Roadmap (each with a PDF), Changelog, Demo Walkthrough           |
 | D7 documents not merged | Branches `docs/d7-how-to-guide` and `docs/d7-handoff-checklist` | [C] System Overview and Architecture, Setup and Deployment Guide, Operations Runbook, API and Data Reference, README_QuickStart, Handoff Checklist (section 2) |
 | This document           | `docs/d7/Handoff_Package.md`                                    | [C] On branch `docs/d7-handoff-package`, not merged                                                                                                            |
@@ -38,8 +44,10 @@ Every state below is marked as one of three kinds:
   account, not an organization (Operations Runbook, "Post-handoff ownership
   and expiry", names the same owner). The owner can confirm both at Settings.
 - **Default branch:** `main` [C].
-- **Release:** `v1.0.0-d7` is the only tag, on `b8d92a4` (December 5) [C].
-  `main` is 40 commits past it; 35 of the 74 changed files are under `src/`
+- **Release:** the final tag is `v1.0.1-d7`, on `704ea51` (December 7) [C]:
+  it includes the Lead-run fixes and every D7 document. Before it,
+  `v1.0.0-d7` (`b8d92a4`, December 5) was the only tag, and `main` was 40
+  commits past it; 35 of the 74 changed files are under `src/`
   and `scripts/`, so the tag is not the code that made the reported runs. The
   [Changelog](ChangeLog_and_Version_History.md) has a 1.0.1 entry marked "Not
   yet tagged" [C].
@@ -261,9 +269,9 @@ There are no free trials, student credits, or sandbox environments on record
 | 1   | The stakeholder does not own the repository                                                    | Olivia, Aaron                   | Aaron sends his GitHub username; collaborator now, transfer after grading (section 3)                          |
 | 2   | The replacement Anthropic key is exposed and may still work                                    | The account holder; Jin         | Revoke it after the demo recording; review usage                                                               |
 | 3   | The first key's revocation is not confirmed                                                    | Doug Waters                     | Confirm in the Console                                                                                         |
-| 4   | Six D7 documents are not on `main`; two of them exist in two different versions                | Kamal, Olivia                   | Choose one Setup guide and one System Overview, fix the references to the other, merge                         |
-| 5   | The release tag is 40 commits behind `main`                                                    | Rishi (changelog), Olivia (tag) | Tag the submission commit `v1.0.1-d7`, publish the release, repeat the smoke test at that commit               |
-| 6   | The demo video is not stored or linked                                                         | Jin                             | Record it; attach it to the release if it is too large for Git; link it from the QuickStart and the index page |
+| 4   | Resolved December 7: every D7 document is on `main`, one version each (PRs #137–#146)          | Kamal, Olivia                   | None                                                                                                           |
+| 5   | Resolved December 7: `v1.0.1-d7` tags `704ea51` (PR #146)                                      | Rishi (changelog), Olivia (tag) | Repeat the smoke test at `v1.0.1-d7`                                                                           |
+| 6   | The demo video is not stored or linked                                                         | Olivia                          | Record it; attach it to the release if it is too large for Git; link it from the QuickStart and the index page |
 | 7   | `PREBREAK_LIVE_LEDGER` is missing from `.env.example`, and two of its comments are out of date | The next developer              | A small pull request                                                                                           |
 | 8   | The setup guide has not been followed from scratch by a person who did not build the system    | Any team member                 | Handoff Checklist, "Verification log", entry 3                                                                 |
 | 9   | Stakeholder sign-off                                                                           | Aaron                           | The team's email asks for approval or requested edits within 48 to 72 hours                                    |
@@ -293,7 +301,7 @@ results on GitHub were not visible to these checks.
 | Links on the index page and in the QuickStart                             | Every relative link resolves, on `main` for the index page there and on `docs/d7-handoff-checklist` for its index page and QuickStart                                                   |
 | PDFs under `docs/d7/pdf/`                                                 | `main`: 3 files, 5 to 11 pages. `docs/d7-how-to-guide`: 4 new files, 13 to 19 pages. `docs/d7-handoff-checklist`: 3 new files, 7 pages each. All open                                   |
 | Remote branches not merged into `main`                                    | 12 of 137 (section 2)                                                                                                                                                                   |
-| Tag and distance                                                          | `v1.0.0-d7` → `b8d92a4`; `main` is 40 commits ahead                                                                                                                                     |
+| Tag and distance                                                          | December 6: `v1.0.0-d7` → `b8d92a4`, `main` 40 commits ahead. December 7: `v1.0.1-d7` → `704ea51`                                                                                       |
 | Trello board roles                                                        | One admin, four members                                                                                                                                                                 |
 | GitHub documentation                                                      | Permission levels for a personal-account repository; REST "Add a repository collaborator"; "Transferring a repository" (docs.github.com)                                                |
 | Anthropic and Langfuse pages                                              | Model deprecations (platform.claude.com); pricing (langfuse.com/pricing)                                                                                                                |
