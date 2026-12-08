@@ -10,7 +10,9 @@ with a reason.
 CSCI 401, Fall 2026, Team 2: Olivia Liau, Ian Gravallese, Jin Yang, Kamal
 Nallandighal, Rishi Sujit. Final release: [`v1.0.0-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7).
 
-> **Start here:** [Deliverable 7 handoff](docs/deliverable-7.md) ·
+> **Start here:** [Quick start](docs/d7/README_QuickStart.md) ·
+> [Deliverable 7 handoff](docs/deliverable-7.md) ·
+> [System overview](docs/d7/System_Overview_and_Architecture.md) ·
 > [Changelog](docs/d7/ChangeLog_and_Version_History.md) ·
 > [Backlog and known issues](docs/d7/Backlog_Known_Issues_Roadmap.md) ·
 > [Architecture](docs/architecture.md)
@@ -62,20 +64,20 @@ the owner, implementation, and how it was verified.
 
 **Request, workspace, and contracts (D3–D4)**
 
-| PB                 | Topic                                     | Doc                                                                                                                    |
-| ------------------ | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| PB-003             | Research-request intake                   | [research-request.md](docs/research-request.md), [pb-003-validation.md](docs/pb-003-validation.md)                     |
-| PB-004, PB-005     | Findings, output schema, field catalog    | [findings-and-catalog.md](docs/findings-and-catalog.md), [ADR 0001: output contract](docs/adr/0001-output-contract.md) |
-| PB-007             | Continuous integration                    | [ci.md](docs/ci.md)                                                                                                    |
-| PB-008             | Project input contract                    | [input-contract.md](docs/input-contract.md)                                                                            |
-| PB-009             | Document manifest                         | [document-manifest.md](docs/document-manifest.md)                                                                      |
-| PB-010             | Stakeholder research workspace            | [stakeholder-workspace.md](docs/stakeholder-workspace.md)                                                              |
-| PB-011             | Requested-field coverage                  | [field-coverage.md](docs/field-coverage.md)                                                                            |
-| PB-014             | Execution budget                          | [execution-budget.md](docs/execution-budget.md)                                                                        |
-| PB-015             | Role tool permissions                     | [tool-permissions.md](docs/tool-permissions.md)                                                                        |
-| PB-016, PB-066–076 | Workspace Lead and the `lead:run` command | [workspace-lead.md](docs/workspace-lead.md)                                                                            |
-| PB-017             | Delegation depth                          | [delegation-depth.md](docs/delegation-depth.md)                                                                        |
-| PB-018             | Retry and resume                          | [retry-resume.md](docs/retry-resume.md)                                                                                |
+| PB                         | Topic                                                            | Doc                                                                                                                    |
+| -------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| PB-003                     | Research-request intake                                          | [research-request.md](docs/research-request.md), [pb-003-validation.md](docs/pb-003-validation.md)                     |
+| PB-004, PB-005             | Findings, output schema, field catalog                           | [findings-and-catalog.md](docs/findings-and-catalog.md), [ADR 0001: output contract](docs/adr/0001-output-contract.md) |
+| PB-007                     | Continuous integration                                           | [ci.md](docs/ci.md)                                                                                                    |
+| PB-008                     | Project input contract                                           | [input-contract.md](docs/input-contract.md)                                                                            |
+| PB-009                     | Document manifest                                                | [document-manifest.md](docs/document-manifest.md)                                                                      |
+| PB-010                     | Stakeholder research workspace                                   | [stakeholder-workspace.md](docs/stakeholder-workspace.md)                                                              |
+| PB-011                     | Requested-field coverage                                         | [field-coverage.md](docs/field-coverage.md)                                                                            |
+| PB-014                     | Execution budget                                                 | [execution-budget.md](docs/execution-budget.md)                                                                        |
+| PB-015                     | Role tool permissions                                            | [tool-permissions.md](docs/tool-permissions.md)                                                                        |
+| PB-016, PB-066–076, PB-068 | Workspace Lead, the `lead:run` command, fixes from the paid runs | [workspace-lead.md](docs/workspace-lead.md)                                                                            |
+| PB-017                     | Delegation depth                                                 | [delegation-depth.md](docs/delegation-depth.md)                                                                        |
+| PB-018                     | Retry and resume                                                 | [retry-resume.md](docs/retry-resume.md)                                                                                |
 
 **Documents and evidence (D4)**
 
@@ -124,12 +126,19 @@ the owner, implementation, and how it was verified.
 
 **Handoff (D7)**
 
-| Document                         | Link                                                                                                                                                                          |
-| -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Testing and QA summary           | [Testing_and_QA_Summary.md](docs/d7/Testing_and_QA_Summary.md) ([PDF](docs/d7/pdf/Testing_and_QA_Summary.pdf))                                                                |
-| Security, privacy, accessibility | [Security_Privacy_and_Accessibility_UX_Notes.md](docs/d7/Security_Privacy_and_Accessibility_UX_Notes.md) ([PDF](docs/d7/pdf/Security_Privacy_and_Accessibility_UX_Notes.pdf)) |
-| Backlog, known issues, roadmap   | [Backlog_Known_Issues_Roadmap.md](docs/d7/Backlog_Known_Issues_Roadmap.md) ([PDF](docs/d7/pdf/Backlog_Known_Issues_Roadmap.pdf))                                              |
-| Changelog and version history    | [ChangeLog_and_Version_History.md](docs/d7/ChangeLog_and_Version_History.md)                                                                                                  |
+| Document                               | Link                                                                                                                                                                          |
+| -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Quick start                            | [README_QuickStart.md](docs/d7/README_QuickStart.md)                                                                                                                          |
+| System overview and architecture       | [System_Overview_and_Architecture.md](docs/d7/System_Overview_and_Architecture.md) ([PDF](docs/d7/pdf/System_Overview_and_Architecture.pdf))                                  |
+| Setup and deployment guide             | [Setup_and_Deployment_Guide.md](docs/d7/Setup_and_Deployment_Guide.md) ([PDF](docs/d7/pdf/Setup_and_Deployment_Guide.pdf))                                                    |
+| Operations runbook                     | [Operations_Runbook.md](docs/d7/Operations_Runbook.md) ([PDF](docs/d7/pdf/Operations_Runbook.pdf))                                                                            |
+| API and data reference                 | [API_and_Data_Reference.md](docs/d7/API_and_Data_Reference.md) ([PDF](docs/d7/pdf/API_and_Data_Reference.pdf))                                                                |
+| Testing and QA summary                 | [Testing_and_QA_Summary.md](docs/d7/Testing_and_QA_Summary.md) ([PDF](docs/d7/pdf/Testing_and_QA_Summary.pdf))                                                                |
+| Security, privacy, accessibility       | [Security_Privacy_and_Accessibility_UX_Notes.md](docs/d7/Security_Privacy_and_Accessibility_UX_Notes.md) ([PDF](docs/d7/pdf/Security_Privacy_and_Accessibility_UX_Notes.pdf)) |
+| Backlog, known issues, roadmap         | [Backlog_Known_Issues_Roadmap.md](docs/d7/Backlog_Known_Issues_Roadmap.md) ([PDF](docs/d7/pdf/Backlog_Known_Issues_Roadmap.pdf))                                              |
+| Changelog and version history          | [ChangeLog_and_Version_History.md](docs/d7/ChangeLog_and_Version_History.md)                                                                                                  |
+| Handoff checklist and verification log | [Handoff_Checklist_and_Verification_Log.md](docs/d7/Handoff_Checklist_and_Verification_Log.md) ([PDF](docs/d7/pdf/Handoff_Checklist_and_Verification_Log.pdf))                |
+| Demo walkthrough (live Lead run)       | [Demo_Walkthrough.md](docs/d7/Demo_Walkthrough.md)                                                                                                                            |
 
 ## Quickstart
 
@@ -154,12 +163,29 @@ corepack pnpm test           # ~2,500 tests; no API key or network needed
 ### A live research run
 
 A live run calls the Claude API and costs money. It needs `ANTHROPIC_API_KEY`
-in `.env` and an authorization file (ceiling ≤ $5, ≤ 160 requests, dated the
-day of the run). The step-by-step procedure, including refused fetches,
-`lead:supply`, and `lead:follow-up`, is in
-[workspace-lead.md](docs/workspace-lead.md). **No paid Lead run has been made
-yet**; see the [backlog](docs/d7/Backlog_Known_Issues_Roadmap.md) for what to
-check first.
+in `.env` and an authorization file (ceiling ≤ $5, ≤ 240 requests, dated the
+day of the run). The procedure, including refused fetches, `lead:supply`, and
+`lead:follow-up`, is in [workspace-lead.md](docs/workspace-lead.md) and the
+[operations runbook](docs/d7/Operations_Runbook.md); the
+[demo walkthrough](docs/d7/Demo_Walkthrough.md) runs one end to end.
+
+## Results
+
+The team ran `lead:run` fourteen times on the Sanger site request (22
+fields, no documents supplied), fixing one failure per run (PB-068). Scored
+against the consultant-report reference with PB-075:
+
+|                                               | Run 8 (before verified-only publishing) | Run 13 (final code) |
+| --------------------------------------------- | --------------------------------------- | ------------------- |
+| Fields answered (a value or an honest status) | 21 of 22                                | 15 of 22            |
+| Values published                              | 14                                      | 9, all verified     |
+| Published values agreeing with the reference  | 12 of 14                                | 8 of 8              |
+| Wrong values published                        | 2                                       | 0                   |
+| Measured cost                                 | $2.18                                   | $2.24               |
+
+Every run, its cost, and what it showed are in the
+[backlog](docs/d7/Backlog_Known_Issues_Roadmap.md) (§3a) and the
+[QA summary](docs/d7/Testing_and_QA_Summary.md).
 
 ### Before you push
 
@@ -209,9 +235,9 @@ Contributor guides: [adding a tool](docs/adding-a-tool.md),
 The full list, with workarounds, is in the
 [backlog](docs/d7/Backlog_Known_Issues_Roadmap.md). The main ones:
 
-- **No paid Lead run yet.** The live path is tested only with scripted model
-  replies and local test pages; a smoke call and a site check should come
-  first.
+- **Fewer answers, all of them right.** Publishing only verified values
+  dropped the wrong answers to zero but leaves about a third of the fields
+  open on the Sanger site request.
 - **One real case.** Sanger (Fresno County, CA) is the only case with saved
   sources and a reference to score against.
 - **Some fields have no source online** (vesting owner, some General Plan
