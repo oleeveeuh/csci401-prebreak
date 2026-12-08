@@ -1,6 +1,6 @@
 # Demo walkthrough: a live Lead run on the Sanger site
 
-Demo: https://drive.google.com/file/d/1XWrNnAzWsRZLOc-RD-kVVRWcxhUbeyiG/view?usp=sharing
+Demo: https://drive.google.com/file/d/1GgW4jF5mbFI9HyH7_jlsFk5CyboiUVxs/view?usp=drive_link
 
 For whoever records the demo. The demo shows the research engine end
 to end with one live run: a research request goes in, the Workspace Lead

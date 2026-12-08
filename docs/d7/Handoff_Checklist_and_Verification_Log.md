@@ -22,7 +22,7 @@ row 11 of `docs/deliverable-7.md`; update it as items close.
 | 8   | How to run tests + gaps        | Done                          | Rishi          | QA Summary §3–§5 (PR #131)                                                               |
 | 9   | To-do list with priorities     | Done                          | Rishi          | Backlog §3–§5 (PR #131)                                                                  |
 | 10  | Changes documented + final tag | Done                          | Rishi + Olivia | Changelog 1.0.1 covers #131–#146; final tag `v1.0.1-d7` (log entry 2)                    |
-| 11  | Demo video                     | Done                          | Olivia         | Demo: https://drive.google.com/file/d/1XWrNnAzWsRZLOc-RD-kVVRWcxhUbeyiG/view?usp=sharing |
+| 11  | Demo video                     | Done                          | Olivia         | Demo: https://drive.google.com/file/d/1GgW4jF5mbFI9HyH7_jlsFk5CyboiUVxs/view?usp=drive_link |
 | 12  | Expiry dates noted             | Done (inventoried 2026-12-06) | Olivia         | Expiry inventory below                                                                   |
 | 13  | Stakeholder sign-off           | Pending                       | Olivia         | Blocked on submission email; draft below; sign-off block below                           |
 
@@ -133,7 +133,7 @@ Planned as verification-log entry 2.
 
 ### 11. Demo video — Done (Olivia)
 
-Demo: https://drive.google.com/file/d/1XWrNnAzWsRZLOc-RD-kVVRWcxhUbeyiG/view?usp=sharing
+Demo: https://drive.google.com/file/d/1GgW4jF5mbFI9HyH7_jlsFk5CyboiUVxs/view?usp=drive_link
 
 ### 12. Expiry dates noted — Done (inventoried 2026-12-06)
 
@@ -218,7 +218,7 @@ Name: ______________________ Signature: ______________________ Date: ___________
 >
 > Attached is the Deliverable 7 handoff package for Prebreak, the
 > entitlement-research pipeline: all documentation (`docs/d7/` in the
-> repo, PDFs included), the demo video (https://drive.google.com/file/d/1XWrNnAzWsRZLOc-RD-kVVRWcxhUbeyiG/view?usp=sharing), and the completed handoff
+> repo, PDFs included), the demo video (https://drive.google.com/file/d/1GgW4jF5mbFI9HyH7_jlsFk5CyboiUVxs/view?usp=drive_link), and the completed handoff
 > checklist with verification log.
 >
 > - Repo: https://github.com/oleeveeuh/csci401-prebreak (release
