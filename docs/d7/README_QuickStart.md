@@ -87,7 +87,7 @@ There are no servers to deploy; shipping a change means a tagged release of
 | Backlog, known issues, roadmap                                                              | [docs/d7/Backlog_Known_Issues_Roadmap.md](Backlog_Known_Issues_Roadmap.md) · [PDF](pdf/Backlog_Known_Issues_Roadmap.pdf)                                              |
 | Changelog and version history                                                               | [docs/d7/ChangeLog_and_Version_History.md](ChangeLog_and_Version_History.md)                                                                                          |
 | Submission index (who owns what)                                                            | [docs/deliverable-7.md](../deliverable-7.md)                                                                                                                          |
-| Final demo video                                                                            | `docs/d7/Team2_Project_D7_Demo.mp4` — added at submission                                                                                                             |
+| Demo video                                                                                  | (link)                                                                                                                                                                |
 | Operations runbook · API and data reference                                                 | `docs/d7/pdf/` — rows 3–4, in progress                                                                                                                                |
 
 Deeper references, in the order a new developer usually needs them:

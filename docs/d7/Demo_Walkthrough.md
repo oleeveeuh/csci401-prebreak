@@ -1,6 +1,8 @@
 # Demo walkthrough: a live Lead run on the Sanger site
 
-For whoever records the demo video. The demo shows the research engine end
+Demo: (link)
+
+For whoever records the demo. The demo shows the research engine end
 to end with one live run: a research request goes in, the Workspace Lead
 runs one research launch per requested field with live web search and
 fetch, code types every value and checks it against the page it was read

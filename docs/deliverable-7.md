@@ -27,7 +27,7 @@ Team 2 · Olivia Liau, Ian Gravallese, Jin Yang, Kamal Nallandighal, Rishi Sujit
 | 7   | Backlog_Known_Issues_Roadmap.pdf            | What is done and not done; known issues; prioritized next steps                                                                      | Rishi  | Done        | [PDF](d7/pdf/Backlog_Known_Issues_Roadmap.pdf) · [source](d7/Backlog_Known_Issues_Roadmap.md)                                     |
 | 8   | ChangeLog_and_Version_History.md            | Version history D3–D7; final release tagged `v1.0.0-d7`                                                                              | Rishi  | Done        | [Markdown](d7/ChangeLog_and_Version_History.md) · [release](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7) |
 | 9   | README_QuickStart.md                        | Purpose; live URL (none — local CLI); stack in one line; 5-step local run; 5-step release; links to every other document             | Olivia | Done        | [Markdown](d7/README_QuickStart.md)                                                                                               |
-| 10  | Team2_Project_D7_Demo.mp4                   | Final demo video (4–8 min, voiceover, 1080p): context → what we built → end-to-end demo → what's next and where docs live            | _TBD_  | To do       | —                                                                                                                                 |
+| 10  | Demo video                                  | —                                                                                                                                    | _TBD_  | To do       | (link)                                                                                                                            |
 | 11  | Handoff_Checklist_and_Verification_Log.pdf  | The D7 handoff checklist completed and dated: repo access, 2FA, secrets handoff, smoke test, expiry dates, stakeholder sign-off      | Olivia | In progress | [PDF](d7/pdf/Handoff_Checklist_and_Verification_Log.pdf) · [source](d7/Handoff_Checklist_and_Verification_Log.md)                 |
 | 12  | Handoff_Package.md                          | What is handed over: code, access, accounts, secrets and configuration, data, expiry dates, open items                               | Ian    | Done        | [Markdown](d7/Handoff_Package.md)                                                                                                 |
 
@@ -57,9 +57,7 @@ section 3a (every run, its cost, and what it showed), and the changelog's
 
 ## Demo video
 
-[`d7/Demo_Walkthrough.md`](d7/Demo_Walkthrough.md) is the script for the
-demo: setup, the dry-run and live-run commands, what to show in the result,
-what to expect, and what to do if a live run fails.
+Demo: (link)
 
 ## Assembling rows 1–4
 
@@ -72,9 +70,9 @@ Most of rows 1–4 can be assembled from docs already in the repo:
 
 ## Before submitting
 
-- [ ] Rows 1–4 are done and linked; rows 10–11 (demo video, handoff checklist) are produced and linked.
+- [ ] Rows 1–4 are done and linked; row 11 (handoff checklist) is produced and linked.
 - [x] Owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2 checked against PR openers, commit authors, and the D3–D6 write-ups (December 7); all match. Tell Rishi if yours is wrong.
 - [x] Every PDF opens and its file name matches the table (all 8 render; every link on this page resolves; December 7).
-- [ ] The demo video is recorded and linked from `README.md`.
+- [ ] Demo: (link)
 - [x] The PDFs for rows 5–7 are re-exported after the PB-068 updates.
 - [x] The changelog has a `1.0.1` entry covering everything after `v1.0.0-d7`; the final commit is tagged `v1.0.1-d7`.
