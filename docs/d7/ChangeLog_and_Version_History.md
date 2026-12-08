@@ -3,14 +3,16 @@
 Prebreak, CSCI 401 Fall 2026, Team 2 (Olivia Liau, Ian Gravallese, Jin Yang,
 Kamal Nallandighal, Rishi Sujit).
 
-Versions follow the course deliverables. The final handoff is tagged
-`v1.0.0-d7`. Earlier versions are not tagged in git; each is described by its
-date range and pull requests (#N links to the GitHub pull request), and the
-deliverable write-ups in `docs/` describe them in full.
+Versions follow the course deliverables. The handoff is tagged
+`v1.0.0-d7`, and its point release — the paid-run fixes with the completed
+handoff docs — is tagged `v1.0.1-d7`. Earlier versions are not tagged in
+git; each is described by its date range and pull requests (#N links to
+the GitHub pull request), and the deliverable write-ups in `docs/`
+describe them in full.
 
 | Version | Deliverable               | Dates                   | Write-up                            |
 | ------- | ------------------------- | ----------------------- | ----------------------------------- |
-| 1.0.1   | PB-068: paid Lead runs    | 2026-12-06              | `docs/d7/` (Backlog §3a)            |
+| 1.0.1   | PB-068: paid Lead runs    | 2026-12-06 – 2026-12-07 | `docs/d7/` (Backlog §3a)            |
 | 1.0.0   | D7: handoff               | 2026-11-17 – 2026-12-05 | `docs/d7/`                          |
 | 0.6.0   | D6: Sanger evaluation run | 2026-11-02 – 2026-11-16 | `docs/deliverable-6.md`             |
 | 0.5.0   | D5: research layer        | 2026-10-20 – 2026-11-02 | `docs/deliverable-5.md`             |
@@ -19,11 +21,13 @@ deliverable write-ups in `docs/` describe them in full.
 
 ---
 
-## 1.0.1: PB-068, the first paid Lead runs (2026-12-06)
+## 1.0.1: PB-068, the first paid Lead runs (2026-12-06 – 2026-12-07)
 
-Not yet tagged. The code is on the branch `fix/lead-reply-packet`, merged
-with `main`'s December 6 changes (#134–#136, which publish a value only
-when verification verifies it). Fourteen paid full runs on the Sanger site
+Tagged [`v1.0.1-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.1-d7).
+The code is the branch `fix/lead-reply-packet`, merged with `main`'s
+December 6 changes (#134–#136, which publish a value only when
+verification verifies it); the completed D7 handoff docs landed on top
+(#132, #137, #138, #140, #142–#145). Fourteen paid full runs on the Sanger site
 request (22 fields, no documents supplied) found what blocked a real run,
 one cause at a time. On the final code, runs 12 and 13 each published 9
 verified values, and the 8 the reference has all agree, with no wrong value,
@@ -33,6 +37,11 @@ values agreeing and 2 wrong. Results are in
 
 ### Added
 
+- **The completed D7 handoff docs (#132, #137, #138, #140, #142–#145).**
+  System overview and architecture, setup and deployment guide,
+  QuickStart, handoff checklist and verification log, operations runbook,
+  API and data reference, demo walkthrough, and a README overview with a
+  PB-to-doc map.
 - **Statuses as findings.** A specialist's `not-found`, `unavailable`,
   `not-applicable`, or `requires-document` status is saved as a finding with
   its sources and notes, instead of leaving the field remaining.
@@ -292,14 +301,15 @@ the whole system went through a code review, and every finding was fixed.
 
 ---
 
-## Tagging the release
+## Tagging a release
 
-After the handoff PR merges:
+After the release PR merges (`v1.0.1-d7` shown; `v1.0.0-d7` was tagged
+the same way):
 
 ```sh
 git checkout main && git pull
-git tag -a v1.0.0-d7 -m "Deliverable 7: final handoff"
-git push origin v1.0.0-d7
-gh release create v1.0.0-d7 --title "v1.0.0: Deliverable 7 handoff" \
+git tag -a v1.0.1-d7 -m "Deliverable 7 handoff point release: paid-run fixes, completed docs"
+git push origin v1.0.1-d7
+gh release create v1.0.1-d7 --title "v1.0.1: Deliverable 7 handoff point release" \
   --notes "See docs/d7/ChangeLog_and_Version_History.md"
 ```

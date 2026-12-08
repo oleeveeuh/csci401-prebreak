@@ -115,16 +115,17 @@ and CI commands. No duplicate needed here.
 Backlog_Known_Issues_Roadmap (PR #131) is the ranked, honest
 done/not-done list with next steps. No duplicate needed here.
 
-### 10. Changes documented + final tag — Pending (final re-tag)
+### 10. Changes documented + final tag — Done (2026-12-07)
 
 `ChangeLog_and_Version_History.md` is current through PR #130 and the
 handoff release is tagged and published
 (`v1.0.0-d7`). PRs #133–#136 (lead live robustness) and the remaining
-D7 document PRs land **after** the tag, so per the index page's own
-rule the final submission commit gets one re-tag (or a `v1.0.1-d7`
-changelog entry), after which the release link in row 8 and this log
+D7 document PRs landed **after** the tag, so per the index page's own
+rule the submission commit was re-tagged as
+[`v1.0.1-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.1-d7)
+with a changelog entry; the release link in row 8 and this log
 are updated. Owners: changelog — Rishi; tag + release — Olivia.
-Planned as verification-log entry 2.
+Recorded as verification-log entry 2.
 
 ### 11. Demo video saved and linked — Pending
 
@@ -182,11 +183,32 @@ Dated entries, newest intent last. "Operator" is who executed the run.
   (QA §5.1, Backlog issue #9) — this run had no failures and skipped
   more environment-bound tests. Both counts total 2,414.
 
-### Entry 2 — planned: final re-tag verification
+### Entry 2 — 2026-12-07: release verification at the `v1.0.1-d7` code state
 
-Re-run Setup Guide §2–§5 from a fresh clone at the **final** submission
-tag (after the changelog re-tag in item 10), and update this entry with
-the date, commit, and results.
+- **Operator:** automated agent (Claude Code) at the repo owner's
+  direction — same caveat as entry 1; the human non-builder pass remains
+  entry 3.
+- **Host:** macOS 26.6 on Apple Silicon; toolchain: Node v26.10.0,
+  pnpm 11.7.0.
+- **Checkout:** a fresh clone fast-forwarded to `main`'s tip,
+  `2e86e9f049a50779136cc32a90c4a206b6c9c012` — the code state
+  `v1.0.1-d7` tags; the tag itself adds only this release's
+  documentation commits on top.
+- **Sequence and results** (every step green, exit code 0 overall):
+
+  | Step (Setup Guide §)             | Result                                                                                            |
+  | -------------------------------- | ------------------------------------------------------------------------------------------------- |
+  | `pnpm install --frozen-lockfile` | OK (0.2 s — node_modules already in sync with the unchanged lockfile)                             |
+  | `pnpm verify:harness` (§4)       | All checks PASS; final line `DeepSeek Harness verification passed`                                |
+  | `pnpm build` (§4)                | OK                                                                                                |
+  | `pnpm test` (§4)                 | 2,498 total across 146 files: **2,494 passed, 4 skipped, 0 failed**                               |
+  | `pnpm workspace:example` (§5.1)  | Completed; run-record written under `tmp/example-workspaces/`                                     |
+  | `pnpm evaluation:run` (§5.2)     | Dry run completed: 0 failures, no `failedFieldIds`, exit 0 (no budget controller in dry-run mode) |
+
+  Note on ordering: this run executed `pnpm build` before `pnpm test`.
+  The CLI subprocess tests (PB-069 dry run, PB-074 start) spawn `dist/`;
+  against a stale `dist/` they fail, and with none they skip. Building
+  first exercises them for real.
 
 ### Entry 3 — planned: human non-builder pass
 
