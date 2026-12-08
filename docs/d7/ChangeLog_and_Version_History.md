@@ -4,13 +4,13 @@ Prebreak, CSCI 401 Fall 2026, Team 2 (Olivia Liau, Ian Gravallese, Jin Yang,
 Kamal Nallandighal, Rishi Sujit).
 
 Versions follow the course deliverables. The final handoff is tagged
-`v1.0.0-d7`. Earlier versions are not tagged in git; each is described by its
+`v1.0.1-d7`; `v1.0.0-d7` marks the first D7 release (December 5). Earlier versions are not tagged in git; each is described by its
 date range and pull requests (#N links to the GitHub pull request), and the
 deliverable write-ups in `docs/` describe them in full.
 
 | Version | Deliverable               | Dates                   | Write-up                            |
 | ------- | ------------------------- | ----------------------- | ----------------------------------- |
-| 1.0.1   | PB-068: paid Lead runs    | 2026-12-06              | `docs/d7/` (Backlog §3a)            |
+| 1.0.1   | D7: paid runs and handoff | 2026-12-06 – 2026-12-07 | `docs/d7/` (Backlog §3a)            |
 | 1.0.0   | D7: handoff               | 2026-11-17 – 2026-12-05 | `docs/d7/`                          |
 | 0.6.0   | D6: Sanger evaluation run | 2026-11-02 – 2026-11-16 | `docs/deliverable-6.md`             |
 | 0.5.0   | D5: research layer        | 2026-10-20 – 2026-11-02 | `docs/deliverable-5.md`             |
@@ -19,11 +19,11 @@ deliverable write-ups in `docs/` describe them in full.
 
 ---
 
-## 1.0.1: PB-068, the first paid Lead runs (2026-12-06)
+## 1.0.1: the first paid Lead runs and the D7 handoff (2026-12-06 – 2026-12-07)
 
-Not yet tagged. The code is on the branch `fix/lead-reply-packet`, merged
-with `main`'s December 6 changes (#134–#136, which publish a value only
-when verification verifies it). Fourteen paid full runs on the Sanger site
+Tagged `v1.0.1-d7`. The paid-run fixes (PB-068) merged in #139, together
+with `main`'s December 6 live-readiness fixes (#133–#136, which among other
+things publish a value only when verification verifies it). Fourteen paid full runs on the Sanger site
 request (22 fields, no documents supplied) found what blocked a real run,
 one cause at a time. On the final code, runs 12 and 13 each published 9
 verified values, and the 8 the reference has all agree, with no wrong value,
@@ -73,6 +73,27 @@ values agreeing and 2 wrong. Results are in
   PDF locator takes, so setbacks quoted from the ordinance PDF can verify.
 - A PDF passage may run across lines of its page, so a table row that
   breaks after "zone" can be quoted with "zone designation" whole.
+
+### Live-readiness fixes (#133–#136, before the paid runs)
+
+- **#133** Lead-run scoring: hand-supplied copies labelled correctly, the
+  latest follow-up pass scored, contradicted claims outweigh verified ones.
+- **#134** Agents are told the subject parcel and given a packet template;
+  the Lead stamps bookkeeping fields; request PDFs are readable by page.
+- **#135** Only verified values are published; density, minimum lot area,
+  and acreage are computed in code and verified by re-derivation.
+- **#136** HTML is read as text; DuckDuckGo links are decoded; 429, 529,
+  and 5xx are retried; 90-minute default run; a stale `dist/` is refused.
+
+### Handoff documents
+
+- System overview, setup and deployment guide, quick start (#137, #138).
+- Operations runbook and API and data reference (#142, from #141).
+- Handoff checklist and verification log (#140, #143).
+- Demo walkthrough and PB-068 results (#139).
+- README rewritten as an overview with a PB-to-doc map (#144); documents
+  brought in line with the paid runs, stale PDFs re-exported, owner credits
+  checked (#145, and this release's final docs PR).
 
 The Workspace Lead now runs the research itself on Claude with real tools,
 the whole system went through a code review, and every finding was fixed.
@@ -298,8 +319,8 @@ After the handoff PR merges:
 
 ```sh
 git checkout main && git pull
-git tag -a v1.0.0-d7 -m "Deliverable 7: final handoff"
-git push origin v1.0.0-d7
-gh release create v1.0.0-d7 --title "v1.0.0: Deliverable 7 handoff" \
+git tag -a v1.0.1-d7 -m "Deliverable 7: final handoff"
+git push origin v1.0.1-d7
+gh release create v1.0.1-d7 --title "v1.0.1: Deliverable 7 final handoff" \
   --notes "See docs/d7/ChangeLog_and_Version_History.md"
 ```

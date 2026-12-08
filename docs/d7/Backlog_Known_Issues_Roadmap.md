@@ -180,6 +180,32 @@ PRs or commits; no D7 write-up assigns owners yet.
 | #129 | The final review's spend is saved to the plan                                              |
 | #130 | One APN and jurisdiction-name rule, so spellings stop conflicting                          |
 
+**Live-readiness fixes before the paid runs (all by Rishi, from PRs)**
+
+| PR   | What it fixed                                                                                                                         |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| #133 | Lead-run scoring: hand-supplied copies labelled correctly, the latest follow-up pass scored, contradicted claims outweigh verified    |
+| #134 | Agents are told the subject parcel and given a packet template; the Lead stamps bookkeeping fields; request PDFs are readable by page |
+| #135 | Only verified values are published; density, lot area, and acreage are computed in code and verified by re-derivation                 |
+| #136 | HTML is read as text; DuckDuckGo links decoded; 429/529/5xx retried; 90-minute default run; stale-`dist` check                        |
+
+**D7 handoff documents**
+
+| PR         | Document                                                                        | Owner                   |
+| ---------- | ------------------------------------------------------------------------------- | ----------------------- |
+| #131, #132 | Testing and QA, Security/UX notes, Backlog, Changelog; the D7 index page        | Rishi                   |
+| #137, #138 | System overview, setup and deployment guide, quick start                        | Olivia                  |
+| #142       | Operations runbook and API and data reference, from Kamal's how-to guide (#141) | Kamal, merged by Olivia |
+| #139       | PB-068 results, demo walkthrough                                                | Jin                     |
+| #140, #143 | Handoff checklist and verification log                                          | Olivia                  |
+| #144, #145 | README rewrite; docs brought in line with the paid runs                         | Rishi                   |
+
+**Owner check (December 7).** Every "(from PR)" owner above was checked
+against the pull request's opener and its commit authors, and every owner
+the deliverable write-ups name was checked against those write-ups; all
+match. Where several people committed to one PR (for example #1, #9,
+#12), the owner is the main author.
+
 **Ticket ids with no record.** PB-055 and PB-067 appear in no commit, PR, or
 doc. Their status is unclear.
 

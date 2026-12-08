@@ -1,6 +1,6 @@
 {
   "name": "prebreak",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Prebreak: an entitlement-research pipeline for real-estate development, built on DeepSeek Harness.",
   "type": "module",

@@ -16,7 +16,7 @@ full setup in the
 
 **Live URL.** None — Prebreak is a local CLI system by design (no HTTP API,
 no database, no hosting). A "release" is a git tag; the handoff release is
-[`v1.0.0-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7).
+[`v1.0.1-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.1-d7).
 
 **Stack in one line.** TypeScript 5.9 on Node ≥ 22.19 (pnpm 11.7 monorepo),
 Zod-validated contracts everywhere, DeepSeek Harness `0.1.5-rc.2` (pinned)
@@ -34,13 +34,13 @@ node --version && corepack enable && pnpm --version
 
 # 2. Get the code and install (first install builds a few native addons)
 git clone git@github.com:oleeveeuh/csci401-prebreak.git && cd csci401-prebreak
-git checkout v1.0.0-d7   # the released handoff version — the exact state the
+git checkout v1.0.1-d7   # the released handoff version — the exact state the
                          # verification log verified; main carries newer docs
                          # and fixes after it
 pnpm install --frozen-lockfile
 
 #    Already cloned earlier? Fetch first — your clone may predate the tag.
-#    git fetch origin --tags && git checkout v1.0.0-d7
+#    git fetch origin --tags && git checkout v1.0.1-d7
 
 # 3. Verify the pinned harness installation — 15 PASS lines, no key, no network
 pnpm verify:harness
