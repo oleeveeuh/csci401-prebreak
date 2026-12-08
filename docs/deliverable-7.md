@@ -72,8 +72,8 @@ Most of rows 1–4 can be assembled from docs already in the repo:
 ## Before submitting
 
 - [ ] Rows 1–4 are done and linked; rows 10–11 (demo video, handoff checklist) are produced and linked.
-- [ ] Everyone has checked their owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2. Some were taken from PR authors.
-- [ ] Every PDF opens and its file name matches the table.
+- [x] Owner credits in `docs/d7/Backlog_Known_Issues_Roadmap.md` §2 checked against PR openers, commit authors, and the D3–D6 write-ups (December 7); all match. Tell Rishi if yours is wrong.
+- [x] Every PDF opens and its file name matches the table (all 8 render; every link on this page resolves; December 7).
 - [ ] The demo video is recorded and linked from `README.md`.
 - [x] The PDFs for rows 5–7 are re-exported after the PB-068 updates.
-- [ ] If any document changes after the `v1.0.0-d7` tag, re-tag the final commit or add a `v1.0.1-d7` entry to the changelog.
+- [x] The changelog has a `1.0.1` entry covering everything after `v1.0.0-d7`; the final commit is tagged `v1.0.1-d7`.

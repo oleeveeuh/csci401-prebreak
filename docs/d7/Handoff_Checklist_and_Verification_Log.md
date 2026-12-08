@@ -21,7 +21,7 @@ row 11 of `docs/deliverable-7.md`; update it as items close.
 | 7   | Quick API/data guide           | Pending                       | _row 4 owner TBD_  | `API_and_Data_Reference.pdf` (index row 4)                                             |
 | 8   | How to run tests + gaps        | Done                          | Rishi              | QA Summary §3–§5 (PR #131)                                                             |
 | 9   | To-do list with priorities     | Done                          | Rishi              | Backlog §3–§5 (PR #131)                                                                |
-| 10  | Changes documented + final tag | Pending                       | Rishi + Olivia     | Changelog current through #130; final re-tag at submission (log entry 2)               |
+| 10  | Changes documented + final tag | Done                          | Rishi + Olivia     | Changelog 1.0.1 covers #131–#146; final tag `v1.0.1-d7` (log entry 2)                  |
 | 11  | Demo video saved and linked    | Pending                       | _row 10 owner TBD_ | `Team2_Project_D7_Demo.mp4` (index row 10)                                             |
 | 12  | Expiry dates noted             | Done (inventoried 2026-12-06) | Olivia             | Expiry inventory below                                                                 |
 | 13  | Stakeholder sign-off           | Pending                       | Olivia             | Blocked on submission email; draft below; sign-off block below                         |
@@ -115,7 +115,13 @@ and CI commands. No duplicate needed here.
 Backlog_Known_Issues_Roadmap (PR #131) is the ranked, honest
 done/not-done list with next steps. No duplicate needed here.
 
-### 10. Changes documented + final tag — Pending (final re-tag)
+### 10. Changes documented + final tag — Done (December 7)
+
+`ChangeLog_and_Version_History.md` has a `1.0.1` entry covering everything
+after `v1.0.0-d7`: the live-readiness fixes (#133–#136), the PB-068 paid
+runs (#139), and the handoff documents (#137–#146). `package.json` is
+1.0.1 and the final commit is tagged and released as `v1.0.1-d7`. The
+earlier plan, kept for the record:
 
 `ChangeLog_and_Version_History.md` is current through PR #130 and the
 handoff release is tagged and published

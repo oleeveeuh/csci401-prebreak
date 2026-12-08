@@ -28,7 +28,7 @@ pnpm --version        # must print 11.7.0
 ```sh
 git clone git@github.com:oleeveeuh/csci401-prebreak.git
 cd csci401-prebreak
-git checkout v1.0.0-d7        # the tagged handoff release (or stay on main)
+git checkout v1.0.1-d7        # the tagged handoff release (or stay on main)
 pnpm install --frozen-lockfile
 ```
 
@@ -283,9 +283,9 @@ homes) that are recreated per run. A "release" is therefore:
 
 1. `main` is green (all six CI checks) and contains the change;
 2. the release is tagged and published on GitHub — the handoff release is
-   [`v1.0.0-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.0-d7).
+   [`v1.0.1-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.1-d7).
 
-**Rollback** is `git checkout v1.0.0-d7` (or any earlier tag/commit) plus
+**Rollback** is `git checkout v1.0.1-d7` (or any earlier tag/commit) plus
 `pnpm install --frozen-lockfile && pnpm build`. **Smoke-testing a release**
 is §5 of this guide in order: install → verify:harness → tests → the
 dry-run evaluation. That sequence is the deployment check.
