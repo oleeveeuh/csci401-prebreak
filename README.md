@@ -9,7 +9,7 @@ with a reason.
 
 CSCI 401, Fall 2026, Team 2: Olivia Liau, Ian Gravallese, Jin Yang, Kamal
 Nallandighal, Rishi Sujit. Final release: [`v1.0.1-d7`](https://github.com/oleeveeuh/csci401-prebreak/releases/tag/v1.0.1-d7).
-Demo: (link)
+Demo: https://drive.google.com/file/d/1XWrNnAzWsRZLOc-RD-kVVRWcxhUbeyiG/view?usp=sharing
 
 > **Start here:** [Quick start](docs/d7/README_QuickStart.md) ·
 > [Deliverable 7 handoff](docs/deliverable-7.md) ·
